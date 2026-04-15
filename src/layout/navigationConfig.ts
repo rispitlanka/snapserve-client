@@ -141,7 +141,6 @@ export const navItems: NavItem[] = [
     subItems: [
       { name: "Manage Customers", path: "/manage-customers" },
       { name: "Credit Settlement", path: "/manage-customers/credit-settlement" },
-      { name: "Cheques", path: "/manage-customers/cheques" },
     ],
     roles: ["cashier"],
   },

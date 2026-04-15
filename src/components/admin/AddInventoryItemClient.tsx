@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 type ItemFormState = {
+  id: string;
   name: string;
   categoryId: string;
   subCategoryId: string;
@@ -40,6 +41,7 @@ type SubCategoryCreateFormState = { name: string; categoryId: string };
 type BrandCreateFormState = { name: string };
 
 const emptyItemForm: ItemFormState = {
+  id: "",
   name: "",
   categoryId: "",
   subCategoryId: "",
@@ -165,6 +167,7 @@ export default function AddInventoryItemClient() {
         );
 
         setItemForm({
+          id: "",
           name: "",
           categoryId: "",
           subCategoryId: "",
@@ -313,12 +316,18 @@ export default function AddInventoryItemClient() {
 
   const handleItemSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const trimmedId = itemForm.id.trim();
     const trimmedName = itemForm.name.trim();
     const trimmedUnit = itemForm.unit.trim();
     const trimmedExpiryDate = itemForm.expiryDate.trim();
     const normalizedCategoryId = normalizeId(itemForm.categoryId);
     const normalizedSubCategoryId = normalizeId(itemForm.subCategoryId);
     const normalizedBrandId = normalizeId(itemForm.brandId);
+
+    if (!trimmedId) {
+      toast.error("ID must be a string and contain at least 1 character.");
+      return;
+    }
 
     if (!trimmedName) {
       toast.error("Item name is required.");
@@ -375,6 +384,7 @@ export default function AddInventoryItemClient() {
     setIsCreatingItem(true);
     try {
       await createInventoryItem(session.accessToken, {
+        id: trimmedId,
         name: trimmedName,
         ...(normalizedCategoryId ? { categoryId: normalizedCategoryId } : {}),
         ...(normalizedSubCategoryId ? { subCategoryId: normalizedSubCategoryId } : {}),
@@ -428,6 +438,21 @@ export default function AddInventoryItemClient() {
           className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900/40 sm:p-6"
           onSubmit={handleItemSave}
         >
+          <div>
+            <Label htmlFor="item-id" className={fieldLabelClass}>
+              ID <span className="text-red-500">*</span>
+            </Label>
+            <Input
+              id="item-id"
+              type="text"
+              value={itemForm.id}
+              onChange={(event) => setItemForm((current) => ({ ...current, id: event.target.value }))}
+              placeholder="Enter inventory item ID"
+              className={inputClass}
+              required
+            />
+          </div>
+
           <div>
             <Label htmlFor="item-name" className={fieldLabelClass}>Name</Label>
             <Input

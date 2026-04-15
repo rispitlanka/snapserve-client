@@ -65,6 +65,13 @@ const createdAtMs = (value: string) => {
 const sortByCreatedAtDesc = <T extends { createdAt: string }>(a: T, b: T) =>
   createdAtMs(b.createdAt) - createdAtMs(a.createdAt);
 
+const formatStaffRole = (role: string) =>
+  role
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+
 export default function RestaurantAdminManagementClient({
   defaultActiveTab = "staff",
   showTabSwitcher = true,
@@ -290,18 +297,24 @@ export default function RestaurantAdminManagementClient({
     const selectedRole = staffForm.role;
 
     if (!trimmedName) {
-      setStaffError("Staff name is required.");
+      const message = "Staff name is required.";
+      setStaffError(message);
+      toast.error(message);
       return;
     }
 
-    if (trimmedPassword.length < 6) {
-      setStaffError("Password must be at least 6 characters.");
+    if (trimmedPassword.length < 8) {
+      const message = "Password must be at least 8 characters.";
+      setStaffError(message);
+      toast.error(message);
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      setStaffError("Session not found. Please sign in again.");
+      const message = "Session not found. Please sign in again.";
+      setStaffError(message);
+      toast.error(message);
       return;
     }
 
@@ -586,6 +599,7 @@ export default function RestaurantAdminManagementClient({
                 <thead>
                   <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                     <th className="px-3 py-3">Name</th>
+                    <th className="px-3 py-3">Role</th>
                     <th className="px-3 py-3">Status</th>
                     <th className="px-3 py-3 text-right">Actions</th>
                   </tr>
@@ -593,13 +607,13 @@ export default function RestaurantAdminManagementClient({
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                   {isLoadingStaff ? (
                     <tr>
-                      <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                      <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                         Loading staff...
                       </td>
                     </tr>
                   ) : staffSorted.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                      <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                         {staff.length === 0 ? "No staff found." : "No staff match your search."}
                       </td>
                     </tr>
@@ -608,6 +622,9 @@ export default function RestaurantAdminManagementClient({
                       <tr key={record.id} className="transition-colors hover:bg-gray-50/70 dark:hover:bg-white/5">
                         <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
                           {record.name}
+                        </td>
+                        <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {formatStaffRole(record.role || "—")}
                         </td>
                         <td className="px-3 py-3 text-sm">
                           <div className="inline-flex items-center gap-3">
@@ -811,9 +828,12 @@ export default function RestaurantAdminManagementClient({
                 type="password"
                 value={staffForm.password}
                 onChange={(event) => setStaffForm((prev) => ({ ...prev, password: event.target.value }))}
-                placeholder="Minimum 6 characters"
+                placeholder="Minimum 8 characters"
               />
             </div>
+            {staffError ? (
+              <p className="text-sm text-error-600 dark:text-error-400">{staffError}</p>
+            ) : null}
 
             <div className="flex items-center justify-end gap-3">
               <Button type="button" size="sm" variant="outline" onClick={closeStaffModal}>

@@ -258,7 +258,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                       ))}
                     </select>
                   </div>
-                  <div className="flex flex-col gap-1.5 md:col-span-2">
+                  <div className="flex flex-col gap-1.5">
                     <Label htmlFor="invoice-notes">Notes (optional)</Label>
                     <Input
                       id="invoice-notes"

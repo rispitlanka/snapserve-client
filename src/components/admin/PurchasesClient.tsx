@@ -135,6 +135,18 @@ function purchaseRowSubtotal(r: Record<string, unknown>): number {
   return 0;
 }
 
+function getNumericField(r: Record<string, unknown>, keys: string[]): number | null {
+  for (const key of keys) {
+    const value = r[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim()) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return null;
+}
+
 export default function PurchasesClient({ section }: PurchasesClientProps) {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
@@ -381,6 +393,10 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       toast.error("Enter a valid settlement amount.");
       return;
     }
+    if (selectedSettlementOutstanding != null && amount > selectedSettlementOutstanding) {
+      toast.error(`Amount exceeds outstanding balance (${selectedSettlementOutstanding}).`);
+      return;
+    }
 
     setSubmittingSettlement(true);
     try {
@@ -410,6 +426,26 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   const settlementOptions = creditCandidates.length > 0 ? creditCandidates : purchases;
   const settlementMethods = PAYMENT_METHODS.filter((m) => m !== "CREDIT");
+  const selectedSettlementPurchase = useMemo(
+    () => settlementOptions.find((purchase) => purchase.id === settlementPurchaseId) ?? null,
+    [settlementOptions, settlementPurchaseId]
+  );
+  const selectedSettlementOutstanding = useMemo(() => {
+    if (!selectedSettlementPurchase) return null;
+    const r = selectedSettlementPurchase as Record<string, unknown>;
+    return getNumericField(r, [
+      "outstanding",
+      "outstandingAmount",
+      "outstanding_amount",
+      "remainingBalance",
+      "remaining_balance",
+      "balance",
+      "dueAmount",
+      "due_amount",
+      "creditOutstanding",
+      "credit_outstanding",
+    ]);
+  }, [selectedSettlementPurchase]);
 
   if (!sessionReady) {
     return <AppLoader message="Loading purchases..." />;
@@ -644,11 +680,29 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       id="settle-amount"
                       type="number"
                       min="0"
+                      max={
+                        selectedSettlementOutstanding != null
+                          ? String(selectedSettlementOutstanding)
+                          : undefined
+                      }
                       step={0.01}
                       value={settlementAmount}
                       onChange={(e) => setSettlementAmount(e.target.value)}
                       placeholder="0"
                     />
+                    {selectedSettlementOutstanding != null ? (
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Amount to settle (max):{" "}
+                        {selectedSettlementOutstanding.toLocaleString(undefined, {
+                          minimumFractionDigits: 0,
+                          maximumFractionDigits: 2,
+                        })}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Enter the amount to settle for the selected purchase.
+                      </p>
+                    )}
                   </div>
                   <div className={invoiceFieldWrap}>
                     <Label htmlFor="settle-method">Method</Label>

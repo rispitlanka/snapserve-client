@@ -66,6 +66,7 @@ export type CreateInventoryBrandPayload = {
 };
 
 export type CreateInventoryItemPayload = {
+  id: string;
   name: string;
   categoryId?: string;
   subCategoryId?: string;

@@ -1,18 +1,18 @@
 "use client";
 
-import Input from "@/components/form/input/InputField";
 import AppLoader from "@/components/common/AppLoader";
+import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import type { CreateMenuItemPayload, MenuType } from "@/lib/menu";
 import {
-    createMenuCategory,
-    createMenuItem,
-    listMenuAddons,
-    listMenuCategories,
-    listMenuVariants,
+  createMenuCategory,
+  createMenuItem,
+  listMenuAddons,
+  listMenuCategories,
+  listMenuVariants,
 } from "@/lib/menu";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -113,7 +113,7 @@ export default function MenuItemAddClient() {
   const [typeTakeaway, setTypeTakeaway] = useState(true);
   const [kotEnabled, setKotEnabled] = useState(false);
   const [cost, setCost] = useState("");
-  const [menuImageData, setMenuImageData] = useState<string | null>(null);
+  const [menuImageFile, setMenuImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageDragActive, setImageDragActive] = useState(false);
   const imageDragDepth = useRef(0);
@@ -163,9 +163,20 @@ export default function MenuItemAddClient() {
     void loadData();
   }, [router, loadData]);
 
+  useEffect(() => {
+    return () => {
+      if (imagePreview?.startsWith("blob:")) {
+        URL.revokeObjectURL(imagePreview);
+      }
+    };
+  }, [imagePreview]);
+
   const onImageFile = (file: File | null) => {
+    if (imagePreview?.startsWith("blob:")) {
+      URL.revokeObjectURL(imagePreview);
+    }
     if (!file) {
-      setMenuImageData(null);
+      setMenuImageFile(null);
       setImagePreview(null);
       return;
     }
@@ -173,15 +184,8 @@ export default function MenuItemAddClient() {
       toast.error("Choose an image file.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result;
-      if (typeof result === "string") {
-        setMenuImageData(result);
-        setImagePreview(result);
-      }
-    };
-    reader.readAsDataURL(file);
+    setMenuImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
   };
 
   const onImageDragEnter = (e: React.DragEvent) => {
@@ -349,7 +353,6 @@ export default function MenuItemAddClient() {
       menuType,
       kotEnabled,
       cost: costNum,
-      menuImage: menuImageData ?? undefined,
       status: true,
       varients:
         variantRows.length > 0
@@ -363,7 +366,7 @@ export default function MenuItemAddClient() {
 
     setSaving(true);
     try {
-      await createMenuItem(session.accessToken, payload);
+      await createMenuItem(session.accessToken, payload, menuImageFile ?? undefined);
       toast.success("Menu item created.");
       router.push("/manage-menu/list");
     } catch (err) {
@@ -533,7 +536,7 @@ export default function MenuItemAddClient() {
                 <select
                   value={variantDraftId}
                   onChange={(e) => setVariantDraftId(e.target.value)}
-                  className={sortSelectClass + " sm:min-w-[12rem] sm:flex-1"}
+                  className={sortSelectClass + " sm:min-w-48 sm:flex-1"}
                 >
                   <option value="">Select Variant</option>
                   {variants.map((v) => (
@@ -554,7 +557,7 @@ export default function MenuItemAddClient() {
                     }
                   }}
                   placeholder="Variant Price"
-                  className="sm:max-w-[10rem]"
+                  className="sm:max-w-40"
                 />
                 <Button type="button" variant="outline" size="sm" onClick={addVariantRow}>
                   Add variant
@@ -568,7 +571,7 @@ export default function MenuItemAddClient() {
                 <select
                   value={addonDraftId}
                   onChange={(e) => setAddonDraftId(e.target.value)}
-                  className={sortSelectClass + " sm:min-w-[12rem] sm:flex-1"}
+                  className={sortSelectClass + " sm:min-w-48 sm:flex-1"}
                 >
                   <option value="">Select Addons</option>
                   {addons.map((a) => (
@@ -589,7 +592,7 @@ export default function MenuItemAddClient() {
                     }
                   }}
                   placeholder="Addons Price"
-                  className="sm:max-w-[10rem]"
+                  className="sm:max-w-40"
                 />
                 <Button type="button" variant="outline" size="sm" onClick={addAddonRow}>
                   Add addon
