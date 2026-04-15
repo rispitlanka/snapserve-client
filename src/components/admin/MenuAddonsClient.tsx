@@ -1,6 +1,7 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -25,7 +26,10 @@ const emptyAddonForm: AddonFormState = { name: "" };
 type MenuAddonRow = {
   id: string;
   name: string;
+  createdAt: string;
 };
+
+type AddonSortOption = "name" | "recent";
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 
@@ -45,7 +49,8 @@ const normalizeAddons = (raw: unknown[]): MenuAddonRow[] =>
       const id = getValue(row, ["id", "addonId"]);
       if (!id) return null;
       const name = getValue(row, ["name", "addonName", "label"]) || "Unnamed";
-      return { id, name };
+      const createdAt = getValue(row, ["createdAt", "created_at", "created"]);
+      return { id, name, createdAt };
     })
     .filter((row): row is MenuAddonRow => row !== null);
 
@@ -61,6 +66,7 @@ export default function MenuAddonsClient() {
   const [addonForm, setAddonForm] = useState<AddonFormState>(emptyAddonForm);
   const [addonPage, setAddonPage] = useState(1);
   const [addonPageSize, setAddonPageSize] = useState(10);
+  const [addonSort, setAddonSort] = useState<AddonSortOption>("name");
 
   const refreshAddons = async () => {
     const session = getAuthSession();
@@ -102,11 +108,30 @@ export default function MenuAddonsClient() {
     return addons.filter((record) => normalizeText(record.name).includes(query));
   }, [addons, searchQuery]);
 
-  const pagedAddons = useClientPagedSlice(filteredAddons, addonPage, addonPageSize);
+  const sortedAddons = useMemo(() => {
+    const list = [...filteredAddons];
+    if (addonSort === "name") {
+      list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    } else {
+      list.sort((a, b) => {
+        const ta = Date.parse(a.createdAt) || 0;
+        const tb = Date.parse(b.createdAt) || 0;
+        if (tb !== ta) return tb - ta;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      });
+    }
+    return list;
+  }, [filteredAddons, addonSort]);
+
+  const pagedAddons = useClientPagedSlice(sortedAddons, addonPage, addonPageSize);
 
   useEffect(() => {
     setAddonPage(1);
   }, [searchQuery]);
+
+  useEffect(() => {
+    setAddonPage(1);
+  }, [addonSort]);
 
   useEffect(() => {
     if (pagedAddons.safePage !== addonPage) {
@@ -168,11 +193,12 @@ export default function MenuAddonsClient() {
   };
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading add-ons...</p>
-      </div>
-    );
+    return <AppLoader message="Loading add-ons..." />;
+  }
+
+  const showInitialAddonsLoader = isLoadingAddons && addons.length === 0;
+  if (showInitialAddonsLoader) {
+    return <AppLoader message="Loading add-ons..." />;
   }
 
   const isEditMode = Boolean(editingAddonId);
@@ -181,9 +207,25 @@ export default function MenuAddonsClient() {
     <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Add On</h1>
-        <Button type="button" size="sm" onClick={openAddModal}>
-          Add add-on
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {!isLoadingAddons && addons.length > 0 ? (
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <select
+                id="menu-addon-sort"
+                value={addonSort}
+                onChange={(event) => setAddonSort(event.target.value as AddonSortOption)}
+                className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+              >
+                <option value="name">Name (A–Z)</option>
+                <option value="recent">Recent (newest first)</option>
+              </select>
+            </div>
+          ) : null}
+          <Button type="button" size="sm" onClick={openAddModal}>
+            Add add-on
+          </Button>
+        </div>
       </div>
 
       <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
@@ -210,10 +252,10 @@ export default function MenuAddonsClient() {
                     Loading add-ons...
                   </td>
                 </tr>
-              ) : filteredAddons.length === 0 ? (
+              ) : sortedAddons.length === 0 ? (
                 <tr>
                   <td colSpan={2} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                    No add-ons found.
+                    {addons.length === 0 ? "No add-ons found." : "No add-ons match your search."}
                   </td>
                 </tr>
               ) : (

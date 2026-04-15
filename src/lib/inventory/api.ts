@@ -404,7 +404,10 @@ export const updateInventoryItemCurrentStock = async (
     {
       method: "PATCH",
       headers: getAuthHeaders(accessToken),
-      body: JSON.stringify({ currentStock: payload.currentStock }),
+      body: JSON.stringify({
+        currentStock: payload.currentStock,
+        ...(payload.description?.trim() ? { description: payload.description.trim() } : {}),
+      }),
     }
   );
 

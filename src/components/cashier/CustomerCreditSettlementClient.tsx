@@ -1,6 +1,7 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
@@ -184,11 +185,7 @@ export default function CustomerCreditSettlementClient() {
   }, [page, pagedCustomers.safePage]);
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading credit settlement...</p>
-      </div>
-    );
+    return <AppLoader message="Loading credit settlement..." />;
   }
 
   return (

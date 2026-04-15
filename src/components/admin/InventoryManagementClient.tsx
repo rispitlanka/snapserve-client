@@ -1,6 +1,7 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import AppLoader from "@/components/common/AppLoader";
 import MetricCard from "@/components/common/MetricCard";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
@@ -47,8 +48,13 @@ const emptyBrandForm: BrandFormState = { name: "" };
 
 const localeSort = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
 
+const createdAtTime = (value: string) => {
+  const t = new Date(value).getTime();
+  return Number.isFinite(t) ? t : 0;
+};
+
 const sortByCreatedAtDesc = <T extends { createdAt: string }>(a: T, b: T) =>
-  new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  createdAtTime(b.createdAt) - createdAtTime(a.createdAt);
 
 type NameRecentSort = "name" | "recent";
 type SubCategorySortOption = "category" | "name" | "recent";
@@ -120,6 +126,9 @@ export default function InventoryManagementClient({
   const [historyPageSize, setHistoryPageSize] = useState(10);
 
   const [itemSearchQuery, setItemSearchQuery] = useState("");
+  const [categorySearchQuery, setCategorySearchQuery] = useState("");
+  const [brandSearchQuery, setBrandSearchQuery] = useState("");
+  const [subCategorySearchQuery, setSubCategorySearchQuery] = useState("");
   const [itemSort, setItemSort] = useState<ItemSortOption>("name");
   const [categorySort, setCategorySort] = useState<NameRecentSort>("name");
   const [brandSort, setBrandSort] = useState<NameRecentSort>("name");
@@ -127,6 +136,7 @@ export default function InventoryManagementClient({
 
   const [showManualStockInput, setShowManualStockInput] = useState(false);
   const [manualStockInput, setManualStockInput] = useState("");
+  const [manualAdjustmentDescription, setManualAdjustmentDescription] = useState("");
   const [isSavingStock, setIsSavingStock] = useState(false);
 
   const getScopedAdminSession = useCallback(() => {
@@ -244,28 +254,51 @@ export default function InventoryManagementClient({
     }, {});
   }, [categories]);
 
+  const filteredCategories = useMemo(() => {
+    const q = categorySearchQuery.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => c.name.toLowerCase().includes(q));
+  }, [categories, categorySearchQuery]);
+
   const sortedCategories = useMemo(() => {
-    const list = [...categories];
+    const list = [...filteredCategories];
     if (categorySort === "name") {
       list.sort((a, b) => localeSort(a.name, b.name));
     } else {
       list.sort(sortByCreatedAtDesc);
     }
     return list;
-  }, [categories, categorySort]);
+  }, [filteredCategories, categorySort]);
+
+  const filteredBrands = useMemo(() => {
+    const q = brandSearchQuery.trim().toLowerCase();
+    if (!q) return brands;
+    return brands.filter((b) => b.name.toLowerCase().includes(q));
+  }, [brands, brandSearchQuery]);
 
   const sortedBrands = useMemo(() => {
-    const list = [...brands];
+    const list = [...filteredBrands];
     if (brandSort === "name") {
       list.sort((a, b) => localeSort(a.name, b.name));
     } else {
       list.sort(sortByCreatedAtDesc);
     }
     return list;
-  }, [brands, brandSort]);
+  }, [filteredBrands, brandSort]);
+
+  const filteredSubCategories = useMemo(() => {
+    const q = subCategorySearchQuery.trim().toLowerCase();
+    if (!q) return subCategories;
+    const categoryLabel = (sub: InventorySubCategory) =>
+      sub.category?.name ?? categoryNameById[sub.categoryId] ?? "";
+    return subCategories.filter((sub) => {
+      const hay = `${sub.name} ${categoryLabel(sub)}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [subCategories, subCategorySearchQuery, categoryNameById]);
 
   const sortedSubCategories = useMemo(() => {
-    const list = [...subCategories];
+    const list = [...filteredSubCategories];
     const categoryLabel = (sub: InventorySubCategory) =>
       sub.category?.name ?? categoryNameById[sub.categoryId] ?? "";
 
@@ -281,7 +314,7 @@ export default function InventoryManagementClient({
       list.sort(sortByCreatedAtDesc);
     }
     return list;
-  }, [subCategories, subCategorySort, categoryNameById]);
+  }, [filteredSubCategories, subCategorySort, categoryNameById]);
 
   const filteredItems = useMemo(() => {
     const q = itemSearchQuery.trim().toLowerCase();
@@ -388,12 +421,24 @@ export default function InventoryManagementClient({
   }, [categorySort]);
 
   useEffect(() => {
+    setCategoryPage(1);
+  }, [categorySearchQuery]);
+
+  useEffect(() => {
     setBrandPage(1);
   }, [brandSort]);
 
   useEffect(() => {
+    setBrandPage(1);
+  }, [brandSearchQuery]);
+
+  useEffect(() => {
     setSubCategoryPage(1);
   }, [subCategorySort]);
+
+  useEffect(() => {
+    setSubCategoryPage(1);
+  }, [subCategorySearchQuery]);
 
   const renderEmptyState = (message: string) => (
     <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
@@ -452,6 +497,7 @@ export default function InventoryManagementClient({
     setIsItemDetailModalOpen(false);
     setShowManualStockInput(false);
     setManualStockInput("");
+    setManualAdjustmentDescription("");
   };
 
   const handleToggleManualAdjustment = () => {
@@ -459,6 +505,8 @@ export default function InventoryManagementClient({
       const next = !prev;
       if (next && selectedItem) {
         setManualStockInput(selectedItem.currentStock);
+      } else {
+        setManualAdjustmentDescription("");
       }
       return next;
     });
@@ -468,8 +516,13 @@ export default function InventoryManagementClient({
     if (!selectedItemId || !selectedItem) return;
 
     const parsed = Number(manualStockInput);
+    const trimmedDescription = manualAdjustmentDescription.trim();
     if (Number.isNaN(parsed) || parsed < 0) {
       toast.error("Enter a valid stock amount (0 or greater).");
+      return;
+    }
+    if (!trimmedDescription) {
+      toast.error("Please enter a reason for this manual stock adjustment.");
       return;
     }
 
@@ -480,6 +533,7 @@ export default function InventoryManagementClient({
     try {
       const updated = await updateInventoryItemCurrentStock(session.accessToken, selectedItemId, {
         currentStock: parsed,
+        description: trimmedDescription,
       });
       setSelectedItem(updated);
       setItems((prev) =>
@@ -489,6 +543,7 @@ export default function InventoryManagementClient({
       setItemHistory(history);
       toast.success("Stock updated.");
       setShowManualStockInput(false);
+      setManualAdjustmentDescription("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update stock.");
     } finally {
@@ -606,11 +661,19 @@ export default function InventoryManagementClient({
 
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading inventory dashboard...</p>
-      </div>
-    );
+    return <AppLoader message="Loading inventory dashboard..." />;
+  }
+
+  const showInitialInventorySectionLoader =
+    section !== "overview" &&
+    isLoading &&
+    categories.length === 0 &&
+    subCategories.length === 0 &&
+    brands.length === 0 &&
+    items.length === 0;
+
+  if (showInitialInventorySectionLoader) {
+    return <AppLoader message="Loading inventory..." />;
   }
 
   const sectionHeading =
@@ -781,34 +844,52 @@ export default function InventoryManagementClient({
             renderEmptyState("No categories found.")
           ) : (
             <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-              <Table>
-                <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
-                  <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <TableCell isHeader className="px-4 py-3">Name</TableCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {categoryPaged.slice.map((category) => (
-                    <TableRow key={category.id} className="bg-white dark:bg-transparent">
-                      <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">{category.name}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <ClientTablePagination
-                page={categoryPaged.safePage}
-                totalPages={categoryPaged.totalPages}
-                totalItems={categoryPaged.total}
-                pageSize={categoryPageSize}
-                rangeFrom={categoryPaged.rangeFrom}
-                rangeTo={categoryPaged.rangeTo}
-                onPageChange={setCategoryPage}
-                onPageSizeChange={(size) => {
-                  setCategoryPageSize(size);
-                  setCategoryPage(1);
-                }}
-                disabled={isLoading}
-              />
+              <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+                <Input
+                  id="inventory-categories-search"
+                  type="text"
+                  value={categorySearchQuery}
+                  onChange={(event) => setCategorySearchQuery(event.target.value)}
+                  placeholder="Search by name..."
+                  className="h-10! md:max-w-sm"
+                />
+              </div>
+              {sortedCategories.length === 0 ? (
+                <div className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                  No categories match your search.
+                </div>
+              ) : (
+                <>
+                  <Table>
+                    <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
+                      <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        <TableCell isHeader className="px-4 py-3">Name</TableCell>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {categoryPaged.slice.map((category) => (
+                        <TableRow key={category.id} className="bg-white dark:bg-transparent">
+                          <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">{category.name}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <ClientTablePagination
+                    page={categoryPaged.safePage}
+                    totalPages={categoryPaged.totalPages}
+                    totalItems={categoryPaged.total}
+                    pageSize={categoryPageSize}
+                    rangeFrom={categoryPaged.rangeFrom}
+                    rangeTo={categoryPaged.rangeTo}
+                    onPageChange={setCategoryPage}
+                    onPageSizeChange={(size) => {
+                      setCategoryPageSize(size);
+                      setCategoryPage(1);
+                    }}
+                    disabled={isLoading}
+                  />
+                </>
+              )}
             </div>
           )}
         </div>
@@ -822,38 +903,56 @@ export default function InventoryManagementClient({
             renderEmptyState("No sub-categories found.")
           ) : (
             <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-              <Table>
-                <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
-                  <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <TableCell isHeader className="px-4 py-3">Name</TableCell>
-                    <TableCell isHeader className="px-4 py-3">Category</TableCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {subCategoryPaged.slice.map((subCategory) => (
-                    <TableRow key={subCategory.id} className="bg-white dark:bg-transparent">
-                      <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">{subCategory.name}</TableCell>
-                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {subCategory.category?.name ?? categoryNameById[subCategory.categoryId] ?? "-"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <ClientTablePagination
-                page={subCategoryPaged.safePage}
-                totalPages={subCategoryPaged.totalPages}
-                totalItems={subCategoryPaged.total}
-                pageSize={subCategoryPageSize}
-                rangeFrom={subCategoryPaged.rangeFrom}
-                rangeTo={subCategoryPaged.rangeTo}
-                onPageChange={setSubCategoryPage}
-                onPageSizeChange={(size) => {
-                  setSubCategoryPageSize(size);
-                  setSubCategoryPage(1);
-                }}
-                disabled={isLoading}
-              />
+              <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+                <Input
+                  id="inventory-subcategories-search"
+                  type="text"
+                  value={subCategorySearchQuery}
+                  onChange={(event) => setSubCategorySearchQuery(event.target.value)}
+                  placeholder="Search by name or category..."
+                  className="h-10! md:max-w-sm"
+                />
+              </div>
+              {sortedSubCategories.length === 0 ? (
+                <div className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                  No sub-categories match your search.
+                </div>
+              ) : (
+                <>
+                  <Table>
+                    <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
+                      <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        <TableCell isHeader className="px-4 py-3">Name</TableCell>
+                        <TableCell isHeader className="px-4 py-3">Category</TableCell>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {subCategoryPaged.slice.map((subCategory) => (
+                        <TableRow key={subCategory.id} className="bg-white dark:bg-transparent">
+                          <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">{subCategory.name}</TableCell>
+                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                            {subCategory.category?.name ?? categoryNameById[subCategory.categoryId] ?? "-"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <ClientTablePagination
+                    page={subCategoryPaged.safePage}
+                    totalPages={subCategoryPaged.totalPages}
+                    totalItems={subCategoryPaged.total}
+                    pageSize={subCategoryPageSize}
+                    rangeFrom={subCategoryPaged.rangeFrom}
+                    rangeTo={subCategoryPaged.rangeTo}
+                    onPageChange={setSubCategoryPage}
+                    onPageSizeChange={(size) => {
+                      setSubCategoryPageSize(size);
+                      setSubCategoryPage(1);
+                    }}
+                    disabled={isLoading}
+                  />
+                </>
+              )}
             </div>
           )}
         </div>
@@ -867,34 +966,52 @@ export default function InventoryManagementClient({
             renderEmptyState("No brands found.")
           ) : (
             <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-              <Table>
-                <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
-                  <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <TableCell isHeader className="px-4 py-3">Name</TableCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {brandPaged.slice.map((brand) => (
-                    <TableRow key={brand.id} className="bg-white dark:bg-transparent">
-                      <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">{brand.name}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <ClientTablePagination
-                page={brandPaged.safePage}
-                totalPages={brandPaged.totalPages}
-                totalItems={brandPaged.total}
-                pageSize={brandPageSize}
-                rangeFrom={brandPaged.rangeFrom}
-                rangeTo={brandPaged.rangeTo}
-                onPageChange={setBrandPage}
-                onPageSizeChange={(size) => {
-                  setBrandPageSize(size);
-                  setBrandPage(1);
-                }}
-                disabled={isLoading}
-              />
+              <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+                <Input
+                  id="inventory-brands-search"
+                  type="text"
+                  value={brandSearchQuery}
+                  onChange={(event) => setBrandSearchQuery(event.target.value)}
+                  placeholder="Search by name..."
+                  className="h-10! md:max-w-sm"
+                />
+              </div>
+              {sortedBrands.length === 0 ? (
+                <div className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                  No brands match your search.
+                </div>
+              ) : (
+                <>
+                  <Table>
+                    <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
+                      <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        <TableCell isHeader className="px-4 py-3">Name</TableCell>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {brandPaged.slice.map((brand) => (
+                        <TableRow key={brand.id} className="bg-white dark:bg-transparent">
+                          <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">{brand.name}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <ClientTablePagination
+                    page={brandPaged.safePage}
+                    totalPages={brandPaged.totalPages}
+                    totalItems={brandPaged.total}
+                    pageSize={brandPageSize}
+                    rangeFrom={brandPaged.rangeFrom}
+                    rangeTo={brandPaged.rangeTo}
+                    onPageChange={setBrandPage}
+                    onPageSizeChange={(size) => {
+                      setBrandPageSize(size);
+                      setBrandPage(1);
+                    }}
+                    disabled={isLoading}
+                  />
+                </>
+              )}
             </div>
           )}
         </div>
@@ -1108,6 +1225,16 @@ export default function InventoryManagementClient({
                   placeholder={String(selectedItem.currentStock)}
                 />
               </div>
+              <div className="flex-[1.4]">
+                <Label htmlFor="manual-stock-description">Reason for manual adjustment</Label>
+                <Input
+                  id="manual-stock-description"
+                  type="text"
+                  value={manualAdjustmentDescription}
+                  onChange={(e) => setManualAdjustmentDescription(e.target.value)}
+                  placeholder="e.g., Physical recount mismatch / damaged stock"
+                />
+              </div>
               <div className="flex gap-2">
                 <Button
                   type="button"
@@ -1121,7 +1248,10 @@ export default function InventoryManagementClient({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setShowManualStockInput(false)}
+                  onClick={() => {
+                    setShowManualStockInput(false);
+                    setManualAdjustmentDescription("");
+                  }}
                   disabled={isSavingStock}
                 >
                   Cancel

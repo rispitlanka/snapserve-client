@@ -1,6 +1,7 @@
 "use client";
 
 import Input from "@/components/form/input/InputField";
+import AppLoader from "@/components/common/AppLoader";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -373,11 +374,7 @@ export default function MenuItemAddClient() {
   };
 
   if (!ready) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p>
-      </div>
-    );
+    return <AppLoader message="Loading menu item form..." />;
   }
 
   return (

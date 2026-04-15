@@ -1,0 +1,621 @@
+"use client";
+
+import ClientTablePagination from "@/components/common/ClientTablePagination";
+import AppLoader from "@/components/common/AppLoader";
+import Label from "@/components/form/Label";
+import Input from "@/components/form/input/InputField";
+import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
+import {
+  createExpense,
+  deleteExpense,
+  listExpenses,
+  updateExpense,
+  type Expense,
+} from "@/lib/expenses";
+import { formatDateTimeForDisplay } from "@/lib/format";
+import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+
+type ExpenseSortOption = "recent" | "oldest" | "payee" | "amount_high" | "amount_low";
+
+type ExpenseFormState = {
+  expenseDate: string;
+  refNo: string;
+  payeeName: string;
+  description: string;
+  category: string;
+  paymentMethod: string;
+  amount: string;
+};
+
+const emptyExpenseForm: ExpenseFormState = {
+  expenseDate: "",
+  refNo: "",
+  payeeName: "",
+  description: "",
+  category: "OTHER",
+  paymentMethod: "CASH",
+  amount: "",
+};
+
+const EXPENSE_CATEGORIES = [
+  "CLEANING",
+  "RENT",
+  "UTILITIES",
+  "SALARY",
+  "TRANSPORT",
+  "MAINTENANCE",
+  "MARKETING",
+  "OTHER",
+] as const;
+
+const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "GCASH", "MAYA", "CHEQUE", "CREDIT"] as const;
+
+const normalizeText = (value: string) => value.trim().toLowerCase();
+
+const getField = (record: Record<string, unknown>, keys: string[]) => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return "";
+};
+
+const getAmount = (record: Record<string, unknown>) => {
+  const value = getField(record, ["amount"]);
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const formatMoney = (raw: unknown) => {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return "0.00";
+  return parsed.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+
+const toDateInputValue = (raw: string) => {
+  if (!raw.trim()) return "";
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "";
+  const year = parsed.getUTCFullYear();
+  const month = String(parsed.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const toIsoFromDateInput = (value: string) => {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  const parsed = new Date(`${trimmed}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toISOString();
+};
+
+export default function ExpensesClient() {
+  const router = useRouter();
+  const [sessionReady, setSessionReady] = useState(false);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [isLoadingExpenses, setIsLoadingExpenses] = useState(false);
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortOption, setSortOption] = useState<ExpenseSortOption>("recent");
+  const [expensePage, setExpensePage] = useState(1);
+  const [expensePageSize, setExpensePageSize] = useState(10);
+
+  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
+  const [expenseForm, setExpenseForm] = useState<ExpenseFormState>(emptyExpenseForm);
+
+  const refreshExpenses = async () => {
+    const session = getAuthSession();
+    if (!session) return;
+    setIsLoadingExpenses(true);
+    try {
+      setExpenses(await listExpenses(session.accessToken));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to load expenses.");
+    } finally {
+      setIsLoadingExpenses(false);
+    }
+  };
+
+  useEffect(() => {
+    const initialize = async () => {
+      const session = getAuthSession();
+      if (!session) {
+        router.replace("/signin");
+        return;
+      }
+
+      if (session.user.role !== "admin") {
+        router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
+        return;
+      }
+
+      setSessionReady(true);
+      await refreshExpenses();
+    };
+
+    void initialize();
+  }, [router]);
+
+  const filteredExpenses = useMemo(() => {
+    const query = normalizeText(searchQuery);
+    if (!query) return expenses;
+
+    return expenses.filter((expense) => {
+      const row = expense as Record<string, unknown>;
+      const dateRaw = getField(row, ["expenseDate", "expense_date", "createdAt", "created_at"]);
+      const dateDisplay = formatDateTimeForDisplay(dateRaw);
+      const searchable = [
+        dateRaw,
+        dateDisplay,
+        getField(row, ["refNo", "ref_no", "reference"]),
+        getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]),
+        getField(row, ["description", "notes", "note"]),
+        getField(row, ["category"]),
+        getField(row, ["paymentMethod", "payment_method"]),
+        formatMoney(getField(row, ["amount"])),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return searchable.includes(query);
+    });
+  }, [expenses, searchQuery]);
+
+  const sortedExpenses = useMemo(() => {
+    const list = [...filteredExpenses];
+
+    if (sortOption === "recent") {
+      list.sort((a, b) => {
+        const ta = Date.parse(getField(a as Record<string, unknown>, ["expenseDate", "expense_date", "createdAt", "created_at"])) || 0;
+        const tb = Date.parse(getField(b as Record<string, unknown>, ["expenseDate", "expense_date", "createdAt", "created_at"])) || 0;
+        return tb - ta;
+      });
+    } else if (sortOption === "oldest") {
+      list.sort((a, b) => {
+        const ta = Date.parse(getField(a as Record<string, unknown>, ["expenseDate", "expense_date", "createdAt", "created_at"])) || 0;
+        const tb = Date.parse(getField(b as Record<string, unknown>, ["expenseDate", "expense_date", "createdAt", "created_at"])) || 0;
+        return ta - tb;
+      });
+    } else if (sortOption === "payee") {
+      list.sort((a, b) => {
+        const pa = getField(a as Record<string, unknown>, ["payeeName", "payee_name", "vendorName", "vendor_name"]);
+        const pb = getField(b as Record<string, unknown>, ["payeeName", "payee_name", "vendorName", "vendor_name"]);
+        return pa.localeCompare(pb, undefined, { sensitivity: "base" });
+      });
+    } else if (sortOption === "amount_high") {
+      list.sort((a, b) => getAmount(b as Record<string, unknown>) - getAmount(a as Record<string, unknown>));
+    } else {
+      list.sort((a, b) => getAmount(a as Record<string, unknown>) - getAmount(b as Record<string, unknown>));
+    }
+
+    return list;
+  }, [filteredExpenses, sortOption]);
+
+  const pagedExpenses = useClientPagedSlice(sortedExpenses, expensePage, expensePageSize);
+
+  useEffect(() => {
+    setExpensePage(1);
+  }, [searchQuery, sortOption]);
+
+  useEffect(() => {
+    if (pagedExpenses.safePage !== expensePage) {
+      setExpensePage(pagedExpenses.safePage);
+    }
+  }, [expensePage, pagedExpenses.safePage]);
+
+  const openAddExpenseModal = () => {
+    setEditingExpenseId(null);
+    setExpenseForm({
+      ...emptyExpenseForm,
+      expenseDate: toDateInputValue(new Date().toISOString()),
+    });
+    setIsExpenseModalOpen(true);
+  };
+
+  const openEditExpenseModal = (expense: Expense) => {
+    const row = expense as Record<string, unknown>;
+    setEditingExpenseId(expense.id);
+    setExpenseForm({
+      expenseDate: toDateInputValue(
+        getField(row, ["expenseDate", "expense_date", "createdAt", "created_at"])
+      ),
+      refNo: getField(row, ["refNo", "ref_no", "reference"]),
+      payeeName: getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]),
+      description: getField(row, ["description", "notes", "note"]),
+      category: getField(row, ["category"]) || "OTHER",
+      paymentMethod: getField(row, ["paymentMethod", "payment_method"]) || "CASH",
+      amount: getField(row, ["amount"]),
+    });
+    setIsExpenseModalOpen(true);
+  };
+
+  const closeExpenseModal = () => {
+    setIsExpenseModalOpen(false);
+    setEditingExpenseId(null);
+    setExpenseForm(emptyExpenseForm);
+  };
+
+  const handleExpenseSave = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const expenseDate = toIsoFromDateInput(expenseForm.expenseDate);
+    const refNo = expenseForm.refNo.trim();
+    const payeeName = expenseForm.payeeName.trim();
+    const description = expenseForm.description.trim();
+    const category = expenseForm.category.trim() || "OTHER";
+    const paymentMethod = expenseForm.paymentMethod.trim() || "CASH";
+    const amount = Number(expenseForm.amount);
+
+    if (!expenseDate) {
+      toast.error("Expense date is required.");
+      return;
+    }
+    if (!refNo) {
+      toast.error("Reference no. is required.");
+      return;
+    }
+    if (!payeeName) {
+      toast.error("Payee name is required.");
+      return;
+    }
+    if (!description) {
+      toast.error("Description is required.");
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error("Amount must be greater than zero.");
+      return;
+    }
+
+    const session = getAuthSession();
+    if (!session) {
+      toast.error("Session not found. Please sign in again.");
+      return;
+    }
+
+    setIsSavingExpense(true);
+    try {
+      const payload = {
+        expenseDate,
+        refNo,
+        payeeName,
+        description,
+        category,
+        paymentMethod,
+        amount,
+      };
+
+      if (editingExpenseId) {
+        await updateExpense(session.accessToken, editingExpenseId, payload);
+        toast.success("Expense updated.");
+      } else {
+        await createExpense(session.accessToken, payload);
+        toast.success("Expense created.");
+      }
+
+      closeExpenseModal();
+      await refreshExpenses();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save expense.");
+    } finally {
+      setIsSavingExpense(false);
+    }
+  };
+
+  const handleDeleteExpense = async (expenseId: string) => {
+    if (!window.confirm("Delete this expense?")) return;
+
+    const session = getAuthSession();
+    if (!session) {
+      toast.error("Session not found. Please sign in again.");
+      return;
+    }
+
+    setDeletingExpenseId(expenseId);
+    try {
+      await deleteExpense(session.accessToken, expenseId);
+      setExpenses((prev) => prev.filter((row) => row.id !== expenseId));
+      toast.success("Expense deleted.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to delete expense.");
+    } finally {
+      setDeletingExpenseId(null);
+    }
+  };
+
+  if (!sessionReady) {
+    return <AppLoader message="Loading expenses..." />;
+  }
+
+  const showInitialExpensesLoader = isLoadingExpenses && expenses.length === 0;
+  if (showInitialExpensesLoader) {
+    return <AppLoader message="Loading expenses..." />;
+  }
+
+  const isEditMode = Boolean(editingExpenseId);
+
+  return (
+    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <h1 className="min-w-0 shrink-0 text-2xl font-semibold text-gray-800 dark:text-white/90">
+          View Expenses
+        </h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+          {!isLoadingExpenses && expenses.length > 0 ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <select
+                id="expenses-sort"
+                value={sortOption}
+                onChange={(event) => setSortOption(event.target.value as ExpenseSortOption)}
+                className="h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+              >
+                <option value="recent">Date (newest first)</option>
+                <option value="oldest">Date (oldest first)</option>
+                <option value="payee">Payee (A-Z)</option>
+                <option value="amount_high">Amount (high to low)</option>
+                <option value="amount_low">Amount (low to high)</option>
+              </select>
+            </div>
+          ) : null}
+          <Button type="button" size="sm" onClick={openAddExpenseModal}>
+            Add Expense
+          </Button>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+        {!isLoadingExpenses && expenses.length > 0 ? (
+          <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+            <Input
+              id="expenses-search"
+              type="text"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search date, ref, payee, description, category, payment, amount..."
+              className="h-10! md:max-w-sm"
+            />
+          </div>
+        ) : null}
+
+        <div className="overflow-x-auto">
+          <Table className="divide-y divide-gray-200 dark:divide-gray-700">
+            <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
+              <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                <TableCell isHeader className="px-4 py-3">Date</TableCell>
+                <TableCell isHeader className="px-4 py-3">Ref</TableCell>
+                <TableCell isHeader className="px-4 py-3">Payee</TableCell>
+                <TableCell isHeader className="px-4 py-3">Category</TableCell>
+                <TableCell isHeader className="px-4 py-3">Payment</TableCell>
+                <TableCell isHeader className="px-4 py-3 text-right">Amount</TableCell>
+                <TableCell isHeader className="px-4 py-3 text-right">Action</TableCell>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+              {isLoadingExpenses ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                    Loading expenses...
+                  </TableCell>
+                </TableRow>
+              ) : expenses.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                    No expenses yet.
+                  </TableCell>
+                </TableRow>
+              ) : sortedExpenses.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                    No expenses match your search.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                pagedExpenses.slice.map((expense) => {
+                  const row = expense as Record<string, unknown>;
+                  return (
+                    <TableRow key={expense.id} className="bg-white dark:bg-transparent">
+                      <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">
+                        {formatDateTimeForDisplay(
+                          getField(row, ["expenseDate", "expense_date", "createdAt", "created_at"])
+                        )}
+                      </TableCell>
+                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        {getField(row, ["refNo", "ref_no", "reference"]) || "—"}
+                      </TableCell>
+                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        {getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]) || "—"}
+                      </TableCell>
+                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        {getField(row, ["category"]) || "—"}
+                      </TableCell>
+                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        {getField(row, ["paymentMethod", "payment_method"]) || "—"}
+                      </TableCell>
+                      <TableCell className="px-4 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                        {formatMoney(getField(row, ["amount"]))}
+                      </TableCell>
+                      <TableCell className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditExpenseModal(expense)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleDeleteExpense(expense.id)}
+                            disabled={deletingExpenseId === expense.id}
+                          >
+                            {deletingExpenseId === expense.id ? "Deleting..." : "Delete"}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {!isLoadingExpenses && expenses.length > 0 && sortedExpenses.length > 0 ? (
+          <ClientTablePagination
+            page={pagedExpenses.safePage}
+            totalPages={pagedExpenses.totalPages}
+            totalItems={pagedExpenses.total}
+            pageSize={expensePageSize}
+            rangeFrom={pagedExpenses.rangeFrom}
+            rangeTo={pagedExpenses.rangeTo}
+            onPageChange={setExpensePage}
+            onPageSizeChange={(size) => {
+              setExpensePageSize(size);
+              setExpensePage(1);
+            }}
+            disabled={isLoadingExpenses}
+          />
+        ) : null}
+      </div>
+
+      <Modal isOpen={isExpenseModalOpen} onClose={closeExpenseModal} className="max-w-2xl p-4 sm:p-6">
+        <div className="space-y-5">
+          <div>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              {isEditMode ? "Update Expense" : "Add Expense"}
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {isEditMode
+                ? "Update expense details for this record."
+                : "Create a new expense record for your restaurant."}
+            </p>
+          </div>
+
+          <form className="space-y-4" onSubmit={handleExpenseSave}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="expense-date">Expense Date</Label>
+                <Input
+                  id="expense-date"
+                  type="date"
+                  value={expenseForm.expenseDate}
+                  onChange={(event) =>
+                    setExpenseForm((current) => ({ ...current, expenseDate: event.target.value }))
+                  }
+                />
+              </div>
+              <div>
+                <Label htmlFor="expense-ref">Reference No.</Label>
+                <Input
+                  id="expense-ref"
+                  type="text"
+                  value={expenseForm.refNo}
+                  onChange={(event) => setExpenseForm((current) => ({ ...current, refNo: event.target.value }))}
+                  placeholder="EXP-2026-001"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="expense-payee">Payee Name</Label>
+                <Input
+                  id="expense-payee"
+                  type="text"
+                  value={expenseForm.payeeName}
+                  onChange={(event) =>
+                    setExpenseForm((current) => ({ ...current, payeeName: event.target.value }))
+                  }
+                  placeholder="ABC Supplies"
+                />
+              </div>
+              <div>
+                <Label htmlFor="expense-amount">Amount</Label>
+                <Input
+                  id="expense-amount"
+                  type="number"
+                  min="0"
+                  step={0.01}
+                  value={expenseForm.amount}
+                  onChange={(event) => setExpenseForm((current) => ({ ...current, amount: event.target.value }))}
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="expense-description">Description</Label>
+              <Input
+                id="expense-description"
+                type="text"
+                value={expenseForm.description}
+                onChange={(event) =>
+                  setExpenseForm((current) => ({ ...current, description: event.target.value }))
+                }
+                placeholder="Monthly cleaning service"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="expense-category">Category</Label>
+                <select
+                  id="expense-category"
+                  value={expenseForm.category}
+                  onChange={(event) => setExpenseForm((current) => ({ ...current, category: event.target.value }))}
+                  className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                >
+                  {EXPENSE_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label htmlFor="expense-payment">Payment Method</Label>
+                <select
+                  id="expense-payment"
+                  value={expenseForm.paymentMethod}
+                  onChange={(event) =>
+                    setExpenseForm((current) => ({ ...current, paymentMethod: event.target.value }))
+                  }
+                  className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                >
+                  {PAYMENT_METHODS.map((method) => (
+                    <option key={method} value={method}>
+                      {method}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={closeExpenseModal}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={isSavingExpense}>
+                {isSavingExpense ? "Saving..." : isEditMode ? "Update Expense" : "Save Expense"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </Modal>
+    </section>
+  );
+}

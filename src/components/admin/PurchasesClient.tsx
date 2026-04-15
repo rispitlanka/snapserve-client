@@ -3,6 +3,7 @@
 import PurchaseInvoiceUI, {
   type PurchaseInvoiceSubmitPayload,
 } from "@/components/admin/PurchaseInvoiceUI";
+import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
@@ -36,6 +37,10 @@ const PAYMENT_METHODS = ["CASH", "CREDIT", "CARD", "BANK_TRANSFER"] as const;
 
 const invoiceSelectClass =
   "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+
+/** Matches inventory / staff header sort controls */
+const summaryHeaderSortClass =
+  "h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
 const invoiceFieldWrap = "flex flex-col gap-1.5";
 
@@ -112,6 +117,24 @@ type PurchasesClientProps = {
   section: PurchasesSection;
 };
 
+type PurchaseSummarySort = "recent" | "oldest" | "supplier" | "subtotal_high" | "subtotal_low";
+
+function purchaseRowDateTs(r: Record<string, unknown>): number {
+  const s = getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"]).trim();
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? t : 0;
+}
+
+function purchaseRowSubtotal(r: Record<string, unknown>): number {
+  const v = r.subTotal ?? r.sub_total ?? r.total;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+}
+
 export default function PurchasesClient({ section }: PurchasesClientProps) {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
@@ -126,6 +149,8 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   const [purchasePage, setPurchasePage] = useState(1);
   const [purchasePageSize, setPurchasePageSize] = useState(10);
+  const [purchaseSearchQuery, setPurchaseSearchQuery] = useState("");
+  const [purchaseSort, setPurchaseSort] = useState<PurchaseSummarySort>("recent");
 
   const [submittingPurchase, setSubmittingPurchase] = useState(false);
 
@@ -215,11 +240,73 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     return m;
   }, [suppliers]);
 
-  const purchasePaged = useClientPagedSlice(purchases, purchasePage, purchasePageSize);
+  const purchasesFiltered = useMemo(() => {
+    const q = purchaseSearchQuery.trim().toLowerCase();
+    if (!q) return purchases;
+    return purchases.filter((p) => {
+      const r = p as Record<string, unknown>;
+      const dateRaw = getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"]);
+      const supplier = resolveSupplierDisplay(r, supplierNameById);
+      const hay = [
+        dateRaw,
+        formatDateTimeForDisplay(dateRaw),
+        getField(r, ["refNo", "ref_no", "reference"]),
+        supplier,
+        getField(r, ["paymentMethod", "payment_method"]),
+        humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"])),
+        formatMoney(r.subTotal ?? r.sub_total ?? r.total),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [purchases, purchaseSearchQuery, supplierNameById]);
+
+  const purchasesSorted = useMemo(() => {
+    const list = [...purchasesFiltered];
+    if (purchaseSort === "recent") {
+      list.sort(
+        (a, b) =>
+          purchaseRowDateTs(b as Record<string, unknown>) - purchaseRowDateTs(a as Record<string, unknown>)
+      );
+    } else if (purchaseSort === "oldest") {
+      list.sort(
+        (a, b) =>
+          purchaseRowDateTs(a as Record<string, unknown>) - purchaseRowDateTs(b as Record<string, unknown>)
+      );
+    } else if (purchaseSort === "supplier") {
+      list.sort((a, b) => {
+        const ra = a as Record<string, unknown>;
+        const rb = b as Record<string, unknown>;
+        return resolveSupplierDisplay(ra, supplierNameById).localeCompare(
+          resolveSupplierDisplay(rb, supplierNameById),
+          undefined,
+          { sensitivity: "base" }
+        );
+      });
+    } else if (purchaseSort === "subtotal_high") {
+      list.sort(
+        (a, b) =>
+          purchaseRowSubtotal(b as Record<string, unknown>) - purchaseRowSubtotal(a as Record<string, unknown>)
+      );
+    } else {
+      list.sort(
+        (a, b) =>
+          purchaseRowSubtotal(a as Record<string, unknown>) - purchaseRowSubtotal(b as Record<string, unknown>)
+      );
+    }
+    return list;
+  }, [purchasesFiltered, purchaseSort, supplierNameById]);
+
+  const purchasePaged = useClientPagedSlice(purchasesSorted, purchasePage, purchasePageSize);
 
   useEffect(() => {
     if (purchasePaged.safePage !== purchasePage) setPurchasePage(purchasePaged.safePage);
   }, [purchasePaged.safePage, purchasePage]);
+
+  useEffect(() => {
+    setPurchasePage(1);
+  }, [purchaseSearchQuery, purchaseSort]);
 
   const resolveInventoryItemId = (itemName: string) => {
     const normalized = itemName.trim().toLowerCase();
@@ -325,11 +412,25 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const settlementMethods = PAYMENT_METHODS.filter((m) => m !== "CREDIT");
 
   if (!sessionReady) {
-    return (
-      <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p>
-      </section>
-    );
+    return <AppLoader message="Loading purchases..." />;
+  }
+
+  const showInitialPurchasesLoader =
+    (section === "summary" || section === "settlement") &&
+    purchasesLoading &&
+    purchases.length === 0;
+  const showInitialInvoiceLoader =
+    section === "invoice" &&
+    depsLoading &&
+    suppliers.length === 0 &&
+    inventoryItems.length === 0;
+
+  if (showInitialPurchasesLoader) {
+    return <AppLoader message="Loading purchases..." />;
+  }
+
+  if (showInitialInvoiceLoader) {
+    return <AppLoader message="Loading suppliers and inventory..." />;
   }
 
   return (
@@ -339,6 +440,23 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
           {titles[section]}
         </h1>
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-4 lg:min-w-0 lg:flex-1">
+          {section === "summary" && !purchasesLoading && purchases.length > 0 ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <select
+                id="purchases-summary-sort"
+                value={purchaseSort}
+                onChange={(e) => setPurchaseSort(e.target.value as PurchaseSummarySort)}
+                className={summaryHeaderSortClass}
+              >
+                <option value="recent">Date (newest first)</option>
+                <option value="oldest">Date (oldest first)</option>
+                <option value="supplier">Supplier (A–Z)</option>
+                <option value="subtotal_high">Subtotal (high to low)</option>
+                <option value="subtotal_low">Subtotal (low to high)</option>
+              </select>
+            </div>
+          ) : null}
           {section === "settlement" ? (
             <Button
               type="submit"
@@ -356,74 +474,97 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       {section === "summary" ? (
         <div className="space-y-4">
           <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-            <Table>
-              <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
-                <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <TableCell isHeader className="px-4 py-3">
-                    Date
-                  </TableCell>
-                  <TableCell isHeader className="px-4 py-3">
-                    Ref
-                  </TableCell>
-                  <TableCell isHeader className="px-4 py-3">
-                    Supplier
-                  </TableCell>
-                  <TableCell isHeader className="px-4 py-3">
-                    Payment
-                  </TableCell>
-                  <TableCell isHeader className="px-4 py-3">
-                    Status
-                  </TableCell>
-                  <TableCell isHeader className="px-4 py-3 text-right">
-                    Subtotal
-                  </TableCell>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {purchasesLoading ? (
-                  <TableRow>
-                    <td colSpan={6} className="px-4 py-8 text-sm text-gray-500">
-                      Loading purchases...
-                    </td>
-                  </TableRow>
-                ) : purchases.length === 0 ? (
-                  <TableRow>
-                    <td colSpan={6} className="px-4 py-8 text-sm text-gray-500">
-                      No purchases yet.
-                    </td>
-                  </TableRow>
-                ) : (
-                  purchasePaged.slice.map((row) => {
-                    const r = row as Record<string, unknown>;
-                    return (
-                      <TableRow key={row.id} className="bg-white dark:bg-transparent">
-                        <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">
-                          {formatDateTimeForDisplay(
-                            getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"])
-                          )}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {getField(r, ["refNo", "ref_no", "reference"])}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {resolveSupplierDisplay(r, supplierNameById)}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {getField(r, ["paymentMethod", "payment_method"])}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}
-                        </TableCell>
-                        <TableCell className="px-4 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
-                          {formatMoney(r.subTotal ?? r.sub_total ?? r.total)}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
             {!purchasesLoading && purchases.length > 0 ? (
+              <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+                <Input
+                  id="purchases-summary-search"
+                  type="text"
+                  value={purchaseSearchQuery}
+                  onChange={(e) => setPurchaseSearchQuery(e.target.value)}
+                  placeholder="Search date, ref, supplier, payment, status, amount..."
+                  className="h-10! md:max-w-sm"
+                />
+              </div>
+            ) : null}
+            <div className="overflow-x-auto">
+              <Table className="divide-y divide-gray-200 dark:divide-gray-700">
+                <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
+                  <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    <TableCell isHeader className="px-4 py-3">
+                      Date
+                    </TableCell>
+                    <TableCell isHeader className="px-4 py-3">
+                      Ref
+                    </TableCell>
+                    <TableCell isHeader className="px-4 py-3">
+                      Supplier
+                    </TableCell>
+                    <TableCell isHeader className="px-4 py-3">
+                      Payment
+                    </TableCell>
+                    <TableCell isHeader className="px-4 py-3">
+                      Status
+                    </TableCell>
+                    <TableCell isHeader className="px-4 py-3 text-right">
+                      Subtotal
+                    </TableCell>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {purchasesLoading ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={6}
+                        className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400"
+                      >
+                        Loading purchases...
+                      </TableCell>
+                    </TableRow>
+                  ) : purchases.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                        No purchases yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : purchasesSorted.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                        No purchases match your search.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    purchasePaged.slice.map((row) => {
+                      const r = row as Record<string, unknown>;
+                      return (
+                        <TableRow key={row.id} className="bg-white dark:bg-transparent">
+                          <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">
+                            {formatDateTimeForDisplay(
+                              getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"])
+                            )}
+                          </TableCell>
+                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                            {getField(r, ["refNo", "ref_no", "reference"])}
+                          </TableCell>
+                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                            {resolveSupplierDisplay(r, supplierNameById)}
+                          </TableCell>
+                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                            {getField(r, ["paymentMethod", "payment_method"])}
+                          </TableCell>
+                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                            {humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}
+                          </TableCell>
+                          <TableCell className="px-4 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                            {formatMoney(r.subTotal ?? r.sub_total ?? r.total)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+            {!purchasesLoading && purchases.length > 0 && purchasesSorted.length > 0 ? (
               <ClientTablePagination
                 page={purchasePaged.safePage}
                 totalPages={purchasePaged.totalPages}
@@ -446,7 +587,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       {section === "invoice" ? (
         <div>
           {depsLoading ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">Loading suppliers and inventory...</p>
+            <AppLoader message="Loading suppliers and inventory..." />
           ) : (
             <PurchaseInvoiceUI
               suppliers={suppliers}
@@ -461,7 +602,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       {section === "settlement" ? (
         <form id="purchases-settlement-form" className="space-y-6" onSubmit={handleSettlement}>
           {purchasesLoading ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">Loading purchases...</p>
+            <AppLoader message="Loading purchases..." />
           ) : (
             <>
               {creditCandidates.length === 0 && purchases.length > 0 ? (

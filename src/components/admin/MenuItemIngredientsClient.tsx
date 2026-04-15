@@ -1,6 +1,7 @@
 "use client";
 
 import Input from "@/components/form/input/InputField";
+import AppLoader from "@/components/common/AppLoader";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
@@ -327,7 +328,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
 
   const addonGroupIds = addons.map((addon) => addon.id).filter((addonId) => addonGroupIdSet.has(addonId));
 
-  if (!ready) return null;
+  if (!ready) return <AppLoader message="Loading ingredients..." />;
 
   return (
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
@@ -337,7 +338,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
       </div>
 
       {loading || !item ? (
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p>
+        <AppLoader message="Loading item details..." />
       ) : (
         <form className="space-y-5" onSubmit={onSaveIngredients}>
           <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">

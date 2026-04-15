@@ -1,6 +1,7 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import AppLoader from "@/components/common/AppLoader";
 import type { Staff, Supplier } from "@/lib/auth";
 import {
     createStaff,
@@ -35,6 +36,7 @@ type SupplierFormState = {
   description: string;
 };
 type SupplierSortOption = "name" | "recent";
+type StaffSortOption = "name" | "status" | "recent";
 
 type RestaurantAdminManagementClientProps = {
   defaultActiveTab?: AdminTab;
@@ -54,8 +56,13 @@ const emptySupplierForm: SupplierFormState = {
 };
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
+const createdAtMs = (value: string) => {
+  const t = new Date(value).getTime();
+  return Number.isFinite(t) ? t : 0;
+};
+
 const sortByCreatedAtDesc = <T extends { createdAt: string }>(a: T, b: T) =>
-  new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  createdAtMs(b.createdAt) - createdAtMs(a.createdAt);
 
 export default function RestaurantAdminManagementClient({
   defaultActiveTab = "staff",
@@ -89,6 +96,7 @@ export default function RestaurantAdminManagementClient({
   const [supplierPage, setSupplierPage] = useState(1);
   const [supplierPageSize, setSupplierPageSize] = useState(10);
   const [supplierSort, setSupplierSort] = useState<SupplierSortOption>("name");
+  const [staffSort, setStaffSort] = useState<StaffSortOption>("name");
 
   useEffect(() => {
     const initialize = async () => {
@@ -206,6 +214,21 @@ export default function RestaurantAdminManagementClient({
     });
   }, [staff, staffSearch]);
 
+  const staffSorted = useMemo(() => {
+    const list = [...staffFiltered];
+    if (staffSort === "name") {
+      list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    } else if (staffSort === "status") {
+      list.sort((a, b) => {
+        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      });
+    } else {
+      list.sort(sortByCreatedAtDesc);
+    }
+    return list;
+  }, [staffFiltered, staffSort]);
+
   const supplierFiltered = useMemo(() => {
     const query = normalizeText(supplierSearch);
     if (!query) return suppliers;
@@ -225,12 +248,16 @@ export default function RestaurantAdminManagementClient({
     return list;
   }, [supplierFiltered, supplierSort]);
 
-  const staffPaged = useClientPagedSlice(staffFiltered, staffPage, staffPageSize);
+  const staffPaged = useClientPagedSlice(staffSorted, staffPage, staffPageSize);
   const supplierPaged = useClientPagedSlice(supplierSorted, supplierPage, supplierPageSize);
 
   useEffect(() => {
     setStaffPage(1);
   }, [staffSearch]);
+
+  useEffect(() => {
+    setStaffPage(1);
+  }, [staffSort]);
 
   useEffect(() => {
     setSupplierPage(1);
@@ -422,11 +449,18 @@ export default function RestaurantAdminManagementClient({
   };
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading admin dashboard...</p>
-      </div>
-    );
+    return <AppLoader message="Loading admin dashboard..." />;
+  }
+
+  const showInitialStaffLoader = activeTab === "staff" && isLoadingStaff && staff.length === 0;
+  const showInitialSupplierLoader = activeTab === "suppliers" && isLoadingSuppliers && suppliers.length === 0;
+
+  if (showInitialStaffLoader) {
+    return <AppLoader message="Loading staff..." />;
+  }
+
+  if (showInitialSupplierLoader) {
+    return <AppLoader message="Loading suppliers..." />;
   }
 
   const pageHeading = showTabSwitcher
@@ -446,6 +480,7 @@ export default function RestaurantAdminManagementClient({
         }
     : null;
   const showSupplierHeaderSort = activeTab === "suppliers" && !isLoadingSuppliers && suppliers.length > 0;
+  const showStaffHeaderSort = activeTab === "staff" && !isLoadingStaff && staff.length > 0;
 
   return (
     <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
@@ -454,6 +489,21 @@ export default function RestaurantAdminManagementClient({
           {pageHeading}
         </h1>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+          {showStaffHeaderSort ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <select
+                id="staff-sort"
+                value={staffSort}
+                onChange={(event) => setStaffSort(event.target.value as StaffSortOption)}
+                className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+              >
+                <option value="name">Name (A–Z)</option>
+                <option value="status">Status (active, then inactive)</option>
+                <option value="recent">Recent (newest first)</option>
+              </select>
+            </div>
+          ) : null}
           {showSupplierHeaderSort ? (
             <div className="flex min-w-0 items-center gap-2">
               <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
@@ -546,10 +596,10 @@ export default function RestaurantAdminManagementClient({
                         Loading staff...
                       </td>
                     </tr>
-                  ) : staffFiltered.length === 0 ? (
+                  ) : staffSorted.length === 0 ? (
                     <tr>
                       <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                        No staff found.
+                        {staff.length === 0 ? "No staff found." : "No staff match your search."}
                       </td>
                     </tr>
                   ) : (

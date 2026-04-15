@@ -1,5 +1,6 @@
 "use client";
 
+import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -92,7 +93,12 @@ export default function SystemControlsClient() {
     }
   };
 
-  if (!ready) return null;
+  if (!ready) return <AppLoader message="Loading settings..." />;
+
+  const showInitialSettingsLoader = loading && margin === "0" && percentage === "0";
+  if (showInitialSettingsLoader) {
+    return <AppLoader message="Loading settings..." />;
+  }
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">

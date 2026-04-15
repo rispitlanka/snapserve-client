@@ -1,6 +1,7 @@
 "use client";
 
 import { useSidebar } from "@/context/SidebarContext";
+import AppLoader from "@/components/common/AppLoader";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
@@ -59,11 +60,7 @@ export default function AdminLayout({
   }, [authReady, authorizedRole, router]);
 
   if (!authReady) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
-      </div>
-    );
+    return <AppLoader fullScreen message="Loading workspace..." />;
   }
 
   if (!authorizedRole) {

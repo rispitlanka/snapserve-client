@@ -1,6 +1,7 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -665,11 +666,12 @@ export default function MenuListClient() {
   };
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading menu...</p>
-      </div>
-    );
+    return <AppLoader message="Loading menu..." />;
+  }
+
+  const showInitialMenuLoader = isLoading && items.length === 0;
+  if (showInitialMenuLoader) {
+    return <AppLoader message="Loading menu..." />;
   }
 
   const menuAddedIngredients = addedIngredients.filter((row) => row.targetType === "item");
