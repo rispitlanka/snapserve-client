@@ -506,7 +506,7 @@ export default function MenuItemAddClient() {
                 />
                 <label
                   htmlFor="menu-image-file"
-                  className="flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 px-4 py-8 text-center"
+                  className="flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 px-3 py-8 text-center"
                 >
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
                     Drag and drop an image here

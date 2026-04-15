@@ -2,11 +2,11 @@
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import AppLoader from "@/components/common/AppLoader";
+import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import {
   createExpense,
@@ -345,7 +345,7 @@ export default function ExpensesClient() {
   const isEditMode = Boolean(editingExpenseId);
 
   return (
-    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
         <h1 className="min-w-0 shrink-0 text-2xl font-semibold text-gray-800 dark:text-white/90">
           View Expenses
@@ -374,49 +374,46 @@ export default function ExpensesClient() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-        {!isLoadingExpenses && expenses.length > 0 ? (
-          <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-            <Input
-              id="expenses-search"
-              type="text"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search date, ref, payee, description, category, payment, amount..."
-              className="h-10! md:max-w-sm"
-            />
-          </div>
-        ) : null}
+      {!isLoadingExpenses && expenses.length > 0 ? (
+        <Input
+          id="expenses-search"
+          type="text"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="Search date, ref, payee, description, category, payment, amount..."
+          className="h-10! md:max-w-sm"
+        />
+      ) : null}
 
-        <div className="overflow-x-auto">
+      <AdminTableFrame>
           <Table className="divide-y divide-gray-200 dark:divide-gray-700">
-            <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
+            <TableHeader>
               <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                <TableCell isHeader className="px-4 py-3">Date</TableCell>
-                <TableCell isHeader className="px-4 py-3">Ref</TableCell>
-                <TableCell isHeader className="px-4 py-3">Payee</TableCell>
-                <TableCell isHeader className="px-4 py-3">Category</TableCell>
-                <TableCell isHeader className="px-4 py-3">Payment</TableCell>
-                <TableCell isHeader className="px-4 py-3 text-right">Amount</TableCell>
-                <TableCell isHeader className="px-4 py-3 text-right">Action</TableCell>
+                <TableCell isHeader className="px-3 py-3">Date</TableCell>
+                <TableCell isHeader className="px-3 py-3">Ref</TableCell>
+                <TableCell isHeader className="px-3 py-3">Payee</TableCell>
+                <TableCell isHeader className="px-3 py-3">Category</TableCell>
+                <TableCell isHeader className="px-3 py-3">Payment</TableCell>
+                <TableCell isHeader className="px-3 py-3 text-right">Amount</TableCell>
+                <TableCell isHeader className="px-3 py-3 text-right">Action</TableCell>
               </TableRow>
             </TableHeader>
             <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoadingExpenses ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                  <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                     Loading expenses...
                   </TableCell>
                 </TableRow>
               ) : expenses.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                  <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                     No expenses yet.
                   </TableCell>
                 </TableRow>
               ) : sortedExpenses.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                  <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                     No expenses match your search.
                   </TableCell>
                 </TableRow>
@@ -424,28 +421,28 @@ export default function ExpensesClient() {
                 pagedExpenses.slice.map((expense) => {
                   const row = expense as Record<string, unknown>;
                   return (
-                    <TableRow key={expense.id} className="bg-white dark:bg-transparent">
-                      <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">
+                    <TableRow key={expense.id}>
+                      <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
                         {formatDateTimeForDisplay(
                           getField(row, ["expenseDate", "expense_date", "createdAt", "created_at"])
                         )}
                       </TableCell>
-                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getField(row, ["refNo", "ref_no", "reference"]) || "—"}
                       </TableCell>
-                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]) || "—"}
                       </TableCell>
-                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getField(row, ["category"]) || "—"}
                       </TableCell>
-                      <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getField(row, ["paymentMethod", "payment_method"]) || "—"}
                       </TableCell>
-                      <TableCell className="px-4 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                      <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                         {formatMoney(getField(row, ["amount"]))}
                       </TableCell>
-                      <TableCell className="px-4 py-3 text-right">
+                      <TableCell className="px-3 py-3 text-right">
                         <div className="inline-flex items-center gap-2">
                           <Button
                             type="button"
@@ -472,25 +469,24 @@ export default function ExpensesClient() {
               )}
             </TableBody>
           </Table>
-        </div>
+        </AdminTableFrame>
 
-        {!isLoadingExpenses && expenses.length > 0 && sortedExpenses.length > 0 ? (
-          <ClientTablePagination
-            page={pagedExpenses.safePage}
-            totalPages={pagedExpenses.totalPages}
-            totalItems={pagedExpenses.total}
-            pageSize={expensePageSize}
-            rangeFrom={pagedExpenses.rangeFrom}
-            rangeTo={pagedExpenses.rangeTo}
-            onPageChange={setExpensePage}
-            onPageSizeChange={(size) => {
-              setExpensePageSize(size);
-              setExpensePage(1);
-            }}
-            disabled={isLoadingExpenses}
-          />
-        ) : null}
-      </div>
+      {!isLoadingExpenses && expenses.length > 0 && sortedExpenses.length > 0 ? (
+        <ClientTablePagination
+          page={pagedExpenses.safePage}
+          totalPages={pagedExpenses.totalPages}
+          totalItems={pagedExpenses.total}
+          pageSize={expensePageSize}
+          rangeFrom={pagedExpenses.rangeFrom}
+          rangeTo={pagedExpenses.rangeTo}
+          onPageChange={setExpensePage}
+          onPageSizeChange={(size) => {
+            setExpensePageSize(size);
+            setExpensePage(1);
+          }}
+          disabled={isLoadingExpenses}
+        />
+      ) : null}
 
       <Modal isOpen={isExpenseModalOpen} onClose={closeExpenseModal} className="max-w-2xl p-4 sm:p-6">
         <div className="space-y-5">

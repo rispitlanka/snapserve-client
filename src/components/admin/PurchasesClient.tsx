@@ -3,12 +3,12 @@
 import PurchaseInvoiceUI, {
   type PurchaseInvoiceSubmitPayload,
 } from "@/components/admin/PurchaseInvoiceUI";
+import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import type { Supplier } from "@/lib/auth";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
@@ -434,7 +434,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   }
 
   return (
-    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
         <h1 className="min-w-0 shrink-0 text-2xl font-semibold text-gray-800 dark:text-white/90">
           {titles[section]}
@@ -486,26 +486,26 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                 />
               </div>
             ) : null}
-            <div className="overflow-x-auto">
+            <AdminTableFrame>
               <Table className="divide-y divide-gray-200 dark:divide-gray-700">
                 <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
                   <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <TableCell isHeader className="px-4 py-3">
+                    <TableCell isHeader className="px-3 py-3">
                       Date
                     </TableCell>
-                    <TableCell isHeader className="px-4 py-3">
+                    <TableCell isHeader className="px-3 py-3">
                       Ref
                     </TableCell>
-                    <TableCell isHeader className="px-4 py-3">
+                    <TableCell isHeader className="px-3 py-3">
                       Supplier
                     </TableCell>
-                    <TableCell isHeader className="px-4 py-3">
+                    <TableCell isHeader className="px-3 py-3">
                       Payment
                     </TableCell>
-                    <TableCell isHeader className="px-4 py-3">
+                    <TableCell isHeader className="px-3 py-3">
                       Status
                     </TableCell>
-                    <TableCell isHeader className="px-4 py-3 text-right">
+                    <TableCell isHeader className="px-3 py-3 text-right">
                       Subtotal
                     </TableCell>
                   </TableRow>
@@ -515,20 +515,20 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     <TableRow>
                       <TableCell
                         colSpan={6}
-                        className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400"
+                        className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                       >
                         Loading purchases...
                       </TableCell>
                     </TableRow>
                   ) : purchases.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                      <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                         No purchases yet.
                       </TableCell>
                     </TableRow>
                   ) : purchasesSorted.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="px-4 py-8 text-sm text-gray-500 dark:text-gray-400">
+                      <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                         No purchases match your search.
                       </TableCell>
                     </TableRow>
@@ -537,24 +537,24 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       const r = row as Record<string, unknown>;
                       return (
                         <TableRow key={row.id} className="bg-white dark:bg-transparent">
-                          <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100">
+                          <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
                             {formatDateTimeForDisplay(
                               getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"])
                             )}
                           </TableCell>
-                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                             {getField(r, ["refNo", "ref_no", "reference"])}
                           </TableCell>
-                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                             {resolveSupplierDisplay(r, supplierNameById)}
                           </TableCell>
-                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                             {getField(r, ["paymentMethod", "payment_method"])}
                           </TableCell>
-                          <TableCell className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                             {humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}
                           </TableCell>
-                          <TableCell className="px-4 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                          <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                             {formatMoney(r.subTotal ?? r.sub_total ?? r.total)}
                           </TableCell>
                         </TableRow>
@@ -563,7 +563,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                   )}
                 </TableBody>
               </Table>
-            </div>
+            </AdminTableFrame>
             {!purchasesLoading && purchases.length > 0 && purchasesSorted.length > 0 ? (
               <ClientTablePagination
                 page={purchasePaged.safePage}
@@ -606,7 +606,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
           ) : (
             <>
               {creditCandidates.length === 0 && purchases.length > 0 ? (
-                <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                   No purchases flagged as credit in the list; you can still select any purchase below if the
                   backend allows settlement.
                 </div>

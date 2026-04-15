@@ -149,7 +149,7 @@ export default function CashierDashboardClient() {
   return (
     <>
       <div className="space-y-6">
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
             Cashier Dashboard
           </h1>
@@ -160,7 +160,7 @@ export default function CashierDashboardClient() {
           </p>
         </div>
 
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+        <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
           <div className="flex items-center gap-2">
             <ReceiptIcon className="text-gray-500" fontSize="small" />
             <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">

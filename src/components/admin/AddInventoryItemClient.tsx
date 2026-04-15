@@ -405,7 +405,7 @@ export default function AddInventoryItemClient() {
   }
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="mb-6 border-b border-gray-200 pb-5 dark:border-gray-800">
         <div>
           <button

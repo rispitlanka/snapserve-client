@@ -1,6 +1,7 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
@@ -227,7 +228,7 @@ export default function ManageCustomersClient() {
   }
 
   return (
-    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Manage Customers</h1>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -258,7 +259,7 @@ export default function ManageCustomersClient() {
         </div>
       </div>
 
-      <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+      <AdminTableSection>
         <Input
           type="text"
           value={searchQuery}
@@ -267,7 +268,7 @@ export default function ManageCustomersClient() {
           className="h-10! md:max-w-sm"
         />
 
-        <div className="overflow-x-auto">
+        <AdminTableFrame>
           <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -309,7 +310,7 @@ export default function ManageCustomersClient() {
               )}
             </tbody>
           </table>
-        </div>
+        </AdminTableFrame>
 
         {!isLoadingCustomers ? (
           <ClientTablePagination
@@ -327,7 +328,7 @@ export default function ManageCustomersClient() {
             disabled={isLoadingCustomers}
           />
         ) : null}
-      </section>
+      </AdminTableSection>
 
       <Modal
         isOpen={isCustomerModalOpen && userRole === "cashier"}
