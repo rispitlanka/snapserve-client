@@ -4,9 +4,11 @@ import { useSidebar } from "@/context/SidebarContext";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
-import { clearAuthSession, getAuthSession, UserRole } from "@/lib/auth";
+import { clearAuthSession, getAuthSession, UserRole, AUTH_STORAGE_KEY } from "@/lib/auth";
 import { usePathname, useRouter } from "next/navigation";
-import React, { useCallback, useEffect, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+
+const ALLOWED_ROLES: UserRole[] = ["superadmin", "admin", "cashier"];
 
 export default function AdminLayout({
   children,
@@ -16,34 +18,55 @@ export default function AdminLayout({
   const router = useRouter();
   const pathname = usePathname();
   const { isExpanded, isMobileOpen } = useSidebar();
-  const subscribeToSession = useCallback(() => {
-    return () => {
-      // No-op subscription. We only need a hydration-safe snapshot.
-    };
+
+  /** Avoid reading localStorage before mount; prevents false /signin redirects on refresh. */
+  const [authReady, setAuthReady] = useState(false);
+  const [authorizedRole, setAuthorizedRole] = useState<UserRole | null>(null);
+
+  const readSessionRole = useCallback((): UserRole | null => {
+    const role = getAuthSession()?.user?.role;
+    if (role && ALLOWED_ROLES.includes(role as UserRole)) {
+      return role as UserRole;
+    }
+    return null;
   }, []);
 
-  const roleSnapshot = useSyncExternalStore<string>(
-    subscribeToSession,
-    () => getAuthSession()?.user?.role ?? "",
-    () => ""
-  );
+  useEffect(() => {
+    setAuthorizedRole(readSessionRole());
+    setAuthReady(true);
 
-  const allowedRoles: UserRole[] = ["superadmin", "admin", "cashier"];
-  const isAuthorized = Boolean(roleSnapshot && allowedRoles.includes(roleSnapshot as UserRole));
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === AUTH_STORAGE_KEY || event.key === null) {
+        setAuthorizedRole(readSessionRole());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [readSessionRole]);
+
+  /** Same-tab navigation (e.g. after sign-in) does not fire `storage`; re-read on route changes. */
+  useEffect(() => {
+    if (!authReady) return;
+    setAuthorizedRole(readSessionRole());
+  }, [pathname, authReady, readSessionRole]);
 
   useEffect(() => {
-    if (!roleSnapshot) {
-      router.replace("/signin");
-      return;
-    }
-
-    if (!isAuthorized) {
-      clearAuthSession();
+    if (!authReady) return;
+    if (!authorizedRole) {
+      if (getAuthSession()) clearAuthSession();
       router.replace("/signin");
     }
-  }, [isAuthorized, pathname, roleSnapshot, router]);
+  }, [authReady, authorizedRole, router]);
 
-  if (!isAuthorized) {
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
+        <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
+      </div>
+    );
+  }
+
+  if (!authorizedRole) {
     return null;
   }
 

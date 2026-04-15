@@ -1,7 +1,7 @@
 "use client";
 import { navItems, type NavItem } from "@/layout/navigationConfig";
 import type { UserRole } from "@/lib/auth";
-import { getAuthSession } from "@/lib/auth";
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -81,6 +81,9 @@ const AppSidebar: React.FC = () => {
   }, [authUserSnapshot]);
 
   const userRole = authUser?.role ?? null;
+
+  const logoHomeHref =
+    userRole && ROLE_DASHBOARD_ROUTE[userRole] ? ROLE_DASHBOARD_ROUTE[userRole] : "/signin";
 
   const visibleNavItems = useMemo(
     () => navItems.filter((item) => !item.roles || (!!userRole && item.roles.includes(userRole))),
@@ -349,7 +352,7 @@ const AppSidebar: React.FC = () => {
           !isExpanded && !isMobileOpen ? "lg:justify-center" : "justify-start"
         }`}
       >
-        <Link href="/">
+        <Link href={logoHomeHref}>
           {isExpanded || isMobileOpen ? (
             <div className="flex items-center gap-3">
               <Image

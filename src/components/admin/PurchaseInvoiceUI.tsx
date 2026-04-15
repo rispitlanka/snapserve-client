@@ -1,0 +1,510 @@
+"use client";
+
+import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
+import Input from "@/components/form/input/InputField";
+import Label from "@/components/form/Label";
+import Button from "@/components/ui/button/Button";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import type { InventoryItem } from "@/lib/inventory";
+import { FC, useCallback, useId, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+
+const PAYMENT_METHODS = ["CASH", "CREDIT", "CARD", "BANK_TRANSFER"] as const;
+
+const selectClass =
+  "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+
+interface LineItem {
+  id: string;
+  item_name: string;
+  quantity: number;
+  unit_price: number;
+  total: number;
+}
+
+export interface PurchaseHeaderForm {
+  supplier: string;
+  invoice_date: string;
+  reference_no: string;
+  payment_method: string;
+  notes: string;
+}
+
+export interface PurchaseInvoiceSubmitPayload {
+  purchase_details: PurchaseHeaderForm;
+  line_items: LineItem[];
+  subtotal: number;
+}
+
+interface PurchaseInvoiceUIProps {
+  suppliers: Array<{ id: string; name: string }>;
+  inventoryItems: InventoryItem[];
+  onSubmit: (data: PurchaseInvoiceSubmitPayload) => Promise<void>;
+  isLoading?: boolean;
+}
+
+const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
+  suppliers,
+  inventoryItems,
+  onSubmit,
+  isLoading = false,
+}) => {
+  const datalistId = useId().replace(/:/g, "");
+
+  const [purchaseDetails, setPurchaseDetails] = useState<PurchaseHeaderForm>({
+    supplier: "",
+    invoice_date: new Date().toISOString().split("T")[0],
+    reference_no: "",
+    payment_method: "CASH",
+    notes: "",
+  });
+
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
+
+  const [currentLineItem, setCurrentLineItem] = useState({
+    item_name: "",
+    quantity: "",
+    unit_price: "",
+  });
+
+  const [purchaseDetailsCompleted, setPurchaseDetailsCompleted] = useState(false);
+
+  const isPurchaseDetailsValid = useMemo(
+    () =>
+      Boolean(purchaseDetails.supplier.trim()) &&
+      Boolean(purchaseDetails.invoice_date.trim()) &&
+      Boolean(purchaseDetails.reference_no.trim()) &&
+      Boolean(purchaseDetails.payment_method.trim()),
+    [purchaseDetails]
+  );
+
+  const isLineItemValid = useMemo(() => {
+    const qty = Number(currentLineItem.quantity);
+    const price = Number(currentLineItem.unit_price);
+    return (
+      currentLineItem.item_name.trim() !== "" &&
+      Number.isFinite(qty) &&
+      qty > 0 &&
+      Number.isFinite(price) &&
+      price >= 0
+    );
+  }, [currentLineItem]);
+
+  const lineItemTotal = useMemo(() => {
+    const qty = Number(currentLineItem.quantity);
+    const price = Number(currentLineItem.unit_price);
+    if (!Number.isFinite(qty) || !Number.isFinite(price)) return 0;
+    return qty * price;
+  }, [currentLineItem.quantity, currentLineItem.unit_price]);
+
+  const subtotal = useMemo(() => lineItems.reduce((sum, item) => sum + item.total, 0), [lineItems]);
+
+  const handleCompletePurchaseDetails = useCallback(() => {
+    if (!isPurchaseDetailsValid) {
+      toast.error("Please fill in supplier, date, reference, and payment method.");
+      return;
+    }
+    setPurchaseDetailsCompleted(true);
+    toast.success("Purchase details saved. You can add line items.");
+  }, [isPurchaseDetailsValid]);
+
+  const handleAddLineItem = useCallback(() => {
+    if (!isLineItemValid) {
+      toast.error("Enter item name, quantity, and unit price.");
+      return;
+    }
+
+    const qty = Number(currentLineItem.quantity);
+    const price = Number(currentLineItem.unit_price);
+    const total = qty * price;
+
+    const newItem: LineItem = {
+      id: `line-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      item_name: currentLineItem.item_name.trim(),
+      quantity: qty,
+      unit_price: price,
+      total,
+    };
+
+    setLineItems((prev) => [...prev, newItem]);
+    setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
+    toast.success("Line added.");
+  }, [currentLineItem, isLineItemValid]);
+
+  const handleRemoveLineItem = useCallback((id: string) => {
+    setLineItems((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const handleSubmitPurchase = useCallback(async () => {
+    if (lineItems.length === 0) {
+      toast.error("Add at least one line item.");
+      return;
+    }
+
+    try {
+      await onSubmit({
+        purchase_details: purchaseDetails,
+        line_items: lineItems,
+        subtotal,
+      });
+      setPurchaseDetails({
+        supplier: "",
+        invoice_date: new Date().toISOString().split("T")[0],
+        reference_no: "",
+        payment_method: "CASH",
+        notes: "",
+      });
+      setLineItems([]);
+      setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
+      setPurchaseDetailsCompleted(false);
+    } catch {
+      // Parent shows toast
+    }
+  }, [lineItems, purchaseDetails, subtotal, onSubmit]);
+
+  const handleEditPurchaseDetails = useCallback(() => {
+    setPurchaseDetailsCompleted(false);
+    setLineItems([]);
+    setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
+  }, []);
+
+  const supplierName = suppliers.find((s) => s.id === purchaseDetails.supplier)?.name ?? "—";
+
+  return (
+    <div className="w-full space-y-6 rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+      {/* Step 1 — Purchase details (supplier first, then rest) */}
+      <div className="space-y-3 rounded-xl border border-gray-200 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-white/90">Purchase details</h2>
+          {purchaseDetailsCompleted ? (
+            <Button type="button" onClick={handleEditPurchaseDetails} size="sm" variant="outline">
+              Edit header
+            </Button>
+          ) : null}
+        </div>
+
+        {!purchaseDetailsCompleted ? (
+          <div className="space-y-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="invoice-supplier">
+                Supplier <span className="text-red-500">*</span>
+              </Label>
+              <select
+                id="invoice-supplier"
+                value={purchaseDetails.supplier}
+                onChange={(e) =>
+                  setPurchaseDetails((prev) => ({ ...prev, supplier: e.target.value }))
+                }
+                className={selectClass}
+              >
+                <option value="">Select supplier</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {purchaseDetails.supplier ? (
+              <div className="space-y-4 border-t border-gray-200 pt-4 dark:border-gray-800">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label>
+                      Receive date <span className="text-red-500">*</span>
+                    </Label>
+                    <FlatpickrDateInput
+                      label="Receive date"
+                      hideLabel
+                      value={purchaseDetails.invoice_date}
+                      onChange={(dateStr) =>
+                        setPurchaseDetails((prev) => ({ ...prev, invoice_date: dateStr }))
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="invoice-ref">
+                      Reference no. <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      id="invoice-ref"
+                      type="text"
+                      placeholder="e.g. INV-2024-001"
+                      value={purchaseDetails.reference_no}
+                      onChange={(e) =>
+                        setPurchaseDetails((prev) => ({ ...prev, reference_no: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="invoice-pay">
+                      Payment method <span className="text-red-500">*</span>
+                    </Label>
+                    <select
+                      id="invoice-pay"
+                      value={purchaseDetails.payment_method}
+                      onChange={(e) =>
+                        setPurchaseDetails((prev) => ({
+                          ...prev,
+                          payment_method: e.target.value,
+                        }))
+                      }
+                      className={selectClass}
+                    >
+                      {PAYMENT_METHODS.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1.5 md:col-span-2">
+                    <Label htmlFor="invoice-notes">Notes (optional)</Label>
+                    <Input
+                      id="invoice-notes"
+                      type="text"
+                      value={purchaseDetails.notes}
+                      onChange={(e) =>
+                        setPurchaseDetails((prev) => ({ ...prev, notes: e.target.value }))
+                      }
+                      placeholder="Optional notes"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button
+                    type="button"
+                    onClick={handleCompletePurchaseDetails}
+                    disabled={!isPurchaseDetailsValid}
+                    size="sm"
+                  >
+                    Save &amp; continue to line items
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900/40">
+            <table className="min-w-[640px] w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-gray-200 bg-gray-100 text-gray-600 dark:border-gray-700 dark:bg-gray-900/80 dark:text-gray-400">
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">Supplier</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">Receive date</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">Reference</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">Payment</th>
+                  <th className="min-w-24 px-3 py-2 font-medium">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="text-gray-900 dark:text-white/90">
+                  <td className="max-w-40 truncate px-3 py-2 font-medium" title={supplierName}>
+                    {supplierName}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{purchaseDetails.invoice_date}</td>
+                  <td className="max-w-32 truncate px-3 py-2" title={purchaseDetails.reference_no}>
+                    {purchaseDetails.reference_no}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">{purchaseDetails.payment_method}</td>
+                  <td className="max-w-48 truncate px-3 py-2 text-gray-600 dark:text-gray-400" title={purchaseDetails.notes || undefined}>
+                    {purchaseDetails.notes.trim() ? purchaseDetails.notes : "—"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* After header is locked: line items table first, then add form, then actions */}
+      {purchaseDetailsCompleted ? (
+        <div className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-white/90">Line items</h2>
+
+          <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
+            <Table>
+              <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
+                <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <TableCell isHeader className="px-3 py-2">
+                    Item
+                  </TableCell>
+                  <TableCell isHeader className="px-3 py-2 text-right">
+                    Qty
+                  </TableCell>
+                  <TableCell isHeader className="px-3 py-2 text-right">
+                    Unit price
+                  </TableCell>
+                  <TableCell isHeader className="px-3 py-2 text-right">
+                    Total
+                  </TableCell>
+                  <TableCell isHeader className="px-3 py-2 text-center">
+                    Action
+                  </TableCell>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {lineItems.length === 0 ? (
+                  <TableRow>
+                    <td
+                      colSpan={5}
+                      className="px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400"
+                    >
+                      No line items yet. Use the form below to add rows.
+                    </td>
+                  </TableRow>
+                ) : (
+                  lineItems.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="px-3 py-2 text-sm text-gray-900 dark:text-white/90">
+                        {item.item_name}
+                      </TableCell>
+                      <TableCell className="px-3 py-2 text-right text-sm tabular-nums text-gray-700 dark:text-gray-300">
+                        {item.quantity}
+                      </TableCell>
+                      <TableCell className="px-3 py-2 text-right text-sm tabular-nums text-gray-700 dark:text-gray-300">
+                        {item.unit_price.toLocaleString(undefined, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </TableCell>
+                      <TableCell className="px-3 py-2 text-right text-sm font-medium tabular-nums text-gray-900 dark:text-white/90">
+                        {item.total.toLocaleString(undefined, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </TableCell>
+                      <TableCell className="px-3 py-2 text-center">
+                        <Button
+                          type="button"
+                          onClick={() => handleRemoveLineItem(item.id)}
+                          size="sm"
+                          variant="outline"
+                          className="text-error-600 ring-error-200 hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10"
+                        >
+                          Remove
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          <div className="border-t border-gray-200 pt-4 dark:border-gray-800">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              Add line
+            </h3>
+            <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">
+              Pick a name from suggestions so it matches inventory.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+              <div className="sm:col-span-5">
+                <Label htmlFor="line-item-name">
+                  Item <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="line-item-name"
+                  type="text"
+                  list={datalistId}
+                  placeholder="Inventory item"
+                  value={currentLineItem.item_name}
+                  onChange={(e) =>
+                    setCurrentLineItem((prev) => ({ ...prev, item_name: e.target.value }))
+                  }
+                />
+                <datalist id={datalistId}>
+                  {inventoryItems.map((it) => (
+                    <option key={it.id} value={it.name} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="line-qty">
+                  Qty <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="line-qty"
+                  type="number"
+                  min="0"
+                  step={0.01}
+                  placeholder="0"
+                  value={currentLineItem.quantity}
+                  onChange={(e) =>
+                    setCurrentLineItem((prev) => ({ ...prev, quantity: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="line-price">
+                  Unit price <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="line-price"
+                  type="number"
+                  min="0"
+                  step={0.01}
+                  placeholder="0.00"
+                  value={currentLineItem.unit_price}
+                  onChange={(e) =>
+                    setCurrentLineItem((prev) => ({ ...prev, unit_price: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Label>Line total</Label>
+                <div className="flex h-11 items-center rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm font-medium tabular-nums text-gray-800 dark:border-gray-700 dark:bg-gray-900/60 dark:text-white/90">
+                  {lineItemTotal.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </div>
+              </div>
+              <div className="sm:col-span-1 flex sm:justify-end">
+                <Button
+                  type="button"
+                  onClick={handleAddLineItem}
+                  disabled={!isLineItemValid}
+                  size="sm"
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                >
+                  Add
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {lineItems.length > 0 ? (
+            <div className="flex flex-col gap-3 border-t border-gray-200 pt-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                  Subtotal
+                </p>
+                <p className="mt-0.5 text-xl font-semibold tabular-nums text-gray-900 dark:text-white/90">
+                  {subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 sm:justify-end">
+                <Button
+                  type="button"
+                  onClick={handleEditPurchaseDetails}
+                  variant="outline"
+                  size="sm"
+                  disabled={isLoading}
+                >
+                  Start over
+                </Button>
+                <Button type="button" onClick={handleSubmitPurchase} size="sm" disabled={isLoading}>
+                  {isLoading ? "Creating…" : "Create purchase"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+export default PurchaseInvoiceUI;
