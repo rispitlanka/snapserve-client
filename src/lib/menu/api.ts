@@ -141,17 +141,25 @@ export const addAddonPriceToMenuItem = async (
 
 export const createMenuItem = async (
   accessToken: string,
-  payload: CreateMenuItemPayload
-) =>
-  requestJson(
+  payload: CreateMenuItemPayload,
+  imageFile?: File
+) => {
+  const body = new FormData();
+  body.append("data", JSON.stringify(payload));
+  if (imageFile) {
+    body.append("image", imageFile);
+  }
+
+  return requestJson(
     "/menu/items",
     accessToken,
     {
       method: "POST",
-      body: JSON.stringify(payload),
+      body,
     },
     "Failed to create menu item."
   );
+};
 
 export const listMenuItems = async <T = Record<string, unknown>>(accessToken: string) => {
   const body = await requestJson<unknown>(

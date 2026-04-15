@@ -1,6 +1,8 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
+import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -32,6 +34,14 @@ const getValue = (record: Record<string, unknown>, keys: string[]) => {
   return "";
 };
 
+type CustomerSortOption = "name" | "recent" | "loyalty_high";
+
+const loyaltyPointsNumber = (row: Record<string, unknown>) => {
+  const raw = getValue(row, ["loyaltyPoints", "pointsBalance", "loyalty_points", "points"]);
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
+};
+
 export default function ManageCustomersClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
@@ -44,6 +54,7 @@ export default function ManageCustomersClient() {
   const [customerForm, setCustomerForm] = useState<CustomerFormState>(emptyCustomerForm);
   const [customerPage, setCustomerPage] = useState(1);
   const [customerPageSize, setCustomerPageSize] = useState(10);
+  const [customerSort, setCustomerSort] = useState<CustomerSortOption>("name");
 
   const refreshCustomers = async () => {
     const session = getAuthSession();
@@ -95,11 +106,56 @@ export default function ManageCustomersClient() {
     });
   }, [customers, searchQuery]);
 
-  const pagedCustomers = useClientPagedSlice(filteredCustomers, customerPage, customerPageSize);
+  const sortedCustomers = useMemo(() => {
+    const list = [...filteredCustomers];
+    if (customerSort === "name") {
+      list.sort((a, b) => {
+        const ra = a as Record<string, unknown>;
+        const rb = b as Record<string, unknown>;
+        return getValue(ra, ["name", "customerName"]).localeCompare(
+          getValue(rb, ["name", "customerName"]),
+          undefined,
+          { sensitivity: "base" }
+        );
+      });
+    } else if (customerSort === "loyalty_high") {
+      list.sort((a, b) => {
+        const ra = a as Record<string, unknown>;
+        const rb = b as Record<string, unknown>;
+        const diff = loyaltyPointsNumber(rb) - loyaltyPointsNumber(ra);
+        if (diff !== 0) return diff;
+        return getValue(ra, ["name", "customerName"]).localeCompare(
+          getValue(rb, ["name", "customerName"]),
+          undefined,
+          { sensitivity: "base" }
+        );
+      });
+    } else {
+      list.sort((a, b) => {
+        const ra = a as Record<string, unknown>;
+        const rb = b as Record<string, unknown>;
+        const ta = Date.parse(getValue(ra, ["createdAt", "created_at"])) || 0;
+        const tb = Date.parse(getValue(rb, ["createdAt", "created_at"])) || 0;
+        if (tb !== ta) return tb - ta;
+        return getValue(ra, ["name", "customerName"]).localeCompare(
+          getValue(rb, ["name", "customerName"]),
+          undefined,
+          { sensitivity: "base" }
+        );
+      });
+    }
+    return list;
+  }, [filteredCustomers, customerSort]);
+
+  const pagedCustomers = useClientPagedSlice(sortedCustomers, customerPage, customerPageSize);
 
   useEffect(() => {
     setCustomerPage(1);
   }, [searchQuery]);
+
+  useEffect(() => {
+    setCustomerPage(1);
+  }, [customerSort]);
 
   useEffect(() => {
     if (pagedCustomers.safePage !== customerPage) {
@@ -163,29 +219,47 @@ export default function ManageCustomersClient() {
   };
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading customers...</p>
-      </div>
-    );
+    return <AppLoader message="Loading customers..." />;
+  }
+
+  const showInitialCustomersLoader = isLoadingCustomers && customers.length === 0;
+  if (showInitialCustomersLoader) {
+    return <AppLoader message="Loading customers..." />;
   }
 
   return (
-    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Manage Customers</h1>
-        {userRole === "cashier" ? (
-          <button
-            type="button"
-            onClick={openCustomerModal}
-            className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600"
-          >
-            Add Customer
-          </button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {!isLoadingCustomers && customers.length > 0 ? (
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <select
+                id="manage-customers-sort"
+                value={customerSort}
+                onChange={(event) => setCustomerSort(event.target.value as CustomerSortOption)}
+                className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+              >
+                <option value="name">Name (A–Z)</option>
+                <option value="recent">Recent (newest first)</option>
+                <option value="loyalty_high">Loyalty points (high to low)</option>
+              </select>
+            </div>
+          ) : null}
+          {userRole === "cashier" ? (
+            <button
+              type="button"
+              onClick={openCustomerModal}
+              className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600"
+            >
+              Add Customer
+            </button>
+          ) : null}
+        </div>
       </div>
 
-      <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+      <AdminTableSection>
         <Input
           type="text"
           value={searchQuery}
@@ -194,7 +268,7 @@ export default function ManageCustomersClient() {
           className="h-10! md:max-w-sm"
         />
 
-        <div className="overflow-x-auto">
+        <AdminTableFrame>
           <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -210,10 +284,10 @@ export default function ManageCustomersClient() {
                     Loading customers...
                   </td>
                 </tr>
-              ) : filteredCustomers.length === 0 ? (
+              ) : sortedCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                    No customers found.
+                    {customers.length === 0 ? "No customers found." : "No customers match your search."}
                   </td>
                 </tr>
               ) : (
@@ -236,7 +310,7 @@ export default function ManageCustomersClient() {
               )}
             </tbody>
           </table>
-        </div>
+        </AdminTableFrame>
 
         {!isLoadingCustomers ? (
           <ClientTablePagination
@@ -254,7 +328,7 @@ export default function ManageCustomersClient() {
             disabled={isLoadingCustomers}
           />
         ) : null}
-      </section>
+      </AdminTableSection>
 
       <Modal
         isOpen={isCustomerModalOpen && userRole === "cashier"}

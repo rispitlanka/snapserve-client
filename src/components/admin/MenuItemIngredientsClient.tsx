@@ -1,6 +1,7 @@
 "use client";
 
 import Input from "@/components/form/input/InputField";
+import AppLoader from "@/components/common/AppLoader";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
@@ -327,20 +328,20 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
 
   const addonGroupIds = addons.map((addon) => addon.id).filter((addonId) => addonGroupIdSet.has(addonId));
 
-  if (!ready) return null;
+  if (!ready) return <AppLoader message="Loading ingredients..." />;
 
   return (
-    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Add Ingredient</h1>
         <Button type="button" size="sm" variant="outline" onClick={() => router.push("/manage-menu/list")}>Back</Button>
       </div>
 
       {loading || !item ? (
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p>
+        <AppLoader message="Loading item details..." />
       ) : (
         <form className="space-y-5" onSubmit={onSaveIngredients}>
-          <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+          <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Menu Info</h4>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div>
@@ -364,7 +365,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
 
           <div className="border-t border-gray-200 dark:border-gray-800" />
 
-          <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+          <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients</h4>
             <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
               <div>
@@ -411,7 +412,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+          <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Addons</h4>
             <div>
               <Label>Select Addon</Label>
@@ -559,7 +560,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
 
           <div className="border-t border-gray-200 dark:border-gray-800" />
 
-          <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+          <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Added Ingredients</h4>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">

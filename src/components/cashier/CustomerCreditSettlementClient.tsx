@@ -1,6 +1,8 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
+import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
@@ -184,15 +186,11 @@ export default function CustomerCreditSettlementClient() {
   }, [page, pagedCustomers.safePage]);
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading credit settlement...</p>
-      </div>
-    );
+    return <AppLoader message="Loading credit settlement..." />;
   }
 
   return (
-    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Customer Credit Settlement</h1>
         <div className="flex items-center gap-2 sm:justify-end">
@@ -209,16 +207,14 @@ export default function CustomerCreditSettlementClient() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-        <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search customer, mobile, loyalty, outstanding..."
-            className="h-11! md:max-w-sm"
-          />
-        </div>
+      <Input
+        type="text"
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        placeholder="Search customer, mobile, loyalty, outstanding..."
+        className="h-11! md:max-w-sm"
+      />
+      <AdminTableFrame>
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -279,7 +275,7 @@ export default function CustomerCreditSettlementClient() {
             )}
           </tbody>
         </table>
-      </div>
+      </AdminTableFrame>
 
       {!isLoadingCustomers && !isLoadingSummary ? (
         <ClientTablePagination
@@ -299,9 +295,9 @@ export default function CustomerCreditSettlementClient() {
       ) : null}
 
       {selectedCustomerId ? (
-        <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+        <AdminTableSection className="space-y-3">
           <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">Selected customer credit invoices</h2>
-          <div className="overflow-x-auto">
+          <AdminTableFrame>
             <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -343,8 +339,8 @@ export default function CustomerCreditSettlementClient() {
                 )}
               </tbody>
             </table>
-          </div>
-        </div>
+          </AdminTableFrame>
+        </AdminTableSection>
       ) : null}
     </div>
   );

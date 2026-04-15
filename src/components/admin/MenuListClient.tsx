@@ -1,6 +1,7 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -665,11 +666,12 @@ export default function MenuListClient() {
   };
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading menu...</p>
-      </div>
-    );
+    return <AppLoader message="Loading menu..." />;
+  }
+
+  const showInitialMenuLoader = isLoading && items.length === 0;
+  if (showInitialMenuLoader) {
+    return <AppLoader message="Loading menu..." />;
   }
 
   const menuAddedIngredients = addedIngredients.filter((row) => row.targetType === "item");
@@ -688,7 +690,7 @@ export default function MenuListClient() {
     .filter((addonId) => addonGroupIdSet.has(addonId));
 
   return (
-    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Menu List</h1>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -711,7 +713,7 @@ export default function MenuListClient() {
         </div>
       </div>
 
-      <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+      <section className="space-y-4 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
         <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
           <Input
             type="text"
@@ -855,7 +857,7 @@ export default function MenuListClient() {
           </div>
 
           <form className="space-y-5" onSubmit={submitDetails}>
-            <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Basic Details</h4>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
@@ -873,7 +875,7 @@ export default function MenuListClient() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Image Section</h4>
               <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
                 <div className="shrink-0">
@@ -930,7 +932,7 @@ export default function MenuListClient() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Pricing</h4>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
@@ -1025,7 +1027,7 @@ export default function MenuListClient() {
           </div>
 
           <form className="space-y-5" onSubmit={submitIngredient}>
-            <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Menu Info</h4>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
@@ -1058,7 +1060,7 @@ export default function MenuListClient() {
 
             <div className="border-t border-gray-200 dark:border-gray-800" />
 
-            <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients</h4>
               <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
                 <div>
@@ -1115,7 +1117,7 @@ export default function MenuListClient() {
               </div>
             </div>
 
-            <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Addons</h4>
               <div>
                 <Label>Select Addon</Label>
@@ -1282,7 +1284,7 @@ export default function MenuListClient() {
 
             <div className="border-t border-gray-200 dark:border-gray-800" />
 
-            <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Added Ingredients</h4>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-left text-sm">

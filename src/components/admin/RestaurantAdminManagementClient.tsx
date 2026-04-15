@@ -1,6 +1,8 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
+import AppLoader from "@/components/common/AppLoader";
 import type { Staff, Supplier } from "@/lib/auth";
 import {
     createStaff,
@@ -35,6 +37,7 @@ type SupplierFormState = {
   description: string;
 };
 type SupplierSortOption = "name" | "recent";
+type StaffSortOption = "name" | "status" | "recent";
 
 type RestaurantAdminManagementClientProps = {
   defaultActiveTab?: AdminTab;
@@ -54,8 +57,20 @@ const emptySupplierForm: SupplierFormState = {
 };
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
+const createdAtMs = (value: string) => {
+  const t = new Date(value).getTime();
+  return Number.isFinite(t) ? t : 0;
+};
+
 const sortByCreatedAtDesc = <T extends { createdAt: string }>(a: T, b: T) =>
-  new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  createdAtMs(b.createdAt) - createdAtMs(a.createdAt);
+
+const formatStaffRole = (role: string) =>
+  role
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 
 export default function RestaurantAdminManagementClient({
   defaultActiveTab = "staff",
@@ -89,6 +104,7 @@ export default function RestaurantAdminManagementClient({
   const [supplierPage, setSupplierPage] = useState(1);
   const [supplierPageSize, setSupplierPageSize] = useState(10);
   const [supplierSort, setSupplierSort] = useState<SupplierSortOption>("name");
+  const [staffSort, setStaffSort] = useState<StaffSortOption>("name");
 
   useEffect(() => {
     const initialize = async () => {
@@ -206,6 +222,21 @@ export default function RestaurantAdminManagementClient({
     });
   }, [staff, staffSearch]);
 
+  const staffSorted = useMemo(() => {
+    const list = [...staffFiltered];
+    if (staffSort === "name") {
+      list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    } else if (staffSort === "status") {
+      list.sort((a, b) => {
+        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      });
+    } else {
+      list.sort(sortByCreatedAtDesc);
+    }
+    return list;
+  }, [staffFiltered, staffSort]);
+
   const supplierFiltered = useMemo(() => {
     const query = normalizeText(supplierSearch);
     if (!query) return suppliers;
@@ -225,12 +256,16 @@ export default function RestaurantAdminManagementClient({
     return list;
   }, [supplierFiltered, supplierSort]);
 
-  const staffPaged = useClientPagedSlice(staffFiltered, staffPage, staffPageSize);
+  const staffPaged = useClientPagedSlice(staffSorted, staffPage, staffPageSize);
   const supplierPaged = useClientPagedSlice(supplierSorted, supplierPage, supplierPageSize);
 
   useEffect(() => {
     setStaffPage(1);
   }, [staffSearch]);
+
+  useEffect(() => {
+    setStaffPage(1);
+  }, [staffSort]);
 
   useEffect(() => {
     setSupplierPage(1);
@@ -262,18 +297,24 @@ export default function RestaurantAdminManagementClient({
     const selectedRole = staffForm.role;
 
     if (!trimmedName) {
-      setStaffError("Staff name is required.");
+      const message = "Staff name is required.";
+      setStaffError(message);
+      toast.error(message);
       return;
     }
 
-    if (trimmedPassword.length < 6) {
-      setStaffError("Password must be at least 6 characters.");
+    if (trimmedPassword.length < 8) {
+      const message = "Password must be at least 8 characters.";
+      setStaffError(message);
+      toast.error(message);
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      setStaffError("Session not found. Please sign in again.");
+      const message = "Session not found. Please sign in again.";
+      setStaffError(message);
+      toast.error(message);
       return;
     }
 
@@ -422,11 +463,18 @@ export default function RestaurantAdminManagementClient({
   };
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading admin dashboard...</p>
-      </div>
-    );
+    return <AppLoader message="Loading admin dashboard..." />;
+  }
+
+  const showInitialStaffLoader = activeTab === "staff" && isLoadingStaff && staff.length === 0;
+  const showInitialSupplierLoader = activeTab === "suppliers" && isLoadingSuppliers && suppliers.length === 0;
+
+  if (showInitialStaffLoader) {
+    return <AppLoader message="Loading staff..." />;
+  }
+
+  if (showInitialSupplierLoader) {
+    return <AppLoader message="Loading suppliers..." />;
   }
 
   const pageHeading = showTabSwitcher
@@ -446,14 +494,30 @@ export default function RestaurantAdminManagementClient({
         }
     : null;
   const showSupplierHeaderSort = activeTab === "suppliers" && !isLoadingSuppliers && suppliers.length > 0;
+  const showStaffHeaderSort = activeTab === "staff" && !isLoadingStaff && staff.length > 0;
 
   return (
-    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
           {pageHeading}
         </h1>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+          {showStaffHeaderSort ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <select
+                id="staff-sort"
+                value={staffSort}
+                onChange={(event) => setStaffSort(event.target.value as StaffSortOption)}
+                className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+              >
+                <option value="name">Name (A–Z)</option>
+                <option value="status">Status (active, then inactive)</option>
+                <option value="recent">Recent (newest first)</option>
+              </select>
+            </div>
+          ) : null}
           {showSupplierHeaderSort ? (
             <div className="flex min-w-0 items-center gap-2">
               <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
@@ -521,7 +585,7 @@ export default function RestaurantAdminManagementClient({
             </div>
           ) : null}
 
-          <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+          <AdminTableSection>
             <input
               type="text"
               value={staffSearch}
@@ -530,11 +594,12 @@ export default function RestaurantAdminManagementClient({
               className="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 md:max-w-sm"
             />
 
-            <div className="mt-4 overflow-x-auto">
+            <AdminTableFrame className="mt-5">
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                 <thead>
                   <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                     <th className="px-3 py-3">Name</th>
+                    <th className="px-3 py-3">Role</th>
                     <th className="px-3 py-3">Status</th>
                     <th className="px-3 py-3 text-right">Actions</th>
                   </tr>
@@ -542,14 +607,14 @@ export default function RestaurantAdminManagementClient({
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                   {isLoadingStaff ? (
                     <tr>
-                      <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                      <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                         Loading staff...
                       </td>
                     </tr>
-                  ) : staffFiltered.length === 0 ? (
+                  ) : staffSorted.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                        No staff found.
+                      <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                        {staff.length === 0 ? "No staff found." : "No staff match your search."}
                       </td>
                     </tr>
                   ) : (
@@ -557,6 +622,9 @@ export default function RestaurantAdminManagementClient({
                       <tr key={record.id} className="transition-colors hover:bg-gray-50/70 dark:hover:bg-white/5">
                         <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
                           {record.name}
+                        </td>
+                        <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {formatStaffRole(record.role || "—")}
                         </td>
                         <td className="px-3 py-3 text-sm">
                           <div className="inline-flex items-center gap-3">
@@ -609,7 +677,7 @@ export default function RestaurantAdminManagementClient({
                   )}
                 </tbody>
               </table>
-            </div>
+            </AdminTableFrame>
 
             {!isLoadingStaff ? (
               <ClientTablePagination
@@ -627,7 +695,7 @@ export default function RestaurantAdminManagementClient({
                 disabled={isLoadingStaff}
               />
             ) : null}
-          </div>
+          </AdminTableSection>
         </section>
       ) : null}
 
@@ -645,7 +713,7 @@ export default function RestaurantAdminManagementClient({
             </div>
           ) : null}
 
-          <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+          <AdminTableSection>
             <input
               type="text"
               value={supplierSearch}
@@ -654,7 +722,7 @@ export default function RestaurantAdminManagementClient({
               className="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 md:max-w-sm"
             />
 
-            <div className="mt-4 overflow-x-auto">
+            <AdminTableFrame className="mt-5">
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                 <thead>
                   <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -693,7 +761,7 @@ export default function RestaurantAdminManagementClient({
                   )}
                 </tbody>
               </table>
-            </div>
+            </AdminTableFrame>
 
             {!isLoadingSuppliers ? (
               <ClientTablePagination
@@ -711,7 +779,7 @@ export default function RestaurantAdminManagementClient({
                 disabled={isLoadingSuppliers}
               />
             ) : null}
-          </div>
+          </AdminTableSection>
         </section>
       ) : null}
 
@@ -760,9 +828,12 @@ export default function RestaurantAdminManagementClient({
                 type="password"
                 value={staffForm.password}
                 onChange={(event) => setStaffForm((prev) => ({ ...prev, password: event.target.value }))}
-                placeholder="Minimum 6 characters"
+                placeholder="Minimum 8 characters"
               />
             </div>
+            {staffError ? (
+              <p className="text-sm text-error-600 dark:text-error-400">{staffError}</p>
+            ) : null}
 
             <div className="flex items-center justify-end gap-3">
               <Button type="button" size="sm" variant="outline" onClick={closeStaffModal}>

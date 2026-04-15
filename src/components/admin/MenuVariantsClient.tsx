@@ -1,6 +1,8 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
+import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -28,7 +30,10 @@ const emptyVariantForm: VariantFormState = { name: "" };
 type MenuVariantRow = {
   id: string;
   name: string;
+  createdAt: string;
 };
+
+type VariantSortOption = "name" | "recent";
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 
@@ -54,11 +59,12 @@ const normalizeVariants = (raw: unknown[]): MenuVariantRow[] =>
         "variantCategoryName",
       ]);
       const name = getValue(row, ["name", "variantName", "label"]) || "Unnamed";
-      return { id, variantCategory, name };
+      const createdAt = getValue(row, ["createdAt", "created_at", "created"]);
+      return { id, variantCategory, name, createdAt };
     })
     .filter((row): row is NonNullable<typeof row> => row !== null)
     .filter((row) => normalizeText(row.variantCategory) === normalizeText(VARIANT_CATEGORY_SIZE))
-    .map(({ id, name }) => ({ id, name }));
+    .map(({ id, name, createdAt }) => ({ id, name, createdAt }));
 
 export default function MenuVariantsClient() {
   const router = useRouter();
@@ -72,6 +78,7 @@ export default function MenuVariantsClient() {
   const [variantForm, setVariantForm] = useState<VariantFormState>(emptyVariantForm);
   const [variantPage, setVariantPage] = useState(1);
   const [variantPageSize, setVariantPageSize] = useState(10);
+  const [variantSort, setVariantSort] = useState<VariantSortOption>("name");
 
   const refreshVariants = async () => {
     const session = getAuthSession();
@@ -113,11 +120,30 @@ export default function MenuVariantsClient() {
     return variants.filter((record) => normalizeText(record.name).includes(query));
   }, [variants, searchQuery]);
 
-  const pagedVariants = useClientPagedSlice(filteredVariants, variantPage, variantPageSize);
+  const sortedVariants = useMemo(() => {
+    const list = [...filteredVariants];
+    if (variantSort === "name") {
+      list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    } else {
+      list.sort((a, b) => {
+        const ta = Date.parse(a.createdAt) || 0;
+        const tb = Date.parse(b.createdAt) || 0;
+        if (tb !== ta) return tb - ta;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      });
+    }
+    return list;
+  }, [filteredVariants, variantSort]);
+
+  const pagedVariants = useClientPagedSlice(sortedVariants, variantPage, variantPageSize);
 
   useEffect(() => {
     setVariantPage(1);
   }, [searchQuery]);
+
+  useEffect(() => {
+    setVariantPage(1);
+  }, [variantSort]);
 
   useEffect(() => {
     if (pagedVariants.safePage !== variantPage) {
@@ -186,25 +212,42 @@ export default function MenuVariantsClient() {
   };
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading variants...</p>
-      </div>
-    );
+    return <AppLoader message="Loading variants..." />;
+  }
+
+  const showInitialVariantsLoader = isLoadingVariants && variants.length === 0;
+  if (showInitialVariantsLoader) {
+    return <AppLoader message="Loading variants..." />;
   }
 
   const isEditMode = Boolean(editingVariantId);
 
   return (
-    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Variant</h1>
-        <Button type="button" size="sm" onClick={openAddModal}>
-          Add variant
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {!isLoadingVariants && variants.length > 0 ? (
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <select
+                id="menu-variant-sort"
+                value={variantSort}
+                onChange={(event) => setVariantSort(event.target.value as VariantSortOption)}
+                className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+              >
+                <option value="name">Name (A–Z)</option>
+                <option value="recent">Recent (newest first)</option>
+              </select>
+            </div>
+          ) : null}
+          <Button type="button" size="sm" onClick={openAddModal}>
+            Add variant
+          </Button>
+        </div>
       </div>
 
-      <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+      <AdminTableSection>
         <Input
           type="text"
           value={searchQuery}
@@ -213,7 +256,7 @@ export default function MenuVariantsClient() {
           className="h-10! md:max-w-sm"
         />
 
-        <div className="overflow-x-auto">
+        <AdminTableFrame>
           <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -228,10 +271,10 @@ export default function MenuVariantsClient() {
                     Loading variants...
                   </td>
                 </tr>
-              ) : filteredVariants.length === 0 ? (
+              ) : sortedVariants.length === 0 ? (
                 <tr>
                   <td colSpan={2} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                    No variants found.
+                    {variants.length === 0 ? "No variants found." : "No variants match your search."}
                   </td>
                 </tr>
               ) : (
@@ -248,7 +291,7 @@ export default function MenuVariantsClient() {
               )}
             </tbody>
           </table>
-        </div>
+        </AdminTableFrame>
 
         {!isLoadingVariants ? (
           <ClientTablePagination
@@ -266,7 +309,7 @@ export default function MenuVariantsClient() {
             disabled={isLoadingVariants}
           />
         ) : null}
-      </section>
+      </AdminTableSection>
 
       <Modal isOpen={isVariantModalOpen} onClose={closeVariantModal} className="max-w-[560px] p-4 sm:p-6">
         <div className="space-y-5">

@@ -3,7 +3,7 @@
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { InfoIcon, ReceiptIcon } from "@/icons";
+import { CheckCircleIcon, InfoIcon, ReceiptIcon, TableIcon } from "@/icons";
 import {
   AuthSession,
   clearAuthSession,
@@ -18,9 +18,6 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-
-const registerSelectClass =
-  "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800";
 
 type CashSummaryCard = {
   label: string;
@@ -145,11 +142,14 @@ export default function CashierDashboardClient() {
 
   const needsRegisterSelection =
     authSession.requiresRegisterSelection || !authSession.user.register;
+  const availableRegisters = registers.filter(
+    (register) => register.isActive && !register.occupiedBySessionId
+  );
 
   return (
     <>
       <div className="space-y-6">
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
             Cashier Dashboard
           </h1>
@@ -160,7 +160,7 @@ export default function CashierDashboardClient() {
           </p>
         </div>
 
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+        <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
           <div className="flex items-center gap-2">
             <ReceiptIcon className="text-gray-500" fontSize="small" />
             <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">
@@ -221,32 +221,63 @@ export default function CashierDashboardClient() {
             Pick an available register for this session, or sign out.
           </p>
           <div className="mt-5">
-            <Label htmlFor="cashier-register-select">Available terminals</Label>
-            <select
-              id="cashier-register-select"
-              value={selectedRegister}
-              onChange={(e) => setSelectedRegister(e.target.value)}
-              className={`${registerSelectClass} mt-1.5`}
-            >
-              <option value="">Select register</option>
-              {registers.map((register) => (
-                <option
-                  key={register.id}
-                  value={register.id}
-                  disabled={!register.isActive || Boolean(register.occupiedBySessionId)}
-                >
-                  {register.name}
-                  {!register.isActive ? " (Inactive)" : ""}
-                  {register.occupiedBySessionId ? " (Occupied)" : ""}
-                </option>
-              ))}
-            </select>
+            <Label>Available terminals</Label>
             {isLoadingRegisters ? (
               <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">Loading registers...</p>
             ) : null}
             {!isLoadingRegisters && registers.length === 0 ? (
               <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
                 No registers available for this account.
+              </p>
+            ) : null}
+            {!isLoadingRegisters && registers.length > 0 ? (
+              <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {registers.map((register) => {
+                  const isDisabled = !register.isActive || Boolean(register.occupiedBySessionId);
+                  const isSelected = selectedRegister === register.id;
+                  return (
+                    <button
+                      key={register.id}
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={() => setSelectedRegister(register.id)}
+                      className={`group rounded-xl border p-3 text-left transition ${
+                        isSelected
+                          ? "border-brand-400 bg-brand-50/70 dark:border-brand-500 dark:bg-brand-500/10"
+                          : "border-gray-200 bg-white hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/5"
+                      } ${isDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                      aria-pressed={isSelected}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="mt-0.5 rounded-lg bg-brand-500/12 p-2 text-brand-600 dark:text-brand-400">
+                          <TableIcon fontSize="small" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-gray-800 dark:text-white/90">
+                              {register.name}
+                            </p>
+                            {isSelected ? (
+                              <CheckCircleIcon fontSize="small" className="text-brand-500 dark:text-brand-400" />
+                            ) : null}
+                          </div>
+                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            {!register.isActive
+                              ? "Inactive terminal"
+                              : register.occupiedBySessionId
+                              ? "Currently occupied"
+                              : "Available"}
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            {!isLoadingRegisters && registers.length > 0 ? (
+              <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                {availableRegisters.length} of {registers.length} terminal(s) available.
               </p>
             ) : null}
           </div>

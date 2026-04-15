@@ -1,6 +1,7 @@
 "use client";
 
 import { useSidebar } from "@/context/SidebarContext";
+import AppLoader from "@/components/common/AppLoader";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
@@ -9,6 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 import React, { useCallback, useEffect, useState } from "react";
 
 const ALLOWED_ROLES: UserRole[] = ["superadmin", "admin", "cashier"];
+const PAGE_CONTENT_SHELL_CLASS = "mx-auto max-w-(--breakpoint-2xl) px-4 py-5 md:px-6 md:py-6";
 
 export default function AdminLayout({
   children,
@@ -59,11 +61,7 @@ export default function AdminLayout({
   }, [authReady, authorizedRole, router]);
 
   if (!authReady) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
-      </div>
-    );
+    return <AppLoader fullScreen message="Loading workspace..." />;
   }
 
   if (!authorizedRole) {
@@ -89,7 +87,7 @@ export default function AdminLayout({
         {/* Header */}
         <AppHeader />
         {/* Page Content */}
-        <div className="p-4 mx-auto max-w-(--breakpoint-2xl) md:p-6">{children}</div>
+        <div className={PAGE_CONTENT_SHELL_CLASS}>{children}</div>
       </div>
     </div>
   );

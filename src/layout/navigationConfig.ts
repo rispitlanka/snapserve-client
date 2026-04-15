@@ -98,6 +98,12 @@ export const navItems: NavItem[] = [
     roles: ["admin"],
   },
   {
+    icon: DollarLineIcon,
+    name: "Expenses",
+    path: "/manage-expenses",
+    roles: ["admin"],
+  },
+  {
     icon: MenuFoodIcon,
     name: "Menu",
     subItems: [
@@ -135,7 +141,6 @@ export const navItems: NavItem[] = [
     subItems: [
       { name: "Manage Customers", path: "/manage-customers" },
       { name: "Credit Settlement", path: "/manage-customers/credit-settlement" },
-      { name: "Cheques", path: "/manage-customers/cheques" },
     ],
     roles: ["cashier"],
   },

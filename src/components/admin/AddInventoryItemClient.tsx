@@ -1,10 +1,11 @@
 "use client";
 
 import Input from "@/components/form/input/InputField";
+import AppLoader from "@/components/common/AppLoader";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { CalenderIcon, PlusIcon } from "@/icons";
+import { PlusIcon } from "@/icons";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import type {
     InventoryBrand,
@@ -26,6 +27,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 type ItemFormState = {
+  id: string;
   name: string;
   categoryId: string;
   subCategoryId: string;
@@ -39,6 +41,7 @@ type SubCategoryCreateFormState = { name: string; categoryId: string };
 type BrandCreateFormState = { name: string };
 
 const emptyItemForm: ItemFormState = {
+  id: "",
   name: "",
   categoryId: "",
   subCategoryId: "",
@@ -163,17 +166,12 @@ export default function AddInventoryItemClient() {
           )
         );
 
-        const defaultCategoryId = categoryList[0]?.id ?? "";
-        const defaultSubCategoryId =
-          subCategoryList.find((entry) => entry.categoryId === defaultCategoryId)?.id ??
-          subCategoryList[0]?.id ??
-          "";
-
         setItemForm({
+          id: "",
           name: "",
-          categoryId: defaultCategoryId,
-          subCategoryId: defaultSubCategoryId,
-          brandId: brandList[0]?.id ?? "",
+          categoryId: "",
+          subCategoryId: "",
+          brandId: "",
           unit: "PCS",
           expiryDate: "",
         });
@@ -318,6 +316,7 @@ export default function AddInventoryItemClient() {
 
   const handleItemSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const trimmedId = itemForm.id.trim();
     const trimmedName = itemForm.name.trim();
     const trimmedUnit = itemForm.unit.trim();
     const trimmedExpiryDate = itemForm.expiryDate.trim();
@@ -325,42 +324,49 @@ export default function AddInventoryItemClient() {
     const normalizedSubCategoryId = normalizeId(itemForm.subCategoryId);
     const normalizedBrandId = normalizeId(itemForm.brandId);
 
+    if (!trimmedId) {
+      toast.error("ID must be a string and contain at least 1 character.");
+      return;
+    }
+
     if (!trimmedName) {
       toast.error("Item name is required.");
       return;
     }
 
-    if (normalizedCategoryId.length < 1) {
-      toast.error("Category id must be a non-empty string.");
-      return;
+    if (normalizedCategoryId) {
+      const categoryExists = categories.some((category) => category.id === normalizedCategoryId);
+      if (!categoryExists) {
+        toast.error("Selected category is invalid. Please select again.");
+        return;
+      }
     }
 
-    if (normalizedBrandId.length < 1) {
-      toast.error("Brand id must be a non-empty string.");
-      return;
-    }
-
-    const categoryExists = categories.some((category) => category.id === normalizedCategoryId);
-    if (!categoryExists) {
-      toast.error("Selected category is invalid. Please select again.");
-      return;
-    }
-
-    const brandExists = brands.some((brand) => brand.id === normalizedBrandId);
-    if (!brandExists) {
-      toast.error("Selected brand is invalid. Please select again.");
-      return;
+    if (normalizedBrandId) {
+      const brandExists = brands.some((brand) => brand.id === normalizedBrandId);
+      if (!brandExists) {
+        toast.error("Selected brand is invalid. Please select again.");
+        return;
+      }
     }
 
     if (normalizedSubCategoryId) {
-      const subCategoryExists = subCategories.some(
-        (subCategory) =>
-          subCategory.id === normalizedSubCategoryId &&
-          subCategory.categoryId === normalizedCategoryId
-      );
+      const subCategoryExists = subCategories.some((subCategory) => subCategory.id === normalizedSubCategoryId);
       if (!subCategoryExists) {
-        toast.error("Selected sub-category is invalid for the chosen category.");
+        toast.error("Selected sub-category is invalid.");
         return;
+      }
+
+      if (normalizedCategoryId) {
+        const matchesCategory = subCategories.some(
+          (subCategory) =>
+            subCategory.id === normalizedSubCategoryId &&
+            subCategory.categoryId === normalizedCategoryId
+        );
+        if (!matchesCategory) {
+          toast.error("Selected sub-category is invalid for the chosen category.");
+          return;
+        }
       }
     }
 
@@ -378,10 +384,11 @@ export default function AddInventoryItemClient() {
     setIsCreatingItem(true);
     try {
       await createInventoryItem(session.accessToken, {
+        id: trimmedId,
         name: trimmedName,
-        categoryId: normalizedCategoryId,
+        ...(normalizedCategoryId ? { categoryId: normalizedCategoryId } : {}),
         ...(normalizedSubCategoryId ? { subCategoryId: normalizedSubCategoryId } : {}),
-        brandId: normalizedBrandId,
+        ...(normalizedBrandId ? { brandId: normalizedBrandId } : {}),
         unit: trimmedUnit,
         ...(trimmedExpiryDate ? { expiryDate: trimmedExpiryDate } : {}),
       });
@@ -404,15 +411,11 @@ export default function AddInventoryItemClient() {
   const fieldLabelClass = "mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300";
 
   if (!sessionReady) {
-    return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p>
-      </div>
-    );
+    return <AppLoader message="Loading inventory form..." />;
   }
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="mb-6 border-b border-gray-200 pb-5 dark:border-gray-800">
         <div>
           <button
@@ -435,6 +438,21 @@ export default function AddInventoryItemClient() {
           className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900/40 sm:p-6"
           onSubmit={handleItemSave}
         >
+          <div>
+            <Label htmlFor="item-id" className={fieldLabelClass}>
+              ID <span className="text-red-500">*</span>
+            </Label>
+            <Input
+              id="item-id"
+              type="text"
+              value={itemForm.id}
+              onChange={(event) => setItemForm((current) => ({ ...current, id: event.target.value }))}
+              placeholder="Enter inventory item ID"
+              className={inputClass}
+              required
+            />
+          </div>
+
           <div>
             <Label htmlFor="item-name" className={fieldLabelClass}>Name</Label>
             <Input
@@ -484,12 +502,15 @@ export default function AddInventoryItemClient() {
                   value={itemForm.categoryId}
                   onChange={(event) => {
                     const nextCategoryId = event.target.value;
-                    const nextSubCategoryId = subCategories.find((entry) => entry.categoryId === nextCategoryId)?.id ?? "";
-                    setItemForm((current) => ({ ...current, categoryId: nextCategoryId, subCategoryId: nextSubCategoryId }));
+                    setItemForm((current) => ({
+                      ...current,
+                      categoryId: nextCategoryId,
+                      subCategoryId: nextCategoryId ? current.subCategoryId : "",
+                    }));
                   }}
                   className={selectClass}
                 >
-                  <option value="" disabled>Select category</option>
+                  <option value="">No category</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>{category.name}</option>
                   ))}
@@ -543,7 +564,7 @@ export default function AddInventoryItemClient() {
                   onChange={(event) => setItemForm((current) => ({ ...current, brandId: event.target.value }))}
                   className={selectClass}
                 >
-                  <option value="" disabled>Select brand</option>
+                  <option value="">No brand</option>
                   {brands.map((brand) => (
                     <option key={brand.id} value={brand.id}>{brand.name}</option>
                   ))}
@@ -563,21 +584,15 @@ export default function AddInventoryItemClient() {
                 className={`h-11 w-full rounded-lg border border-gray-300 bg-gray-50 px-4 py-2.5 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 ${inputClass}`}
               />
             </div>
-          </div>
-
-          <div>
-            <Label htmlFor="item-expiry" className={fieldLabelClass}>Expiry Date</Label>
-            <div className="relative">
+            <div>
+              <Label htmlFor="item-expiry" className={fieldLabelClass}>Expiry Date</Label>
               <Input
                 id="item-expiry"
                 type="date"
                 value={itemForm.expiryDate}
                 onChange={(event) => setItemForm((current) => ({ ...current, expiryDate: event.target.value }))}
-                className={`${inputClass} pr-12`}
+                className={inputClass}
               />
-              <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400">
-                <CalenderIcon className="size-5" />
-              </span>
             </div>
           </div>
 

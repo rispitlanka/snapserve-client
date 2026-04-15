@@ -28,11 +28,15 @@ interface TableCellProps {
   children: ReactNode; // Cell content
   isHeader?: boolean; // If true, renders as <th>, otherwise <td>
   className?: string; // Optional className for styling
+  colSpan?: number;
+  rowSpan?: number;
 }
+
+const cx = (...classes: Array<string | undefined>) => classes.filter(Boolean).join(" ");
 
 // Table Component
 const Table: React.FC<TableProps> = ({ children, className }) => {
-  return <table className={`min-w-full  ${className}`}>{children}</table>;
+  return <table className={cx("min-w-full divide-y divide-gray-200 dark:divide-gray-700", className)}>{children}</table>;
 };
 
 // TableHeader Component
@@ -42,13 +46,13 @@ const TableHeader: React.FC<TableHeaderProps> = ({ children, className }) => {
 
 // TableBody Component
 const TableBody: React.FC<TableBodyProps> = ({ children, className }) => {
-  return <tbody className={className}>{children}</tbody>;
+  return <tbody className={cx("divide-y divide-gray-100 dark:divide-gray-800", className)}>{children}</tbody>;
 };
 
 // TableRow Component
 const TableRow: React.FC<TableRowProps> = ({ children, className, ...props }) => {
   return (
-    <tr className={className} {...props}>
+    <tr className={cx("transition-colors hover:bg-gray-50/70 dark:hover:bg-white/5", className)} {...props}>
       {children}
     </tr>
   );
@@ -59,9 +63,15 @@ const TableCell: React.FC<TableCellProps> = ({
   children,
   isHeader = false,
   className,
+  colSpan,
+  rowSpan,
 }) => {
   const CellTag = isHeader ? "th" : "td";
-  return <CellTag className={` ${className}`}>{children}</CellTag>;
+  return (
+    <CellTag className={` ${className ?? ""}`} colSpan={colSpan} rowSpan={rowSpan}>
+      {children}
+    </CellTag>
+  );
 };
 
 export { Table, TableBody, TableCell, TableHeader, TableRow };

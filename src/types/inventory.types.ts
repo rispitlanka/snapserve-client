@@ -66,10 +66,11 @@ export type CreateInventoryBrandPayload = {
 };
 
 export type CreateInventoryItemPayload = {
+  id: string;
   name: string;
-  categoryId: string;
+  categoryId?: string;
   subCategoryId?: string;
-  brandId: string;
+  brandId?: string;
   unit: string;
   expiryDate?: string;
 };
@@ -77,4 +78,5 @@ export type CreateInventoryItemPayload = {
 /** PATCH body for setting on-hand quantity (backend may expect number or string). */
 export type UpdateInventoryItemStockPayload = {
   currentStock: number;
+  description?: string;
 };
