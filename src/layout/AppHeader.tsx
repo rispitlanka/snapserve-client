@@ -62,6 +62,8 @@ const AppHeader: React.FC = () => {
     return rolePart as UserRole;
   }, [authUserSnapshot]);
 
+  const logoHomeHref = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "/signin";
+
   const breadcrumbs = useMemo(() => {
     const first = currentRole ? roleLabel[currentRole] : "User";
     const dashboardPath = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "";
@@ -177,7 +179,7 @@ const AppHeader: React.FC = () => {
             {/* Cross Icon */}
           </button>
 
-          <Link href="/" className="lg:hidden">
+          <Link href={logoHomeHref} className="lg:hidden">
             <div className="flex items-center gap-2">
               <Image
                 width={28}
