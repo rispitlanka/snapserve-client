@@ -104,6 +104,12 @@ export const navItems: NavItem[] = [
     roles: ["admin"],
   },
   {
+    icon: DocsIcon,
+    name: "Sales",
+    path: "/manage-sales",
+    roles: ["admin"],
+  },
+  {
     icon: MenuFoodIcon,
     name: "Menu",
     subItems: [
