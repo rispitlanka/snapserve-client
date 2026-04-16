@@ -3,6 +3,7 @@
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
+import { TrashBinIcon } from "@/icons";
 import type { Staff, Supplier } from "@/lib/auth";
 import {
     createStaff,
@@ -664,13 +665,15 @@ export default function RestaurantAdminManagementClient({
                           </div>
                         </td>
                         <td className="px-3 py-3 text-right">
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
+                            variant="outline"
+                            startIcon={<TrashBinIcon className="size-4" />}
                             onClick={() => openDeleteModal(record)}
-                            className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-500 hover:bg-error-50 dark:border-error-500/50 dark:hover:bg-error-500/10"
                           >
                             Delete
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     ))

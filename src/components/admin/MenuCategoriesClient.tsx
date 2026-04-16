@@ -5,6 +5,7 @@ import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTabl
 import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
+import { PencilIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
@@ -347,7 +348,13 @@ export default function MenuCategoriesClient() {
                         </div>
                       </td>
                       <td className="px-3 py-3 text-right">
-                        <Button type="button" size="sm" variant="outline" onClick={() => openEdit(row)}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          startIcon={<PencilIcon className="size-4" />}
+                          onClick={() => openEdit(row)}
+                        >
                           Edit
                         </Button>
                       </td>

@@ -4,6 +4,7 @@ import ClientTablePagination from "@/components/common/ClientTablePagination";
 import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
+import { PencilIcon, PlusIcon, TrashBinIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
@@ -807,17 +808,25 @@ export default function MenuListClient() {
                             type="button"
                             size="sm"
                             variant="outline"
+                            startIcon={<PencilIcon className="size-4" />}
                             onClick={() => openEditDetails(row)}
                           >
-                            Edit details
+                            Edit
                           </Button>
-                          <Button type="button" size="sm" variant="outline" onClick={() => openAddon(row)}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            startIcon={<PlusIcon className="size-4" />}
+                            onClick={() => openAddon(row)}
+                          >
                             Add-ons
                           </Button>
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
+                            startIcon={<PlusIcon className="size-4" />}
                             onClick={() => openIngredient(row)}
                           >
                             Ingredients
@@ -1257,9 +1266,11 @@ export default function MenuListClient() {
                                     <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
                                     <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
                                     <td className="py-2">
-                                      <button
+                                      <Button
                                         type="button"
-                                        className="text-sm text-red-600 hover:underline dark:text-red-400"
+                                        size="sm"
+                                        variant="outline"
+                                        startIcon={<TrashBinIcon className="size-4" />}
                                         onClick={() =>
                                           setAddedIngredients((prev) =>
                                             prev.filter((x) => x.rowKey !== row.rowKey)
@@ -1267,7 +1278,7 @@ export default function MenuListClient() {
                                         }
                                       >
                                         Delete
-                                      </button>
+                                      </Button>
                                     </td>
                                   </tr>
                                 ))
@@ -1312,15 +1323,17 @@ export default function MenuListClient() {
                           <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
                           <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
                           <td className="py-2">
-                            <button
+                            <Button
                               type="button"
-                              className="text-sm text-red-600 hover:underline dark:text-red-400"
+                              size="sm"
+                              variant="outline"
+                              startIcon={<TrashBinIcon className="size-4" />}
                               onClick={() =>
                                 setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
                               }
                             >
                               Delete
-                            </button>
+                            </Button>
                           </td>
                         </tr>
                       ))

@@ -2,10 +2,13 @@
 
 import MetricCard from "@/components/common/MetricCard";
 import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
-import { DollarLineIcon, ReceiptIcon, SupplierIcon, UserIcon } from "@/icons";
-import { AUTH_API_BASE_URL, getAuthSession, listStaff, listSuppliers, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import Button from "@/components/ui/button/Button";
+import { AlertIcon, BoxCubeIcon, CalenderIcon, DollarLineIcon, ReceiptIcon, SupplierIcon, UserIcon } from "@/icons";
+import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession, listStaff, listSuppliers } from "@/lib/auth";
+import { listExpenses } from "@/lib/expenses";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { listInventoryItems } from "@/lib/inventory";
+import { listPurchases } from "@/lib/purchases";
 import type { ApexOptions } from "apexcharts";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -22,19 +25,20 @@ type RecentOrder = {
 };
 
 type AdminSummary = {
-  todaySalesLkr: number;
-  todayOrders: number;
-  weeklySalesLkr: number;
-  newCustomersToday: number;
-  newCustomersWeekly: number;
+  totalSalesLkr: number;
+  totalExpensesLkr: number;
+  totalPurchasesLkr: number;
+  totalCreditFutureSettlementLkr: number;
   monthlyRevenueSeries: number[];
   monthlyRevenueLabels: string[];
-  weeklyTrendSeries: number[];
-  weeklyTrendLabels: string[];
+  weeklyAverageSalesSeries: number[];
+  weeklyAverageSalesLabels: string[];
+  newCustomersInRange: number;
+  newCustomersLast7Days: number;
+  lowStockItems: Array<{ id: string; name: string; stockQty: number }>;
+  purchaseCreditSummaries: Array<{ id: string; supplierName: string; amount: number; dateLabel: string }>;
   recentOrders: RecentOrder[];
   topSellingItems: Array<{ name: string; qty: number }>;
-  totalStaffs: number;
-  totalSuppliers: number;
 };
 
 type DateRangeFilter = {
@@ -68,8 +72,6 @@ const getDate = (value: unknown): Date | null => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
-const isAfter = (date: Date, compare: Date) => date.getTime() >= compare.getTime();
-
 const parseOrdersFromAny = (raw: unknown): Array<Record<string, unknown>> => getList(raw);
 
 const toDateInputValue = (date: Date) => {
@@ -81,12 +83,11 @@ const toDateInputValue = (date: Date) => {
 
 const toRangeLabel = (startDate: string, endDate: string) => {
   if (!startDate || !endDate) return "Selected Range";
-  if (startDate === endDate) return "Selected Day";
-
   const start = new Date(`${startDate}T00:00:00`);
   const end = new Date(`${endDate}T00:00:00`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    return "Selected Range";
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "Selected Range";
+  if (startDate === endDate) {
+    return start.toLocaleDateString("en-LK", { day: "2-digit", month: "short" });
   }
 
   return `${start.toLocaleDateString("en-LK", { day: "2-digit", month: "short" })} - ${end.toLocaleDateString("en-LK", { day: "2-digit", month: "short" })}`;
@@ -119,9 +120,9 @@ export default function RestaurantAdminSummaryCards() {
   const router = useRouter();
   const today = new Date();
   const defaultEndDate = toDateInputValue(today);
-  const sevenDaysAgo = new Date(today);
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-  const defaultStartDate = toDateInputValue(sevenDaysAgo);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const defaultStartDate = toDateInputValue(monthStart);
+
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>({
     startDate: defaultStartDate,
     endDate: defaultEndDate,
@@ -130,24 +131,27 @@ export default function RestaurantAdminSummaryCards() {
     startDate: defaultStartDate,
     endDate: defaultEndDate,
   });
+  const [showCustomRangePicker, setShowCustomRangePicker] = useState(false);
   const [filterError, setFilterError] = useState("");
   const [summary, setSummary] = useState<AdminSummary>({
-    todaySalesLkr: 0,
-    todayOrders: 0,
-    weeklySalesLkr: 0,
-    newCustomersToday: 0,
-    newCustomersWeekly: 0,
+    totalSalesLkr: 0,
+    totalExpensesLkr: 0,
+    totalPurchasesLkr: 0,
+    totalCreditFutureSettlementLkr: 0,
     monthlyRevenueSeries: [],
     monthlyRevenueLabels: [],
-    weeklyTrendSeries: [],
-    weeklyTrendLabels: [],
+    weeklyAverageSalesSeries: [],
+    weeklyAverageSalesLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    newCustomersInRange: 0,
+    newCustomersLast7Days: 0,
+    lowStockItems: [],
+    purchaseCreditSummaries: [],
     recentOrders: [],
     topSellingItems: [],
-    totalStaffs: 0,
-    totalSuppliers: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     const loadSummary = async () => {
@@ -166,11 +170,15 @@ export default function RestaurantAdminSummaryCards() {
       setError("");
 
       try {
-        const [staff, suppliers, inventoryItems] = await Promise.all([
+        const [expenses, purchases, inventoryItems, staff, suppliers] = await Promise.all([
+          listExpenses(session.accessToken),
+          listPurchases(session.accessToken),
+          listInventoryItems(session.accessToken),
           listStaff(session.accessToken),
           listSuppliers(session.accessToken),
-          listInventoryItems(session.accessToken),
         ]);
+        void staff;
+        void suppliers;
 
         const now = new Date();
         const weekStart = new Date(now);
@@ -187,31 +195,34 @@ export default function RestaurantAdminSummaryCards() {
         ]);
 
         const orders = parseOrdersFromAny(orderPayload);
-        let rangeOrders = 0;
         let rangeSalesLkr = 0;
-        let weeklySalesLkr = 0;
-        let rangeCustomers = 0;
-        let newCustomersWeekly = 0;
+        let rangeExpensesLkr = 0;
+        let rangePurchasesLkr = 0;
+        let creditFutureSettlementLkr = 0;
+
+        const currentYear = new Date().getFullYear();
+        const monthlyRevenueLabels = [
+          "Jan",
+          "Feb",
+          "Mar",
+          "Apr",
+          "May",
+          "Jun",
+          "Jul",
+          "Aug",
+          "Sep",
+          "Oct",
+          "Nov",
+          "Dec",
+        ];
+        const monthlyRevenueSeries = new Array<number>(12).fill(0);
+
+        const weekdayTotals = new Array<number>(7).fill(0);
+        const weekdayCounts = new Array<number>(7).fill(0);
         const topSellingAccumulator = new Map<string, number>();
         const uniqueCustomersInRange = new Set<string>();
         const uniqueCustomersWeekly = new Set<string>();
-        const monthlyRevenueLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        const monthlyRevenueSeries = new Array<number>(12).fill(0);
-
-        // Last 7 days (inclusive): one bar per calendar day, oldest → newest.
-        const weeklyTrendMap = new Map<string, number>();
-        const weeklyTrendLabels: string[] = [];
-        for (let i = 0; i < 7; i++) {
-          const d = new Date(now);
-          d.setHours(0, 0, 0, 0);
-          d.setDate(d.getDate() - (6 - i));
-          const key = toDateInputValue(d);
-          weeklyTrendMap.set(key, 0);
-          weeklyTrendLabels.push(
-            d.toLocaleDateString("en-LK", { weekday: "short", day: "2-digit", month: "short" })
-          );
-        }
-        const recentOrders: Array<{ createdAt: Date; row: RecentOrder }> = [];
+        const recentOrdersAccumulator: Array<{ createdAt: Date; row: RecentOrder }> = [];
 
         for (const order of orders) {
           const createdAt = getDate(
@@ -234,28 +245,6 @@ export default function RestaurantAdminSummaryCards() {
                 createdAt.getTime() <= rangeEnd.getTime()
             );
 
-          if (inSelectedRange) {
-            rangeOrders += 1;
-            rangeSalesLkr += amount;
-          }
-          if (createdAt && isAfter(createdAt, weekStart)) {
-            weeklySalesLkr += amount;
-          }
-          if (
-            createdAt &&
-            createdAt.getFullYear() === now.getFullYear() &&
-            createdAt.getMonth() <= now.getMonth()
-          ) {
-            const monthIndex = createdAt.getMonth();
-            monthlyRevenueSeries[monthIndex] += amount;
-          }
-          if (createdAt) {
-            const dayKey = toDateInputValue(createdAt);
-            if (weeklyTrendMap.has(dayKey)) {
-              weeklyTrendMap.set(dayKey, (weeklyTrendMap.get(dayKey) ?? 0) + amount);
-            }
-          }
-
           const customerName = String(
             order.customerName ??
               order.customer ??
@@ -273,15 +262,32 @@ export default function RestaurantAdminSummaryCards() {
               order.user_id ??
               customerName
           ).trim();
-          if (inSelectedRange && customerIdentity) {
-            uniqueCustomersInRange.add(customerIdentity);
+
+          if (inSelectedRange && createdAt) {
+            rangeSalesLkr += amount;
+
+            const monFirstDayIndex = (createdAt.getDay() + 6) % 7;
+            weekdayTotals[monFirstDayIndex] += amount;
+            weekdayCounts[monFirstDayIndex] += 1;
+
+            if (customerIdentity) uniqueCustomersInRange.add(customerIdentity);
           }
-          if (createdAt && isAfter(createdAt, weekStart) && customerIdentity) {
+
+          // Always keep monthly trend as full-year summary, independent of filter.
+          if (createdAt && createdAt.getFullYear() === currentYear) {
+            monthlyRevenueSeries[createdAt.getMonth()] += amount;
+          }
+
+          if (
+            createdAt &&
+            createdAt.getTime() >= weekStart.getTime() &&
+            customerIdentity
+          ) {
             uniqueCustomersWeekly.add(customerIdentity);
           }
 
           if (createdAt) {
-            recentOrders.push({
+            recentOrdersAccumulator.push({
               createdAt,
               row: {
                 id: String(order.id ?? order.orderId ?? order.order_id ?? "N/A"),
@@ -304,46 +310,140 @@ export default function RestaurantAdminSummaryCards() {
           }
         }
 
+        for (const expense of expenses) {
+          const row = expense as Record<string, unknown>;
+          const amount = toNumber(row.amount);
+          const expenseDate = getDate(
+            row.expenseDate ?? row.expense_date ?? row.createdAt ?? row.created_at
+          );
+          if (
+            expenseDate &&
+            expenseDate.getTime() >= rangeStart.getTime() &&
+            expenseDate.getTime() <= rangeEnd.getTime()
+          ) {
+            rangeExpensesLkr += amount;
+          }
+        }
+
+        for (const purchase of purchases) {
+          const row = purchase as Record<string, unknown>;
+          const subTotal = toNumber(row.subTotal ?? row.sub_total ?? row.total ?? row.amount);
+          const receiveDate = getDate(
+            row.receiveDate ?? row.receive_date ?? row.createdAt ?? row.created_at
+          );
+          if (
+            receiveDate &&
+            receiveDate.getTime() >= rangeStart.getTime() &&
+            receiveDate.getTime() <= rangeEnd.getTime()
+          ) {
+            rangePurchasesLkr += subTotal;
+          }
+
+          const outstanding = toNumber(
+            row.outstanding ??
+              row.outstandingAmount ??
+              row.outstanding_amount ??
+              row.remainingBalance ??
+              row.remaining_balance ??
+              row.dueAmount ??
+              row.due_amount ??
+              row.creditOutstanding ??
+              row.credit_outstanding
+          );
+          if (outstanding > 0) creditFutureSettlementLkr += outstanding;
+        }
+
+        const weeklyAverageSalesSeries = weekdayTotals.map((total, index) =>
+          weekdayCounts[index] > 0 ? Math.round(total / weekdayCounts[index]) : 0
+        );
+
         const topSellingItems = [...topSellingAccumulator.entries()]
           .map(([name, qty]) => ({ name, qty }))
           .sort((a, b) => b.qty - a.qty)
           .slice(0, 5);
 
-        // Fallback for top items if no order line data yet.
         const fallbackTopItems =
           topSellingItems.length > 0
             ? topSellingItems
             : inventoryItems.slice(0, 5).map((item) => ({ name: item.name, qty: 0 }));
-        rangeCustomers = uniqueCustomersInRange.size;
-        newCustomersWeekly = uniqueCustomersWeekly.size;
-        const weeklyTrendSeries = weeklyTrendLabels.map(
-          (_, idx) => {
-            const d = new Date(now);
-            d.setHours(0, 0, 0, 0);
-            d.setDate(d.getDate() - (6 - idx));
-            return weeklyTrendMap.get(toDateInputValue(d)) ?? 0;
-          }
-        );
-        const recentOrdersRows = recentOrders
+
+        const lowStockItems = inventoryItems
+          .map((item) => ({
+            id: item.id,
+            name: item.name,
+            stockQty: toNumber(item.currentStock),
+          }))
+          .sort((a, b) => a.stockQty - b.stockQty)
+          .slice(0, 10);
+
+        const supplierNameById = new Map<string, string>();
+        for (const supplier of suppliers) {
+          supplierNameById.set(supplier.id, supplier.name);
+        }
+        const purchaseCreditSummaries = purchases
+          .map((purchase) => {
+            const row = purchase as Record<string, unknown>;
+            const amount = toNumber(
+              row.outstanding ??
+                row.outstandingAmount ??
+                row.outstanding_amount ??
+                row.remainingBalance ??
+                row.remaining_balance ??
+                row.dueAmount ??
+                row.due_amount ??
+                row.creditOutstanding ??
+                row.credit_outstanding
+            );
+            const date =
+              getDate(row.receiveDate ?? row.receive_date ?? row.createdAt ?? row.created_at) ??
+              new Date(0);
+            const supplierNameFromRow = String(
+              row.supplierName ?? row.supplier_name ?? row.vendorName ?? row.vendor_name ?? ""
+            ).trim();
+            const supplierId = String(row.supplierId ?? row.supplier_id ?? "").trim();
+            const supplierName =
+              supplierNameFromRow ||
+              supplierNameById.get(supplierId) ||
+              "Unknown Supplier";
+            return {
+              id: String(row.id ?? row.purchaseId ?? row.purchase_id ?? `${supplierName}-${date.getTime()}`),
+              supplierName,
+              amount,
+              date,
+            };
+          })
+          .filter((entry) => entry.amount > 0)
+          .sort((a, b) => b.date.getTime() - a.date.getTime())
+          .slice(0, 5)
+          .map((entry) => ({
+            id: entry.id,
+            supplierName: entry.supplierName,
+            amount: entry.amount,
+            dateLabel: formatDateTimeForDisplay(entry.date),
+          }));
+
+        const recentOrders = recentOrdersAccumulator
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
           .slice(0, 8)
           .map((entry) => entry.row);
 
         setSummary({
-          todaySalesLkr: rangeSalesLkr,
-          todayOrders: rangeOrders,
-          weeklySalesLkr,
-          newCustomersToday: rangeCustomers,
-          newCustomersWeekly,
+          totalSalesLkr: rangeSalesLkr,
+          totalExpensesLkr: rangeExpensesLkr,
+          totalPurchasesLkr: rangePurchasesLkr,
+          totalCreditFutureSettlementLkr: creditFutureSettlementLkr,
           monthlyRevenueSeries,
           monthlyRevenueLabels,
-          weeklyTrendSeries,
-          weeklyTrendLabels,
-          recentOrders: recentOrdersRows,
+          weeklyAverageSalesSeries,
+          weeklyAverageSalesLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+          newCustomersInRange: uniqueCustomersInRange.size,
+          newCustomersLast7Days: uniqueCustomersWeekly.size,
+          lowStockItems,
+          purchaseCreditSummaries,
+          recentOrders,
           topSellingItems: fallbackTopItems,
-          totalStaffs: staff.length,
-          totalSuppliers: suppliers.length,
         });
+        setLastUpdatedAt(new Date());
       } catch (err) {
         setError(
           err instanceof Error
@@ -359,7 +459,6 @@ export default function RestaurantAdminSummaryCards() {
   }, [router, appliedDateFilter]);
 
   const statsRangeLabel = toRangeLabel(appliedDateFilter.startDate, appliedDateFilter.endDate);
-
   const todayStr = useMemo(() => toDateInputValue(new Date()), []);
 
   const handleApplyDateFilter = () => {
@@ -377,60 +476,33 @@ export default function RestaurantAdminSummaryCards() {
     setAppliedDateFilter(dateFilter);
   };
 
-  const monthlyChartOptions: ApexOptions = {
-    chart: {
-      type: "bar",
-      toolbar: { show: false },
-      fontFamily: "Outfit, sans-serif",
-    },
-    plotOptions: {
-      bar: {
-        columnWidth: "50%",
-        borderRadius: 4,
-      },
-    },
-    dataLabels: { enabled: false },
-    colors: ["#465fff"],
-    xaxis: {
-      categories: summary.monthlyRevenueLabels,
-      axisBorder: { show: false },
-      axisTicks: { show: false },
-      labels: { rotate: -45 },
-    },
-    yaxis: {
-      labels: {
-        formatter: (value) => `LKR ${Math.round(value).toLocaleString()}`,
-      },
-    },
-    grid: { borderColor: "#e5e7eb" },
-    tooltip: {
-      y: { formatter: (value) => `LKR ${Number(value).toLocaleString()}` },
-    },
+  const handleResetDefaultRange = () => {
+    setFilterError("");
+    const resetRange = {
+      startDate: defaultStartDate,
+      endDate: defaultEndDate,
+    };
+    setDateFilter(resetRange);
+    setAppliedDateFilter(resetRange);
+    setShowCustomRangePicker(false);
   };
 
-  const chartSeries = [
-    {
-      name: "Monthly Sales",
-      data: summary.monthlyRevenueSeries,
-    },
-  ];
-
-  const weeklyChartOptions: ApexOptions = {
+  const monthlyChartOptions: ApexOptions = {
     chart: {
-      type: "bar",
+      type: "line",
       toolbar: { show: false },
       fontFamily: "Outfit, sans-serif",
+      animations: { enabled: true, speed: 400 },
     },
-    plotOptions: {
-      bar: {
-        columnWidth: "55%",
-        borderRadius: 4,
-      },
+    stroke: {
+      curve: "smooth",
+      width: 3,
     },
+    markers: { size: 4 },
     dataLabels: { enabled: false },
     colors: ["#22c55e"],
     xaxis: {
-      categories: summary.weeklyTrendLabels,
+      categories: summary.monthlyRevenueLabels,
       axisBorder: { show: false },
       axisTicks: { show: false },
       labels: { rotate: -35 },
@@ -446,42 +518,104 @@ export default function RestaurantAdminSummaryCards() {
     },
   };
 
+  const chartSeries = [
+    {
+      name: "Monthly Revenue",
+      data: summary.monthlyRevenueSeries,
+    },
+  ];
+
+  const weeklyChartOptions: ApexOptions = {
+    chart: {
+      type: "bar",
+      toolbar: { show: false },
+      fontFamily: "Outfit, sans-serif",
+      animations: { enabled: true, speed: 400 },
+    },
+    plotOptions: {
+      bar: {
+        columnWidth: "48%",
+        borderRadius: 6,
+      },
+    },
+    dataLabels: { enabled: false },
+    colors: ["#465fff"],
+    xaxis: {
+      categories: summary.weeklyAverageSalesLabels,
+      axisBorder: { show: false },
+      axisTicks: { show: false },
+    },
+    yaxis: {
+      labels: {
+        formatter: (value) => `LKR ${Math.round(value).toLocaleString()}`,
+      },
+    },
+    grid: { borderColor: "#e5e7eb" },
+    tooltip: {
+      y: { formatter: (value) => `LKR ${Number(value).toLocaleString()}` },
+    },
+  };
+
   const weeklyChartSeries = [
     {
-      name: "Daily Sales",
-      data: summary.weeklyTrendSeries,
+      name: "Avg sales by weekday",
+      data: summary.weeklyAverageSalesSeries,
     },
   ];
 
   return (
     <section className="space-y-6">
-      <div className="flex justify-start sm:justify-end">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <FlatpickrDateInput
-            label="Start Date"
-            value={dateFilter.startDate}
-            onChange={(dateStr) =>
-              setDateFilter((prev) => ({ ...prev, startDate: dateStr }))
-            }
-            maxDate={dateFilter.endDate || todayStr}
-          />
-          <FlatpickrDateInput
-            label="End Date"
-            value={dateFilter.endDate}
-            onChange={(dateStr) =>
-              setDateFilter((prev) => ({ ...prev, endDate: dateStr }))
-            }
-            minDate={dateFilter.startDate}
-            maxDate={todayStr}
-          />
-          <button
-            type="button"
-            onClick={handleApplyDateFilter}
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600"
-          >
-            Filter
-          </button>
+      <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/3 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="inline-flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+            <CalenderIcon className="size-4" />
+            {statsRangeLabel}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCustomRangePicker((prev) => !prev)}
+              className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 transition hover:border-brand-400 hover:text-brand-600 dark:border-gray-700 dark:text-gray-200 dark:hover:border-brand-500"
+            >
+              {showCustomRangePicker ? "Hide Custom Date Range" : "Custom Date Range"}
+            </button>
+            <button
+              type="button"
+              onClick={handleResetDefaultRange}
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-gray-100 px-4 text-sm font-medium text-gray-700 transition hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+            >
+              Reset to Default
+            </button>
+          </div>
         </div>
+        {showCustomRangePicker ? (
+          <div className="mt-4 grid grid-cols-1 gap-3 border-t border-gray-200 pt-4 sm:grid-cols-[1fr_1fr_auto] dark:border-gray-800">
+            <FlatpickrDateInput
+              label="Start Date"
+              value={dateFilter.startDate}
+              onChange={(dateStr) =>
+                setDateFilter((prev) => ({ ...prev, startDate: dateStr }))
+              }
+              maxDate={dateFilter.endDate || todayStr}
+            />
+            <FlatpickrDateInput
+              label="End Date"
+              value={dateFilter.endDate}
+              onChange={(dateStr) =>
+                setDateFilter((prev) => ({ ...prev, endDate: dateStr }))
+              }
+              minDate={dateFilter.startDate}
+              maxDate={todayStr}
+            />
+            <button
+              type="button"
+              onClick={handleApplyDateFilter}
+              className="inline-flex h-11 items-center justify-center self-end rounded-lg bg-brand-500 px-4 text-sm font-medium text-white hover:bg-brand-600"
+            >
+              Apply Range
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {error ? (
@@ -495,78 +629,91 @@ export default function RestaurantAdminSummaryCards() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
-          title={`${statsRangeLabel} Sales`}
+          title="Total Sales"
           value={new Intl.NumberFormat("en-LK", {
             style: "currency",
             currency: "LKR",
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
-          }).format(summary.todaySalesLkr)}
+          }).format(summary.totalSalesLkr)}
           icon={<DollarLineIcon className="size-6 text-success-600 dark:text-success-400" />}
           accentClassName="bg-success-50 dark:bg-success-500/10"
+          description={`${statsRangeLabel} (filtered)`}
           isLoading={isLoading}
         />
         <MetricCard
-          title={`${statsRangeLabel} Orders`}
-          value={summary.todayOrders.toLocaleString()}
-          icon={<ReceiptIcon className="size-6 text-brand-600 dark:text-brand-400" />}
-          accentClassName="bg-brand-50 dark:bg-brand-500/10"
-          isLoading={isLoading}
-        />
-        <MetricCard
-          title="Weekly Sales"
+          title="Total Expenses"
           value={new Intl.NumberFormat("en-LK", {
             style: "currency",
             currency: "LKR",
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
-          }).format(summary.weeklySalesLkr)}
+          }).format(summary.totalExpensesLkr)}
+          icon={<ReceiptIcon className="size-6 text-error-600 dark:text-error-400" />}
+          accentClassName="bg-error-50 dark:bg-error-500/10"
+          description={`${statsRangeLabel} (filtered)`}
+          isLoading={isLoading}
+        />
+        <MetricCard
+          title="Total Purchases"
+          value={new Intl.NumberFormat("en-LK", {
+            style: "currency",
+            currency: "LKR",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          }).format(summary.totalPurchasesLkr)}
+          icon={<SupplierIcon className="size-6 text-brand-600 dark:text-brand-400" />}
+          accentClassName="bg-brand-50 dark:bg-brand-500/10"
+          description={`${statsRangeLabel} (filtered)`}
+          isLoading={isLoading}
+        />
+        <MetricCard
+          title="Total Credit Future Settlement"
+          value={new Intl.NumberFormat("en-LK", {
+            style: "currency",
+            currency: "LKR",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          }).format(summary.totalCreditFutureSettlementLkr)}
           icon={<DollarLineIcon className="size-6 text-brand-600 dark:text-brand-400" />}
           accentClassName="bg-brand-50 dark:bg-brand-500/10"
-          isLoading={isLoading}
-        />
-        <MetricCard
-          title="Total Staffs"
-          value={summary.totalStaffs.toLocaleString()}
-          icon={<UserIcon className="size-6 text-brand-600 dark:text-brand-400" />}
-          accentClassName="bg-brand-50 dark:bg-brand-500/10"
-          isLoading={isLoading}
-        />
-        <MetricCard
-          title="Total Suppliers"
-          value={summary.totalSuppliers.toLocaleString()}
-          icon={<SupplierIcon className="size-6 text-success-600 dark:text-success-400" />}
-          accentClassName="bg-success-50 dark:bg-success-500/10"
+          description="Global (not filtered)"
           isLoading={isLoading}
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3 xl:col-span-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs transition-all duration-300 dark:border-gray-800 dark:bg-white/3">
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
             Monthly Revenue Trend
           </h2>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Full-year monthly revenue summary (Jan-Dec)
+          </p>
           <div className="mt-4">
             {isLoading ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Loading revenue chart...</p>
+              <div className="h-[280px] animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
             ) : summary.monthlyRevenueSeries.length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">No monthly sales data available.</p>
             ) : (
-              <ReactApexChart options={monthlyChartOptions} series={chartSeries} type="bar" height={280} />
+              <ReactApexChart options={monthlyChartOptions} series={chartSeries} type="line" height={280} />
             )}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs transition-all duration-300 dark:border-gray-800 dark:bg-white/3">
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-            Last 7 Days Sales
+            Weekly Sales Summary
           </h2>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Average sales by weekday for selected range (Mon-Sun)
+          </p>
           <div className="mt-4">
             {isLoading ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Loading weekly trend...</p>
-            ) : summary.weeklyTrendSeries.length === 0 ? (
+              <div className="h-[280px] animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
+            ) : summary.weeklyAverageSalesSeries.length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">No weekly sales data available.</p>
             ) : (
               <ReactApexChart options={weeklyChartOptions} series={weeklyChartSeries} type="bar" height={280} />
@@ -575,121 +722,218 @@ export default function RestaurantAdminSummaryCards() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
-        <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-          New Customers
-        </h2>
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-900/50">
-            <p className="text-xs text-gray-500 dark:text-gray-400">{statsRangeLabel}</p>
-            <p className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              {summary.newCustomersToday.toLocaleString()}
-            </p>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
+              <UserIcon className="size-5 text-brand-600 dark:text-brand-400" />
+              New Customers
+            </h2>
+            <Button type="button" size="sm" variant="outline" onClick={() => router.push("/manage-customers")}>
+              View All
+            </Button>
           </div>
-          <div className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-900/50">
-            <p className="text-xs text-gray-500 dark:text-gray-400">Last 7 days</p>
-            <p className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              {summary.newCustomersWeekly.toLocaleString()}
-            </p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-900/50">
+              <p className="text-xs text-gray-500 dark:text-gray-400">{statsRangeLabel}</p>
+              <p className="text-xl font-semibold text-gray-800 dark:text-white/90">
+                {summary.newCustomersInRange.toLocaleString()}
+              </p>
+            </div>
+            <div className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-900/50">
+              <p className="text-xs text-gray-500 dark:text-gray-400">Last 7 days</p>
+              <p className="text-xl font-semibold text-gray-800 dark:text-white/90">
+                {summary.newCustomersLast7Days.toLocaleString()}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
-        <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Recent Orders</h2>
-        <div className="mt-4 overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
-            <thead>
-              <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                <th className="px-3 py-3">Order ID</th>
-                <th className="px-3 py-3">Customer</th>
-                <th className="px-3 py-3">Amount</th>
-                <th className="px-3 py-3">Status</th>
-                <th className="px-3 py-3">Time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={5} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                    Loading recent orders...
-                  </td>
-                </tr>
-              ) : summary.recentOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                    No recent orders available.
-                  </td>
-                </tr>
-              ) : (
-                summary.recentOrders.map((order, idx) => (
-                  <tr key={`${order.id}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
-                    <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.id}</td>
-                    <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.customer}</td>
-                    <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
+              <AlertIcon className="size-5 text-warning-600 dark:text-warning-400" />
+              Low Stock Alert
+            </h2>
+            <Button type="button" size="sm" variant="outline" onClick={() => router.push("/manage-inventory/items")}>
+              View All
+            </Button>
+          </div>
+          <div className="mt-4 max-h-48 space-y-2 overflow-y-auto pr-1">
+            {isLoading ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">Loading low stock items...</p>
+            ) : summary.lowStockItems.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">No stock data available.</p>
+            ) : (
+              summary.lowStockItems.map((item) => (
+                <div key={item.id} className="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
+                  <p className="truncate pr-3 text-sm text-gray-700 dark:text-gray-200">{item.name}</p>
+                  <p
+                    className={`shrink-0 text-sm font-semibold ${
+                      item.stockQty <= 5
+                        ? "text-error-600 dark:text-error-400"
+                        : item.stockQty <= 15
+                        ? "text-warning-600 dark:text-warning-400"
+                        : "text-gray-700 dark:text-gray-200"
+                    }`}
+                  >
+                    {item.stockQty.toLocaleString()}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
+              <DollarLineIcon className="size-5 text-brand-600 dark:text-brand-400" />
+              Purchase Credit Summary
+            </h2>
+            <Button type="button" size="sm" variant="outline" onClick={() => router.push("/manage-purchases/summary")}>
+              View All
+            </Button>
+          </div>
+          <div className="mt-4 max-h-48 space-y-2 overflow-y-auto pr-1">
+            {isLoading ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">Loading purchase credits...</p>
+            ) : summary.purchaseCreditSummaries.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">No pending purchase credits.</p>
+            ) : (
+              summary.purchaseCreditSummaries.map((record) => (
+                <div key={record.id} className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="truncate text-sm font-medium text-gray-700 dark:text-gray-200">{record.supplierName}</p>
+                    <p className="shrink-0 text-sm font-semibold text-brand-700 dark:text-brand-300">
                       {new Intl.NumberFormat("en-LK", {
                         style: "currency",
                         currency: "LKR",
                         minimumFractionDigits: 2,
-                      }).format(order.amount)}
-                    </td>
-                    <td className="px-3 py-3 text-sm">
-                      <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                        {order.status}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{order.timeLabel}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                      }).format(record.amount)}
+                    </p>
+                  </div>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{record.dateLabel}</p>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
-        <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-          Top-Selling Items
-        </h2>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Recent Orders</h2>
+          <div className="mt-4 overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th className="px-3 py-3">Order ID</th>
+                  <th className="px-3 py-3">Customer</th>
+                  <th className="px-3 py-3">Amount</th>
+                  <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                      Loading recent orders...
+                    </td>
+                  </tr>
+                ) : summary.recentOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                      No recent orders available.
+                    </td>
+                  </tr>
+                ) : (
+                  summary.recentOrders.map((order, idx) => (
+                    <tr key={`${order.id}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
+                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.id}</td>
+                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.customer}</td>
+                      <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
+                        {new Intl.NumberFormat("en-LK", {
+                          style: "currency",
+                          currency: "LKR",
+                          minimumFractionDigits: 2,
+                        }).format(order.amount)}
+                      </td>
+                      <td className="px-3 py-3 text-sm">
+                        <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                          {order.status}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{order.timeLabel}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-        <div className="mt-4 space-y-3">
-          {isLoading ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">Loading top-selling items...</p>
-          ) : summary.topSellingItems.length === 0 ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              No top-selling item data available yet.
-            </p>
-          ) : (
-            summary.topSellingItems.map((item, index) => {
-              const maxQty = Math.max(...summary.topSellingItems.map((entry) => entry.qty), 1);
-              const fillPercent = item.qty > 0 ? Math.max(8, Math.round((item.qty / maxQty) * 100)) : 8;
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+            Top-Selling Items
+          </h2>
+          <div className="mt-4 space-y-3">
+            {isLoading ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">Loading top-selling items...</p>
+            ) : summary.topSellingItems.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                No top-selling item data available yet.
+              </p>
+            ) : (
+              summary.topSellingItems.map((item, index) => {
+                const maxQty = Math.max(...summary.topSellingItems.map((entry) => entry.qty), 1);
+                const fillPercent = item.qty > 0 ? Math.max(8, Math.round((item.qty / maxQty) * 100)) : 8;
 
-              return (
-                <div
-                  key={`${item.name}-${index}`}
-                  className="rounded-xl border border-gray-200 px-3 py-3 dark:border-gray-800"
-                >
-                  <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-xs font-semibold text-brand-600 dark:text-brand-400">
-                        {index + 1}
+                return (
+                  <div
+                    key={`${item.name}-${index}`}
+                    className="rounded-xl border border-gray-200 px-3 py-3 dark:border-gray-800"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-xs font-semibold text-brand-600 dark:text-brand-400">
+                          {index + 1}
+                        </span>
+                        <span className="truncate text-gray-700 dark:text-gray-200">{item.name}</span>
+                      </div>
+                      <span className="shrink-0 font-medium text-gray-600 dark:text-gray-300">
+                        {item.qty > 0 ? `${item.qty} sold` : "No sales qty yet"}
                       </span>
-                      <span className="truncate text-gray-700 dark:text-gray-200">{item.name}</span>
                     </div>
-                    <span className="shrink-0 font-medium text-gray-600 dark:text-gray-300">
-                      {item.qty > 0 ? `${item.qty} sold` : "No sales qty yet"}
-                    </span>
+                    <div className="h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                      <div
+                        className="h-2 rounded-full bg-brand-500 transition-all duration-300"
+                        style={{ width: `${fillPercent}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
-                    <div
-                      className="h-2 rounded-full bg-brand-500 transition-all duration-300"
-                      style={{ width: `${fillPercent}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600 shadow-theme-xs dark:border-gray-800 dark:bg-white/3 dark:text-gray-300">
+        <div className="flex items-center gap-2">
+          <BoxCubeIcon className="size-4" />
+          <span className="font-medium">Last Updated:</span>
+          <span>
+            {lastUpdatedAt
+              ? lastUpdatedAt.toLocaleString("en-LK", {
+                  day: "2-digit",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "Waiting for first data sync..."}
+          </span>
         </div>
       </div>
     </section>

@@ -25,6 +25,7 @@ interface LineItem {
 export interface PurchaseHeaderForm {
   supplier: string;
   invoice_date: string;
+  credit_due_date: string;
   reference_no: string;
   payment_method: string;
   notes: string;
@@ -54,6 +55,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   const [purchaseDetails, setPurchaseDetails] = useState<PurchaseHeaderForm>({
     supplier: "",
     invoice_date: new Date().toISOString().split("T")[0],
+    credit_due_date: "",
     reference_no: "",
     payment_method: "CASH",
     notes: "",
@@ -74,7 +76,9 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       Boolean(purchaseDetails.supplier.trim()) &&
       Boolean(purchaseDetails.invoice_date.trim()) &&
       Boolean(purchaseDetails.reference_no.trim()) &&
-      Boolean(purchaseDetails.payment_method.trim()),
+      Boolean(purchaseDetails.payment_method.trim()) &&
+      (purchaseDetails.payment_method.trim().toUpperCase() !== "CREDIT" ||
+        Boolean(purchaseDetails.credit_due_date.trim())),
     [purchaseDetails]
   );
 
@@ -150,6 +154,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       setPurchaseDetails({
         supplier: "",
         invoice_date: new Date().toISOString().split("T")[0],
+        credit_due_date: "",
         reference_no: "",
         payment_method: "CASH",
         notes: "",
@@ -247,6 +252,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                         setPurchaseDetails((prev) => ({
                           ...prev,
                           payment_method: e.target.value,
+                          credit_due_date:
+                            e.target.value.toUpperCase() === "CREDIT" ? prev.credit_due_date : "",
                         }))
                       }
                       className={selectClass}
@@ -258,6 +265,22 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                       ))}
                     </select>
                   </div>
+                  {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
+                    <div className="flex flex-col gap-1.5">
+                      <Label>
+                        Settlement due date <span className="text-red-500">*</span>
+                      </Label>
+                      <FlatpickrDateInput
+                        label="Settlement due date"
+                        hideLabel
+                        value={purchaseDetails.credit_due_date}
+                        minDate={purchaseDetails.invoice_date}
+                        onChange={(dateStr) =>
+                          setPurchaseDetails((prev) => ({ ...prev, credit_due_date: dateStr }))
+                        }
+                      />
+                    </div>
+                  ) : null}
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="invoice-notes">Notes (optional)</Label>
                     <Input

@@ -1,13 +1,14 @@
 "use client";
 
+import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
 import PurchaseInvoiceUI, {
   type PurchaseInvoiceSubmitPayload,
 } from "@/components/admin/PurchaseInvoiceUI";
-import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
+import { EyeIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import type { Supplier } from "@/lib/auth";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
@@ -29,7 +30,7 @@ export type PurchasesSection = "summary" | "invoice" | "settlement";
 
 const titles: Record<PurchasesSection, string> = {
   summary: "Purchases summary",
-  invoice: "New Invoice",
+  invoice: "New Purchases Invoice",
   settlement: "Credit settlement",
 };
 
@@ -359,12 +360,17 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
     setSubmittingPurchase(true);
     try {
+      const paymentMethod = data.purchase_details.payment_method.trim() || "CASH";
       await createPurchase(session.accessToken, {
         supplierId: data.purchase_details.supplier.trim(),
         receiveDate: data.purchase_details.invoice_date.trim(),
+        creditDueDate:
+          paymentMethod.toUpperCase() === "CREDIT"
+            ? data.purchase_details.credit_due_date.trim()
+            : undefined,
         notes: data.purchase_details.notes.trim(),
         refNo: data.purchase_details.reference_no.trim(),
-        paymentMethod: data.purchase_details.payment_method.trim() || "CASH",
+        paymentMethod,
         subTotal: computedSubtotal,
         items: payloadItems,
       });
@@ -522,100 +528,118 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                 />
               </div>
             ) : null}
-            <AdminTableFrame>
-              <Table className="divide-y divide-gray-200 dark:divide-gray-700">
-                <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
-                  <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <TableCell isHeader className="px-3 py-3">
-                      Date
-                    </TableCell>
-                    <TableCell isHeader className="px-3 py-3">
-                      Ref
-                    </TableCell>
-                    <TableCell isHeader className="px-3 py-3">
-                      Supplier
-                    </TableCell>
-                    <TableCell isHeader className="px-3 py-3">
-                      Payment
-                    </TableCell>
-                    <TableCell isHeader className="px-3 py-3">
-                      Status
-                    </TableCell>
-                    <TableCell isHeader className="px-3 py-3 text-right">
-                      Subtotal
-                    </TableCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {purchasesLoading ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={6}
-                        className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
-                      >
-                        Loading purchases...
+            <div className="p-4">
+              <AdminTableFrame>
+                <Table className="divide-y divide-gray-200 dark:divide-gray-700">
+                <TableHeader>
+                    <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      <TableCell isHeader className="px-3 py-3">
+                        Date
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3">
+                        Ref
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3">
+                        Supplier
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3">
+                        Payment
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3">
+                        Status
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3 text-right">
+                        Subtotal
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3 text-right">
+                        Action
                       </TableCell>
                     </TableRow>
-                  ) : purchases.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                        No purchases yet.
-                      </TableCell>
-                    </TableRow>
-                  ) : purchasesSorted.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                        No purchases match your search.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    purchasePaged.slice.map((row) => {
-                      const r = row as Record<string, unknown>;
-                      return (
-                        <TableRow key={row.id} className="bg-white dark:bg-transparent">
-                          <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
-                            {formatDateTimeForDisplay(
-                              getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"])
-                            )}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                            {getField(r, ["refNo", "ref_no", "reference"])}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                            {resolveSupplierDisplay(r, supplierNameById)}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                            {getField(r, ["paymentMethod", "payment_method"])}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                            {humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}
-                          </TableCell>
-                          <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
-                            {formatMoney(r.subTotal ?? r.sub_total ?? r.total)}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </AdminTableFrame>
-            {!purchasesLoading && purchases.length > 0 && purchasesSorted.length > 0 ? (
-              <ClientTablePagination
-                page={purchasePaged.safePage}
-                totalPages={purchasePaged.totalPages}
-                totalItems={purchasePaged.total}
-                pageSize={purchasePageSize}
-                rangeFrom={purchasePaged.rangeFrom}
-                rangeTo={purchasePaged.rangeTo}
-                onPageChange={setPurchasePage}
-                onPageSizeChange={(size) => {
-                  setPurchasePageSize(size);
-                  setPurchasePage(1);
-                }}
-                disabled={purchasesLoading}
-              />
-            ) : null}
+                  </TableHeader>
+                  <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {purchasesLoading ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={7}
+                          className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                        >
+                          Loading purchases...
+                        </TableCell>
+                      </TableRow>
+                    ) : purchases.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                          No purchases yet.
+                        </TableCell>
+                      </TableRow>
+                    ) : purchasesSorted.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                          No purchases match your search.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      purchasePaged.slice.map((row) => {
+                        const r = row as Record<string, unknown>;
+                        return (
+                          <TableRow key={row.id} className="bg-white dark:bg-transparent">
+                            <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
+                              {formatDateTimeForDisplay(
+                                getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"])
+                              )}
+                            </TableCell>
+                            <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                              {getField(r, ["refNo", "ref_no", "reference"])}
+                            </TableCell>
+                            <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                              {resolveSupplierDisplay(r, supplierNameById)}
+                            </TableCell>
+                            <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                              {getField(r, ["paymentMethod", "payment_method"])}
+                            </TableCell>
+                            <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                              {humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}
+                            </TableCell>
+                            <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                              {formatMoney(r.subTotal ?? r.sub_total ?? r.total)}
+                            </TableCell>
+                            <TableCell className="px-3 py-3 text-right">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                startIcon={<EyeIcon className="size-4" />}
+                                onClick={() =>
+                                  router.push(`/manage-purchases/summary/${encodeURIComponent(row.id)}`)
+                                }
+                              >
+                                View
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </AdminTableFrame>
+              {!purchasesLoading && purchases.length > 0 && purchasesSorted.length > 0 ? (
+                <ClientTablePagination
+                  page={purchasePaged.safePage}
+                  totalPages={purchasePaged.totalPages}
+                  totalItems={purchasePaged.total}
+                  pageSize={purchasePageSize}
+                  rangeFrom={purchasePaged.rangeFrom}
+                  rangeTo={purchasePaged.rangeTo}
+                  onPageChange={setPurchasePage}
+                  onPageSizeChange={(size) => {
+                    setPurchasePageSize(size);
+                    setPurchasePage(1);
+                  }}
+                  disabled={purchasesLoading}
+                />
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}
