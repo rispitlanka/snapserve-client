@@ -392,7 +392,7 @@ export const createInventoryItem = async (
 };
 
 /**
- * Sets current on-hand stock for an item (`PATCH /inventory/items/:id`).
+ * Sets current on-hand stock for an item (`POST /inventory/items/:id/adjust-stock`).
  */
 export const updateInventoryItemCurrentStock = async (
   accessToken: string,
@@ -400,9 +400,9 @@ export const updateInventoryItemCurrentStock = async (
   payload: UpdateInventoryItemStockPayload
 ): Promise<InventoryItem> => {
   const response = await makeRequest(
-    `${AUTH_API_BASE_URL}/inventory/items/${encodeURIComponent(itemId)}`,
+    `${AUTH_API_BASE_URL}/inventory/items/${encodeURIComponent(itemId)}/adjust-stock`,
     {
-      method: "PATCH",
+      method: "POST",
       headers: getAuthHeaders(accessToken),
       body: JSON.stringify({
         currentStock: payload.currentStock,

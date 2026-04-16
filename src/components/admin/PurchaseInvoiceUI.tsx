@@ -4,12 +4,13 @@ import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import type { InventoryItem } from "@/lib/inventory";
-import { FC, useCallback, useId, useMemo, useState } from "react";
+import type { InventoryBrand, InventoryCategory, InventoryItem, InventorySubCategory } from "@/lib/inventory";
+import { FC, useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
-const PAYMENT_METHODS = ["CASH", "CREDIT", "CARD", "BANK_TRANSFER"] as const;
+const PAYMENT_METHODS = ["CASH", "CREDIT"] as const;
 
 const selectClass =
   "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
@@ -40,17 +41,35 @@ export interface PurchaseInvoiceSubmitPayload {
 interface PurchaseInvoiceUIProps {
   suppliers: Array<{ id: string; name: string }>;
   inventoryItems: InventoryItem[];
+  inventoryCategories: InventoryCategory[];
+  inventorySubCategories: InventorySubCategory[];
+  inventoryBrands: InventoryBrand[];
   onSubmit: (data: PurchaseInvoiceSubmitPayload) => Promise<void>;
+  onCreateInventoryItem: (payload: {
+    id: string;
+    name: string;
+    categoryId: string;
+    subCategoryId?: string;
+    brandId?: string;
+    unit: string;
+    expiryDate: string;
+  }) => Promise<void>;
   isLoading?: boolean;
 }
 
 const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   suppliers,
   inventoryItems,
+  inventoryCategories,
+  inventorySubCategories,
+  inventoryBrands,
   onSubmit,
+  onCreateInventoryItem,
   isLoading = false,
 }) => {
-  const datalistId = useId().replace(/:/g, "");
+  const [isCreateItemModalOpen, setIsCreateItemModalOpen] = useState(false);
+  const [isCreatingInventoryItem, setIsCreatingInventoryItem] = useState(false);
+  const [isItemSuggestionsOpen, setIsItemSuggestionsOpen] = useState(false);
 
   const [purchaseDetails, setPurchaseDetails] = useState<PurchaseHeaderForm>({
     supplier: "",
@@ -68,8 +87,36 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     quantity: "",
     unit_price: "",
   });
+  const [createItemForm, setCreateItemForm] = useState({
+    id: "",
+    name: "",
+    categoryId: "",
+    subCategoryId: "",
+    brandId: "",
+    unit: "PCS",
+    expiryDate: "",
+  });
 
   const [purchaseDetailsCompleted, setPurchaseDetailsCompleted] = useState(false);
+  const normalizedInventoryNames = useMemo(
+    () => new Set(inventoryItems.map((item) => item.name.trim().toLowerCase()).filter(Boolean)),
+    [inventoryItems]
+  );
+  const isCurrentItemKnown = useMemo(
+    () => normalizedInventoryNames.has(currentLineItem.item_name.trim().toLowerCase()),
+    [currentLineItem.item_name, normalizedInventoryNames]
+  );
+  const filteredCreateSubCategories = useMemo(() => {
+    if (!createItemForm.categoryId) return inventorySubCategories;
+    return inventorySubCategories.filter((item) => item.categoryId === createItemForm.categoryId);
+  }, [createItemForm.categoryId, inventorySubCategories]);
+  const filteredInventorySuggestions = useMemo(() => {
+    const query = currentLineItem.item_name.trim().toLowerCase();
+    if (!query) return [];
+    return inventoryItems
+      .filter((item) => item.name.trim().toLowerCase().includes(query))
+      .slice(0, 6);
+  }, [currentLineItem.item_name, inventoryItems]);
 
   const isPurchaseDetailsValid = useMemo(
     () =>
@@ -105,7 +152,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
 
   const handleCompletePurchaseDetails = useCallback(() => {
     if (!isPurchaseDetailsValid) {
-      toast.error("Please fill in supplier, date, reference, and payment method.");
+      toast.error("Please fill in supplier, reference number, receive date, and payment method.");
       return;
     }
     setPurchaseDetailsCompleted(true);
@@ -115,6 +162,11 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   const handleAddLineItem = useCallback(() => {
     if (!isLineItemValid) {
       toast.error("Enter item name, quantity, and unit price.");
+      return;
+    }
+
+    if (!isCurrentItemKnown) {
+      toast.error("This item is not in inventory yet. Add it first.");
       return;
     }
 
@@ -133,7 +185,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     setLineItems((prev) => [...prev, newItem]);
     setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
     toast.success("Line added.");
-  }, [currentLineItem, isLineItemValid]);
+  }, [currentLineItem, isCurrentItemKnown, isLineItemValid]);
 
   const handleRemoveLineItem = useCallback((id: string) => {
     setLineItems((prev) => prev.filter((item) => item.id !== id));
@@ -173,6 +225,69 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
   }, []);
 
+  const openCreateInventoryItemModal = useCallback(() => {
+    const prefilledName = currentLineItem.item_name.trim();
+    setIsItemSuggestionsOpen(false);
+    setCreateItemForm({
+      id: "",
+      name: prefilledName,
+      categoryId: "",
+      subCategoryId: "",
+      brandId: "",
+      unit: "PCS",
+      expiryDate: "",
+    });
+    setIsCreateItemModalOpen(true);
+  }, [currentLineItem.item_name]);
+
+  const closeCreateInventoryItemModal = useCallback(() => {
+    if (isCreatingInventoryItem) return;
+    setIsCreateItemModalOpen(false);
+  }, [isCreatingInventoryItem]);
+
+  const handleCreateInventoryItem = useCallback(async () => {
+    const trimmedId = createItemForm.id.trim();
+    const trimmedName = createItemForm.name.trim();
+    const trimmedExpiryDate = createItemForm.expiryDate.trim();
+
+    if (!trimmedId) {
+      toast.error("Inventory item ID is required.");
+      return;
+    }
+    if (!trimmedName) {
+      toast.error("Inventory item name is required.");
+      return;
+    }
+    if (!createItemForm.categoryId) {
+      toast.error("Category is required.");
+      return;
+    }
+    if (!trimmedExpiryDate) {
+      toast.error("Expiry date is required.");
+      return;
+    }
+
+    setIsCreatingInventoryItem(true);
+    try {
+      await onCreateInventoryItem({
+        id: trimmedId,
+        name: trimmedName,
+        categoryId: createItemForm.categoryId,
+        ...(createItemForm.subCategoryId ? { subCategoryId: createItemForm.subCategoryId } : {}),
+        ...(createItemForm.brandId ? { brandId: createItemForm.brandId } : {}),
+        unit: createItemForm.unit,
+        expiryDate: trimmedExpiryDate,
+      });
+      setCurrentLineItem((prev) => ({ ...prev, item_name: trimmedName }));
+      setIsCreateItemModalOpen(false);
+      toast.success("Inventory item added. You can continue this purchase.");
+    } catch {
+      // Parent shows toast.
+    } finally {
+      setIsCreatingInventoryItem(false);
+    }
+  }, [createItemForm, onCreateInventoryItem]);
+
   const supplierName = suppliers.find((s) => s.id === purchaseDetails.supplier)?.name ?? "—";
 
   return (
@@ -190,43 +305,28 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
 
         {!purchaseDetailsCompleted ? (
           <div className="space-y-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="invoice-supplier">
-                Supplier <span className="text-red-500">*</span>
-              </Label>
-              <select
-                id="invoice-supplier"
-                value={purchaseDetails.supplier}
-                onChange={(e) =>
-                  setPurchaseDetails((prev) => ({ ...prev, supplier: e.target.value }))
-                }
-                className={selectClass}
-              >
-                <option value="">Select supplier</option>
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {purchaseDetails.supplier ? (
-              <div className="space-y-4 border-t border-gray-200 pt-4 dark:border-gray-800">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Label>
-                      Receive date <span className="text-red-500">*</span>
-                    </Label>
-                    <FlatpickrDateInput
-                      label="Receive date"
-                      hideLabel
-                      value={purchaseDetails.invoice_date}
-                      onChange={(dateStr) =>
-                        setPurchaseDetails((prev) => ({ ...prev, invoice_date: dateStr }))
-                      }
-                    />
-                  </div>
+            <div className="space-y-4 border-t border-gray-200 pt-4 dark:border-gray-800">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="invoice-supplier">
+                    Supplier <span className="text-red-500">*</span>
+                  </Label>
+                  <select
+                    id="invoice-supplier"
+                    value={purchaseDetails.supplier}
+                    onChange={(e) =>
+                      setPurchaseDetails((prev) => ({ ...prev, supplier: e.target.value }))
+                    }
+                    className={selectClass}
+                  >
+                    <option value="">Select supplier</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="invoice-ref">
                       Reference no. <span className="text-red-500">*</span>
@@ -238,6 +338,19 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                       value={purchaseDetails.reference_no}
                       onChange={(e) =>
                         setPurchaseDetails((prev) => ({ ...prev, reference_no: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label>
+                      Receive date <span className="text-red-500">*</span>
+                    </Label>
+                    <FlatpickrDateInput
+                      label="Receive date"
+                      hideLabel
+                      value={purchaseDetails.invoice_date}
+                      onChange={(dateStr) =>
+                        setPurchaseDetails((prev) => ({ ...prev, invoice_date: dateStr }))
                       }
                     />
                   </div>
@@ -260,29 +373,13 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                     >
                       {PAYMENT_METHODS.map((m) => (
                         <option key={m} value={m}>
-                          {m}
+                          {m === "CASH" ? "Cash" : "Credit"}
                         </option>
                       ))}
                     </select>
                   </div>
-                  {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Label>
-                        Settlement due date <span className="text-red-500">*</span>
-                      </Label>
-                      <FlatpickrDateInput
-                        label="Settlement due date"
-                        hideLabel
-                        value={purchaseDetails.credit_due_date}
-                        minDate={purchaseDetails.invoice_date}
-                        onChange={(dateStr) =>
-                          setPurchaseDetails((prev) => ({ ...prev, credit_due_date: dateStr }))
-                        }
-                      />
-                    </div>
-                  ) : null}
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="invoice-notes">Notes (optional)</Label>
+                    <Label htmlFor="invoice-notes">Note</Label>
                     <Input
                       id="invoice-notes"
                       type="text"
@@ -290,22 +387,44 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                       onChange={(e) =>
                         setPurchaseDetails((prev) => ({ ...prev, notes: e.target.value }))
                       }
-                      placeholder="Optional notes"
+                      placeholder="Optional note"
                     />
                   </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label>
+                      Due date {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? <span className="text-red-500">*</span> : null}
+                    </Label>
+                    {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
+                      <FlatpickrDateInput
+                        label="Due date"
+                        hideLabel
+                        value={purchaseDetails.credit_due_date}
+                        minDate={purchaseDetails.invoice_date}
+                        onChange={(dateStr) =>
+                          setPurchaseDetails((prev) => ({ ...prev, credit_due_date: dateStr }))
+                        }
+                      />
+                    ) : (
+                      <Input
+                        type="text"
+                        value="credit only"
+                        readOnly
+                        className="bg-gray-50 text-gray-500 dark:bg-gray-900/60 dark:text-gray-400"
+                      />
+                    )}
+                  </div>
                 </div>
-                <div className="flex justify-end pt-1">
-                  <Button
-                    type="button"
-                    onClick={handleCompletePurchaseDetails}
-                    disabled={!isPurchaseDetailsValid}
-                    size="sm"
-                  >
-                    Save &amp; continue to line items
-                  </Button>
-                </div>
+              <div className="flex justify-end pt-1">
+                <Button
+                  type="button"
+                  onClick={handleCompletePurchaseDetails}
+                  disabled={!isPurchaseDetailsValid}
+                  size="sm"
+                >
+                  Save &amp; continue to line items
+                </Button>
               </div>
-            ) : null}
+            </div>
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900/40">
@@ -313,10 +432,11 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-100 text-gray-600 dark:border-gray-700 dark:bg-gray-900/80 dark:text-gray-400">
                   <th className="whitespace-nowrap px-3 py-2 font-medium">Supplier</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">Receive date</th>
                   <th className="whitespace-nowrap px-3 py-2 font-medium">Reference</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">Receive date</th>
                   <th className="whitespace-nowrap px-3 py-2 font-medium">Payment</th>
-                  <th className="min-w-24 px-3 py-2 font-medium">Notes</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">Due date</th>
+                  <th className="min-w-24 px-3 py-2 font-medium">Note</th>
                 </tr>
               </thead>
               <tbody>
@@ -324,11 +444,16 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   <td className="max-w-40 truncate px-3 py-2 font-medium" title={supplierName}>
                     {supplierName}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{purchaseDetails.invoice_date}</td>
                   <td className="max-w-32 truncate px-3 py-2" title={purchaseDetails.reference_no}>
                     {purchaseDetails.reference_no}
                   </td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{purchaseDetails.invoice_date}</td>
                   <td className="whitespace-nowrap px-3 py-2">{purchaseDetails.payment_method}</td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                    {purchaseDetails.payment_method.toUpperCase() === "CREDIT" && purchaseDetails.credit_due_date.trim()
+                      ? purchaseDetails.credit_due_date
+                      : "—"}
+                  </td>
                   <td className="max-w-48 truncate px-3 py-2 text-gray-600 dark:text-gray-400" title={purchaseDetails.notes || undefined}>
                     {purchaseDetails.notes.trim() ? purchaseDetails.notes : "—"}
                   </td>
@@ -418,29 +543,68 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
               Add line
             </h3>
-            <p className="mb-3 text-xs text-gray-600 dark:text-gray-400">
-              Pick a name from suggestions so it matches inventory.
-            </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
               <div className="sm:col-span-5">
                 <Label htmlFor="line-item-name">
                   Item <span className="text-red-500">*</span>
                 </Label>
-                <Input
-                  id="line-item-name"
-                  type="text"
-                  list={datalistId}
-                  placeholder="Inventory item"
-                  value={currentLineItem.item_name}
-                  onChange={(e) =>
-                    setCurrentLineItem((prev) => ({ ...prev, item_name: e.target.value }))
-                  }
-                />
-                <datalist id={datalistId}>
-                  {inventoryItems.map((it) => (
-                    <option key={it.id} value={it.name} />
-                  ))}
-                </datalist>
+                <div className="relative">
+                  <input
+                    id="line-item-name"
+                    type="text"
+                    placeholder="Search inventory item"
+                    value={currentLineItem.item_name}
+                    onFocus={() => setIsItemSuggestionsOpen(true)}
+                    onBlur={() => {
+                      window.setTimeout(() => setIsItemSuggestionsOpen(false), 120);
+                    }}
+                    onChange={(e) => {
+                      setCurrentLineItem((prev) => ({ ...prev, item_name: e.target.value }));
+                      setIsItemSuggestionsOpen(true);
+                    }}
+                    className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+                  />
+                  {isItemSuggestionsOpen && currentLineItem.item_name.trim() ? (
+                    <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                      {filteredInventorySuggestions.length > 0 ? (
+                        <div className="max-h-64 overflow-y-auto py-1">
+                          {filteredInventorySuggestions.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
+                              onMouseDown={(event) => {
+                                event.preventDefault();
+                                setCurrentLineItem((prev) => ({ ...prev, item_name: item.name }));
+                                setIsItemSuggestionsOpen(false);
+                              }}
+                            >
+                              <span className="truncate">{item.name}</span>
+                              <span className="ml-3 shrink-0 text-xs text-gray-400">{item.unit}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
+                          No matching inventory item found.
+                        </div>
+                      )}
+                      {!isCurrentItemKnown ? (
+                        <button
+                          type="button"
+                          className="flex w-full items-center justify-between border-t border-gray-200 px-3 py-2 text-left text-sm font-medium text-brand-600 hover:bg-brand-50 dark:border-gray-700 dark:text-brand-400 dark:hover:bg-brand-500/10"
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            openCreateInventoryItemModal();
+                          }}
+                        >
+                          <span>Add &quot;{currentLineItem.item_name.trim()}&quot; to inventory</span>
+                          <span className="text-xs text-gray-400">New item</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
               </div>
               <div className="sm:col-span-2">
                 <Label htmlFor="line-qty">
@@ -526,6 +690,142 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
           ) : null}
         </div>
       ) : null}
+
+      <Modal
+        isOpen={isCreateItemModalOpen}
+        onClose={closeCreateInventoryItemModal}
+        className="max-w-2xl p-4 sm:p-6"
+      >
+        <div className="space-y-5">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white/90">Add inventory item</h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              The typed name is already filled in. Add the remaining details, then continue the purchase.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="create-item-id">
+                ID <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="create-item-id"
+                type="text"
+                value={createItemForm.id}
+                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, id: e.target.value }))}
+                placeholder="Inventory item ID"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="create-item-name">
+                Name <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="create-item-name"
+                type="text"
+                value={createItemForm.name}
+                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, name: e.target.value }))}
+                placeholder="Inventory item name"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="create-item-category">
+                Category <span className="text-red-500">*</span>
+              </Label>
+              <select
+                id="create-item-category"
+                value={createItemForm.categoryId}
+                onChange={(e) =>
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    categoryId: e.target.value,
+                    subCategoryId: "",
+                  }))
+                }
+                className={selectClass}
+              >
+                <option value="">Select category</option>
+                {inventoryCategories.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="create-item-sub-category">Sub-category</Label>
+              <select
+                id="create-item-sub-category"
+                value={createItemForm.subCategoryId}
+                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, subCategoryId: e.target.value }))}
+                className={selectClass}
+              >
+                <option value="">Select sub-category</option>
+                {filteredCreateSubCategories.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="create-item-brand">Brand</Label>
+              <select
+                id="create-item-brand"
+                value={createItemForm.brandId}
+                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, brandId: e.target.value }))}
+                className={selectClass}
+              >
+                <option value="">Select brand</option>
+                {inventoryBrands.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="create-item-unit">Type</Label>
+              <select
+                id="create-item-unit"
+                value={createItemForm.unit}
+                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, unit: e.target.value }))}
+                className={selectClass}
+              >
+                <option value="PCS">PCS</option>
+                <option value="KG">KG</option>
+                <option value="L">L</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <Label htmlFor="create-item-expiry">
+                Expiry date <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="create-item-expiry"
+                type="date"
+                value={createItemForm.expiryDate}
+                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, expiryDate: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeCreateInventoryItemModal}
+              disabled={isCreatingInventoryItem}
+            >
+              Cancel
+            </Button>
+            <Button type="button" onClick={handleCreateInventoryItem} disabled={isCreatingInventoryItem}>
+              {isCreatingInventoryItem ? "Saving..." : "Save inventory item"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

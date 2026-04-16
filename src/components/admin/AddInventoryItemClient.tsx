@@ -334,12 +334,15 @@ export default function AddInventoryItemClient() {
       return;
     }
 
-    if (normalizedCategoryId) {
-      const categoryExists = categories.some((category) => category.id === normalizedCategoryId);
-      if (!categoryExists) {
-        toast.error("Selected category is invalid. Please select again.");
-        return;
-      }
+    if (!normalizedCategoryId) {
+      toast.error("Category is required.");
+      return;
+    }
+
+    const categoryExists = categories.some((category) => category.id === normalizedCategoryId);
+    if (!categoryExists) {
+      toast.error("Selected category is invalid. Please select again.");
+      return;
     }
 
     if (normalizedBrandId) {
@@ -372,6 +375,11 @@ export default function AddInventoryItemClient() {
 
     if (!trimmedUnit) {
       toast.error("Unit is required.");
+      return;
+    }
+
+    if (!trimmedExpiryDate) {
+      toast.error("Expiry date is required.");
       return;
     }
 
@@ -454,7 +462,9 @@ export default function AddInventoryItemClient() {
           </div>
 
           <div>
-            <Label htmlFor="item-name" className={fieldLabelClass}>Name</Label>
+            <Label htmlFor="item-name" className={fieldLabelClass}>
+              Name <span className="text-red-500">*</span>
+            </Label>
             <Input
               id="item-name"
               type="text"
@@ -473,6 +483,7 @@ export default function AddInventoryItemClient() {
               }
               placeholder="Enter inventory item name"
               className={inputClass}
+              required
             />
             {itemNameSuggestions.length > 0 ? (
               <datalist id="inventory-item-name-suggestions">
@@ -486,7 +497,9 @@ export default function AddInventoryItemClient() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <Label htmlFor="item-category" className="mb-0 text-sm font-medium text-gray-700 dark:text-gray-300">Category</Label>
+                <Label htmlFor="item-category" className="mb-0 text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Category <span className="text-red-500">*</span>
+                </Label>
                 <button
                   type="button"
                   onClick={openCategoryModal}
@@ -509,8 +522,9 @@ export default function AddInventoryItemClient() {
                     }));
                   }}
                   className={selectClass}
+                  required
                 >
-                  <option value="">No category</option>
+                  <option value="">Select category</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>{category.name}</option>
                   ))}
@@ -585,13 +599,16 @@ export default function AddInventoryItemClient() {
               />
             </div>
             <div>
-              <Label htmlFor="item-expiry" className={fieldLabelClass}>Expiry Date</Label>
+              <Label htmlFor="item-expiry" className={fieldLabelClass}>
+                Expiry Date <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="item-expiry"
                 type="date"
                 value={itemForm.expiryDate}
                 onChange={(event) => setItemForm((current) => ({ ...current, expiryDate: event.target.value }))}
                 className={inputClass}
+                required
               />
             </div>
           </div>

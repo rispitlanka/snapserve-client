@@ -13,8 +13,14 @@ import Button from "@/components/ui/button/Button";
 import type { Supplier } from "@/lib/auth";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
-import type { InventoryItem } from "@/lib/inventory";
-import { listInventoryItems } from "@/lib/inventory";
+import type { InventoryBrand, InventoryCategory, InventoryItem, InventorySubCategory } from "@/lib/inventory";
+import {
+  createInventoryItem,
+  listInventoryBrands,
+  listInventoryCategories,
+  listInventoryItems,
+  listInventorySubCategories,
+} from "@/lib/inventory";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
   createPurchase,
@@ -158,6 +164,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [inventoryCategories, setInventoryCategories] = useState<InventoryCategory[]>([]);
+  const [inventorySubCategories, setInventorySubCategories] = useState<InventorySubCategory[]>([]);
+  const [inventoryBrands, setInventoryBrands] = useState<InventoryBrand[]>([]);
   const [depsLoading, setDepsLoading] = useState(false);
 
   const [purchasePage, setPurchasePage] = useState(1);
@@ -212,18 +221,54 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     setDepsLoading(true);
     setError("");
     try {
-      const [supList, invList] = await Promise.all([
+      const [supList, invList, categoryList, subCategoryList, brandList] = await Promise.all([
         listSuppliers(session.accessToken),
         listInventoryItems(session.accessToken),
+        listInventoryCategories(session.accessToken),
+        listInventorySubCategories(session.accessToken),
+        listInventoryBrands(session.accessToken),
       ]);
       setSuppliers(supList);
       setInventoryItems(invList);
+      setInventoryCategories(categoryList);
+      setInventorySubCategories(subCategoryList);
+      setInventoryBrands(brandList);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load suppliers or inventory.");
     } finally {
       setDepsLoading(false);
     }
   }, [getScopedAdminSession]);
+
+  const handleCreateInventoryItemInline = useCallback(
+    async (payload: {
+      id: string;
+      name: string;
+      categoryId: string;
+      subCategoryId?: string;
+      brandId?: string;
+      unit: string;
+      expiryDate: string;
+    }) => {
+      const session = getScopedAdminSession();
+      if (!session) {
+        throw new Error("Session not found.");
+      }
+
+      try {
+        const created = await createInventoryItem(session.accessToken, payload);
+        setInventoryItems((prev) => {
+          const exists = prev.some((item) => item.id === created.id || item.name.trim().toLowerCase() === created.name.trim().toLowerCase());
+          if (exists) return prev;
+          return [...prev, created];
+        });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to create inventory item.");
+        throw err;
+      }
+    },
+    [getScopedAdminSession]
+  );
 
   useEffect(() => {
     const session = getScopedAdminSession();
@@ -652,7 +697,11 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
             <PurchaseInvoiceUI
               suppliers={suppliers}
               inventoryItems={inventoryItems}
+              inventoryCategories={inventoryCategories}
+              inventorySubCategories={inventorySubCategories}
+              inventoryBrands={inventoryBrands}
               onSubmit={handlePurchaseInvoiceSubmit}
+              onCreateInventoryItem={handleCreateInventoryItemInline}
               isLoading={submittingPurchase}
             />
           )}
