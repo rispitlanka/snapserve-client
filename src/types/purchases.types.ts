@@ -13,6 +13,7 @@ export type CreatePurchaseLineItem = {
 export type CreatePurchasePayload = {
   supplierId: string;
   receiveDate: string;
+  creditDueDate?: string;
   notes: string;
   refNo: string;
   paymentMethod: string;

@@ -1,19 +1,20 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
-import AppLoader from "@/components/common/AppLoader";
 import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
+import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
+import { PencilIcon, TrashBinIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import {
-  createExpense,
-  deleteExpense,
-  listExpenses,
-  updateExpense,
-  type Expense,
+    createExpense,
+    deleteExpense,
+    listExpenses,
+    updateExpense,
+    type Expense,
 } from "@/lib/expenses";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -448,6 +449,7 @@ export default function ExpensesClient() {
                             type="button"
                             size="sm"
                             variant="outline"
+                            startIcon={<PencilIcon className="size-4" />}
                             onClick={() => openEditExpenseModal(expense)}
                           >
                             Edit
@@ -456,6 +458,7 @@ export default function ExpensesClient() {
                             type="button"
                             size="sm"
                             variant="outline"
+                            startIcon={<TrashBinIcon className="size-4" />}
                             onClick={() => handleDeleteExpense(expense.id)}
                             disabled={deletingExpenseId === expense.id}
                           >

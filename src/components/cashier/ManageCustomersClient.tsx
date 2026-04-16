@@ -1,13 +1,14 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
-import Input from "@/components/form/input/InputField";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
+import Input from "@/components/form/input/InputField";
+import { EyeIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { createCustomer, listCustomers, type Customer } from "@/lib/customers";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
@@ -248,13 +249,9 @@ export default function ManageCustomersClient() {
             </div>
           ) : null}
           {userRole === "cashier" ? (
-            <button
-              type="button"
-              onClick={openCustomerModal}
-              className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600"
-            >
+            <Button type="button" size="sm" onClick={openCustomerModal}>
               Add Customer
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -275,18 +272,19 @@ export default function ManageCustomersClient() {
                 <th className="px-3 py-3">Name</th>
                 <th className="px-3 py-3">Mobile Number</th>
                 <th className="px-3 py-3">Loyalty Points</th>
+                <th className="px-3 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoadingCustomers ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                     Loading customers...
                   </td>
                 </tr>
               ) : sortedCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                     {customers.length === 0 ? "No customers found." : "No customers match your search."}
                   </td>
                 </tr>
@@ -303,6 +301,17 @@ export default function ManageCustomersClient() {
                       </td>
                       <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getValue(row, ["loyaltyPoints", "pointsBalance", "loyalty_points", "points"]) || "0"}
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          startIcon={<EyeIcon className="size-4" />}
+                          onClick={() => router.push(`/manage-customers/${encodeURIComponent(record.id)}`)}
+                        >
+                          View
+                        </Button>
                       </td>
                     </tr>
                   );
