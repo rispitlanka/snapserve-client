@@ -16,6 +16,8 @@ export default function ChangePasswordCard() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  void error;
+  void success;
   const [isSaving, setIsSaving] = useState(false);
 
   const resetForm = () => {

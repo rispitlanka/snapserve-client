@@ -5,7 +5,7 @@ import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
-import { listCustomerCredits, listCustomers, type Customer, type CustomerCredit } from "@/lib/customers";
+import { listCustomerCredits, listCustomers, type CustomerCredit } from "@/lib/customers";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";

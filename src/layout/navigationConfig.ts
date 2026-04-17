@@ -150,4 +150,13 @@ export const navItems: NavItem[] = [
     ],
     roles: ["cashier"],
   },
+  {
+    icon: DocsIcon,
+    name: "Main Sales",
+    subItems: [
+      { name: "Sales Summary", path: "/manage-sales" },
+      { name: "New Bill", path: "/pos" },
+    ],
+    roles: ["cashier"],
+  },
 ];

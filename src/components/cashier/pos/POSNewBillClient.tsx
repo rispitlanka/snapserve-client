@@ -1,0 +1,708 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import Button from "@/components/ui/button/Button";
+import Input from "@/components/form/input/InputField";
+import { Modal } from "@/components/ui/modal";
+import { useSidebar } from "@/context/SidebarContext";
+import { getAuthSession, listRegisters, type Register } from "@/lib/auth";
+import { listMenuItems } from "@/lib/menu";
+import { createSaleOrder } from "@/lib/sales/api";
+import AppSidebar from "@/layout/AppSidebar";
+import type { CustomerChoice, MenuItem, OrderItem } from "./types";
+
+type OrderType = "DINEIN" | "TAKEAWAY" | "DELIVERY";
+type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "CREDIT";
+type TableStatus = "AVAILABLE" | "OCCUPIED" | "INACTIVE";
+type PosTable = { id: string; name: string; status: TableStatus };
+
+const WAITERS = ["Waiter A", "Waiter B", "Waiter C"];
+
+const orderTypeLabel: Record<OrderType, string> = {
+  DINEIN: "Dine-In",
+  TAKEAWAY: "Take-Away",
+  DELIVERY: "Delivery",
+};
+
+const tableStatusClass: Record<TableStatus, string> = {
+  AVAILABLE: "border-success-500/70 bg-success-500/10 text-success-500",
+  OCCUPIED: "border-error-500/70 bg-error-500/10 text-error-500",
+  INACTIVE: "border-gray-500/60 bg-gray-500/10 text-gray-500",
+};
+
+const MOCK_CUSTOMERS: CustomerChoice[] = [
+  { id: "c-1", name: "Rahul Sharma", mobileNumber: "+91 9876543210" },
+  { id: "c-2", name: "Priya Patel", mobileNumber: "+91 8765432109" },
+  { id: "c-3", name: "Amit Kumar", mobileNumber: "+91 7654321098" },
+  { id: "c-4", name: "Sneha Iyer", mobileNumber: "+91 7543210987" },
+];
+
+const SERVICE_CHARGE_PERCENT = 5;
+const VAT_PERCENT = 5;
+
+const textField = (row: Record<string, unknown>, keys: string[]): string => {
+  for (const key of keys) {
+    const v = row[key];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  }
+  return "";
+};
+
+const numberField = (row: Record<string, unknown>, keys: string[]): number => {
+  for (const key of keys) {
+    const v = row[key];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim()) {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return 0;
+};
+
+const boolField = (row: Record<string, unknown>, keys: string[], fallback = true): boolean => {
+  for (const key of keys) {
+    const v = row[key];
+    if (typeof v === "boolean") return v;
+    if (v === 1 || v === "1" || v === "true") return true;
+    if (v === 0 || v === "0" || v === "false") return false;
+  }
+  return fallback;
+};
+
+const sellingPriceFromRow = (row: Record<string, unknown>): number => {
+  const direct = numberField(row, ["sellingPrice", "selling_price", "price", "salePrice", "menuPrice", "menu_price"]);
+  if (direct > 0) return direct;
+
+  const variantsRaw = row.varients ?? row.variants;
+  if (Array.isArray(variantsRaw) && variantsRaw.length > 0) {
+    const first = variantsRaw[0];
+    if (first && typeof first === "object" && !Array.isArray(first)) {
+      const variantPrice = numberField(first as Record<string, unknown>, ["varientPrice", "variantPrice", "price"]);
+      if (variantPrice > 0) return variantPrice;
+    }
+  }
+
+  return numberField(row, ["cost", "baseCost"]);
+};
+
+const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] => {
+  return rawRows
+    .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null && !Array.isArray(row))
+    .map((row, idx) => {
+      const id = textField(row, ["id", "menuItemId", "itemId"]) || `menu-${idx + 1}`;
+      const name = textField(row, ["name", "title", "itemName", "menuItemName"]) || `Item ${idx + 1}`;
+      let category = textField(row, ["categoryName", "category", "groupName"]);
+      if (!category && row.category && typeof row.category === "object" && !Array.isArray(row.category)) {
+        category = textField(row.category as Record<string, unknown>, ["name", "categoryName"]);
+      }
+      const isActive = boolField(row, ["status", "active", "isActive"], true);
+      return {
+        id,
+        name,
+        category: category || "Uncategorized",
+        price: sellingPriceFromRow(row),
+        imageUrl: textField(row, ["menuImage", "image", "imageUrl", "photo"]),
+        _active: isActive,
+      };
+    })
+    .filter((item) => (item as MenuItem & { _active?: boolean })._active !== false)
+    .map((item) => {
+      const { _active, ...clean } = item as MenuItem & { _active?: boolean };
+      void _active;
+      return clean;
+    });
+};
+
+const getSessionUserId = (): string => {
+  const session = getAuthSession() as unknown;
+  if (!session || typeof session !== "object") return "";
+  const root = session as Record<string, unknown>;
+  const user = root.user && typeof root.user === "object" ? (root.user as Record<string, unknown>) : {};
+  return (
+    textField(user, ["id", "userId", "_id"]) ||
+    textField(root, ["userId", "id", "_id"]) ||
+    ""
+  );
+};
+
+const mapRegistersToTables = (registers: Register[]): PosTable[] =>
+  registers.map((register) => ({
+    id: register.id,
+    name: register.name,
+    status: !register.isActive ? "INACTIVE" : register.occupiedBySessionId ? "OCCUPIED" : "AVAILABLE",
+  }));
+
+export default function POSNewBillClient() {
+  const { isMobileOpen, toggleMobileSidebar } = useSidebar();
+  const [businessId, setBusinessId] = useState("RESTAURANT");
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [customers] = useState<CustomerChoice[]>(MOCK_CUSTOMERS);
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [orderType, setOrderType] = useState<OrderType>("DINEIN");
+  const [selectedTable, setSelectedTable] = useState("");
+  const [selectedWaiter, setSelectedWaiter] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerChoice | null>(null);
+  const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+  const [discountPercent, setDiscountPercent] = useState(0);
+  const [discountInput, setDiscountInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
+  const [isTableModalOpen, setIsTableModalOpen] = useState(false);
+  const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isItemsLoading, setIsItemsLoading] = useState(false);
+  const [itemsError, setItemsError] = useState("");
+  const [tables, setTables] = useState<PosTable[]>([]);
+  const [isTablesLoading, setIsTablesLoading] = useState(false);
+  const [tablesError, setTablesError] = useState("");
+
+  useEffect(() => {
+    const loadItems = async () => {
+      const session = getAuthSession();
+      const id = session?.user?.restaurantId?.trim();
+      if (id) setBusinessId(id);
+      if (!session?.accessToken) return;
+
+      setIsItemsLoading(true);
+      setItemsError("");
+      try {
+        const rows = await listMenuItems(session.accessToken);
+        setMenuItems(normalizePosMenuItems(rows as unknown[]));
+      } catch (error) {
+        setItemsError(error instanceof Error ? error.message : "Failed to load menu items.");
+      } finally {
+        setIsItemsLoading(false);
+      }
+
+      setIsTablesLoading(true);
+      setTablesError("");
+      try {
+        const registerRows = await listRegisters(session.accessToken, session.user.restaurantId);
+        setTables(mapRegistersToTables(registerRows));
+      } catch (error) {
+        setTablesError(error instanceof Error ? error.message : "Failed to load tables.");
+      } finally {
+        setIsTablesLoading(false);
+      }
+    };
+
+    void loadItems();
+  }, []);
+
+  const categories = useMemo(
+    () => ["All", ...Array.from(new Set(menuItems.map((item) => item.category)))],
+    [menuItems]
+  );
+  const selectedTableName = useMemo(
+    () => tables.find((table) => table.id === selectedTable)?.name ?? "",
+    [tables, selectedTable]
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return menuItems.filter((item) => {
+      const categoryMatch = selectedCategory === "All" || item.category === selectedCategory;
+      const searchMatch = !q || item.name.toLowerCase().includes(q);
+      return categoryMatch && searchMatch;
+    });
+  }, [menuItems, selectedCategory, searchQuery]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter((c) => `${c.name} ${c.mobileNumber}`.toLowerCase().includes(q));
+  }, [customerSearch, customers]);
+
+  const subtotal = useMemo(() => orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0), [orderItems]);
+  const discountAmount = useMemo(() => (subtotal * discountPercent) / 100, [subtotal, discountPercent]);
+  const taxable = Math.max(subtotal - discountAmount, 0);
+  const vatAmount = taxable * (VAT_PERCENT / 100);
+  const serviceChargeAmount = subtotal * (SERVICE_CHARGE_PERCENT / 100);
+  const total = taxable + vatAmount + serviceChargeAmount;
+
+  const addToOrder = (item: MenuItem) =>
+    setOrderItems((prev) => {
+      const existing = prev.find((row) => row.id === item.id);
+      return existing
+        ? prev.map((row) => (row.id === item.id ? { ...row, quantity: row.quantity + 1 } : row))
+        : [...prev, { ...item, quantity: 1 }];
+    });
+
+  const updateQty = (id: string, delta: number) =>
+    setOrderItems((prev) =>
+      prev
+        .map((row) => (row.id === id ? { ...row, quantity: Math.max(0, row.quantity + delta) } : row))
+        .filter((row) => row.quantity > 0)
+    );
+
+  const clearOrder = () => {
+    setOrderItems([]);
+    setDiscountPercent(0);
+    setDiscountInput("");
+    setSelectedCustomer(null);
+  };
+
+  const applyDiscount = () => {
+    const parsed = Number(discountInput);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+      toast.error("Enter a valid discount between 0 and 100.");
+      return;
+    }
+    setDiscountPercent(parsed);
+    setIsDiscountModalOpen(false);
+  };
+
+  const buildSalePayload = (method: PaymentMethod) => {
+    const paymentStatus = method === "CREDIT" ? "PENDING" : "PAID";
+    const actorId = getSessionUserId();
+    const lineItems = orderItems.map((item) => {
+      const lineGross = item.price * item.quantity;
+      return {
+        id: item.id,
+        name: item.name,
+        variantId: "",
+        variantName: "",
+        price: item.price,
+        quantity: item.quantity,
+        discount: 0,
+        netAmount: lineGross,
+        returnedAmount: 0,
+        addons: [],
+      };
+    });
+
+    const payload: Record<string, unknown> = {
+      items: lineItems,
+      billTotal: subtotal,
+      billDiscount: {
+        type: "AMOUNT",
+        value: discountAmount,
+      },
+      vatAmount,
+      serviceChargePercent: SERVICE_CHARGE_PERCENT,
+      extraCharges: [
+        {
+          reason: "Service Charge",
+          amount: serviceChargeAmount,
+        },
+      ],
+      totalAmount: total,
+      saleType: orderType,
+      returnedAmount: 0,
+      remarks: selectedTableName ? `Table: ${selectedTableName}` : "",
+      payments: [
+        {
+          method,
+          amount: total,
+        },
+      ],
+      paymentStatus,
+      loyaltyPointsUsed: 0,
+    };
+
+    if (actorId) {
+      payload.placedByUserId = actorId;
+      payload.receivedByUserId = actorId;
+    }
+
+    if (selectedCustomer) {
+      payload.customer = {
+        id: selectedCustomer.id,
+        name: selectedCustomer.name,
+        mobileNumber: selectedCustomer.mobileNumber,
+      };
+    }
+
+    return payload;
+  };
+
+  const pay = async (method: PaymentMethod) => {
+    if (orderItems.length === 0) return;
+    if (orderType === "DINEIN" && !selectedTable) {
+      toast.error("Select a table for dine-in orders.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const session = getAuthSession();
+      if (!session?.accessToken) {
+        throw new Error("Session expired. Please sign in again.");
+      }
+
+      const payload = buildSalePayload(method);
+      await createSaleOrder(session.accessToken, payload);
+      toast.success(`Order placed via ${method.replace("_", " ")}.`);
+      clearOrder();
+      setSelectedTable("");
+      setSelectedWaiter("");
+      setIsPaymentModalOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to create bill.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
+      <AppSidebar overlayOnly />
+      {isMobileOpen ? (
+        <div className="fixed inset-0 z-40 bg-gray-900/50" onClick={toggleMobileSidebar} />
+      ) : null}
+      <div className="mx-auto max-w-[1800px] p-3 md:p-4">
+        <div className="mb-3 flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900 md:flex-row md:items-center md:justify-between">
+          <p className="text-lg font-semibold tracking-wide">{businessId}</p>
+          <div className="flex flex-col items-stretch gap-2 md:flex-row md:items-center">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 md:w-[720px]">
+              <Button type="button" variant="outline" onClick={toggleMobileSidebar} className="h-10 justify-center">
+                Menu
+              </Button>
+              <select
+                value={orderType}
+                onChange={(e) => setOrderType(e.target.value as OrderType)}
+                className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              >
+                {Object.entries(orderTypeLabel).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setIsTableModalOpen(true)}
+                className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-left text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              >
+                {selectedTableName || "Table"}
+              </button>
+              <select
+                value={selectedWaiter}
+                onChange={(e) => setSelectedWaiter(e.target.value)}
+                className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              >
+                <option value="">Waiter</option>
+                {WAITERS.map((waiter) => (
+                  <option key={waiter} value={waiter}>
+                    {waiter}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-2 md:pl-2">
+              <button
+                type="button"
+                onClick={() => setIsTableModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              >
+                Tables
+                <span className="rounded-full bg-success-500/15 px-1.5 text-[10px] text-success-500">{tables.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCustomerModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              >
+                Customers
+                <span className="rounded-full bg-brand-500/15 px-1.5 text-[10px] text-brand-500">{customers.length}</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-400 dark:border-gray-700 dark:bg-gray-900"
+              >
+                Orders
+                <span className="rounded-full bg-error-500/15 px-1.5 text-[10px] text-error-500">3</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-[220px_1fr_390px]">
+          <aside className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Categories</p>
+            <div className="grid grid-cols-1 gap-2">
+              {categories.map((category) => {
+                const active = selectedCategory === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setSelectedCategory(category)}
+                    className={`rounded-lg px-3 py-2.5 text-left text-xs font-medium ${
+                      active
+                        ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                        : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                    }`}
+                    title={category}
+                  >
+                    {category}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+            <div className="mb-3 flex items-center gap-2">
+              <Input
+                id="pos-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search menu items..."
+                className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              />
+              <Button size="sm" variant="outline" className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300" onClick={() => setIsCustomerModalOpen(true)}>
+                {selectedCustomer ? selectedCustomer.name : "Customers"}
+              </Button>
+            </div>
+            {itemsError ? (
+              <div className="mb-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+                {itemsError}
+              </div>
+            ) : null}
+            <div className="grid max-h-[calc(100vh-230px)] grid-cols-2 gap-2 overflow-y-auto md:grid-cols-3 xl:grid-cols-5">
+              {isItemsLoading ? (
+                <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
+                  Loading menu items...
+                </div>
+              ) : null}
+              {!isItemsLoading && filteredItems.length === 0 ? (
+                <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
+                  No menu items found.
+                </div>
+              ) : null}
+              {filteredItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => addToOrder(item)}
+                  className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
+                >
+                  <div className="mb-2 h-10 w-full rounded-md bg-gray-200 dark:bg-white/10" />
+                  <p className="line-clamp-2 text-sm font-medium">{item.name}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{item.category}</p>
+                  <p className="mt-1 text-base font-semibold text-brand-600 dark:text-brand-400">₹{item.price.toFixed(0)}</p>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-base font-semibold">Current Order</h2>
+              <span className="rounded-full bg-brand-500/15 px-2 py-1 text-xs text-brand-500">{orderItems.length} items</span>
+            </div>
+
+            <div className="max-h-[calc(100vh-390px)] space-y-2 overflow-y-auto">
+              {orderItems.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
+                  No items in order
+                </div>
+              ) : (
+                orderItems.map((item) => (
+                  <div key={item.id} className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-gray-700 dark:bg-gray-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-sm font-medium">{item.name}</p>
+                      <button type="button" className="text-xs text-error-500" onClick={() => updateQty(item.id, -999)}>
+                        Remove
+                      </button>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between">
+                      <div className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-1 py-0.5 dark:border-gray-700">
+                        <button type="button" onClick={() => updateQty(item.id, -1)} className="px-2 text-sm">
+                          -
+                        </button>
+                        <span className="w-6 text-center text-sm">{item.quantity}</span>
+                        <button type="button" onClick={() => updateQty(item.id, 1)} className="px-2 text-sm">
+                          +
+                        </button>
+                      </div>
+                      <p className="text-sm font-semibold">₹{(item.price * item.quantity).toFixed(2)}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+              <div className="mb-1 flex justify-between">
+                <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
+                <span>₹{subtotal.toFixed(2)}</span>
+              </div>
+              <div className="mb-1 flex justify-between text-error-500">
+                <span>Discount ({discountPercent}%)</span>
+                <span>-₹{discountAmount.toFixed(2)}</span>
+              </div>
+              <div className="mb-1 flex justify-between">
+                <span className="text-gray-500 dark:text-gray-400">VAT (5%)</span>
+                <span>₹{vatAmount.toFixed(2)}</span>
+              </div>
+              <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
+                <span>Total</span>
+                <span className="text-brand-600 dark:text-brand-400">₹{total.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <Button size="sm" variant="outline" className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300" onClick={() => setIsDiscountModalOpen(true)}>
+                % Discount
+              </Button>
+              <Button size="sm" variant="outline" className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300" disabled>
+                KOT
+              </Button>
+              <Button size="sm" variant="outline" className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300" disabled>
+                Print
+              </Button>
+            </div>
+
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button variant="outline" className="border-error-500/40 bg-error-500/10 text-error-500" onClick={clearOrder} disabled={orderItems.length === 0 || isSubmitting}>
+                Clear Order
+              </Button>
+              <Button className="bg-brand-500 text-white hover:bg-brand-600" onClick={() => setIsPaymentModalOpen(true)} disabled={orderItems.length === 0 || isSubmitting || total <= 0}>
+                Pay ₹{total.toFixed(2)}
+              </Button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <Modal isOpen={isCustomerModalOpen} onClose={() => setIsCustomerModalOpen(false)} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Customers</h3>
+        <div className="mt-3 flex gap-2">
+          <Input
+            id="customer-search"
+            type="text"
+            value={customerSearch}
+            onChange={(e) => setCustomerSearch(e.target.value)}
+            placeholder="Search by name or phone..."
+            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          />
+          <Button size="sm" disabled>
+            Add
+          </Button>
+        </div>
+        <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
+          {filteredCustomers.map((customer) => (
+            <button
+              key={customer.id}
+              type="button"
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-left hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
+              onClick={() => {
+                setSelectedCustomer(customer);
+                setIsCustomerModalOpen(false);
+              }}
+            >
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{customer.name}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{customer.mobileNumber || "No mobile"}</p>
+            </button>
+          ))}
+        </div>
+      </Modal>
+
+      <Modal isOpen={isTableModalOpen} onClose={() => setIsTableModalOpen(false)} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Restaurant Tables</h3>
+        {tablesError ? (
+          <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+            {tablesError}
+          </div>
+        ) : null}
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
+          {isTablesLoading ? (
+            <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              Loading tables...
+            </div>
+          ) : null}
+          {!isTablesLoading && tables.length === 0 ? (
+            <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              No tables available.
+            </div>
+          ) : null}
+          {tables.map((table) => (
+            <button
+              key={table.id}
+              type="button"
+              className={`rounded-xl border p-3 text-left ${tableStatusClass[table.status]} ${
+                selectedTable === table.id ? "ring-2 ring-brand-400/70" : ""
+              }`}
+              disabled={table.status !== "AVAILABLE"}
+              onClick={() => {
+                setSelectedTable(table.id);
+                setIsTableModalOpen(false);
+              }}
+            >
+              <p className="font-semibold">{table.name}</p>
+              <p className="mt-2 text-xs">{table.status}</p>
+            </button>
+          ))}
+        </div>
+      </Modal>
+
+      <Modal isOpen={isDiscountModalOpen} onClose={() => setIsDiscountModalOpen(false)} className="mx-4 max-w-lg p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Apply Discount</h3>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Apply percentage discount to current order.</p>
+        <div className="mt-3 space-y-2">
+          <label htmlFor="discount-input" className="text-xs text-gray-500 dark:text-gray-400">
+            Discount Percentage
+          </label>
+          <Input
+            id="discount-input"
+            type="number"
+            value={discountInput}
+            onChange={(e) => setDiscountInput(e.target.value)}
+            placeholder="Enter %"
+            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          />
+          <div className="flex flex-wrap gap-2">
+            {[5, 10, 15, 20, 25].map((pct) => (
+              <button key={pct} type="button" className="rounded-md border border-gray-300 bg-white px-3 py-1 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300" onClick={() => setDiscountInput(String(pct))}>
+                {pct}%
+              </button>
+            ))}
+          </div>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+            <div className="flex justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
+              <span>₹{subtotal.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-error-500">
+              <span>Discount</span>
+              <span>-₹{discountAmount.toFixed(2)}</span>
+            </div>
+            <div className="mt-2 flex justify-between text-base font-bold text-brand-600 dark:text-brand-400">
+              <span>New Total</span>
+              <span>₹{total.toFixed(2)}</span>
+            </div>
+          </div>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsDiscountModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" onClick={applyDiscount}>
+              Apply Discount
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} className="mx-4 max-w-md p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Complete Payment</h3>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Select payment method for this order.</p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {(["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as PaymentMethod[]).map((method) => (
+            <Button key={method} variant="outline" onClick={() => pay(method)} disabled={isSubmitting}>
+              {isSubmitting ? "Saving..." : method.replace("_", " ")}
+            </Button>
+          ))}
+        </div>
+      </Modal>
+    </div>
+  );
+}

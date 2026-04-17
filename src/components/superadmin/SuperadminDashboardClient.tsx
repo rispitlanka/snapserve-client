@@ -54,6 +54,9 @@ export default function SuperadminDashboardClient({
   const [error, setError] = useState("");
   const [adminError, setAdminError] = useState("");
   const [adminSuccess, setAdminSuccess] = useState("");
+  void error;
+  void adminError;
+  void adminSuccess;
   const [adminName, setAdminName] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [adminSearch, setAdminSearch] = useState("");

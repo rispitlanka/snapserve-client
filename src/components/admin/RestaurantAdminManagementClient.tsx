@@ -90,6 +90,9 @@ export default function RestaurantAdminManagementClient({
   const [supplierError, setSupplierError] = useState("");
   const [staffSuccess, setStaffSuccess] = useState("");
   const [supplierSuccess, setSupplierSuccess] = useState("");
+  void supplierError;
+  void staffSuccess;
+  void supplierSuccess;
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);

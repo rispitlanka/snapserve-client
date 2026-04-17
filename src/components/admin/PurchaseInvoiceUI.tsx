@@ -52,7 +52,7 @@ interface PurchaseInvoiceUIProps {
     subCategoryId?: string;
     brandId?: string;
     unit: string;
-    expiryDate: string;
+    expiryDate?: string;
   }) => Promise<void>;
   isLoading?: boolean;
 }
@@ -262,10 +262,6 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       toast.error("Category is required.");
       return;
     }
-    if (!trimmedExpiryDate) {
-      toast.error("Expiry date is required.");
-      return;
-    }
 
     setIsCreatingInventoryItem(true);
     try {
@@ -276,7 +272,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
         ...(createItemForm.subCategoryId ? { subCategoryId: createItemForm.subCategoryId } : {}),
         ...(createItemForm.brandId ? { brandId: createItemForm.brandId } : {}),
         unit: createItemForm.unit,
-        expiryDate: trimmedExpiryDate,
+        ...(trimmedExpiryDate ? { expiryDate: trimmedExpiryDate } : {}),
       });
       setCurrentLineItem((prev) => ({ ...prev, item_name: trimmedName }));
       setIsCreateItemModalOpen(false);
@@ -390,11 +386,11 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                       placeholder="Optional note"
                     />
                   </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label>
-                      Due date {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? <span className="text-red-500">*</span> : null}
-                    </Label>
-                    {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
+                  {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
+                    <div className="flex flex-col gap-1.5">
+                      <Label>
+                        Due date <span className="text-red-500">*</span>
+                      </Label>
                       <FlatpickrDateInput
                         label="Due date"
                         hideLabel
@@ -404,15 +400,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                           setPurchaseDetails((prev) => ({ ...prev, credit_due_date: dateStr }))
                         }
                       />
-                    ) : (
-                      <Input
-                        type="text"
-                        value="credit only"
-                        readOnly
-                        className="bg-gray-50 text-gray-500 dark:bg-gray-900/60 dark:text-gray-400"
-                      />
-                    )}
-                  </div>
+                    </div>
+                  ) : null}
                 </div>
               <div className="flex justify-end pt-1">
                 <Button
@@ -435,7 +424,9 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   <th className="whitespace-nowrap px-3 py-2 font-medium">Reference</th>
                   <th className="whitespace-nowrap px-3 py-2 font-medium">Receive date</th>
                   <th className="whitespace-nowrap px-3 py-2 font-medium">Payment</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">Due date</th>
+                  {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
+                    <th className="whitespace-nowrap px-3 py-2 font-medium">Due date</th>
+                  ) : null}
                   <th className="min-w-24 px-3 py-2 font-medium">Note</th>
                 </tr>
               </thead>
@@ -449,11 +440,11 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{purchaseDetails.invoice_date}</td>
                   <td className="whitespace-nowrap px-3 py-2">{purchaseDetails.payment_method}</td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">
-                    {purchaseDetails.payment_method.toUpperCase() === "CREDIT" && purchaseDetails.credit_due_date.trim()
-                      ? purchaseDetails.credit_due_date
-                      : "—"}
-                  </td>
+                  {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                      {purchaseDetails.credit_due_date.trim() ? purchaseDetails.credit_due_date : "—"}
+                    </td>
+                  ) : null}
                   <td className="max-w-48 truncate px-3 py-2 text-gray-600 dark:text-gray-400" title={purchaseDetails.notes || undefined}>
                     {purchaseDetails.notes.trim() ? purchaseDetails.notes : "—"}
                   </td>
@@ -799,9 +790,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
               </select>
             </div>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label htmlFor="create-item-expiry">
-                Expiry date <span className="text-red-500">*</span>
-              </Label>
+              <Label htmlFor="create-item-expiry">Expiry date</Label>
               <Input
                 id="create-item-expiry"
                 type="date"

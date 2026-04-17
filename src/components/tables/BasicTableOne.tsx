@@ -3,7 +3,7 @@
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Badge from "../ui/badge/Badge";
 import {
   Table,
@@ -118,10 +118,6 @@ export default function BasicTableOne() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(2);
   const paged = useClientPagedSlice(tableData, page, pageSize);
-
-  useEffect(() => {
-    if (paged.safePage !== page) setPage(paged.safePage);
-  }, [paged.safePage, page]);
 
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/3">

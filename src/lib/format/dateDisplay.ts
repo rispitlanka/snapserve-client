@@ -9,7 +9,7 @@ function formatLocalDateTimeParts(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
-  let h = d.getHours();
+  const h = d.getHours();
   const min = d.getMinutes();
   const ampm = h >= 12 ? "pm" : "am";
   const h12 = h % 12 || 12;

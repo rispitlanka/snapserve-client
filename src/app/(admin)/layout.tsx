@@ -21,9 +21,7 @@ export default function AdminLayout({
   const pathname = usePathname();
   const { isExpanded, isMobileOpen } = useSidebar();
 
-  /** Avoid reading localStorage before mount; prevents false /signin redirects on refresh. */
-  const [authReady, setAuthReady] = useState(false);
-  const [authorizedRole, setAuthorizedRole] = useState<UserRole | null>(null);
+  const [sessionVersion, setSessionVersion] = useState(0);
 
   const readSessionRole = useCallback((): UserRole | null => {
     const role = getAuthSession()?.user?.role;
@@ -34,38 +32,29 @@ export default function AdminLayout({
   }, []);
 
   useEffect(() => {
-    setAuthorizedRole(readSessionRole());
-    setAuthReady(true);
-
     const onStorage = (event: StorageEvent) => {
       if (event.key === AUTH_STORAGE_KEY || event.key === null) {
-        setAuthorizedRole(readSessionRole());
+        setSessionVersion((prev) => prev + 1);
       }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [readSessionRole]);
+  }, []);
 
-  /** Same-tab navigation (e.g. after sign-in) does not fire `storage`; re-read on route changes. */
-  useEffect(() => {
-    if (!authReady) return;
-    setAuthorizedRole(readSessionRole());
-  }, [pathname, authReady, readSessionRole]);
+  // Trigger re-evaluation on route/storage changes.
+  void pathname;
+  void sessionVersion;
+  const authorizedRole = readSessionRole();
 
   useEffect(() => {
-    if (!authReady) return;
     if (!authorizedRole) {
       if (getAuthSession()) clearAuthSession();
       router.replace("/signin");
     }
-  }, [authReady, authorizedRole, router]);
-
-  if (!authReady) {
-    return <AppLoader fullScreen message="Loading workspace..." />;
-  }
+  }, [authorizedRole, router]);
 
   if (!authorizedRole) {
-    return null;
+    return <AppLoader fullScreen message="Loading workspace..." />;
   }
 
   // Dynamic class for main content margin based on sidebar state

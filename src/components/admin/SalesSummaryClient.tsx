@@ -4,21 +4,31 @@ import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } f
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
-import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
+import Label from "@/components/form/Label";
+import Button from "@/components/ui/button/Button";
+import { BoltIcon, DocsIcon, DollarLineIcon, EyeIcon, PendingIcon, PlusIcon, ReceiptIcon, ShootingStarIcon } from "@/icons";
+import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
+import { fetchOrderSalesRows, fetchTodayPaymentSummary } from "@/lib/sales/api";
+import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
+import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 
-const getList = (raw: unknown): Array<Record<string, unknown>> => {
-  if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
-  if (!raw || typeof raw !== "object") return [];
-  const body = raw as Record<string, unknown>;
-  const candidates = [body.data, body.items, body.results, body.orders, body.sales];
-  for (const candidate of candidates) {
-    if (Array.isArray(candidate)) return candidate as Array<Record<string, unknown>>;
-  }
-  return [];
+const summaryHeaderSortClass =
+  "h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+
+const SALES_ROLES = ["admin", "cashier"] as const;
+
+type SalesSortOption = "recent" | "oldest" | "invoice" | "total_high" | "total_low" | "net_high" | "net_low";
+
+type CompactSummaryCard = {
+  title: string;
+  value: string;
+  iconClassName: string;
+  icon: ReactNode;
 };
 
 const getField = (record: Record<string, unknown>, keys: string[], fallback = "—"): string => {
@@ -39,36 +49,33 @@ const toNumber = (value: unknown): number => {
   return 0;
 };
 
-const fetchFirstWorkingJson = async (token: string, paths: string[]): Promise<unknown | null> => {
-  for (const path of paths) {
-    try {
-      const response = await fetch(`${AUTH_API_BASE_URL}${path}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        credentials: "omit",
-      });
-      if (!response.ok) continue;
-      return (await response.json()) as unknown;
-    } catch {
-      // Try next endpoint.
-    }
-  }
-  return null;
-};
-
 const formatMoney = (value: unknown) =>
   toNumber(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-type SalesSortOption = "recent" | "oldest" | "amount_high" | "amount_low" | "customer";
+const summaryValue = (record: Record<string, unknown> | null, key: string): string =>
+  record ? formatMoney(record[key]) : formatMoney(0);
+
+const loyaltyRedeemedFromRows = (rows: Array<Record<string, unknown>>) =>
+  rows.reduce((acc, row) => acc + toNumber(row.loyaltyPointsUsed ?? row.loyalty_points_used), 0);
+
+const actionIconButtonClass =
+  "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/10";
+
+const formatInvoiceDisplay = (rawInvoiceId: string): string => {
+  if (!rawInvoiceId || rawInvoiceId === "—") return rawInvoiceId;
+
+  const digits = rawInvoiceId.replace(/\D/g, "");
+  if (!digits) return rawInvoiceId;
+  return digits.slice(0, 6);
+};
 
 export default function SalesSummaryClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [salesRows, setSalesRows] = useState<Array<Record<string, unknown>>>([]);
+  const [paymentSummary, setPaymentSummary] = useState<Record<string, unknown> | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [summaryLoadError, setSummaryLoadError] = useState("");
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOption, setSortOption] = useState<SalesSortOption>("recent");
@@ -82,75 +89,122 @@ export default function SalesSummaryClient() {
         router.replace("/signin");
         return;
       }
-      if (session.user.role !== "admin") {
+      if (!SALES_ROLES.includes(session.user.role as (typeof SALES_ROLES)[number])) {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
+
       setSessionReady(true);
       setIsLoading(true);
       setError("");
+      setSummaryLoadError("");
+
       try {
-        const payload = await fetchFirstWorkingJson(session.accessToken, [
-          "/sales/orders",
-          "/orders",
-          "/orders?limit=500",
-          "/reports/orders",
-          "/reports/sales",
+        const [salesList, summary] = await Promise.all([
+          fetchOrderSalesRows(session.accessToken),
+          fetchTodayPaymentSummary(session.accessToken).catch((err) => {
+            setSummaryLoadError(err instanceof Error ? err.message : "Could not load today payments summary.");
+            return null;
+          }),
         ]);
-        setSalesRows(getList(payload));
+
+        setSalesRows(salesList);
+        setPaymentSummary(summary);
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Failed to load sales.");
       } finally {
         setIsLoading(false);
       }
     };
+
     void initialize();
   }, [router]);
 
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return salesRows;
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return salesRows;
+
     return salesRows.filter((row) => {
-      const text = [
-        getField(row, ["invoiceNo", "invoice_no", "refNo", "ref_no", "id", "saleOrderId"]),
-        getField(row, ["customerName", "customer", "customer_name", "customerFullName", "name"]),
-        getField(row, ["paymentMethod", "payment_method"]),
-        getField(row, ["paymentStatus", "payment_status", "status"]),
-        getField(row, ["createdAt", "created_at", "orderDate", "date"]),
-        String(
-          toNumber(row.invoiceAmount ?? row.total ?? row.totalAmount ?? row.invoice_total ?? row.grandTotal)
-        ),
+      const searchable = [
+        getField(row, ["invoiceId", "id"]),
+        getField(row, ["invoiceDate", "createdAt"]),
+        getField(row, ["type", "saleType"]),
+        getField(row, ["status"]),
+        getField(row, ["remarks"]),
+        String(toNumber(row.totalAmount)),
+        String(toNumber(row.netAmount)),
       ]
         .join(" ")
         .toLowerCase();
-      return text.includes(q);
+
+      return searchable.includes(query);
     });
   }, [salesRows, searchQuery]);
 
   const sorted = useMemo(() => {
     const list = [...filtered];
+
     const rowTs = (r: Record<string, unknown>) => {
-      const value = getField(r, ["createdAt", "created_at", "orderDate", "date"], "");
-      const parsed = Date.parse(value);
+      const parsed = Date.parse(getField(r, ["invoiceDate", "createdAt"], ""));
       return Number.isFinite(parsed) ? parsed : 0;
     };
-    const rowAmount = (r: Record<string, unknown>) =>
-      toNumber(r.invoiceAmount ?? r.total ?? r.totalAmount ?? r.invoice_total ?? r.grandTotal);
+
     if (sortOption === "recent") list.sort((a, b) => rowTs(b) - rowTs(a));
     else if (sortOption === "oldest") list.sort((a, b) => rowTs(a) - rowTs(b));
-    else if (sortOption === "amount_high") list.sort((a, b) => rowAmount(b) - rowAmount(a));
-    else if (sortOption === "amount_low") list.sort((a, b) => rowAmount(a) - rowAmount(b));
-    else {
+    else if (sortOption === "invoice") {
       list.sort((a, b) =>
-        getField(a, ["customerName", "customer", "customer_name", "customerFullName", "name"]).localeCompare(
-          getField(b, ["customerName", "customer", "customer_name", "customerFullName", "name"]),
-          undefined,
-          { sensitivity: "base" }
-        )
+        getField(a, ["invoiceId", "id"]).localeCompare(getField(b, ["invoiceId", "id"]), undefined, {
+          sensitivity: "base",
+        })
       );
-    }
+    } else if (sortOption === "total_high") list.sort((a, b) => toNumber(b.totalAmount) - toNumber(a.totalAmount));
+    else if (sortOption === "total_low") list.sort((a, b) => toNumber(a.totalAmount) - toNumber(b.totalAmount));
+    else if (sortOption === "net_high") list.sort((a, b) => toNumber(b.netAmount) - toNumber(a.netAmount));
+    else if (sortOption === "net_low") list.sort((a, b) => toNumber(a.netAmount) - toNumber(b.netAmount));
+
     return list;
   }, [filtered, sortOption]);
+
+  const summaryCards = useMemo<CompactSummaryCard[]>(() => {
+    return [
+      {
+        title: "Payment received",
+        value: summaryValue(paymentSummary, "paymentReceived"),
+        iconClassName: "bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400",
+        icon: <DollarLineIcon className="size-4" />,
+      },
+      {
+        title: "Cash payment",
+        value: summaryValue(paymentSummary, "cashPayment"),
+        iconClassName: "bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400",
+        icon: <ShootingStarIcon className="size-4" />,
+      },
+      {
+        title: "Card payment",
+        value: summaryValue(paymentSummary, "cardPayment"),
+        iconClassName: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400",
+        icon: <ReceiptIcon className="size-4" />,
+      },
+      {
+        title: "Bank transfer",
+        value: summaryValue(paymentSummary, "bankTransfer"),
+        iconClassName: "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
+        icon: <DocsIcon className="size-4" />,
+      },
+      {
+        title: "Credit sales",
+        value: summaryValue(paymentSummary, "creditSales"),
+        iconClassName: "bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400",
+        icon: <PendingIcon className="size-4" />,
+      },
+      {
+        title: "Redeemed loyalty",
+        value: formatMoney(loyaltyRedeemedFromRows(salesRows)),
+        iconClassName: "bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-500/10 dark:text-fuchsia-400",
+        icon: <BoltIcon className="size-4" />,
+      },
+    ];
+  }, [paymentSummary, salesRows]);
 
   const paged = useClientPagedSlice(sorted, page, pageSize);
 
@@ -167,24 +221,43 @@ export default function SalesSummaryClient() {
 
   return (
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Sales Summary</h1>
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
-          <select
-            id="sales-summary-sort"
-            value={sortOption}
-            onChange={(event) => setSortOption(event.target.value as SalesSortOption)}
-            className="h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <h1 className="min-w-0 shrink-0 text-2xl font-semibold text-gray-800 dark:text-white/90">Sales Summary</h1>
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-4 lg:min-w-0 lg:flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+            <select
+              id="sales-summary-sort"
+              value={sortOption}
+              onChange={(event) => setSortOption(event.target.value as SalesSortOption)}
+              className={summaryHeaderSortClass}
+            >
+              <option value="recent">Invoice date (newest)</option>
+              <option value="oldest">Invoice date (oldest)</option>
+              <option value="invoice">Invoice ID (A-Z)</option>
+              <option value="total_high">Total amount (high to low)</option>
+              <option value="total_low">Total amount (low to high)</option>
+              <option value="net_high">Net amount (high to low)</option>
+              <option value="net_low">Net amount (low to high)</option>
+            </select>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            className="shrink-0"
+            startIcon={<PlusIcon className="size-4" />}
+            onClick={() => router.push("/pos")}
           >
-            <option value="recent">Date (newest first)</option>
-            <option value="oldest">Date (oldest first)</option>
-            <option value="customer">Customer (A-Z)</option>
-            <option value="amount_high">Amount (high to low)</option>
-            <option value="amount_low">Amount (low to high)</option>
-          </select>
+            Add
+          </Button>
         </div>
       </div>
+
+      {summaryLoadError ? (
+        <div className="rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
+          {summaryLoadError}
+        </div>
+      ) : null}
 
       {error ? (
         <div className="rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
@@ -192,86 +265,143 @@ export default function SalesSummaryClient() {
         </div>
       ) : null}
 
-      {!isLoading && salesRows.length > 0 ? (
-        <Input
-          id="sales-summary-search"
-          type="text"
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="Search invoice, customer, payment, status, amount..."
-          className="h-10! md:max-w-sm"
-        />
-      ) : null}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+        {summaryCards.map((card) => (
+          <div key={card.title} className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-white/5">
+            <div className="flex items-center gap-2">
+              <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${card.iconClassName}`}>{card.icon}</span>
+              <p className="text-xs font-medium text-gray-600 dark:text-gray-400">{card.title}</p>
+            </div>
+            <p className="mt-2 text-base font-semibold text-gray-900 dark:text-white/90">{card.value}</p>
+          </div>
+        ))}
+      </div>
 
-      <AdminTableFrame>
-        <Table className="divide-y divide-gray-200 dark:divide-gray-700">
-          <TableHeader>
-            <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-              <TableCell isHeader className="px-3 py-3">Invoice No</TableCell>
-              <TableCell isHeader className="px-3 py-3">Date</TableCell>
-              <TableCell isHeader className="px-3 py-3">Customer</TableCell>
-              <TableCell isHeader className="px-3 py-3">Payment</TableCell>
-              <TableCell isHeader className="px-3 py-3">Status</TableCell>
-              <TableCell isHeader className="px-3 py-3 text-right">Amount</TableCell>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-            {isLoading ? (
-              <TableRow>
-                <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                  Loading sales...
-                </TableCell>
-              </TableRow>
-            ) : salesRows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                  No sales found.
-                </TableCell>
-              </TableRow>
-            ) : sorted.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                  No sales match your search.
-                </TableCell>
-              </TableRow>
-            ) : (
-              paged.slice.map((row, idx) => {
-                const id = getField(row, ["invoiceId", "saleOrderId", "id"], "");
-                return (
-                  <TableRow
-                    key={`${id || "sale"}-${idx}`}
-                    className={id ? "cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/5" : ""}
-                    onClick={id ? () => router.push(`/manage-sales/${encodeURIComponent(id)}`) : undefined}
-                  >
-                    <TableCell className="px-3 py-3 text-sm text-brand-600 dark:text-brand-400">
-                      {getField(row, ["invoiceNo", "invoice_no", "refNo", "ref_no", "invoiceId", "id"])}
-                    </TableCell>
-                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {formatDateTimeForDisplay(
-                        getField(row, ["createdAt", "created_at", "orderDate", "date"], "")
-                      )}
-                    </TableCell>
-                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {getField(row, ["customerName", "customer", "customer_name", "customerFullName", "name"])}
-                    </TableCell>
-                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {getField(row, ["paymentMethod", "payment_method"])}
-                    </TableCell>
-                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {getField(row, ["paymentStatus", "payment_status", "status"])}
-                    </TableCell>
-                    <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
-                      {formatMoney(
-                        row.invoiceAmount ?? row.total ?? row.totalAmount ?? row.invoice_total ?? row.grandTotal
-                      )}
+      <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+        <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+          <Label htmlFor="sales-summary-search" className="text-xs font-medium text-gray-600 dark:text-gray-400">
+            Search sales
+          </Label>
+          <Input
+            id="sales-summary-search"
+            type="text"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Invoice ID, type, status, amounts, remarks..."
+            className="mt-1.5 h-10! md:max-w-lg"
+          />
+        </div>
+
+        <div className="p-4">
+          <AdminTableFrame>
+            <Table className="min-w-[1200px] divide-y divide-gray-200 dark:divide-gray-700">
+              <TableHeader>
+                <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">#</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">Invoice ID</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">Invoice date</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">Type</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Total amount</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Discount</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Net amount</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">Status</TableCell>
+                  <TableCell isHeader className="min-w-32 px-3 py-3">Remarks</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Actions</TableCell>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={10} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                      Loading sales...
                     </TableCell>
                   </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </AdminTableFrame>
+                ) : salesRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={10} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                      No sales found.
+                    </TableCell>
+                  </TableRow>
+                ) : sorted.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={10} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                      No sales match your search.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  paged.slice.map((row, idx) => {
+                    const rowNum = (paged.safePage - 1) * pageSize + idx + 1;
+                    const id = getField(row, ["id", "invoiceId"], "");
+
+                    return (
+                      <TableRow key={`${id || "sale"}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{rowNum}</TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-brand-600 dark:text-brand-400">
+                          {formatInvoiceDisplay(getField(row, ["invoiceId", "id"]))}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {formatDateTimeForDisplay(getField(row, ["invoiceDate", "createdAt"], ""))}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {getField(row, ["type", "saleType"])}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                          {formatMoney(row.totalAmount)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                          {formatMoney(row.discount)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                          {formatMoney(row.netAmount)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {getField(row, ["status", "orderStatus"])}
+                        </TableCell>
+                        <TableCell className="max-w-xs truncate px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {getField(row, ["remarks"])}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              className={actionIconButtonClass}
+                              aria-label="Share via WhatsApp"
+                              title="Share via WhatsApp"
+                            >
+                              <WhatsAppIcon className="size-4" />
+                            </button>
+                            <button
+                              type="button"
+                              className={actionIconButtonClass}
+                              aria-label="Print invoice"
+                              title="Print invoice"
+                              disabled
+                            >
+                              <PrintRoundedIcon className="size-4" />
+                            </button>
+                            <button
+                              type="button"
+                              className={actionIconButtonClass}
+                              aria-label="View invoice"
+                              title="View invoice"
+                              disabled={!id}
+                              onClick={() => {
+                                if (id) router.push(`/manage-sales/${encodeURIComponent(id)}`);
+                              }}
+                            >
+                              <EyeIcon className="size-4" />
+                            </button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </AdminTableFrame>
+        </div>
+      </div>
 
       {!isLoading && sorted.length > 0 ? (
         <ClientTablePagination
