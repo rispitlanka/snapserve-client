@@ -21,8 +21,6 @@ export default function ResponsiveImageWrapper({
   className = "w-full",
   priority = false,
 }: ResponsiveImageWrapperProps) {
-  const aspectRatio = (width / height) * 100;
-
   return (
     <div
       className="overflow-hidden"

@@ -170,18 +170,82 @@ const mapInventoryBrand = (raw: unknown): InventoryBrand | null => {
   };
 };
 
+const LAST_PURCHASE_PRICE_FLAT_KEYS = [
+  "currentPrice",
+  "current_price",
+  "lastPurchasePrice",
+  "last_purchase_price",
+  "purchasePrice",
+  "purchase_price",
+  "currentPurchasePrice",
+  "current_purchase_price",
+  "unitPurchasePrice",
+  "unit_purchase_price",
+  "lastUnitPurchasePrice",
+  "last_unit_purchase_price",
+  "costPrice",
+  "cost_price",
+  "latestPurchasePrice",
+  "latest_purchase_price",
+  "unitCost",
+  "unit_cost",
+];
+
+const LAST_PURCHASE_PRICE_NESTED_KEYS = [
+  "currentPrice",
+  "current_price",
+  "purchasePrice",
+  "purchase_price",
+  "unitPrice",
+  "unit_price",
+  "amount",
+  "value",
+  "price",
+];
+
+/**
+ * Unit price from the latest purchase, as returned by various API shapes (flat or nested).
+ */
+const extractLastPurchasePrice = (obj: Record<string, unknown>): string => {
+  const flat = getString(obj, LAST_PURCHASE_PRICE_FLAT_KEYS, "");
+  if (flat.trim()) return flat.trim();
+
+  const nestedRoots = [
+    obj.pricing,
+    obj.price,
+    obj.priceInfo,
+    obj.price_info,
+    obj.lastPurchase,
+    obj.last_purchase,
+    obj.purchase,
+    obj.latestPurchase,
+    obj.latest_purchase,
+    obj.unitPriceInfo,
+    obj.unit_price_info,
+  ];
+
+  for (const node of nestedRoots) {
+    if (!node || typeof node !== "object" || Array.isArray(node)) continue;
+    const nested = getString(node as Record<string, unknown>, LAST_PURCHASE_PRICE_NESTED_KEYS, "");
+    if (nested.trim()) return nested.trim();
+  }
+
+  return "";
+};
+
 const mapInventoryItem = (raw: unknown): InventoryItem | null => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
 
   const obj = raw as Record<string, unknown>;
   const id = getString(obj, ["id", "_id", "itemId", "item_id"]);
   const restaurantId = getString(obj, ["restaurantId", "restaurant_id", "businessId", "business_id"]);
-  const name = getString(obj, ["name", "itemName", "item_name"]);
+  const name = getString(obj, ["name", "itemName", "item_name", "label", "title"]);
   const categoryId = getString(obj, ["categoryId", "category_id"]);
   const subCategoryId = getString(obj, ["subCategoryId", "sub_category_id"]);
   const brandId = getString(obj, ["brandId", "brand_id"]);
   const unit = getString(obj, ["unit"]);
   const currentStock = getString(obj, ["currentStock", "current_stock"], "0");
+  const lastPurchasePrice = extractLastPurchasePrice(obj);
   const expiryDate = getString(obj, ["expiryDate", "expiry_date"]);
 
   if (!id || !name) return null;
@@ -195,6 +259,7 @@ const mapInventoryItem = (raw: unknown): InventoryItem | null => {
     brandId,
     unit,
     currentStock,
+    ...(lastPurchasePrice.trim() ? { lastPurchasePrice: lastPurchasePrice.trim() } : {}),
     expiryDate,
     createdAt: getString(obj, ["createdAt", "created_at"]),
     updatedAt: getString(obj, ["updatedAt", "updated_at"]),
@@ -233,6 +298,17 @@ const getResourceData = async (response: Response, fallbackMessage: string) => {
   }
 
   return (await response.json()) as unknown;
+};
+
+/** Some POST endpoints wrap the entity under `data`, `item`, `inventoryItem`, etc. */
+const unwrapInventoryItemPayload = (body: unknown): unknown => {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+  const o = body as Record<string, unknown>;
+  for (const key of ["data", "item", "inventoryItem", "inventory_item", "result", "record"]) {
+    const v = o[key];
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  }
+  return body;
 };
 
 export const listInventoryCategories = async (accessToken: string): Promise<InventoryCategory[]> => {
@@ -392,7 +468,7 @@ export const createInventoryItem = async (
 };
 
 /**
- * Sets current on-hand stock for an item (`POST /inventory/items/:id/adjust-stock`).
+ * Adjusts on-hand stock for an item (`POST /inventory/items/:id/adjust-stock`).
  */
 export const updateInventoryItemCurrentStock = async (
   accessToken: string,
@@ -405,16 +481,21 @@ export const updateInventoryItemCurrentStock = async (
       method: "POST",
       headers: getAuthHeaders(accessToken),
       body: JSON.stringify({
-        currentStock: payload.currentStock,
-        ...(payload.description?.trim() ? { description: payload.description.trim() } : {}),
+        count: payload.count,
+        reason: payload.reason.trim(),
       }),
     }
   );
 
   const body = await getResourceData(response, "Failed to update stock.");
-  const mapped = mapInventoryItem((body as { data?: unknown })?.data ?? body);
+  const candidate = unwrapInventoryItemPayload(body);
+  let mapped =
+    mapInventoryItem((body as { data?: unknown })?.data ?? candidate) ??
+    mapInventoryItem(candidate) ??
+    mapInventoryItem(body);
+
   if (!mapped) {
-    throw new Error("Unexpected update inventory item response.");
+    mapped = await getInventoryItem(accessToken, itemId);
   }
 
   return mapped;

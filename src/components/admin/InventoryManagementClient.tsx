@@ -38,6 +38,7 @@ import {
   listInventorySubCategories,
   updateInventoryItemCurrentStock,
 } from "@/lib/inventory";
+import { listPurchases, type Purchase } from "@/lib/purchases";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -45,6 +46,16 @@ import toast from "react-hot-toast";
 
 type InventoryTab = "categories" | "subCategories" | "brands" | "items";
 type InventorySection = "overview" | InventoryTab;
+
+/** Allow only digits and a single decimal point (no spinner, no letters). */
+function sanitizeManualStockInput(raw: string): string {
+  let s = raw.replace(/[^\d.]/g, "");
+  const dot = s.indexOf(".");
+  if (dot !== -1) {
+    s = `${s.slice(0, dot + 1)}${s.slice(dot + 1).replace(/\./g, "")}`;
+  }
+  return s;
+}
 
 type CategoryFormState = { name: string };
 type SubCategoryFormState = { name: string; categoryId: string };
@@ -66,7 +77,113 @@ const sortByCreatedAtDesc = <T extends { createdAt: string }>(a: T, b: T) =>
 
 type NameRecentSort = "name" | "recent";
 type SubCategorySortOption = "category" | "name" | "recent";
-type ItemSortOption = "name" | "category" | "unit" | "stock" | "brand";
+type ItemSortOption = "name" | "category" | "stock" | "price";
+
+type PurchaseUnitPriceLookup = { byId: Map<string, number>; byNameNorm: Map<string, number> };
+
+function normalizeInventoryName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function formatPriceDisplay(raw: string | undefined): string {
+  if (!raw?.trim()) return "—";
+  const n = Number.parseFloat(raw.replace(",", ""));
+  if (!Number.isFinite(n)) return raw.trim();
+  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function getPurchaseLineRows(record: Record<string, unknown>): Array<Record<string, unknown>> {
+  const direct = record.items ?? record.lines ?? record.lineItems ?? record.orderItems;
+  if (Array.isArray(direct)) return direct as Array<Record<string, unknown>>;
+
+  const nestedCandidates = [record.purchase, record.payload, record.data];
+  for (const nested of nestedCandidates) {
+    if (!nested || typeof nested !== "object" || Array.isArray(nested)) continue;
+    const obj = nested as Record<string, unknown>;
+    const nestedRows = obj.items ?? obj.lines ?? obj.lineItems ?? obj.orderItems;
+    if (Array.isArray(nestedRows)) return nestedRows as Array<Record<string, unknown>>;
+  }
+
+  return [];
+}
+
+function purchaseHeaderDateTs(record: Record<string, unknown>): number {
+  const s = String(record.receiveDate ?? record.receive_date ?? record.createdAt ?? record.created_at ?? "").trim();
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? t : 0;
+}
+
+function lineItemField(line: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const v = line[key];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  }
+  return "";
+}
+
+function extractPurchaseLineUnitPrice(line: Record<string, unknown>): number | null {
+  const fields = [
+    line.purchasePrice,
+    line.purchase_price,
+    line.unitPrice,
+    line.unit_price,
+    line.price,
+    line.costPrice,
+    line.cost_price,
+  ];
+  for (const v of fields) {
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim()) {
+      const n = Number.parseFloat(v.replace(",", ""));
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return null;
+}
+
+/** Latest unit price per inventory id or normalized item name (newest purchase wins). */
+function buildLatestPurchaseUnitPriceLookup(purchases: Purchase[]): PurchaseUnitPriceLookup {
+  const byId = new Map<string, number>();
+  const byNameNorm = new Map<string, number>();
+
+  const rows = purchases.map((p) => p as unknown as Record<string, unknown>);
+  rows.sort((a, b) => purchaseHeaderDateTs(b) - purchaseHeaderDateTs(a));
+
+  for (const pr of rows) {
+    for (const line of getPurchaseLineRows(pr)) {
+      const id = lineItemField(line, ["inventoryItemId", "inventory_item_id", "itemId", "item_id"]);
+      const name = lineItemField(line, [
+        "itemName",
+        "item_name",
+        "name",
+        "productName",
+        "product_name",
+        "orderName",
+        "order_name",
+      ]);
+      const price = extractPurchaseLineUnitPrice(line);
+      if (price == null) continue;
+      if (id && !byId.has(id)) byId.set(id, price);
+      const nn = normalizeInventoryName(name);
+      if (nn && !byNameNorm.has(nn)) byNameNorm.set(nn, price);
+    }
+  }
+
+  return { byId, byNameNorm };
+}
+
+function resolveItemCurrentPriceRaw(item: InventoryItem, lookup: PurchaseUnitPriceLookup): string | undefined {
+  const api = item.lastPurchasePrice?.trim();
+  if (api) return api;
+  const idHit = lookup.byId.get(item.id);
+  if (idHit != null && Number.isFinite(idHit)) return String(idHit);
+  const nn = normalizeInventoryName(item.name);
+  if (!nn) return undefined;
+  const nameHit = lookup.byNameNorm.get(nn);
+  if (nameHit != null && Number.isFinite(nameHit)) return String(nameHit);
+  return undefined;
+}
 
 const inventorySelectClass =
   "h-11 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
@@ -84,6 +201,7 @@ export default function InventoryManagementClient({
   const [subCategories, setSubCategories] = useState<InventorySubCategory[]>([]);
   const [brands, setBrands] = useState<InventoryBrand[]>([]);
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
   const [itemHistory, setItemHistory] = useState<InventoryItemHistoryEntry[]>([]);
@@ -169,17 +287,19 @@ export default function InventoryManagementClient({
   }, [router]);
 
   const reloadInventory = async (accessToken: string) => {
-    const [categoryList, subCategoryList, brandList, itemList] = await Promise.all([
+    const [categoryList, subCategoryList, brandList, itemList, purchaseList] = await Promise.all([
       listInventoryCategories(accessToken),
       listInventorySubCategories(accessToken),
       listInventoryBrands(accessToken),
       listInventoryItems(accessToken),
+      listPurchases(accessToken).catch(() => [] as Purchase[]),
     ]);
 
     setCategories(categoryList);
     setSubCategories(subCategoryList);
     setBrands(brandList);
     setItems(itemList);
+    setPurchases(purchaseList);
     setSelectedItemId((current) => current ?? itemList[0]?.id ?? null);
   };
 
@@ -262,6 +382,11 @@ export default function InventoryManagementClient({
     }, {});
   }, [categories]);
 
+  const purchaseUnitPriceLookup = useMemo(
+    () => buildLatestPurchaseUnitPriceLookup(purchases),
+    [purchases]
+  );
+
   const filteredCategories = useMemo(() => {
     const q = categorySearchQuery.trim().toLowerCase();
     if (!q) return categories;
@@ -328,31 +453,36 @@ export default function InventoryManagementClient({
     const q = itemSearchQuery.trim().toLowerCase();
     if (!q) return items;
     return items.filter((item) => {
+      const resolvedPrice = resolveItemCurrentPriceRaw(item, purchaseUnitPriceLookup);
       const haystack = [
         item.name,
         item.category?.name,
-        item.subCategory?.name,
-        item.brand?.name,
-        item.unit,
         item.currentStock,
+        item.lastPurchasePrice,
+        resolvedPrice,
+        formatPriceDisplay(resolvedPrice),
       ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [items, itemSearchQuery]);
+  }, [items, itemSearchQuery, purchaseUnitPriceLookup]);
 
   const sortedFilteredItems = useMemo(() => {
     const list = [...filteredItems];
 
     const itemName = (item: InventoryItem) => item.name ?? "";
     const categoryName = (item: InventoryItem) => item.category?.name ?? item.categoryId ?? "";
-    const unitName = (item: InventoryItem) => item.unit ?? "";
-    const brandName = (item: InventoryItem) => item.brand?.name ?? item.brandId ?? "";
     const stockValue = (item: InventoryItem) => {
       const parsed = Number(item.currentStock);
       return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const priceValue = (item: InventoryItem) => {
+      const raw = resolveItemCurrentPriceRaw(item, purchaseUnitPriceLookup);
+      if (!raw?.trim()) return -1;
+      const parsed = Number.parseFloat(raw.replace(",", ""));
+      return Number.isFinite(parsed) ? parsed : -1;
     };
 
     if (itemSort === "name") {
@@ -363,12 +493,6 @@ export default function InventoryManagementClient({
         if (byCategory !== 0) return byCategory;
         return localeSort(itemName(a), itemName(b));
       });
-    } else if (itemSort === "unit") {
-      list.sort((a, b) => {
-        const byUnit = localeSort(unitName(a), unitName(b));
-        if (byUnit !== 0) return byUnit;
-        return localeSort(itemName(a), itemName(b));
-      });
     } else if (itemSort === "stock") {
       list.sort((a, b) => {
         const byStock = stockValue(b) - stockValue(a);
@@ -377,14 +501,16 @@ export default function InventoryManagementClient({
       });
     } else {
       list.sort((a, b) => {
-        const byBrand = localeSort(brandName(a), brandName(b));
-        if (byBrand !== 0) return byBrand;
+        const pa = priceValue(a);
+        const pb = priceValue(b);
+        const byPrice = pb - pa;
+        if (byPrice !== 0) return byPrice;
         return localeSort(itemName(a), itemName(b));
       });
     }
 
     return list;
-  }, [filteredItems, itemSort]);
+  }, [filteredItems, itemSort, purchaseUnitPriceLookup]);
 
   const categoryPaged = useClientPagedSlice(sortedCategories, categoryPage, categoryPageSize);
   const subCategoryPaged = useClientPagedSlice(sortedSubCategories, subCategoryPage, subCategoryPageSize);
@@ -523,14 +649,18 @@ export default function InventoryManagementClient({
   const handleApplyManualStock = async () => {
     if (!selectedItemId || !selectedItem) return;
 
-    const parsed = Number(manualStockInput);
-    const trimmedDescription = manualAdjustmentDescription.trim();
-    if (Number.isNaN(parsed) || parsed < 0) {
-      toast.error("Enter a valid stock amount (0 or greater).");
+    const parsed = Number.parseFloat(String(manualStockInput).trim().replace(",", ""));
+    const reason = String(manualAdjustmentDescription).trim();
+    if (!Number.isFinite(parsed) || manualStockInput.trim() === "") {
+      toast.error("New current stock must be a valid number.");
       return;
     }
-    if (!trimmedDescription) {
-      toast.error("Please enter a reason for this manual stock adjustment.");
+    if (parsed < 0) {
+      toast.error("New current stock cannot be negative.");
+      return;
+    }
+    if (typeof reason !== "string" || reason.length < 2) {
+      toast.error("Reason must be a string with at least 2 characters.");
       return;
     }
 
@@ -540,8 +670,8 @@ export default function InventoryManagementClient({
     setIsSavingStock(true);
     try {
       const updated = await updateInventoryItemCurrentStock(session.accessToken, selectedItemId, {
-        currentStock: parsed,
-        description: trimmedDescription,
+        count: parsed,
+        reason,
       });
       setSelectedItem(updated);
       setItems((prev) =>
@@ -771,9 +901,8 @@ export default function InventoryManagementClient({
                 >
                   <option value="name">Name (A-Z)</option>
                   <option value="category">Category (A-Z)</option>
-                  <option value="unit">Unit (A-Z)</option>
                   <option value="stock">Stock (high to low)</option>
-                  <option value="brand">Brand (A-Z)</option>
+                  <option value="price">Current price (high to low)</option>
                 </select>
               </div>
               {itemSearchQuery ? (
@@ -1046,7 +1175,7 @@ export default function InventoryManagementClient({
                 type="text"
                 value={itemSearchQuery}
                 onChange={(event) => setItemSearchQuery(event.target.value)}
-                placeholder="Search name, category, unit, stock, brand..."
+                placeholder="Search name, category, stock, current price…"
                 className="h-10! md:max-w-sm"
               />
                 <AdminTableFrame>
@@ -1055,10 +1184,8 @@ export default function InventoryManagementClient({
                       <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                         <TableCell isHeader className="px-3 py-3">Name</TableCell>
                         <TableCell isHeader className="px-3 py-3">Category</TableCell>
-                        <TableCell isHeader className="px-3 py-3">Sub-category</TableCell>
-                        <TableCell isHeader className="px-3 py-3">Brand</TableCell>
-                        <TableCell isHeader className="px-3 py-3">Unit</TableCell>
                         <TableCell isHeader className="px-3 py-3">Stock</TableCell>
+                        <TableCell isHeader className="px-3 py-3 text-right">Current price</TableCell>
                       </TableRow>
                     </TableHeader>
                     <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -1066,10 +1193,10 @@ export default function InventoryManagementClient({
                         <TableRow key={item.id} className="cursor-pointer" onClick={() => openItemDetailModal(item.id)}>
                           <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{item.name}</TableCell>
                           <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.category?.name ?? item.categoryId}</TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.subCategory?.name ?? item.subCategoryId}</TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.brand?.name ?? item.brandId}</TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.unit}</TableCell>
                           <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.currentStock}</TableCell>
+                          <TableCell className="px-3 py-3 text-right text-sm tabular-nums text-gray-800 dark:text-gray-100">
+                            {formatPriceDisplay(resolveItemCurrentPriceRaw(item, purchaseUnitPriceLookup))}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -1194,11 +1321,11 @@ export default function InventoryManagementClient({
         isOpen={isItemDetailModalOpen}
         onClose={closeItemDetailModal}
         showCloseButton={false}
-        className="max-w-[760px] p-4 sm:p-6"
+        className="m-4 w-[min(100%,760px)] max-w-[760px] p-5 shadow-theme-lg sm:m-6 sm:p-6 md:p-8"
       >
-        <div className="space-y-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 pr-2">
+        <div className="min-w-0 space-y-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+            <div className="min-w-0 pr-0 sm:pr-2">
               <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Purchase History</h3>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 {selectedItem ? selectedItem.name : "Item history records"}
@@ -1221,30 +1348,49 @@ export default function InventoryManagementClient({
           </div>
 
           {showManualStockInput && selectedItem ? (
-            <div className="flex flex-col gap-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <Label htmlFor="manual-stock">New current stock ({selectedItem.unit})</Label>
-                <Input
-                  id="manual-stock"
-                  type="number"
-                  min="0"
-                  step={0.01}
-                  value={manualStockInput}
-                  onChange={(e) => setManualStockInput(e.target.value)}
-                  placeholder={String(selectedItem.currentStock)}
-                />
+            <div className="flex flex-col gap-4 rounded-xl border border-gray-200 p-4 sm:p-5 dark:border-gray-800">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end sm:gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="manual-stock" className="mb-0">
+                    New current stock ({selectedItem.unit})
+                  </Label>
+                  <input
+                    id="manual-stock"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={manualStockInput}
+                    onChange={(e) => setManualStockInput(sanitizeManualStockInput(e.target.value))}
+                    onBlur={() => {
+                      const n = Number.parseFloat(String(manualStockInput).trim());
+                      if (!Number.isFinite(n) || manualStockInput.trim() === "" || manualStockInput === ".") {
+                        setManualStockInput(String(selectedItem.currentStock));
+                        return;
+                      }
+                      setManualStockInput(String(Number(Math.max(0, n).toFixed(2))));
+                    }}
+                    placeholder={String(selectedItem.currentStock)}
+                    className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs tabular-nums placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="manual-adjustment-reason" className="mb-0">
+                    Reason
+                  </Label>
+                  <input
+                    id="manual-adjustment-reason"
+                    type="text"
+                    inputMode="text"
+                    minLength={2}
+                    autoComplete="off"
+                    value={manualAdjustmentDescription}
+                    onChange={(e) => setManualAdjustmentDescription(e.target.value)}
+                    placeholder="Min. 2 characters (e.g. stock recount)"
+                    className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+                  />
+                </div>
               </div>
-              <div className="flex-[1.4]">
-                <Label htmlFor="manual-stock-description">Reason for manual adjustment</Label>
-                <Input
-                  id="manual-stock-description"
-                  type="text"
-                  value={manualAdjustmentDescription}
-                  onChange={(e) => setManualAdjustmentDescription(e.target.value)}
-                  placeholder="e.g., Physical recount mismatch / damaged stock"
-                />
-              </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -1280,28 +1426,44 @@ export default function InventoryManagementClient({
                   renderEmptyState("No purchase history found for this item.")
                 ) : (
                   <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-                    <Table>
-                      <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
-                        <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                          <TableCell isHeader className="px-3 py-3">Date</TableCell>
-                          <TableCell isHeader className="px-3 py-3">Description</TableCell>
-                          <TableCell isHeader className="px-3 py-3">Qty</TableCell>
-                          <TableCell isHeader className="px-3 py-3">Ending Stock</TableCell>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                        {historyPaged.slice.map((entry, index) => (
-                          <TableRow key={entry.id ?? `${entry.date}-${index}`} className="bg-white dark:bg-transparent">
-                            <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                              {formatDateTimeForDisplay(entry.date)}
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
+                          <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                            <TableCell isHeader className="whitespace-nowrap px-4 py-3 sm:px-5">
+                              Date
                             </TableCell>
-                            <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{entry.description || "History entry"}</TableCell>
-                            <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{entry.qty || "-"}</TableCell>
-                            <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{entry.endingStock || "-"}</TableCell>
+                            <TableCell isHeader className="min-w-32 px-4 py-3 sm:px-5">
+                              Description
+                            </TableCell>
+                            <TableCell isHeader className="whitespace-nowrap px-4 py-3 sm:px-5">
+                              Qty
+                            </TableCell>
+                            <TableCell isHeader className="whitespace-nowrap px-4 py-3 sm:px-5">
+                              Ending Stock
+                            </TableCell>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                        </TableHeader>
+                        <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                          {historyPaged.slice.map((entry, index) => (
+                            <TableRow key={entry.id ?? `${entry.date}-${index}`} className="bg-white dark:bg-transparent">
+                              <TableCell className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300 sm:px-5">
+                                {formatDateTimeForDisplay(entry.date)}
+                              </TableCell>
+                              <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100 sm:px-5">
+                                {entry.description || "History entry"}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300 sm:px-5">
+                                {entry.qty || "-"}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300 sm:px-5">
+                                {entry.endingStock || "-"}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
                     <ClientTablePagination
                       page={historyPaged.safePage}
                       totalPages={historyPaged.totalPages}
@@ -1315,7 +1477,7 @@ export default function InventoryManagementClient({
                         setHistoryPage(1);
                       }}
                       disabled={isItemDetailLoading}
-                      className="border-t-0 pt-3"
+                      className="border-t border-gray-200 px-4 pb-4 pt-4 dark:border-gray-800 sm:px-5 sm:pb-5"
                     />
                   </div>
                 )}

@@ -10,7 +10,6 @@ type DotLottieWCAttributes = DetailedHTMLProps<
 >;
 
 declare module "react" {
-  // eslint-disable-next-line @typescript-eslint/no-namespace -- JSX intrinsic merge for custom elements
   namespace JSX {
     interface IntrinsicElements {
       "dotlottie-wc": DotLottieWCAttributes;

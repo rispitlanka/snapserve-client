@@ -54,43 +54,7 @@ const emptyCategoryCreateForm: CategoryCreateFormState = { name: "" };
 const emptySubCategoryCreateForm: SubCategoryCreateFormState = { name: "", categoryId: "" };
 const emptyBrandCreateForm: BrandCreateFormState = { name: "" };
 
-const detectUnitFromName = (name: string): "KG" | "L" | "PCS" => {
-  const value = name.trim().toLowerCase();
-  if (!value) return "PCS";
-
-  const liquidKeywords = ["milk", "oil", "juice", "water", "syrup", "drink", "beverage", "litre", "liter"];
-  const weightKeywords = [
-    "rice",
-    "flour",
-    "sugar",
-    "salt",
-    "meat",
-    "beef",
-    "chicken",
-    "fish",
-    "fruit",
-    "vegetable",
-    "veg",
-    "kg",
-    "kilo",
-    "kilogram",
-  ];
-
-  const tokens = value.split(/[^a-z]+/).filter(Boolean);
-
-  const matchesKeyword = (keywords: string[]) =>
-    keywords.some(
-      (word) =>
-        value.includes(word) ||
-        tokens.some((token) => word.startsWith(token) || token.startsWith(word))
-    );
-
-  // Match anywhere in the phrase, while still supporting early typing.
-  if (matchesKeyword(liquidKeywords)) return "L";
-  if (matchesKeyword(weightKeywords)) return "KG";
-
-  return "PCS";
-};
+const INVENTORY_UNIT_TYPES = ["PCS", "KG", "L"] as const;
 
 const normalizeId = (value: unknown): string => {
   if (typeof value !== "string") return "";
@@ -378,11 +342,6 @@ export default function AddInventoryItemClient() {
       return;
     }
 
-    if (!trimmedExpiryDate) {
-      toast.error("Expiry date is required.");
-      return;
-    }
-
     const session = getScopedAdminSession();
     if (!session) {
       toast.error("Session not found. Please sign in again.");
@@ -471,16 +430,7 @@ export default function AddInventoryItemClient() {
               list="inventory-item-name-suggestions"
               autoComplete="off"
               value={itemForm.name}
-              onChange={(event) =>
-                setItemForm((current) => {
-                  const nextName = event.target.value;
-                  return {
-                    ...current,
-                    name: nextName,
-                    unit: detectUnitFromName(nextName),
-                  };
-                })
-              }
+              onChange={(event) => setItemForm((current) => ({ ...current, name: event.target.value }))}
               placeholder="Enter inventory item name"
               className={inputClass}
               required
@@ -589,18 +539,26 @@ export default function AddInventoryItemClient() {
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
             <div>
-              <Label htmlFor="item-unit" className={fieldLabelClass}>Type (Auto-detected)</Label>
-              <input
+              <Label htmlFor="item-unit" className={fieldLabelClass}>
+                Type <span className="text-red-500">*</span>
+              </Label>
+              <select
                 id="item-unit"
-                type="text"
                 value={itemForm.unit}
-                readOnly
-                className={`h-11 w-full rounded-lg border border-gray-300 bg-gray-50 px-4 py-2.5 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 ${inputClass}`}
-              />
+                onChange={(event) => setItemForm((current) => ({ ...current, unit: event.target.value }))}
+                className={selectClass}
+                required
+              >
+                {INVENTORY_UNIT_TYPES.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <Label htmlFor="item-expiry" className={fieldLabelClass}>
-                Expiry Date <span className="text-red-500">*</span>
+                Expiry date
               </Label>
               <Input
                 id="item-expiry"
@@ -608,7 +566,6 @@ export default function AddInventoryItemClient() {
                 value={itemForm.expiryDate}
                 onChange={(event) => setItemForm((current) => ({ ...current, expiryDate: event.target.value }))}
                 className={inputClass}
-                required
               />
             </div>
           </div>

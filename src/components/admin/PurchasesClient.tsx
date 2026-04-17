@@ -51,7 +51,7 @@ const summaryHeaderSortClass =
 
 const invoiceFieldWrap = "flex flex-col gap-1.5";
 
-function getField(record: Record<string, unknown>, keys: string[]): string {
+function getField(record: Record<string, unknown>, keys: string[], fallback = "—"): string {
   for (const key of keys) {
     const v = record[key];
     if (v == null) continue;
@@ -59,7 +59,7 @@ function getField(record: Record<string, unknown>, keys: string[]): string {
       return String(v);
     }
   }
-  return "—";
+  return fallback;
 }
 
 function formatMoney(v: unknown): string {
@@ -154,10 +154,31 @@ function getNumericField(r: Record<string, unknown>, keys: string[]): number | n
   return null;
 }
 
+function getPurchaseLineRows(record: Record<string, unknown>): Array<Record<string, unknown>> {
+  const raw = record.items ?? record.lines ?? record.lineItems ?? record.orderItems;
+  if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
+  return [];
+}
+
+/** True if this purchase has at least one line item whose name, id, or description contains `query` (case-insensitive). */
+function purchaseMatchesItemSearch(record: Record<string, unknown>, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const lines = getPurchaseLineRows(record);
+  if (lines.length === 0) return false;
+  return lines.some((line) => {
+    const name = getField(line, ["itemName", "item_name", "name", "productName"], "").toLowerCase();
+    const id = getField(line, ["inventoryItemId", "inventory_item_id", "itemId", "item_id"], "").toLowerCase();
+    const desc = getField(line, ["description"], "").toLowerCase();
+    return name.includes(q) || id.includes(q) || desc.includes(q);
+  });
+}
+
 export default function PurchasesClient({ section }: PurchasesClientProps) {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [error, setError] = useState("");
+  void error;
 
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [purchasesLoading, setPurchasesLoading] = useState(false);
@@ -172,6 +193,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const [purchasePage, setPurchasePage] = useState(1);
   const [purchasePageSize, setPurchasePageSize] = useState(10);
   const [purchaseSearchQuery, setPurchaseSearchQuery] = useState("");
+  const [purchaseItemSearchQuery, setPurchaseItemSearchQuery] = useState("");
   const [purchaseSort, setPurchaseSort] = useState<PurchaseSummarySort>("recent");
 
   const [submittingPurchase, setSubmittingPurchase] = useState(false);
@@ -248,7 +270,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       subCategoryId?: string;
       brandId?: string;
       unit: string;
-      expiryDate: string;
+      expiryDate?: string;
     }) => {
       const session = getScopedAdminSession();
       if (!session) {
@@ -300,25 +322,33 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   const purchasesFiltered = useMemo(() => {
     const q = purchaseSearchQuery.trim().toLowerCase();
-    if (!q) return purchases;
-    return purchases.filter((p) => {
-      const r = p as Record<string, unknown>;
-      const dateRaw = getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"]);
-      const supplier = resolveSupplierDisplay(r, supplierNameById);
-      const hay = [
-        dateRaw,
-        formatDateTimeForDisplay(dateRaw),
-        getField(r, ["refNo", "ref_no", "reference"]),
-        supplier,
-        getField(r, ["paymentMethod", "payment_method"]),
-        humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"])),
-        formatMoney(r.subTotal ?? r.sub_total ?? r.total),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [purchases, purchaseSearchQuery, supplierNameById]);
+    const itemQ = purchaseItemSearchQuery.trim().toLowerCase();
+
+    let list = purchases;
+    if (q) {
+      list = list.filter((p) => {
+        const r = p as Record<string, unknown>;
+        const dateRaw = getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"]);
+        const supplier = resolveSupplierDisplay(r, supplierNameById);
+        const hay = [
+          dateRaw,
+          formatDateTimeForDisplay(dateRaw),
+          getField(r, ["refNo", "ref_no", "reference"]),
+          supplier,
+          getField(r, ["paymentMethod", "payment_method"]),
+          humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"])),
+          formatMoney(r.subTotal ?? r.sub_total ?? r.total),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      });
+    }
+    if (itemQ) {
+      list = list.filter((p) => purchaseMatchesItemSearch(p as Record<string, unknown>, itemQ));
+    }
+    return list;
+  }, [purchases, purchaseSearchQuery, purchaseItemSearchQuery, supplierNameById]);
 
   const purchasesSorted = useMemo(() => {
     const list = [...purchasesFiltered];
@@ -364,7 +394,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   useEffect(() => {
     setPurchasePage(1);
-  }, [purchaseSearchQuery, purchaseSort]);
+  }, [purchaseSearchQuery, purchaseItemSearchQuery, purchaseSort]);
 
   const resolveInventoryItemId = (itemName: string) => {
     const normalized = itemName.trim().toLowerCase();
@@ -563,14 +593,37 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
           <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
             {!purchasesLoading && purchases.length > 0 ? (
               <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-                <Input
-                  id="purchases-summary-search"
-                  type="text"
-                  value={purchaseSearchQuery}
-                  onChange={(e) => setPurchaseSearchQuery(e.target.value)}
-                  placeholder="Search date, ref, supplier, payment, status, amount..."
-                  className="h-10! md:max-w-sm"
-                />
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className={invoiceFieldWrap}>
+                    <Label htmlFor="purchases-summary-search" className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                      Search purchases
+                    </Label>
+                    <Input
+                      id="purchases-summary-search"
+                      type="text"
+                      value={purchaseSearchQuery}
+                      onChange={(e) => setPurchaseSearchQuery(e.target.value)}
+                      placeholder="Date, ref, supplier, payment, status, amount…"
+                      className="h-10!"
+                    />
+                  </div>
+                  <div className={invoiceFieldWrap}>
+                    <Label htmlFor="purchases-summary-item-search" className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                      Search by line item
+                    </Label>
+                    <Input
+                      id="purchases-summary-item-search"
+                      type="text"
+                      value={purchaseItemSearchQuery}
+                      onChange={(e) => setPurchaseItemSearchQuery(e.target.value)}
+                      placeholder="Item name or inventory item ID…"
+                      className="h-10!"
+                    />
+                  </div>
+                </div>
+                <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                  Line item search lists purchases that include at least one matching product. Both filters apply together.
+                </p>
               </div>
             ) : null}
             <div className="p-4">

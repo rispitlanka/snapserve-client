@@ -33,6 +33,8 @@ export type InventoryItem = {
   brandId: string;
   unit: string;
   currentStock: string;
+  /** Latest unit purchase / “current” price from the API (`currentPrice`, `lastPurchasePrice`, etc.). */
+  lastPurchasePrice?: string;
   expiryDate: string;
   createdAt: string;
   updatedAt: string;
@@ -75,8 +77,10 @@ export type CreateInventoryItemPayload = {
   expiryDate?: string;
 };
 
-/** PATCH body for setting on-hand quantity (backend may expect number or string). */
+/** POST body for `POST /inventory/items/:id/adjust-stock`. */
 export type UpdateInventoryItemStockPayload = {
-  currentStock: number;
-  description?: string;
+  /** Target on-hand quantity after adjustment (same meaning as the “new current stock” field in the UI). */
+  count: number;
+  /** Required; backend typically enforces a minimum length (e.g. 2 characters). */
+  reason: string;
 };
