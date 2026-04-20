@@ -15,9 +15,8 @@ import {
   saveAuthSession,
   selectRegister,
 } from "@/lib/auth";
-import PettyCashSection from "./PettyCashSection";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
 type CashSummaryCard = {
@@ -46,16 +45,6 @@ export default function CashierDashboardClient() {
   const [registers, setRegisters] = useState<Register[]>([]);
   const [isLoadingRegisters, setIsLoadingRegisters] = useState(false);
   const [isSavingRegister, setIsSavingRegister] = useState(false);
-  const [pettyCashRunningDisplay, setPettyCashRunningDisplay] = useState<string | null>(null);
-
-  const unclosedAccountStats = useMemo(() => {
-    if (pettyCashRunningDisplay === null) return UNCLOSED_ACCOUNT_STATS;
-    return UNCLOSED_ACCOUNT_STATS.map((row) =>
-      row.label === "Total Petty Cash (Reimbursement)"
-        ? { ...row, value: pettyCashRunningDisplay }
-        : row
-    );
-  }, [pettyCashRunningDisplay]);
 
   useEffect(() => {
     const loadSessionAndRegisters = async () => {
@@ -181,7 +170,7 @@ export default function CashierDashboardClient() {
 
           <div className="mt-5 space-y-5">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {unclosedAccountStats.map((item) => (
+              {UNCLOSED_ACCOUNT_STATS.map((item) => (
                 <article
                   key={item.label}
                   className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
@@ -216,13 +205,6 @@ export default function CashierDashboardClient() {
           </div>
         </section>
 
-        {!needsRegisterSelection ? (
-          <PettyCashSection
-            accessToken={authSession.accessToken}
-            registerId={authSession.user.registerId || selectedRegister || undefined}
-            onRunningBalanceText={setPettyCashRunningDisplay}
-          />
-        ) : null}
       </div>
 
       <Modal

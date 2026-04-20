@@ -163,4 +163,10 @@ export const navItems: NavItem[] = [
     ],
     roles: ["cashier"],
   },
+  {
+    icon: DollarLineIcon,
+    name: "Petty Cash",
+    path: "/manage-petty-cash",
+    roles: ["cashier"],
+  },
 ];

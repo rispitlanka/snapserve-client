@@ -6,11 +6,11 @@ import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
 import { Modal } from "@/components/ui/modal";
 import { useSidebar } from "@/context/SidebarContext";
-import { getAuthSession, listRegisters, parseAuthSession, saveAuthSession, selectRegister, type Register } from "@/lib/auth";
+import { getAuthSession, listTables, parseAuthSession, saveAuthSession, selectRegister, type RestaurantTable } from "@/lib/auth";
 import { listMenuItems } from "@/lib/menu";
 import { createSaleOrder } from "@/lib/sales/api";
 import AppSidebar from "@/layout/AppSidebar";
-import type { CustomerChoice, MenuItem, OrderItem } from "./types";
+import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant, OrderItem } from "./types";
 
 type OrderType = "DINEIN" | "TAKEAWAY" | "DELIVERY";
 type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "CREDIT";
@@ -101,6 +101,32 @@ const sellingPriceFromRow = (row: Record<string, unknown>): number => {
   return numberField(row, ["cost", "baseCost"]);
 };
 
+const normalizeVariants = (row: Record<string, unknown>): MenuItemVariant[] => {
+  const raw = row.varients ?? row.variants;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null && !Array.isArray(entry))
+    .map((entry, index) => {
+      const id = textField(entry, ["id", "variantId", "varientId"]) || `variant-${index + 1}`;
+      const name = textField(entry, ["name", "variantName", "varientName"]) || `Variant ${index + 1}`;
+      const price = numberField(entry, ["varientPrice", "variantPrice", "price", "sellingPrice"]);
+      const isDefault = boolField(entry, ["isDefault", "default", "is_default"], false);
+      return { id, name, price, isDefault };
+    });
+};
+
+const normalizeAddons = (row: Record<string, unknown>): MenuItemAddon[] => {
+  const raw = row.addons ?? row.addOns ?? row.add_on;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null && !Array.isArray(entry))
+    .map((entry, index) => ({
+      id: textField(entry, ["id", "addonId"]) || `addon-${index + 1}`,
+      name: textField(entry, ["name", "addonName"]) || `Addon ${index + 1}`,
+      price: numberField(entry, ["addonsPrice", "addonPrice", "price", "sellingPrice"]),
+    }));
+};
+
 const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] => {
   return rawRows
     .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null && !Array.isArray(row))
@@ -112,12 +138,17 @@ const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] => {
         category = textField(row.category as Record<string, unknown>, ["name", "categoryName"]);
       }
       const isActive = boolField(row, ["status", "active", "isActive"], true);
+      const variants = normalizeVariants(row);
+      const addons = normalizeAddons(row);
+      const defaultVariant = variants.find((variant) => variant.isDefault);
       return {
         id,
         name,
         category: category || "Uncategorized",
-        price: sellingPriceFromRow(row),
+        price: defaultVariant?.price || sellingPriceFromRow(row),
         imageUrl: textField(row, ["menuImage", "image", "imageUrl", "photo"]),
+        variants,
+        addons,
         _active: isActive,
       };
     })
@@ -141,11 +172,11 @@ const getSessionUserId = (): string => {
   );
 };
 
-const mapRegistersToTables = (registers: Register[]): PosTable[] =>
-  registers.map((register) => ({
-    id: register.id,
-    name: register.name,
-    status: !register.isActive ? "INACTIVE" : register.occupiedBySessionId ? "OCCUPIED" : "AVAILABLE",
+const mapRestaurantTables = (restaurantTables: RestaurantTable[]): PosTable[] =>
+  restaurantTables.map((table) => ({
+    id: table.id,
+    name: table.name,
+    status: table.isActive ? "AVAILABLE" : "INACTIVE",
   }));
 
 export default function POSNewBillClient() {
@@ -167,6 +198,10 @@ export default function POSNewBillClient() {
   const [isTableModalOpen, setIsTableModalOpen] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isItemOptionsModalOpen, setIsItemOptionsModalOpen] = useState(false);
+  const [selectedMenuItem, setSelectedMenuItem] = useState<MenuItem | null>(null);
+  const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isItemsLoading, setIsItemsLoading] = useState(false);
   const [itemsError, setItemsError] = useState("");
@@ -198,8 +233,8 @@ export default function POSNewBillClient() {
       setIsTablesLoading(true);
       setTablesError("");
       try {
-        const registerRows = await listRegisters(session.accessToken, session.user.restaurantId);
-        setTables(mapRegistersToTables(registerRows));
+        const tableRows = await listTables(session.accessToken, session.user.restaurantId);
+        setTables(mapRestaurantTables(tableRows));
       } catch (error) {
         setTablesError(error instanceof Error ? error.message : "Failed to load tables.");
       } finally {
@@ -263,18 +298,82 @@ export default function POSNewBillClient() {
   const serviceChargeAmount = subtotal * (SERVICE_CHARGE_PERCENT / 100);
   const total = taxable + vatAmount + serviceChargeAmount;
 
-  const addToOrder = (item: MenuItem) =>
+  const getSelectedVariant = (item: MenuItem, variantId?: string) => {
+    const variants = item.variants ?? [];
+    if (!variants.length) return null;
+    if (variantId) {
+      const byId = variants.find((variant) => variant.id === variantId);
+      if (byId) return byId;
+    }
+    return variants.find((variant) => variant.isDefault) ?? variants[0];
+  };
+
+  const getSignature = (menuItemId: string, variantId: string, addonIds: string[]) =>
+    `${menuItemId}::${variantId}::${addonIds.sort().join(",")}`;
+
+  const addToOrder = (item: MenuItem, variant: MenuItemVariant | null, addons: MenuItemAddon[]) =>
     setOrderItems((prev) => {
-      const existing = prev.find((row) => row.id === item.id);
+      const variantId = variant?.id || "";
+      const sortedAddonIds = addons.map((addon) => addon.id).sort();
+      const signature = getSignature(item.id, variantId, sortedAddonIds);
+      const existing = prev.find((row) => getSignature(row.menuItemId, row.variantId || "", (row.addons ?? []).map((addon) => addon.id)) === signature);
+      const unitPrice = (variant?.price ?? item.price) + addons.reduce((sum, addon) => sum + addon.price, 0);
       return existing
-        ? prev.map((row) => (row.id === item.id ? { ...row, quantity: row.quantity + 1 } : row))
-        : [...prev, { ...item, quantity: 1 }];
+        ? prev.map((row) => (row.lineId === existing.lineId ? { ...row, quantity: row.quantity + 1 } : row))
+        : [
+            ...prev,
+            {
+              ...item,
+              lineId: `${signature}::${Date.now()}`,
+              menuItemId: item.id,
+              variantId: variant?.id,
+              variantName: variant?.name,
+              addons,
+              price: unitPrice,
+              quantity: 1,
+            },
+          ];
     });
 
-  const updateQty = (id: string, delta: number) =>
+  const handleMenuItemClick = (item: MenuItem) => {
+    const variants = item.variants ?? [];
+    const addons = item.addons ?? [];
+    const defaultVariant = variants.find((variant) => variant.isDefault);
+    const hasVariantSelection = variants.length > 1 || (variants.length === 1 && !defaultVariant);
+    const hasAddonSelection = addons.length > 0;
+
+    if (!hasVariantSelection && !hasAddonSelection) {
+      addToOrder(item, defaultVariant ?? variants[0] ?? null, []);
+      return;
+    }
+
+    setSelectedMenuItem(item);
+    setSelectedVariantId((defaultVariant ?? variants[0])?.id || "");
+    setSelectedAddonIds([]);
+    setIsItemOptionsModalOpen(true);
+  };
+
+  const toggleAddonSelection = (addonId: string) => {
+    setSelectedAddonIds((prev) =>
+      prev.includes(addonId) ? prev.filter((id) => id !== addonId) : [...prev, addonId]
+    );
+  };
+
+  const confirmItemOptions = () => {
+    if (!selectedMenuItem) return;
+    const chosenVariant = getSelectedVariant(selectedMenuItem, selectedVariantId);
+    const chosenAddons = (selectedMenuItem.addons ?? []).filter((addon) => selectedAddonIds.includes(addon.id));
+    addToOrder(selectedMenuItem, chosenVariant, chosenAddons);
+    setIsItemOptionsModalOpen(false);
+    setSelectedMenuItem(null);
+    setSelectedVariantId("");
+    setSelectedAddonIds([]);
+  };
+
+  const updateQty = (lineId: string, delta: number) =>
     setOrderItems((prev) =>
       prev
-        .map((row) => (row.id === id ? { ...row, quantity: Math.max(0, row.quantity + delta) } : row))
+        .map((row) => (row.lineId === lineId ? { ...row, quantity: Math.max(0, row.quantity + delta) } : row))
         .filter((row) => row.quantity > 0)
     );
 
@@ -302,16 +401,21 @@ export default function POSNewBillClient() {
     const lineItems = orderItems.map((item) => {
       const lineGross = item.price * item.quantity;
       return {
-        id: item.id,
+        id: item.menuItemId,
         name: item.name,
-        variantId: "",
-        variantName: "",
+        variantId: item.variantId || "",
+        variantName: item.variantName || "",
         price: item.price,
         quantity: item.quantity,
         discount: 0,
         netAmount: lineGross,
         returnedAmount: 0,
-        addons: [],
+        addons: (item.addons ?? []).map((addon) => ({
+          id: addon.id,
+          name: addon.name,
+          price: addon.price,
+          quantity: 1,
+        })),
       };
     });
 
@@ -440,7 +544,7 @@ export default function POSNewBillClient() {
       {isMobileOpen ? (
         <div className="fixed inset-0 z-40 bg-gray-900/50" onClick={toggleMobileSidebar} />
       ) : null}
-      <div className="mx-auto max-w-[1800px] p-3 md:p-4">
+      <div className="w-full px-2 py-3 md:px-3 md:py-4">
         <div className="mb-3 flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-col gap-0.5">
             <p className="text-lg font-semibold tracking-wide">{businessId}</p>
@@ -519,7 +623,7 @@ export default function POSNewBillClient() {
           </div>
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-[220px_1fr_390px]">
+        <div className="grid gap-2 lg:grid-cols-[200px_1fr_380px]">
           <aside className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Categories</p>
             <div className="grid grid-cols-1 gap-2">
@@ -563,7 +667,7 @@ export default function POSNewBillClient() {
                 {itemsError}
               </div>
             ) : null}
-            <div className="grid max-h-[calc(100vh-230px)] grid-cols-2 gap-2 overflow-y-auto md:grid-cols-3 xl:grid-cols-5">
+            <div className="grid max-h-[calc(100vh-220px)] grid-cols-2 gap-2 overflow-y-auto md:grid-cols-4 xl:grid-cols-6">
               {isItemsLoading ? (
                 <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
                   Loading menu items...
@@ -578,13 +682,18 @@ export default function POSNewBillClient() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => addToOrder(item)}
+                  onClick={() => handleMenuItemClick(item)}
                   className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
                 >
                   <div className="mb-2 h-10 w-full rounded-md bg-gray-200 dark:bg-white/10" />
                   <p className="line-clamp-2 text-sm font-medium">{item.name}</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">{item.category}</p>
                   <p className="mt-1 text-base font-semibold text-brand-600 dark:text-brand-400">₹{item.price.toFixed(0)}</p>
+                  {(item.variants?.length || item.addons?.length) ? (
+                    <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">
+                      Customize
+                    </p>
+                  ) : null}
                 </button>
               ))}
             </div>
@@ -603,20 +712,28 @@ export default function POSNewBillClient() {
                 </div>
               ) : (
                 orderItems.map((item) => (
-                  <div key={item.id} className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-gray-700 dark:bg-gray-800">
+                  <div key={item.lineId} className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-gray-700 dark:bg-gray-800">
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-sm font-medium">{item.name}</p>
-                      <button type="button" className="text-xs text-error-500" onClick={() => updateQty(item.id, -999)}>
+                      <button type="button" className="text-xs text-error-500" onClick={() => updateQty(item.lineId, -999)}>
                         Remove
                       </button>
                     </div>
+                    {item.variantName || (item.addons?.length ?? 0) > 0 ? (
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {item.variantName ? item.variantName : "Default"}
+                        {(item.addons?.length ?? 0) > 0
+                          ? ` | + ${item.addons?.map((addon) => addon.name).join(", ")}`
+                          : ""}
+                      </p>
+                    ) : null}
                     <div className="mt-2 flex items-center justify-between">
                       <div className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-1 py-0.5 dark:border-gray-700">
-                        <button type="button" onClick={() => updateQty(item.id, -1)} className="px-2 text-sm">
+                        <button type="button" onClick={() => updateQty(item.lineId, -1)} className="px-2 text-sm">
                           -
                         </button>
                         <span className="w-6 text-center text-sm">{item.quantity}</span>
-                        <button type="button" onClick={() => updateQty(item.id, 1)} className="px-2 text-sm">
+                        <button type="button" onClick={() => updateQty(item.lineId, 1)} className="px-2 text-sm">
                           +
                         </button>
                       </div>
@@ -788,6 +905,79 @@ export default function POSNewBillClient() {
             </Button>
             <Button type="button" size="sm" onClick={applyDiscount}>
               Apply Discount
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={isItemOptionsModalOpen}
+        onClose={() => setIsItemOptionsModalOpen(false)}
+        className="mx-4 max-w-xl p-5 dark:bg-gray-900"
+      >
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
+          Customize {selectedMenuItem?.name ?? "item"}
+        </h3>
+        <div className="mt-4 space-y-4">
+          {(selectedMenuItem?.variants?.length ?? 0) > 0 ? (
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                Variant
+              </p>
+              <div className="space-y-2">
+                {(selectedMenuItem?.variants ?? []).map((variant) => (
+                  <button
+                    key={variant.id}
+                    type="button"
+                    onClick={() => setSelectedVariantId(variant.id)}
+                    className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-sm ${
+                      selectedVariantId === variant.id
+                        ? "border-brand-400 bg-brand-50 text-brand-700 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                        : "border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                    }`}
+                  >
+                    <span>{variant.name}</span>
+                    <span>₹{variant.price.toFixed(2)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {(selectedMenuItem?.addons?.length ?? 0) > 0 ? (
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                Add-ons
+              </p>
+              <div className="space-y-2">
+                {(selectedMenuItem?.addons ?? []).map((addon) => {
+                  const checked = selectedAddonIds.includes(addon.id);
+                  return (
+                    <button
+                      key={addon.id}
+                      type="button"
+                      onClick={() => toggleAddonSelection(addon.id)}
+                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-sm ${
+                        checked
+                          ? "border-brand-400 bg-brand-50 text-brand-700 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                          : "border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                      }`}
+                    >
+                      <span>{addon.name}</span>
+                      <span>+₹{addon.price.toFixed(2)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => setIsItemOptionsModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" onClick={confirmItemOptions}>
+              Add to Order
             </Button>
           </div>
         </div>

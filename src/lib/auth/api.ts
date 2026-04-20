@@ -472,7 +472,7 @@ export const createRegister = async (
   accessToken: string,
   payload: CreateRegisterPayload
 ): Promise<Register> => {
-  const response = await makeRequest(`${AUTH_API_BASE_URL}/register`, {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/registers`, {
     method: "POST",
     headers: getAuthHeaders(accessToken),
     body: JSON.stringify({ name: payload.name.trim() }),
