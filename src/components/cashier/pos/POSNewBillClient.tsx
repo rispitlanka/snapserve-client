@@ -6,7 +6,7 @@ import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
 import { Modal } from "@/components/ui/modal";
 import { useSidebar } from "@/context/SidebarContext";
-import { getAuthSession, listRegisters, type Register } from "@/lib/auth";
+import { getAuthSession, listRegisters, parseAuthSession, saveAuthSession, selectRegister, type Register } from "@/lib/auth";
 import { listMenuItems } from "@/lib/menu";
 import { createSaleOrder } from "@/lib/sales/api";
 import AppSidebar from "@/layout/AppSidebar";
@@ -24,6 +24,19 @@ const orderTypeLabel: Record<OrderType, string> = {
   TAKEAWAY: "Take-Away",
   DELIVERY: "Delivery",
 };
+
+const ORDER_TYPE_TO_API = {
+  DINEIN: "DINEIN",
+  TAKEAWAY: "TAKE_AWAY",
+  DELIVERY: "TAKE_AWAY", // Backend currently validates only DINEIN and TAKE_AWAY.
+} as const satisfies Record<OrderType, string>;
+
+const PAYMENT_METHOD_TO_API = {
+  CASH: "CASH",
+  CARD: "CARD",
+  BANK_TRANSFER: "BANK",
+  CREDIT: "CASH", // Backend does not accept CREDIT enum; credit behavior uses paymentStatus.
+} as const satisfies Record<PaymentMethod, string>;
 
 const tableStatusClass: Record<TableStatus, string> = {
   AVAILABLE: "border-success-500/70 bg-success-500/10 text-success-500",
@@ -160,12 +173,15 @@ export default function POSNewBillClient() {
   const [tables, setTables] = useState<PosTable[]>([]);
   const [isTablesLoading, setIsTablesLoading] = useState(false);
   const [tablesError, setTablesError] = useState("");
+  const [sessionRegisterName, setSessionRegisterName] = useState("");
 
   useEffect(() => {
     const loadItems = async () => {
       const session = getAuthSession();
       const id = session?.user?.restaurantId?.trim();
       if (id) setBusinessId(id);
+      const regName = session?.user?.register?.trim();
+      if (regName) setSessionRegisterName(regName);
       if (!session?.accessToken) return;
 
       setIsItemsLoading(true);
@@ -208,6 +224,22 @@ export default function POSNewBillClient() {
     () => tables.find((table) => table.id === selectedTable)?.name ?? "",
     [tables, selectedTable]
   );
+  const resolvedRegisterId = useMemo(() => {
+    const session = getAuthSession();
+    const directRegisterId =
+      session?.user?.registerId?.trim() || session?.registerId?.trim() || "";
+    if (directRegisterId) return directRegisterId;
+
+    const registerName = session?.user?.register?.trim();
+    if (registerName) {
+      const byName = tables.find((table) => table.name === registerName);
+      if (byName) return byName.id;
+    }
+
+    if (selectedTable) return selectedTable;
+
+    return "";
+  }, [selectedTable, tables]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -265,6 +297,7 @@ export default function POSNewBillClient() {
 
   const buildSalePayload = (method: PaymentMethod) => {
     const paymentStatus = method === "CREDIT" ? "PENDING" : "PAID";
+    const paymentMethodForApi = PAYMENT_METHOD_TO_API[method];
     const actorId = getSessionUserId();
     const lineItems = orderItems.map((item) => {
       const lineGross = item.price * item.quantity;
@@ -298,12 +331,12 @@ export default function POSNewBillClient() {
         },
       ],
       totalAmount: total,
-      saleType: orderType,
+      saleType: ORDER_TYPE_TO_API[orderType],
       returnedAmount: 0,
       remarks: selectedTableName ? `Table: ${selectedTableName}` : "",
       payments: [
         {
-          method,
+          method: paymentMethodForApi,
           amount: total,
         },
       ],
@@ -314,6 +347,10 @@ export default function POSNewBillClient() {
     if (actorId) {
       payload.placedByUserId = actorId;
       payload.receivedByUserId = actorId;
+    }
+
+    if (resolvedRegisterId) {
+      payload.registerId = resolvedRegisterId;
     }
 
     if (selectedCustomer) {
@@ -333,6 +370,10 @@ export default function POSNewBillClient() {
       toast.error("Select a table for dine-in orders.");
       return;
     }
+    if (!resolvedRegisterId) {
+      toast.error("Cashier must select a register before creating orders.");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -341,9 +382,47 @@ export default function POSNewBillClient() {
         throw new Error("Session expired. Please sign in again.");
       }
 
+      // Always bind the active register for this cashier before creating the order.
+      // Some backends rotate token/session at this step, so use returned auth if present.
+      const selectRegisterResponse = await selectRegister(session.accessToken, resolvedRegisterId);
+      let orderAccessToken = session.accessToken;
+      try {
+        const parsed = parseAuthSession(selectRegisterResponse);
+        orderAccessToken = parsed.accessToken;
+        saveAuthSession({
+          ...parsed,
+          registerId: resolvedRegisterId,
+          requiresRegisterSelection: false,
+          user: {
+            ...parsed.user,
+            registerId: resolvedRegisterId,
+            register:
+              parsed.user.register ||
+              tables.find((table) => table.id === resolvedRegisterId)?.name ||
+              resolvedRegisterId,
+          },
+        });
+      } catch {
+        saveAuthSession({
+          ...session,
+          registerId: resolvedRegisterId,
+          requiresRegisterSelection: false,
+          user: {
+            ...session.user,
+            registerId: resolvedRegisterId,
+            register:
+              session.user.register ||
+              tables.find((table) => table.id === resolvedRegisterId)?.name ||
+              resolvedRegisterId,
+          },
+        });
+      }
+
       const payload = buildSalePayload(method);
-      await createSaleOrder(session.accessToken, payload);
+      await createSaleOrder(orderAccessToken, payload);
       toast.success(`Order placed via ${method.replace("_", " ")}.`);
+      const updatedSession = getAuthSession();
+      if (updatedSession?.user?.register) setSessionRegisterName(updatedSession.user.register);
       clearOrder();
       setSelectedTable("");
       setSelectedWaiter("");
@@ -363,7 +442,18 @@ export default function POSNewBillClient() {
       ) : null}
       <div className="mx-auto max-w-[1800px] p-3 md:p-4">
         <div className="mb-3 flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900 md:flex-row md:items-center md:justify-between">
-          <p className="text-lg font-semibold tracking-wide">{businessId}</p>
+          <div className="flex flex-col gap-0.5">
+            <p className="text-lg font-semibold tracking-wide">{businessId}</p>
+            {sessionRegisterName ? (
+              <p className="text-xs font-medium text-success-600 dark:text-success-400">
+                Register: {sessionRegisterName}
+              </p>
+            ) : (
+              <p className="text-xs font-medium text-warning-500 dark:text-warning-400">
+                No register selected — visit Cashier Dashboard to pick a terminal
+              </p>
+            )}
+          </div>
           <div className="flex flex-col items-stretch gap-2 md:flex-row md:items-center">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 md:w-[720px]">
               <Button type="button" variant="outline" onClick={toggleMobileSidebar} className="h-10 justify-center">
@@ -568,11 +658,16 @@ export default function POSNewBillClient() {
               </Button>
             </div>
 
+            {!resolvedRegisterId && orderType !== "DINEIN" ? (
+              <div className="mt-2 rounded-lg border border-warning-300 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400">
+                No register assigned. Select a terminal from the Cashier Dashboard before placing {orderType === "TAKEAWAY" ? "take-away" : "delivery"} orders.
+              </div>
+            ) : null}
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Button variant="outline" className="border-error-500/40 bg-error-500/10 text-error-500" onClick={clearOrder} disabled={orderItems.length === 0 || isSubmitting}>
                 Clear Order
               </Button>
-              <Button className="bg-brand-500 text-white hover:bg-brand-600" onClick={() => setIsPaymentModalOpen(true)} disabled={orderItems.length === 0 || isSubmitting || total <= 0}>
+              <Button className="bg-brand-500 text-white hover:bg-brand-600" onClick={() => setIsPaymentModalOpen(true)} disabled={orderItems.length === 0 || isSubmitting || total <= 0 || (!resolvedRegisterId && orderType !== "DINEIN")}>
                 Pay ₹{total.toFixed(2)}
               </Button>
             </div>

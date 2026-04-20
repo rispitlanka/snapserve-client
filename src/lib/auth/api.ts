@@ -4,17 +4,22 @@ import type {
   AuthSession,
   ChangePasswordPayload,
   ChangePasswordResult,
+  CreateRegisterPayload,
   CreateRestaurantAdminPayload,
   CreateStaffPayload,
   CreateSupplierPayload,
+  CreateTablePayload,
   LoyaltySettings,
   Register,
+  RestaurantTable,
   Staff,
   Supplier,
   UpdateLoyaltySettingsPayload,
+  UpdateRegisterPayload,
   UpdateRestaurantAdminPayload,
   UpdateRestaurantPayload,
   UpdateStaffPayload,
+  UpdateTablePayload,
   UserRole,
 } from "./types";
 
@@ -461,6 +466,153 @@ export const listRegisters = async (accessToken: string, restaurantId?: string) 
   if (!Array.isArray(data)) return [];
 
   return data.map(mapRegister).filter((item): item is Register => item !== null);
+};
+
+export const createRegister = async (
+  accessToken: string,
+  payload: CreateRegisterPayload
+): Promise<Register> => {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/register`, {
+    method: "POST",
+    headers: getAuthHeaders(accessToken),
+    body: JSON.stringify({ name: payload.name.trim() }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to create register."));
+  }
+
+  const body = (await response.json()) as unknown;
+  const raw = (body as { data?: unknown })?.data ?? body;
+  const mapped = mapRegister(raw);
+  if (!mapped) throw new Error("Unexpected create register response.");
+  return mapped;
+};
+
+export const updateRegister = async (
+  accessToken: string,
+  registerId: string,
+  payload: UpdateRegisterPayload
+): Promise<Register> => {
+  const body: Record<string, unknown> = {};
+  if (typeof payload.name === "string" && payload.name.trim()) {
+    body.name = payload.name.trim();
+  }
+  if (typeof payload.isActive === "boolean") {
+    body.isActive = payload.isActive;
+  }
+
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/registers/${encodeURIComponent(registerId)}`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(body),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to update register."));
+  }
+
+  const responseBody = (await response.json()) as unknown;
+  const raw = (responseBody as { data?: unknown })?.data ?? responseBody;
+  const mapped = mapRegister(raw);
+  if (!mapped) throw new Error("Unexpected update register response.");
+  return mapped;
+};
+
+const mapTable = (raw: unknown): RestaurantTable | null => {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const id = getString(obj, ["id"]);
+  const name = getString(obj, ["name"]);
+  if (!id || !name) return null;
+  return {
+    id,
+    restaurantId: getString(obj, ["restaurantId", "restaurant_id"]),
+    name,
+    isActive: getBoolean(obj, ["isActive", "is_active"], true),
+    createdAt: getString(obj, ["createdAt", "created_at"]),
+    updatedAt: getString(obj, ["updatedAt", "updated_at"]),
+  };
+};
+
+export const listTables = async (accessToken: string, restaurantId?: string): Promise<RestaurantTable[]> => {
+  let response = await makeRequest(`${AUTH_API_BASE_URL}/tables`, {
+    method: "GET",
+    headers: getAuthHeaders(accessToken),
+  });
+
+  if (!response.ok && response.status === 403 && restaurantId) {
+    response = await makeRequest(
+      `${AUTH_API_BASE_URL}/tables?restaurantId=${encodeURIComponent(restaurantId)}`,
+      { method: "GET", headers: getAuthHeaders(accessToken) }
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to load tables."));
+  }
+
+  const body = (await response.json()) as unknown;
+  const data = Array.isArray(body)
+    ? body
+    : (body as { data?: unknown; tables?: unknown })?.data ??
+      (body as { data?: unknown; tables?: unknown })?.tables;
+
+  if (!Array.isArray(data)) return [];
+  return data.map(mapTable).filter((t): t is RestaurantTable => t !== null);
+};
+
+export const createTable = async (
+  accessToken: string,
+  payload: CreateTablePayload
+): Promise<RestaurantTable> => {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/tables`, {
+    method: "POST",
+    headers: getAuthHeaders(accessToken),
+    body: JSON.stringify({ name: payload.name.trim() }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to create table."));
+  }
+
+  const body = (await response.json()) as unknown;
+  const raw = (body as { data?: unknown })?.data ?? body;
+  const mapped = mapTable(raw);
+  if (!mapped) throw new Error("Unexpected create table response.");
+  return mapped;
+};
+
+export const updateTable = async (
+  accessToken: string,
+  tableId: string,
+  payload: UpdateTablePayload
+): Promise<RestaurantTable> => {
+  const body: Record<string, unknown> = {};
+  if (typeof payload.name === "string" && payload.name.trim()) body.name = payload.name.trim();
+  if (typeof payload.isActive === "boolean") body.isActive = payload.isActive;
+
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/tables/${encodeURIComponent(tableId)}`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(body),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to update table."));
+  }
+
+  const responseBody = (await response.json()) as unknown;
+  const raw = (responseBody as { data?: unknown })?.data ?? responseBody;
+  const mapped = mapTable(raw);
+  if (!mapped) throw new Error("Unexpected update table response.");
+  return mapped;
 };
 
 export const listRestaurants = async (accessToken: string) => {

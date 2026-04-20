@@ -33,6 +33,8 @@ export type InventoryItem = {
   brandId: string;
   unit: string;
   currentStock: string;
+  alertEnabled?: boolean;
+  minStock?: number;
   /** Latest unit purchase / “current” price from the API (`currentPrice`, `lastPurchasePrice`, etc.). */
   lastPurchasePrice?: string;
   expiryDate: string;
@@ -74,6 +76,8 @@ export type CreateInventoryItemPayload = {
   subCategoryId?: string;
   brandId?: string;
   unit: string;
+  alertEnabled?: boolean;
+  minStock?: number;
   expiryDate?: string;
 };
 

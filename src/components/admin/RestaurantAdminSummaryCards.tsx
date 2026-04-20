@@ -35,7 +35,7 @@ type AdminSummary = {
   weeklyAverageSalesLabels: string[];
   newCustomersInRange: number;
   newCustomersLast7Days: number;
-  lowStockItems: Array<{ id: string; name: string; stockQty: number }>;
+  lowStockItems: Array<{ id: string; name: string; stockQty: number; minStock: number }>;
   purchaseCreditSummaries: Array<{ id: string; supplierName: string; amount: number; dateLabel: string }>;
   recentOrders: RecentOrder[];
   topSellingItems: Array<{ name: string; qty: number }>;
@@ -372,9 +372,15 @@ export default function RestaurantAdminSummaryCards() {
             id: item.id,
             name: item.name,
             stockQty: toNumber(item.currentStock),
+            minStock: toNumber(item.minStock),
+            alertEnabled: Boolean(item.alertEnabled),
           }))
+          .filter(
+            (item) => item.alertEnabled && item.minStock > 0 && item.stockQty < item.minStock
+          )
           .sort((a, b) => a.stockQty - b.stockQty)
-          .slice(0, 10);
+          .slice(0, 10)
+          .map(({ id, name, stockQty, minStock }) => ({ id, name, stockQty, minStock }));
 
         const supplierNameById = new Map<string, string>();
         for (const supplier of suppliers) {
@@ -763,21 +769,15 @@ export default function RestaurantAdminSummaryCards() {
             {isLoading ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">Loading low stock items...</p>
             ) : summary.lowStockItems.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">No stock data available.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">No low-stock alerts right now.</p>
             ) : (
               summary.lowStockItems.map((item) => (
                 <div key={item.id} className="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
                   <p className="truncate pr-3 text-sm text-gray-700 dark:text-gray-200">{item.name}</p>
                   <p
-                    className={`shrink-0 text-sm font-semibold ${
-                      item.stockQty <= 5
-                        ? "text-error-600 dark:text-error-400"
-                        : item.stockQty <= 15
-                        ? "text-warning-600 dark:text-warning-400"
-                        : "text-gray-700 dark:text-gray-200"
-                    }`}
+                    className="shrink-0 text-sm font-semibold text-error-600 dark:text-error-400"
                   >
-                    {item.stockQty.toLocaleString()}
+                    {item.stockQty.toLocaleString()} / {item.minStock.toLocaleString()}
                   </p>
                 </div>
               ))

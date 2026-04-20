@@ -52,6 +52,8 @@ interface PurchaseInvoiceUIProps {
     subCategoryId?: string;
     brandId?: string;
     unit: string;
+    alertEnabled?: boolean;
+    minStock?: number;
     expiryDate?: string;
   }) => Promise<void>;
   isLoading?: boolean;
@@ -94,6 +96,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     subCategoryId: "",
     brandId: "",
     unit: "PCS",
+    alertEnabled: false,
+    minStock: "",
     expiryDate: "",
   });
 
@@ -235,6 +239,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       subCategoryId: "",
       brandId: "",
       unit: "PCS",
+      alertEnabled: false,
+      minStock: "",
       expiryDate: "",
     });
     setIsCreateItemModalOpen(true);
@@ -248,6 +254,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   const handleCreateInventoryItem = useCallback(async () => {
     const trimmedId = createItemForm.id.trim();
     const trimmedName = createItemForm.name.trim();
+    const trimmedMinStock = createItemForm.minStock.trim();
     const trimmedExpiryDate = createItemForm.expiryDate.trim();
 
     if (!trimmedId) {
@@ -263,6 +270,21 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       return;
     }
 
+    let normalizedMinStock: number | null = null;
+    if (trimmedMinStock) {
+      const parsedMinStock = Number.parseFloat(trimmedMinStock);
+      if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
+        toast.error("Minimum stock must be a valid number greater than or equal to 0.");
+        return;
+      }
+      normalizedMinStock = parsedMinStock;
+    }
+
+    if (createItemForm.alertEnabled && normalizedMinStock === null) {
+      toast.error("Please set minimum stock when low-stock alert is enabled.");
+      return;
+    }
+
     setIsCreatingInventoryItem(true);
     try {
       await onCreateInventoryItem({
@@ -272,6 +294,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
         ...(createItemForm.subCategoryId ? { subCategoryId: createItemForm.subCategoryId } : {}),
         ...(createItemForm.brandId ? { brandId: createItemForm.brandId } : {}),
         unit: createItemForm.unit,
+        alertEnabled: createItemForm.alertEnabled,
+        ...(normalizedMinStock !== null ? { minStock: normalizedMinStock } : {}),
         ...(trimmedExpiryDate ? { expiryDate: trimmedExpiryDate } : {}),
       });
       setCurrentLineItem((prev) => ({ ...prev, item_name: trimmedName }));
@@ -788,6 +812,44 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 <option value="KG">KG</option>
                 <option value="L">L</option>
               </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="create-item-min-stock">Min stock</Label>
+              <Input
+                id="create-item-min-stock"
+                type="text"
+                inputMode="decimal"
+                value={createItemForm.minStock}
+                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, minStock: e.target.value }))}
+                placeholder="Low-stock threshold"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="create-item-alert">Low-stock alert</Label>
+              <button
+                id="create-item-alert"
+                type="button"
+                role="switch"
+                aria-checked={createItemForm.alertEnabled}
+                onClick={() =>
+                  setCreateItemForm((prev) => ({ ...prev, alertEnabled: !prev.alertEnabled }))
+                }
+                className="flex h-11 w-full items-center justify-between rounded-lg border border-gray-300 px-4 text-left dark:border-gray-700"
+              >
+                <span className="text-sm text-gray-700 dark:text-gray-300">Enable alert</span>
+                <span
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    createItemForm.alertEnabled ? "bg-brand-500" : "bg-gray-300 dark:bg-gray-600"
+                  }`}
+                  aria-hidden="true"
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
+                      createItemForm.alertEnabled ? "translate-x-5" : "translate-x-1"
+                    }`}
+                  />
+                </span>
+              </button>
             </div>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label htmlFor="create-item-expiry">Expiry date</Label>

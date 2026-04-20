@@ -225,7 +225,7 @@ export const fetchOrderSalesRows = async (accessToken: string): Promise<Array<Re
 };
 
 export const createSaleOrder = async (accessToken: string, payload: Record<string, unknown>) => {
-  const endpoints = ["/orders", "/sales/orders"];
+  const endpoints = ["/orders"];
   let lastError = "Failed to create sale.";
 
   for (const path of endpoints) {
@@ -243,9 +243,19 @@ export const createSaleOrder = async (accessToken: string, payload: Record<strin
       if (response.ok) return;
 
       const text = (await response.text()).trim();
+      const isRouteMissing = response.status === 404 || response.status === 405;
       if (text) lastError = text;
+
+      // Only try the next endpoint when this route does not exist.
+      // For validation/auth/business errors, stop immediately and show that message.
+      if (!isRouteMissing) {
+        throw new Error(lastError || `Request failed (${response.status})`);
+      }
     } catch (error) {
       lastError = error instanceof Error ? error.message : lastError;
+      // Network/runtime errors should not be silently retried across endpoints.
+      // They usually indicate connectivity/session issues rather than route mismatch.
+      throw new Error(lastError);
     }
   }
 

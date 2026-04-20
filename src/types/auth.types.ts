@@ -105,6 +105,37 @@ export const REGISTER_OPTIONS = ["Terminal 1", "Terminal 2", "Terminal 3"] as co
 
 export type RegisterOption = (typeof REGISTER_OPTIONS)[number];
 
+export type RestaurantTable = {
+  id: string;
+  restaurantId: string;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** `POST /tables` */
+export type CreateTablePayload = {
+  name: string;
+};
+
+/** `PATCH /tables/{id}` */
+export type UpdateTablePayload = {
+  name?: string;
+  isActive?: boolean;
+};
+
+/** `POST /register` */
+export type CreateRegisterPayload = {
+  name: string;
+};
+
+/** `PATCH /registers/{id}` */
+export type UpdateRegisterPayload = {
+  name?: string;
+  isActive?: boolean;
+};
+
 /** `PATCH /restaurants/{id}` */
 export type UpdateRestaurantPayload = {
   name: string;

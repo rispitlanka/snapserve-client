@@ -245,6 +245,15 @@ const mapInventoryItem = (raw: unknown): InventoryItem | null => {
   const brandId = getString(obj, ["brandId", "brand_id"]);
   const unit = getString(obj, ["unit"]);
   const currentStock = getString(obj, ["currentStock", "current_stock"], "0");
+  const minStockRaw = obj.minStock ?? obj.min_stock;
+  const minStock =
+    typeof minStockRaw === "number"
+      ? minStockRaw
+      : typeof minStockRaw === "string" && minStockRaw.trim()
+        ? Number.parseFloat(minStockRaw)
+        : null;
+  const alertEnabledRaw = obj.alertEnabled ?? obj.alert_enabled;
+  const alertEnabled = typeof alertEnabledRaw === "boolean" ? alertEnabledRaw : null;
   const lastPurchasePrice = extractLastPurchasePrice(obj);
   const expiryDate = getString(obj, ["expiryDate", "expiry_date"]);
 
@@ -259,6 +268,8 @@ const mapInventoryItem = (raw: unknown): InventoryItem | null => {
     brandId,
     unit,
     currentStock,
+    ...(typeof alertEnabled === "boolean" ? { alertEnabled } : {}),
+    ...(minStock !== null && Number.isFinite(minStock) ? { minStock } : {}),
     ...(lastPurchasePrice.trim() ? { lastPurchasePrice: lastPurchasePrice.trim() } : {}),
     expiryDate,
     createdAt: getString(obj, ["createdAt", "created_at"]),
