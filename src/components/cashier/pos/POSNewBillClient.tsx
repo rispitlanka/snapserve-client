@@ -136,7 +136,7 @@ const mapRegistersToTables = (registers: Register[]): PosTable[] =>
   }));
 
 export default function POSNewBillClient() {
-  const { isMobileOpen, toggleMobileSidebar } = useSidebar();
+  const { isMobileOpen, toggleMobileSidebar, closeMobileSidebar } = useSidebar();
   const [businessId, setBusinessId] = useState("RESTAURANT");
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [customers] = useState<CustomerChoice[]>(MOCK_CUSTOMERS);
@@ -193,6 +193,12 @@ export default function POSNewBillClient() {
 
     void loadItems();
   }, []);
+
+  useEffect(() => {
+    return () => {
+      closeMobileSidebar();
+    };
+  }, [closeMobileSidebar]);
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(menuItems.map((item) => item.category)))],

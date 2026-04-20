@@ -110,6 +110,10 @@ const AppHeader: React.FC = () => {
 
   const handleToggle = () => {
     if (window.innerWidth >= 1024) {
+      if (isMobileOpen) {
+        toggleMobileSidebar();
+        return;
+      }
       toggleSidebar();
     } else {
       toggleMobileSidebar();
