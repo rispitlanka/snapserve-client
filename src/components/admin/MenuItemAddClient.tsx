@@ -8,8 +8,10 @@ import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import type { CreateMenuItemPayload, MenuType } from "@/lib/menu";
 import {
+  createMenuAddon,
   createMenuCategory,
   createMenuItem,
+  createMenuVariant,
   listMenuAddons,
   listMenuCategories,
   listMenuVariants,
@@ -129,6 +131,13 @@ export default function MenuItemAddClient() {
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [creatingCategory, setCreatingCategory] = useState(false);
+  const [variantModalOpen, setVariantModalOpen] = useState(false);
+  const [newVariantName, setNewVariantName] = useState("");
+  const [newVariantCategory, setNewVariantCategory] = useState("SIZE");
+  const [creatingVariant, setCreatingVariant] = useState(false);
+  const [addonModalOpen, setAddonModalOpen] = useState(false);
+  const [newAddonName, setNewAddonName] = useState("");
+  const [creatingAddon, setCreatingAddon] = useState(false);
 
   const activeCategories = useMemo(() => categories.filter((c) => c.status), [categories]);
 
@@ -303,6 +312,64 @@ export default function MenuItemAddClient() {
       toast.error(err instanceof Error ? err.message : "Failed to create category.");
     } finally {
       setCreatingCategory(false);
+    }
+  };
+
+  const submitNewVariant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newVariantName.trim();
+    const variantCategory = newVariantCategory.trim();
+    if (!name) {
+      toast.error("Variant name is required.");
+      return;
+    }
+    if (!variantCategory) {
+      toast.error("Variant category is required.");
+      return;
+    }
+    const session = getAuthSession();
+    if (!session) return;
+    setCreatingVariant(true);
+    try {
+      await createMenuVariant(session.accessToken, { name, variantCategory });
+      toast.success("Variant created.");
+      setNewVariantName("");
+      setNewVariantCategory("SIZE");
+      setVariantModalOpen(false);
+      const refreshedVariants = normalizeVariants((await listMenuVariants(session.accessToken)) as unknown[]);
+      setVariants(refreshedVariants);
+      const created = [...refreshedVariants].reverse().find((v) => v.name.toLowerCase() === name.toLowerCase());
+      if (created) setVariantDraftId(created.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create variant.");
+    } finally {
+      setCreatingVariant(false);
+    }
+  };
+
+  const submitNewAddon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newAddonName.trim();
+    if (!name) {
+      toast.error("Add-on name is required.");
+      return;
+    }
+    const session = getAuthSession();
+    if (!session) return;
+    setCreatingAddon(true);
+    try {
+      await createMenuAddon(session.accessToken, { name });
+      toast.success("Add-on created.");
+      setNewAddonName("");
+      setAddonModalOpen(false);
+      const refreshedAddons = normalizeAddons((await listMenuAddons(session.accessToken)) as unknown[]);
+      setAddons(refreshedAddons);
+      const created = [...refreshedAddons].reverse().find((a) => a.name.toLowerCase() === name.toLowerCase());
+      if (created) setAddonDraftId(created.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create add-on.");
+    } finally {
+      setCreatingAddon(false);
     }
   };
 
@@ -531,7 +598,12 @@ export default function MenuItemAddClient() {
             </div>
 
             <div className="space-y-2">
-              <Label>Variants</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label>Variants</Label>
+                <Button type="button" variant="outline" size="sm" onClick={() => setVariantModalOpen(true)}>
+                  + Create Variant
+                </Button>
+              </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
                 <select
                   value={variantDraftId}
@@ -566,7 +638,12 @@ export default function MenuItemAddClient() {
             </div>
 
             <div className="space-y-2">
-              <Label>Addons</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label>Addons</Label>
+                <Button type="button" variant="outline" size="sm" onClick={() => setAddonModalOpen(true)}>
+                  + Create Add-on
+                </Button>
+              </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
                 <select
                   value={addonDraftId}
@@ -739,6 +816,60 @@ export default function MenuItemAddClient() {
             </Button>
             <Button type="submit" size="sm" disabled={creatingCategory}>
               {creatingCategory ? "Saving..." : "Create"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={variantModalOpen}
+        onClose={() => !creatingVariant && setVariantModalOpen(false)}
+        className="max-w-md p-4 sm:p-6"
+      >
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">New variant</h3>
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Create it here and use it right away in this menu item.</p>
+        <form className="mt-4 space-y-4" onSubmit={submitNewVariant}>
+          <div>
+            <Label>Variant category</Label>
+            <Input
+              value={newVariantCategory}
+              onChange={(e) => setNewVariantCategory(e.target.value)}
+              placeholder="SIZE / PORTION / STYLE"
+            />
+          </div>
+          <div>
+            <Label>Name</Label>
+            <Input value={newVariantName} onChange={(e) => setNewVariantName(e.target.value)} placeholder="e.g. Large" />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setVariantModalOpen(false)}>
+              Close
+            </Button>
+            <Button type="submit" size="sm" disabled={creatingVariant}>
+              {creatingVariant ? "Saving..." : "Create Variant"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={addonModalOpen}
+        onClose={() => !creatingAddon && setAddonModalOpen(false)}
+        className="max-w-md p-4 sm:p-6"
+      >
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">New add-on</h3>
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Create it here and instantly attach price for this item.</p>
+        <form className="mt-4 space-y-4" onSubmit={submitNewAddon}>
+          <div>
+            <Label>Name</Label>
+            <Input value={newAddonName} onChange={(e) => setNewAddonName(e.target.value)} placeholder="e.g. Extra Cheese" />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setAddonModalOpen(false)}>
+              Close
+            </Button>
+            <Button type="submit" size="sm" disabled={creatingAddon}>
+              {creatingAddon ? "Saving..." : "Create Add-on"}
             </Button>
           </div>
         </form>

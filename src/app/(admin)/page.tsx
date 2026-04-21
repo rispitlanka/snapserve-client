@@ -2,11 +2,10 @@
 import { redirect } from "next/navigation"; */
 "use client";
 import {
-  clearAuthSession,
-  getAuthSession,
-  ROLE_DASHBOARD_ROUTE,
+    clearAuthSession,
+    getAuthSession,
+    ROLE_DASHBOARD_ROUTE,
 } from "@/lib/auth";
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 /* export const metadata: Metadata = {
@@ -16,24 +15,22 @@ import { useEffect } from "react";
 }; */
 
 export default function Ecommerce() {
-  const router = useRouter();
-
   useEffect(() => {
     const session = getAuthSession();
     if (!session) {
-      router.replace("/signin");
+      window.location.replace("/signin");
       return;
     }
 
     const role = session.user?.role;
     if (!role || !ROLE_DASHBOARD_ROUTE[role]) {
       clearAuthSession();
-      router.replace("/signin");
+      window.location.replace("/signin");
       return;
     }
 
-    router.replace(ROLE_DASHBOARD_ROUTE[role]);
-  }, [router]);
+    window.location.replace(ROLE_DASHBOARD_ROUTE[role]);
+  }, []);
 
   return null;
   // redirect("/signin");

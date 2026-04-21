@@ -33,6 +33,8 @@ type ItemFormState = {
   subCategoryId: string;
   brandId: string;
   unit: string;
+  alertEnabled: boolean;
+  minStock: string;
   expiryDate: string;
 };
 
@@ -47,6 +49,8 @@ const emptyItemForm: ItemFormState = {
   subCategoryId: "",
   brandId: "",
   unit: "PCS",
+  alertEnabled: false,
+  minStock: "",
   expiryDate: "",
 };
 
@@ -137,6 +141,8 @@ export default function AddInventoryItemClient() {
           subCategoryId: "",
           brandId: "",
           unit: "PCS",
+          alertEnabled: false,
+          minStock: "",
           expiryDate: "",
         });
       } catch (err) {
@@ -283,6 +289,7 @@ export default function AddInventoryItemClient() {
     const trimmedId = itemForm.id.trim();
     const trimmedName = itemForm.name.trim();
     const trimmedUnit = itemForm.unit.trim();
+    const trimmedMinStock = itemForm.minStock.trim();
     const trimmedExpiryDate = itemForm.expiryDate.trim();
     const normalizedCategoryId = normalizeId(itemForm.categoryId);
     const normalizedSubCategoryId = normalizeId(itemForm.subCategoryId);
@@ -342,6 +349,21 @@ export default function AddInventoryItemClient() {
       return;
     }
 
+    let normalizedMinStock: number | null = null;
+    if (trimmedMinStock) {
+      const parsedMinStock = Number.parseFloat(trimmedMinStock);
+      if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
+        toast.error("Minimum stock must be a valid number greater than or equal to 0.");
+        return;
+      }
+      normalizedMinStock = parsedMinStock;
+    }
+
+    if (itemForm.alertEnabled && normalizedMinStock === null) {
+      toast.error("Please set minimum stock when low-stock alert is enabled.");
+      return;
+    }
+
     const session = getScopedAdminSession();
     if (!session) {
       toast.error("Session not found. Please sign in again.");
@@ -357,6 +379,8 @@ export default function AddInventoryItemClient() {
         ...(normalizedSubCategoryId ? { subCategoryId: normalizedSubCategoryId } : {}),
         ...(normalizedBrandId ? { brandId: normalizedBrandId } : {}),
         unit: trimmedUnit,
+        alertEnabled: itemForm.alertEnabled,
+        ...(normalizedMinStock !== null ? { minStock: normalizedMinStock } : {}),
         ...(trimmedExpiryDate ? { expiryDate: trimmedExpiryDate } : {}),
       });
 
@@ -555,6 +579,52 @@ export default function AddInventoryItemClient() {
                   </option>
                 ))}
               </select>
+            </div>
+            <div>
+              <Label htmlFor="item-min-stock" className={fieldLabelClass}>
+                Min stock
+              </Label>
+              <Input
+                id="item-min-stock"
+                type="text"
+                inputMode="decimal"
+                value={itemForm.minStock}
+                onChange={(event) => setItemForm((current) => ({ ...current, minStock: event.target.value }))}
+                placeholder="Enter low-stock threshold"
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
+            <div>
+              <Label htmlFor="item-alert-enabled" className={fieldLabelClass}>
+                Low-stock alert
+              </Label>
+              <button
+                id="item-alert-enabled"
+                type="button"
+                role="switch"
+                aria-checked={itemForm.alertEnabled}
+                onClick={() =>
+                  setItemForm((current) => ({ ...current, alertEnabled: !current.alertEnabled }))
+                }
+                className="flex h-11 w-full items-center justify-between rounded-lg border border-gray-300 px-4 text-left dark:border-gray-700"
+              >
+                <span className="text-sm text-gray-700 dark:text-gray-300">Enable alert when stock is low</span>
+                <span
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    itemForm.alertEnabled ? "bg-brand-500" : "bg-gray-300 dark:bg-gray-600"
+                  }`}
+                  aria-hidden="true"
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
+                      itemForm.alertEnabled ? "translate-x-5" : "translate-x-1"
+                    }`}
+                  />
+                </span>
+              </button>
             </div>
             <div>
               <Label htmlFor="item-expiry" className={fieldLabelClass}>

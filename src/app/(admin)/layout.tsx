@@ -1,59 +1,79 @@
 "use client";
 
-import { useSidebar } from "@/context/SidebarContext";
 import AppLoader from "@/components/common/AppLoader";
+import { useSidebar } from "@/context/SidebarContext";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
-import { clearAuthSession, getAuthSession, UserRole, AUTH_STORAGE_KEY } from "@/lib/auth";
-import { usePathname, useRouter } from "next/navigation";
-import React, { useCallback, useEffect, useState } from "react";
+import { AUTH_STORAGE_KEY, clearAuthSession, getAuthSession, UserRole } from "@/lib/auth";
+import React, { useEffect, useMemo, useSyncExternalStore } from "react";
 
 const ALLOWED_ROLES: UserRole[] = ["superadmin", "admin", "cashier"];
 const PAGE_CONTENT_SHELL_CLASS = "mx-auto max-w-(--breakpoint-2xl) px-4 py-5 md:px-6 md:py-6";
+
+let hasClientHydrated = false;
+const hydrationListeners = new Set<() => void>();
+
+const subscribeHydration = (listener: () => void) => {
+  hydrationListeners.add(listener);
+  return () => hydrationListeners.delete(listener);
+};
+
+const getHydrationSnapshot = () => hasClientHydrated;
+
+const getHydrationServerSnapshot = () => false;
+
+if (typeof window !== "undefined" && !hasClientHydrated) {
+  queueMicrotask(() => {
+    hasClientHydrated = true;
+    hydrationListeners.forEach((listener) => listener());
+  });
+}
 
 export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
   const { isExpanded, isMobileOpen } = useSidebar();
+  const isHydrated = useSyncExternalStore(
+    subscribeHydration,
+    getHydrationSnapshot,
+    getHydrationServerSnapshot
+  );
 
-  const [sessionVersion, setSessionVersion] = useState(0);
+  const authSnapshot = useSyncExternalStore(
+    (onStoreChange) => {
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === AUTH_STORAGE_KEY || event.key === null) {
+          onStoreChange();
+        }
+      };
 
-  const readSessionRole = useCallback((): UserRole | null => {
-    const role = getAuthSession()?.user?.role;
-    if (role && ALLOWED_ROLES.includes(role as UserRole)) {
-      return role as UserRole;
-    }
-    return null;
-  }, []);
+      window.addEventListener("storage", onStorage);
+      return () => window.removeEventListener("storage", onStorage);
+    },
+    () => getAuthSession()?.user?.role ?? "",
+    () => ""
+  );
+
+  const authorizedRole = useMemo<UserRole | null>(() => {
+    if (!authSnapshot) return null;
+    return ALLOWED_ROLES.includes(authSnapshot as UserRole)
+      ? (authSnapshot as UserRole)
+      : null;
+  }, [authSnapshot]);
 
   useEffect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === AUTH_STORAGE_KEY || event.key === null) {
-        setSessionVersion((prev) => prev + 1);
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+    if (!isHydrated) return;
 
-  // Trigger re-evaluation on route/storage changes.
-  void pathname;
-  void sessionVersion;
-  const authorizedRole = readSessionRole();
-
-  useEffect(() => {
     if (!authorizedRole) {
       if (getAuthSession()) clearAuthSession();
-      router.replace("/signin");
+      window.location.replace("/signin");
     }
-  }, [authorizedRole, router]);
+  }, [authorizedRole, isHydrated]);
 
-  if (!authorizedRole) {
+  if (!isHydrated || !authorizedRole) {
     return <AppLoader fullScreen message="Loading workspace..." />;
   }
 

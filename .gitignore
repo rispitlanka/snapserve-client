@@ -43,3 +43,5 @@ next-env.d.ts
 .env
 
 docs/
+scripts/
+public/images/items/main-header.avif

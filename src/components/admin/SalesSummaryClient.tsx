@@ -10,7 +10,11 @@ import { BoltIcon, DocsIcon, DollarLineIcon, EyeIcon, PendingIcon, PlusIcon, Rec
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
-import { fetchOrderSalesRows, fetchTodayPaymentSummary } from "@/lib/sales/api";
+import {
+  derivePaymentSummaryFromSalesRows,
+  fetchOrderSalesRows,
+  fetchTodayPaymentSummary,
+} from "@/lib/sales/api";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import { useRouter } from "next/navigation";
@@ -75,7 +79,6 @@ export default function SalesSummaryClient() {
   const [salesRows, setSalesRows] = useState<Array<Record<string, unknown>>>([]);
   const [paymentSummary, setPaymentSummary] = useState<Record<string, unknown> | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [summaryLoadError, setSummaryLoadError] = useState("");
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOption, setSortOption] = useState<SalesSortOption>("recent");
@@ -97,19 +100,15 @@ export default function SalesSummaryClient() {
       setSessionReady(true);
       setIsLoading(true);
       setError("");
-      setSummaryLoadError("");
 
       try {
-        const [salesList, summary] = await Promise.all([
+        const [salesList, summaryFromApi] = await Promise.all([
           fetchOrderSalesRows(session.accessToken),
-          fetchTodayPaymentSummary(session.accessToken).catch((err) => {
-            setSummaryLoadError(err instanceof Error ? err.message : "Could not load today payments summary.");
-            return null;
-          }),
+          fetchTodayPaymentSummary(session.accessToken),
         ]);
 
         setSalesRows(salesList);
-        setPaymentSummary(summary);
+        setPaymentSummary(summaryFromApi ?? derivePaymentSummaryFromSalesRows(salesList));
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Failed to load sales.");
       } finally {
@@ -252,12 +251,6 @@ export default function SalesSummaryClient() {
           </Button>
         </div>
       </div>
-
-      {summaryLoadError ? (
-        <div className="rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-300">
-          {summaryLoadError}
-        </div>
-      ) : null}
 
       {error ? (
         <div className="rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">

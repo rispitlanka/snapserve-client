@@ -270,6 +270,8 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       subCategoryId?: string;
       brandId?: string;
       unit: string;
+      alertEnabled?: boolean;
+      minStock?: number;
       expiryDate?: string;
     }) => {
       const session = getScopedAdminSession();

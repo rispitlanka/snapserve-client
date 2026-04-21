@@ -204,6 +204,7 @@ export default function CashierDashboardClient() {
             </div>
           </div>
         </section>
+
       </div>
 
       <Modal

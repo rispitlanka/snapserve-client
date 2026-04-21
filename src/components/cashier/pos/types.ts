@@ -7,9 +7,29 @@ export interface MenuItem {
   category: string;
   price: number;
   imageUrl?: string;
+  variants?: MenuItemVariant[];
+  addons?: MenuItemAddon[];
+}
+
+export interface MenuItemVariant {
+  id: string;
+  name: string;
+  price: number;
+  isDefault?: boolean;
+}
+
+export interface MenuItemAddon {
+  id: string;
+  name: string;
+  price: number;
 }
 
 export interface OrderItem extends MenuItem {
+  lineId: string;
+  menuItemId: string;
+  variantId?: string;
+  variantName?: string;
+  addons?: MenuItemAddon[];
   quantity: number;
 }
 

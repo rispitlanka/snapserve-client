@@ -23,6 +23,29 @@ export type Restaurant = {
   isActive: boolean;
 };
 
+export type RestaurantDetails = {
+  id: string;
+  displayName: string;
+  restaurantType: string;
+  address: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  mobileNumber: string;
+  email: string;
+  website: string;
+  brn: string;
+  businessRegistrationNumber?: string;
+  taxId: string;
+  isActive: boolean;
+  logoUrl?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type Register = {
   id: string;
   restaurantId: string;
@@ -105,11 +128,57 @@ export const REGISTER_OPTIONS = ["Terminal 1", "Terminal 2", "Terminal 3"] as co
 
 export type RegisterOption = (typeof REGISTER_OPTIONS)[number];
 
+export type RestaurantTable = {
+  id: string;
+  restaurantId: string;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** `POST /tables` */
+export type CreateTablePayload = {
+  name: string;
+};
+
+/** `PATCH /tables/{id}` */
+export type UpdateTablePayload = {
+  name?: string;
+  isActive?: boolean;
+};
+
+/** `POST /register` */
+export type CreateRegisterPayload = {
+  name: string;
+};
+
+/** `PATCH /registers/{id}` */
+export type UpdateRegisterPayload = {
+  name?: string;
+  isActive?: boolean;
+};
+
 /** `PATCH /restaurants/{id}` */
 export type UpdateRestaurantPayload = {
-  name: string;
-  mobileNumber: string;
-  isActive: boolean;
+  name?: string;
+  displayName?: string;
+  restaurantType?: string;
+  address?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  mobileNumber?: string;
+  email?: string;
+  website?: string;
+  brn?: string;
+  businessRegistrationNumber?: string;
+  taxId?: string;
+  logoUrl?: string;
+  isActive?: boolean;
 };
 
 /** `POST /users/admins` */

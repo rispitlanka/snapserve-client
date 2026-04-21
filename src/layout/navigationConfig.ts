@@ -132,7 +132,12 @@ export const navItems: NavItem[] = [
   {
     icon: DocsIcon,
     name: "Settings",
-    subItems: [{ name: "System Controls", path: "/settings/system-controls" }],
+    subItems: [
+      { name: "Restaurant Details", path: "/settings/restaurant-details" },
+      { name: "System Controls", path: "/settings/system-controls" },
+      { name: "Registers", path: "/settings/registers" },
+      { name: "Tables", path: "/settings/tables" },
+    ],
     roles: ["admin"],
   },
   {
@@ -157,6 +162,12 @@ export const navItems: NavItem[] = [
       { name: "Sales Summary", path: "/manage-sales" },
       { name: "New Bill", path: "/pos" },
     ],
+    roles: ["cashier"],
+  },
+  {
+    icon: DollarLineIcon,
+    name: "Petty Cash",
+    path: "/manage-petty-cash",
     roles: ["cashier"],
   },
 ];

@@ -1,0 +1,533 @@
+"use client";
+
+import Label from "@/components/form/Label";
+import Input from "@/components/form/input/InputField";
+import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
+import {
+  createPettyCashEntry,
+  deletePettyCashEntry,
+  getPettyCashSummary,
+  listPettyCashEntries,
+  setPettyCashOpeningBalance,
+  updatePettyCashEntry,
+} from "@/lib/petty-cash/api";
+import type {
+  PettyCashEntry,
+  PettyCashReimbursementSource,
+  PettyCashSummary,
+} from "@/lib/petty-cash/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+
+const formatInr = (value: number | null | undefined) => {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+  return `₹${Number(value).toFixed(2)}`;
+};
+
+const toIsoDate = (dateInput: string) => {
+  if (!dateInput) return new Date().toISOString();
+  const d = new Date(`${dateInput}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return new Date().toISOString();
+  return d.toISOString();
+};
+
+const entryAmount = (entry: PettyCashEntry) => {
+  const raw = entry.amount;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string") {
+    const n = Number(raw);
+    if (!Number.isNaN(n)) return n;
+  }
+  return 0;
+};
+
+/** Assumes API stores positive magnitudes; signs reflect petty cash movement. */
+const formatSignedEntryAmount = (entry: PettyCashEntry) => {
+  const n = entryAmount(entry);
+  const t = String(entry.type ?? "").toUpperCase();
+  if (t === "REIMBURSEMENT") return `+₹${n.toFixed(2)}`;
+  if (t === "EXPENSE") return `−₹${n.toFixed(2)}`;
+  return formatInr(n);
+};
+
+const defaultForm = () => ({
+  type: "EXPENSE" as string,
+  date: new Date().toISOString().slice(0, 10),
+  amount: "",
+  receiptNumber: "",
+  payeeName: "",
+  description: "",
+  reimbursementSource: "BANK",
+});
+
+type EntryFormState = ReturnType<typeof defaultForm>;
+
+type PettyCashSectionProps = {
+  accessToken: string;
+  registerId: string | undefined;
+  /** Shown on the parent dashboard card when summary loads. */
+  onRunningBalanceText?: (text: string) => void;
+};
+
+export default function PettyCashSection({
+  accessToken,
+  registerId,
+  onRunningBalanceText,
+}: PettyCashSectionProps) {
+  const [summary, setSummary] = useState<PettyCashSummary | null>(null);
+  const [entries, setEntries] = useState<PettyCashEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [openingAmountInput, setOpeningAmountInput] = useState("");
+  const [isSavingOpening, setIsSavingOpening] = useState(false);
+
+  const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<PettyCashEntry | null>(null);
+  const [entryForm, setEntryForm] = useState<EntryFormState>(() => defaultForm());
+  const [isSavingEntry, setIsSavingEntry] = useState(false);
+
+  const refresh = useCallback(async () => {
+    if (!registerId) return;
+    setIsLoading(true);
+    try {
+      const [sum, list] = await Promise.all([
+        getPettyCashSummary(accessToken, registerId),
+        listPettyCashEntries(accessToken, registerId, "current"),
+      ]);
+      setSummary(sum);
+      setEntries(list);
+      const running = sum?.runningBalance;
+      if (running !== null && running !== undefined && !Number.isNaN(Number(running))) {
+        onRunningBalanceText?.(formatInr(Number(running)));
+      } else {
+        onRunningBalanceText?.("—");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to load petty cash.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [accessToken, registerId, onRunningBalanceText]);
+
+  useEffect(() => {
+    if (!registerId) {
+      setSummary(null);
+      setEntries([]);
+      return;
+    }
+    void refresh();
+  }, [registerId, refresh]);
+
+  const needsOpeningBalance = useMemo(() => {
+    if (!summary) return false;
+    return summary.hasOpeningBalance === false;
+  }, [summary]);
+
+  const openCreateModal = (type: "EXPENSE" | "REIMBURSEMENT" = "EXPENSE") => {
+    if (!registerId) return;
+    setEditingEntry(null);
+    setEntryForm({ ...defaultForm(), type });
+    setIsEntryModalOpen(true);
+  };
+
+  const openEditModal = (entry: PettyCashEntry) => {
+    if (!registerId) return;
+    setEditingEntry(entry);
+    const rawDate = entry.date;
+    let dateStr = new Date().toISOString().slice(0, 10);
+    if (typeof rawDate === "string" && rawDate) {
+      const slice = rawDate.slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(slice)) dateStr = slice;
+    }
+    setEntryForm({
+      type: (entry.type as string) || "EXPENSE",
+      date: dateStr,
+      amount: String(entryAmount(entry) || ""),
+      receiptNumber: (entry.receiptNumber as string) || "",
+      payeeName: (entry.payeeName as string) || "",
+      description: (entry.description as string) || "",
+      reimbursementSource:
+        entry.reimbursementSource === "REGISTER" ? "REGISTER" : "BANK",
+    });
+    setIsEntryModalOpen(true);
+  };
+
+  const closeEntryModal = () => {
+    setIsEntryModalOpen(false);
+    setEditingEntry(null);
+  };
+
+  const handleOpeningSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!registerId) return;
+    const amount = Number(openingAmountInput);
+    if (!Number.isFinite(amount) || amount < 0) {
+      toast.error("Enter a valid opening amount.");
+      return;
+    }
+    setIsSavingOpening(true);
+    try {
+      await setPettyCashOpeningBalance(accessToken, { registerId, amount });
+      toast.success("Opening balance saved.");
+      setOpeningAmountInput("");
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save opening balance.");
+    } finally {
+      setIsSavingOpening(false);
+    }
+  };
+
+  const buildPayload = (): Parameters<typeof createPettyCashEntry>[1] | null => {
+    if (!registerId) return null;
+    const amount = Number(entryForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error("Enter a valid amount greater than zero.");
+      return null;
+    }
+    const isReimbursement = entryForm.type === "REIMBURSEMENT";
+    const reimbursementSource: PettyCashReimbursementSource =
+      isReimbursement && entryForm.reimbursementSource === "REGISTER" ? "REGISTER" : "BANK";
+
+    const reimbursementRegisterId =
+      isReimbursement && reimbursementSource === "REGISTER" ? registerId : "";
+
+    return {
+      registerId,
+      type: entryForm.type,
+      date: toIsoDate(entryForm.date),
+      amount,
+      receiptNumber: entryForm.receiptNumber.trim(),
+      payeeName: entryForm.payeeName.trim(),
+      description: entryForm.description.trim(),
+      reimbursementSource,
+      reimbursementRegisterId,
+    };
+  };
+
+  const handleEntrySave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!registerId) return;
+    const payload = buildPayload();
+    if (!payload) return;
+
+    setIsSavingEntry(true);
+    try {
+      if (editingEntry) {
+        await updatePettyCashEntry(accessToken, editingEntry.id, payload);
+        toast.success("Entry updated.");
+      } else {
+        await createPettyCashEntry(accessToken, payload);
+        toast.success("Entry added.");
+      }
+      closeEntryModal();
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save entry.");
+    } finally {
+      setIsSavingEntry(false);
+    }
+  };
+
+  const handleDelete = async (entry: PettyCashEntry) => {
+    if (!window.confirm("Delete this petty cash entry?")) return;
+    try {
+      await deletePettyCashEntry(accessToken, entry.id);
+      toast.success("Entry deleted.");
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete entry.");
+    }
+  };
+
+  if (!registerId) {
+    return (
+      <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
+        <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">Petty cash</h2>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+          Select a terminal to record petty cash for this session.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">Petty cash</h2>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => void refresh()} disabled={isLoading}>
+              {isLoading ? "Refreshing…" : "Refresh"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => openCreateModal("EXPENSE")}
+              disabled={needsOpeningBalance || isLoading}
+            >
+              Record expense
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => openCreateModal("REIMBURSEMENT")}
+              disabled={needsOpeningBalance || isLoading}
+            >
+              Reimburse
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+            <p className="text-sm text-gray-600 dark:text-gray-400">Opening amount</p>
+            <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+              {formatInr(
+                summary?.openingAmount !== undefined && summary?.openingAmount !== null
+                  ? Number(summary.openingAmount)
+                  : null
+              )}
+            </p>
+          </article>
+          <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+            <p className="text-sm text-gray-600 dark:text-gray-400">Running balance</p>
+            <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+              {formatInr(
+                summary?.runningBalance !== undefined && summary?.runningBalance !== null
+                  ? Number(summary.runningBalance)
+                  : null
+              )}
+            </p>
+          </article>
+          <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+            <p className="text-sm text-gray-600 dark:text-gray-400">Entries (this session)</p>
+            <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{entries.length}</p>
+          </article>
+        </div>
+
+        {needsOpeningBalance ? (
+          <form
+            className="mt-6 space-y-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/20"
+            onSubmit={handleOpeningSubmit}
+          >
+            <div>
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">Starting petty cash (one-time)</h3>
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                How much cash is in the petty drawer at the start. Set once per register; then use expenses and
+                reimbursements for the session.
+              </p>
+            </div>
+            <div className="max-w-xs">
+              <Label htmlFor="petty-opening-amount">Starting amount (₹)</Label>
+              <Input
+                id="petty-opening-amount"
+                type="number"
+                min="0"
+                step={0.01}
+                value={openingAmountInput}
+                onChange={(ev) => setOpeningAmountInput(ev.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+            <Button type="submit" size="sm" disabled={isSavingOpening}>
+              {isSavingOpening ? "Saving…" : "Save opening balance"}
+            </Button>
+          </form>
+        ) : null}
+
+        <div className="mt-8 overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-400">
+                <th className="py-2 pr-4 font-medium">Date</th>
+                <th className="py-2 pr-4 font-medium">Type</th>
+                <th className="py-2 pr-4 font-medium">Amount (petty cash)</th>
+                <th className="py-2 pr-4 font-medium">Payee</th>
+                <th className="py-2 pr-4 font-medium">Description</th>
+                <th className="py-2 pr-4 font-medium text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.length === 0 && !isLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-gray-500 dark:text-gray-400">
+                    No petty cash entries for this session yet.
+                  </td>
+                </tr>
+              ) : null}
+              {entries.map((row) => (
+                <tr key={row.id} className="border-b border-gray-100 dark:border-gray-800">
+                  <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
+                    {typeof row.date === "string" ? row.date.slice(0, 10) : "—"}
+                  </td>
+                  <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">{row.type ?? "—"}</td>
+                  <td className="py-2.5 pr-4 font-medium text-gray-900 dark:text-white">
+                    <span
+                      className={
+                        String(row.type).toUpperCase() === "REIMBURSEMENT"
+                          ? "text-success-600 dark:text-success-400"
+                          : String(row.type).toUpperCase() === "EXPENSE"
+                          ? "text-gray-900 dark:text-white"
+                          : ""
+                      }
+                    >
+                      {formatSignedEntryAmount(row)}
+                    </span>
+                  </td>
+                  <td className="py-2.5 pr-4 text-gray-700 dark:text-gray-300">{(row.payeeName as string) || "—"}</td>
+                  <td className="max-w-[200px] truncate py-2.5 pr-4 text-gray-700 dark:text-gray-300">
+                    {(row.description as string) || "—"}
+                  </td>
+                  <td className="py-2.5 pr-0 text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button type="button" size="sm" variant="outline" onClick={() => openEditModal(row)}>
+                        Edit
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => void handleDelete(row)}>
+                        Delete
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <Modal isOpen={isEntryModalOpen} onClose={closeEntryModal} className="max-w-lg p-4 sm:p-6">
+        <div className="space-y-5">
+          <div>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              {editingEntry
+                ? "Edit entry"
+                : entryForm.type === "REIMBURSEMENT"
+                ? "Reimburse petty cash"
+                : "Record petty expense"}
+            </h3>
+            {!editingEntry ? (
+              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                {entryForm.type === "REIMBURSEMENT"
+                  ? "Record cash you add back into the petty drawer (for example from the bank or register)."
+                  : "Takes cash out of petty cash for this session. Running balance goes down."}
+              </p>
+            ) : null}
+          </div>
+
+          <form className="space-y-4" onSubmit={handleEntrySave}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="petty-type">Entry type</Label>
+                <select
+                  id="petty-type"
+                  className="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800"
+                  value={entryForm.type}
+                  onChange={(ev) => setEntryForm((p) => ({ ...p, type: ev.target.value }))}
+                >
+                  <option value="EXPENSE">Expense (reduces petty cash)</option>
+                  <option value="REIMBURSEMENT">Reimbursement (adds back)</option>
+                </select>
+              </div>
+              <div>
+                <Label htmlFor="petty-date">Date</Label>
+                <Input
+                  id="petty-date"
+                  type="date"
+                  value={entryForm.date}
+                  onChange={(ev) => setEntryForm((p) => ({ ...p, date: ev.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="petty-amount">
+                {entryForm.type === "REIMBURSEMENT" ? "Amount to add back (₹)" : "Amount spent (₹)"}
+              </Label>
+              <Input
+                id="petty-amount"
+                type="number"
+                min="0.01"
+                step={0.01}
+                value={entryForm.amount}
+                onChange={(ev) => setEntryForm((p) => ({ ...p, amount: ev.target.value }))}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="petty-receipt">Receipt number (optional)</Label>
+                <Input
+                  id="petty-receipt"
+                  type="text"
+                  value={entryForm.receiptNumber}
+                  onChange={(ev) => setEntryForm((p) => ({ ...p, receiptNumber: ev.target.value }))}
+                  placeholder="If you have one"
+                />
+              </div>
+              <div>
+                <Label htmlFor="petty-payee">Payee name (optional)</Label>
+                <Input
+                  id="petty-payee"
+                  type="text"
+                  value={entryForm.payeeName}
+                  onChange={(ev) => setEntryForm((p) => ({ ...p, payeeName: ev.target.value }))}
+                  placeholder="Who was paid, if known"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="petty-desc">Description (optional)</Label>
+              <Input
+                id="petty-desc"
+                type="text"
+                value={entryForm.description}
+                onChange={(ev) => setEntryForm((p) => ({ ...p, description: ev.target.value }))}
+                placeholder={
+                  entryForm.type === "REIMBURSEMENT"
+                    ? "e.g. Bank top-up"
+                    : "e.g. Stationery, taxi"
+                }
+              />
+            </div>
+
+            {entryForm.type === "REIMBURSEMENT" ? (
+              <div>
+                <Label htmlFor="petty-reim-src">Top-up source</Label>
+                <select
+                  id="petty-reim-src"
+                  className="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800"
+                  value={entryForm.reimbursementSource}
+                  onChange={(ev) => setEntryForm((p) => ({ ...p, reimbursementSource: ev.target.value }))}
+                >
+                  <option value="BANK">Bank</option>
+                  <option value="REGISTER">Register (this terminal)</option>
+                </select>
+                <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  Where the top-up came from. Register uses this terminal.
+                </p>
+              </div>
+            ) : null}
+
+            <div className="flex justify-end gap-3 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={closeEntryModal}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={isSavingEntry}>
+                {isSavingEntry
+                  ? "Saving…"
+                  : editingEntry
+                  ? "Save changes"
+                  : entryForm.type === "REIMBURSEMENT"
+                  ? "Save reimbursement"
+                  : "Save expense"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </Modal>
+    </>
+  );
+}
