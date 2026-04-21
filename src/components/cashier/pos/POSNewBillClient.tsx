@@ -6,7 +6,8 @@ import Button from "@/components/ui/button/Button";
 import Input from "@/components/form/input/InputField";
 import { Modal } from "@/components/ui/modal";
 import { useSidebar } from "@/context/SidebarContext";
-import { getAuthSession, listTables, parseAuthSession, saveAuthSession, selectRegister, type RestaurantTable } from "@/lib/auth";
+import { getAuthSession, listStaff, listTables, parseAuthSession, saveAuthSession, selectRegister, type RestaurantTable, type Staff } from "@/lib/auth";
+import { listCustomers } from "@/lib/customers";
 import { listMenuItems } from "@/lib/menu";
 import { createSaleOrder } from "@/lib/sales/api";
 import AppSidebar from "@/layout/AppSidebar";
@@ -16,8 +17,17 @@ type OrderType = "DINEIN" | "TAKEAWAY" | "DELIVERY";
 type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "CREDIT";
 type TableStatus = "AVAILABLE" | "OCCUPIED" | "INACTIVE";
 type PosTable = { id: string; name: string; status: TableStatus };
-
-const WAITERS = ["Waiter A", "Waiter B", "Waiter C"];
+type ActiveDraftOrder = {
+  id: string;
+  label: string;
+  orderType: OrderType;
+  selectedTable: string;
+  selectedWaiter: string;
+  selectedCustomer: CustomerChoice | null;
+  orderItems: OrderItem[];
+  discountPercent: number;
+  discountInput: string;
+};
 
 const orderTypeLabel: Record<OrderType, string> = {
   DINEIN: "Dine-In",
@@ -43,13 +53,6 @@ const tableStatusClass: Record<TableStatus, string> = {
   OCCUPIED: "border-error-500/70 bg-error-500/10 text-error-500",
   INACTIVE: "border-gray-500/60 bg-gray-500/10 text-gray-500",
 };
-
-const MOCK_CUSTOMERS: CustomerChoice[] = [
-  { id: "c-1", name: "Rahul Sharma", mobileNumber: "+91 9876543210" },
-  { id: "c-2", name: "Priya Patel", mobileNumber: "+91 8765432109" },
-  { id: "c-3", name: "Amit Kumar", mobileNumber: "+91 7654321098" },
-  { id: "c-4", name: "Sneha Iyer", mobileNumber: "+91 7543210987" },
-];
 
 const SERVICE_CHARGE_PERCENT = 5;
 const VAT_PERCENT = 5;
@@ -108,7 +111,14 @@ const normalizeVariants = (row: Record<string, unknown>): MenuItemVariant[] => {
     .filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null && !Array.isArray(entry))
     .map((entry, index) => {
       const id = textField(entry, ["id", "variantId", "varientId"]) || `variant-${index + 1}`;
-      const name = textField(entry, ["name", "variantName", "varientName"]) || `Variant ${index + 1}`;
+      const nestedVariant =
+        entry.variant && typeof entry.variant === "object" && !Array.isArray(entry.variant)
+          ? (entry.variant as Record<string, unknown>)
+          : null;
+      const name =
+        textField(entry, ["name", "variantName", "varientName"]) ||
+        (nestedVariant ? textField(nestedVariant, ["name", "variantName", "varientName"]) : "") ||
+        id;
       const price = numberField(entry, ["varientPrice", "variantPrice", "price", "sellingPrice"]);
       const isDefault = boolField(entry, ["isDefault", "default", "is_default"], false);
       return { id, name, price, isDefault };
@@ -120,11 +130,22 @@ const normalizeAddons = (row: Record<string, unknown>): MenuItemAddon[] => {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null && !Array.isArray(entry))
-    .map((entry, index) => ({
-      id: textField(entry, ["id", "addonId"]) || `addon-${index + 1}`,
-      name: textField(entry, ["name", "addonName"]) || `Addon ${index + 1}`,
-      price: numberField(entry, ["addonsPrice", "addonPrice", "price", "sellingPrice"]),
-    }));
+    .map((entry, index) => {
+      const id = textField(entry, ["id", "addonId"]) || `addon-${index + 1}`;
+      const nestedAddon =
+        entry.addon && typeof entry.addon === "object" && !Array.isArray(entry.addon)
+          ? (entry.addon as Record<string, unknown>)
+          : null;
+      const name =
+        textField(entry, ["name", "addonName"]) ||
+        (nestedAddon ? textField(nestedAddon, ["name", "addonName"]) : "") ||
+        id;
+      return {
+        id,
+        name,
+        price: numberField(entry, ["addonsPrice", "addonPrice", "price", "sellingPrice"]),
+      };
+    });
 };
 
 const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] => {
@@ -160,6 +181,19 @@ const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] => {
     });
 };
 
+const normalizePosCustomers = (rawRows: unknown[]): CustomerChoice[] =>
+  rawRows
+    .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null && !Array.isArray(row))
+    .map((row, idx) => {
+      const id = textField(row, ["id", "_id", "customerId", "customer_id"]) || `customer-${idx + 1}`;
+      const name =
+        textField(row, ["name", "customerName", "displayName"]) ||
+        textField(row, ["mobileNumber", "phone", "contactNumber"]) ||
+        "Unnamed Customer";
+      const mobileNumber = textField(row, ["mobileNumber", "phone", "contactNumber", "mobile"]) || "No mobile";
+      return { id, name, mobileNumber };
+    });
+
 const getSessionUserId = (): string => {
   const session = getAuthSession() as unknown;
   if (!session || typeof session !== "object") return "";
@@ -179,11 +213,25 @@ const mapRestaurantTables = (restaurantTables: RestaurantTable[]): PosTable[] =>
     status: table.isActive ? "AVAILABLE" : "INACTIVE",
   }));
 
+const normalizePosWaiters = (staffRows: Staff[], restaurantId: string): string[] => {
+  const scopedRestaurantId = restaurantId.trim().toLowerCase();
+  const waiters = staffRows
+    .filter((staff) => {
+      const role = staff.role.trim().toUpperCase();
+      const rowRestaurantId = staff.restaurantId.trim().toLowerCase();
+      return role === "WAITER" && staff.isActive && rowRestaurantId === scopedRestaurantId;
+    })
+    .map((staff) => staff.name.trim())
+    .filter((name): name is string => Boolean(name));
+
+  return Array.from(new Set(waiters));
+};
+
 export default function POSNewBillClient() {
   const { isMobileOpen, toggleMobileSidebar, closeMobileSidebar } = useSidebar();
   const [businessId, setBusinessId] = useState("RESTAURANT");
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [customers] = useState<CustomerChoice[]>(MOCK_CUSTOMERS);
+  const [customers, setCustomers] = useState<CustomerChoice[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [orderType, setOrderType] = useState<OrderType>("DINEIN");
   const [selectedTable, setSelectedTable] = useState("");
@@ -196,6 +244,7 @@ export default function POSNewBillClient() {
   const [customerSearch, setCustomerSearch] = useState("");
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isTableModalOpen, setIsTableModalOpen] = useState(false);
+  const [isOrdersModalOpen, setIsOrdersModalOpen] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isItemOptionsModalOpen, setIsItemOptionsModalOpen] = useState(false);
@@ -206,9 +255,27 @@ export default function POSNewBillClient() {
   const [isItemsLoading, setIsItemsLoading] = useState(false);
   const [itemsError, setItemsError] = useState("");
   const [tables, setTables] = useState<PosTable[]>([]);
+  const [waiters, setWaiters] = useState<string[]>([]);
   const [isTablesLoading, setIsTablesLoading] = useState(false);
   const [tablesError, setTablesError] = useState("");
+  const [isCustomersLoading, setIsCustomersLoading] = useState(false);
+  const [customersError, setCustomersError] = useState("");
+  const [waitersError, setWaitersError] = useState("");
   const [sessionRegisterName, setSessionRegisterName] = useState("");
+  const [activeOrders, setActiveOrders] = useState<ActiveDraftOrder[]>([
+    {
+      id: "draft-1",
+      label: "Order 1",
+      orderType: "DINEIN",
+      selectedTable: "",
+      selectedWaiter: "",
+      selectedCustomer: null,
+      orderItems: [],
+      discountPercent: 0,
+      discountInput: "",
+    },
+  ]);
+  const [activeOrderId, setActiveOrderId] = useState("draft-1");
 
   useEffect(() => {
     const loadItems = async () => {
@@ -239,6 +306,26 @@ export default function POSNewBillClient() {
         setTablesError(error instanceof Error ? error.message : "Failed to load tables.");
       } finally {
         setIsTablesLoading(false);
+      }
+
+      setIsCustomersLoading(true);
+      setCustomersError("");
+      try {
+        const customerRows = await listCustomers(session.accessToken);
+        setCustomers(normalizePosCustomers(customerRows as unknown[]));
+      } catch (error) {
+        setCustomersError(error instanceof Error ? error.message : "Failed to load customers.");
+      } finally {
+        setIsCustomersLoading(false);
+      }
+
+      try {
+        setWaitersError("");
+        const staffRows = await listStaff(session.accessToken, session.user.restaurantId);
+        setWaiters(normalizePosWaiters(staffRows, session.user.restaurantId));
+      } catch (error) {
+        setWaiters([]);
+        setWaitersError(error instanceof Error ? error.message : "Failed to load waiters.");
       }
     };
 
@@ -275,6 +362,14 @@ export default function POSNewBillClient() {
 
     return "";
   }, [selectedTable, tables]);
+  const activeOrder = useMemo(
+    () => activeOrders.find((order) => order.id === activeOrderId) ?? null,
+    [activeOrders, activeOrderId]
+  );
+  const nonDineInOrders = useMemo(
+    () => activeOrders.filter((order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY"),
+    [activeOrders]
+  );
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -290,6 +385,20 @@ export default function POSNewBillClient() {
     if (!q) return customers;
     return customers.filter((c) => `${c.name} ${c.mobileNumber}`.toLowerCase().includes(q));
   }, [customerSearch, customers]);
+  const occupiedDineInTableIds = useMemo(
+    () =>
+      new Set(
+        activeOrders
+          .filter(
+            (order) =>
+              order.orderType === "DINEIN" &&
+              order.selectedTable &&
+              order.orderItems.length > 0
+          )
+          .map((order) => order.selectedTable)
+      ),
+    [activeOrders]
+  );
 
   const subtotal = useMemo(() => orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0), [orderItems]);
   const discountAmount = useMemo(() => (subtotal * discountPercent) / 100, [subtotal, discountPercent]);
@@ -364,6 +473,10 @@ export default function POSNewBillClient() {
     const chosenVariant = getSelectedVariant(selectedMenuItem, selectedVariantId);
     const chosenAddons = (selectedMenuItem.addons ?? []).filter((addon) => selectedAddonIds.includes(addon.id));
     addToOrder(selectedMenuItem, chosenVariant, chosenAddons);
+    closeItemOptionsModal();
+  };
+
+  const closeItemOptionsModal = () => {
     setIsItemOptionsModalOpen(false);
     setSelectedMenuItem(null);
     setSelectedVariantId("");
@@ -382,6 +495,103 @@ export default function POSNewBillClient() {
     setDiscountPercent(0);
     setDiscountInput("");
     setSelectedCustomer(null);
+  };
+
+  const createFreshDraft = (label: string): ActiveDraftOrder => ({
+    id: `draft-${Date.now()}`,
+    label,
+    orderType: "DINEIN",
+    selectedTable: "",
+    selectedWaiter: "",
+    selectedCustomer: null,
+    orderItems: [],
+    discountPercent: 0,
+    discountInput: "",
+  });
+
+  const saveCurrentAsDraftAndClear = () => {
+    if (orderItems.length === 0) {
+      toast.error("Add items before submitting draft.");
+      return;
+    }
+    if (orderType === "DINEIN" && !selectedTable) {
+      toast.error("Select a table before submitting dine-in draft.");
+      return;
+    }
+
+    const label =
+      orderType === "DINEIN" && selectedTableName
+        ? `Table ${selectedTableName}`
+        : `Order ${activeOrders.length}`;
+
+    setActiveOrders((prev) =>
+      prev.map((order) =>
+        order.id === activeOrderId
+          ? {
+              ...order,
+              label,
+              orderType,
+              selectedTable,
+              selectedWaiter,
+              selectedCustomer,
+              orderItems,
+              discountPercent,
+              discountInput,
+            }
+          : order
+      )
+    );
+
+    const freshDraft = createFreshDraft(`Order ${activeOrders.length + 1}`);
+    setActiveOrders((prev) => [...prev, freshDraft]);
+    loadDraftOrder(freshDraft);
+    setActiveOrderId(freshDraft.id);
+    toast.success("Draft submitted. POS is ready for next order.");
+  };
+
+  useEffect(() => {
+    setActiveOrders((prev) =>
+      prev.map((order) =>
+        order.id === activeOrderId
+          ? {
+              ...order,
+              orderType,
+              selectedTable,
+              selectedWaiter,
+              selectedCustomer,
+              orderItems,
+              discountPercent,
+              discountInput,
+            }
+          : order
+      )
+    );
+  }, [
+    activeOrderId,
+    orderType,
+    selectedTable,
+    selectedWaiter,
+    selectedCustomer,
+    orderItems,
+    discountPercent,
+    discountInput,
+  ]);
+
+  const loadDraftOrder = (draft: ActiveDraftOrder) => {
+    setOrderType(draft.orderType);
+    setSelectedTable(draft.selectedTable);
+    setSelectedWaiter(draft.selectedWaiter);
+    setSelectedCustomer(draft.selectedCustomer);
+    setOrderItems(draft.orderItems);
+    setDiscountPercent(draft.discountPercent);
+    setDiscountInput(draft.discountInput);
+  };
+
+  const switchDraftOrder = (draftId: string) => {
+    const target = activeOrders.find((order) => order.id === draftId);
+    if (!target) return;
+    loadDraftOrder(target);
+    setActiveOrderId(target.id);
   };
 
   const applyDiscount = () => {
@@ -527,9 +737,18 @@ export default function POSNewBillClient() {
       toast.success(`Order placed via ${method.replace("_", " ")}.`);
       const updatedSession = getAuthSession();
       if (updatedSession?.user?.register) setSessionRegisterName(updatedSession.user.register);
-      clearOrder();
-      setSelectedTable("");
-      setSelectedWaiter("");
+      const remainingDrafts = activeOrders.filter((order) => order.id !== activeOrderId);
+      if (remainingDrafts.length > 0) {
+        const nextDraft = remainingDrafts[0];
+        setActiveOrders(remainingDrafts);
+        loadDraftOrder(nextDraft);
+        setActiveOrderId(nextDraft.id);
+      } else {
+        const freshDraft = createFreshDraft("Order 1");
+        setActiveOrders([freshDraft]);
+        loadDraftOrder(freshDraft);
+        setActiveOrderId(freshDraft.id);
+      }
       setIsPaymentModalOpen(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to create bill.");
@@ -537,6 +756,14 @@ export default function POSNewBillClient() {
       setIsSubmitting(false);
     }
   };
+
+  const selectedVariant = selectedMenuItem ? getSelectedVariant(selectedMenuItem, selectedVariantId) : null;
+  const selectedAddons = selectedMenuItem
+    ? (selectedMenuItem.addons ?? []).filter((addon) => selectedAddonIds.includes(addon.id))
+    : [];
+  const baseItemPrice = selectedVariant?.price ?? selectedMenuItem?.price ?? 0;
+  const selectedAddonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.price, 0);
+  const customizedItemPrice = baseItemPrice + selectedAddonsTotal;
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -587,13 +814,16 @@ export default function POSNewBillClient() {
                 className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
               >
                 <option value="">Waiter</option>
-                {WAITERS.map((waiter) => (
+                {waiters.map((waiter) => (
                   <option key={waiter} value={waiter}>
                     {waiter}
                   </option>
                 ))}
               </select>
             </div>
+            {waitersError ? (
+              <p className="text-xs text-error-500 dark:text-error-400">{waitersError}</p>
+            ) : null}
             <div className="flex items-center gap-2 md:pl-2">
               <button
                 type="button"
@@ -601,7 +831,6 @@ export default function POSNewBillClient() {
                 className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
               >
                 Tables
-                <span className="rounded-full bg-success-500/15 px-1.5 text-[10px] text-success-500">{tables.length}</span>
               </button>
               <button
                 type="button"
@@ -609,15 +838,13 @@ export default function POSNewBillClient() {
                 className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
               >
                 Customers
-                <span className="rounded-full bg-brand-500/15 px-1.5 text-[10px] text-brand-500">{customers.length}</span>
               </button>
               <button
                 type="button"
-                disabled
-                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-400 dark:border-gray-700 dark:bg-gray-900"
+                onClick={() => setIsOrdersModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
               >
                 Orders
-                <span className="rounded-full bg-error-500/15 px-1.5 text-[10px] text-error-500">3</span>
               </button>
             </div>
           </div>
@@ -658,9 +885,6 @@ export default function POSNewBillClient() {
                 placeholder="Search menu items..."
                 className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
               />
-              <Button size="sm" variant="outline" className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300" onClick={() => setIsCustomerModalOpen(true)}>
-                {selectedCustomer ? selectedCustomer.name : "Customers"}
-              </Button>
             </div>
             {itemsError ? (
               <div className="mb-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
@@ -701,7 +925,7 @@ export default function POSNewBillClient() {
 
           <section className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-base font-semibold">Current Order</h2>
+              <h2 className="text-base font-semibold">Current Order {activeOrder ? `- ${activeOrder.label}` : ""}</h2>
               <span className="rounded-full bg-brand-500/15 px-2 py-1 text-xs text-brand-500">{orderItems.length} items</span>
             </div>
 
@@ -780,7 +1004,10 @@ export default function POSNewBillClient() {
                 No register assigned. Select a terminal from the Cashier Dashboard before placing {orderType === "TAKEAWAY" ? "take-away" : "delivery"} orders.
               </div>
             ) : null}
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <Button variant="outline" onClick={saveCurrentAsDraftAndClear} disabled={orderItems.length === 0 || isSubmitting}>
+                Submit
+              </Button>
               <Button variant="outline" className="border-error-500/40 bg-error-500/10 text-error-500" onClick={clearOrder} disabled={orderItems.length === 0 || isSubmitting}>
                 Clear Order
               </Button>
@@ -794,6 +1021,11 @@ export default function POSNewBillClient() {
 
       <Modal isOpen={isCustomerModalOpen} onClose={() => setIsCustomerModalOpen(false)} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Customers</h3>
+        {customersError ? (
+          <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+            {customersError}
+          </div>
+        ) : null}
         <div className="mt-3 flex gap-2">
           <Input
             id="customer-search"
@@ -808,6 +1040,16 @@ export default function POSNewBillClient() {
           </Button>
         </div>
         <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
+          {isCustomersLoading ? (
+            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              Loading customers...
+            </div>
+          ) : null}
+          {!isCustomersLoading && filteredCustomers.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              No customers found.
+            </div>
+          ) : null}
           {filteredCustomers.map((customer) => (
             <button
               key={customer.id}
@@ -843,23 +1085,83 @@ export default function POSNewBillClient() {
               No tables available.
             </div>
           ) : null}
-          {tables.map((table) => (
-            <button
-              key={table.id}
-              type="button"
-              className={`rounded-xl border p-3 text-left ${tableStatusClass[table.status]} ${
-                selectedTable === table.id ? "ring-2 ring-brand-400/70" : ""
-              }`}
-              disabled={table.status !== "AVAILABLE"}
-              onClick={() => {
-                setSelectedTable(table.id);
-                setIsTableModalOpen(false);
-              }}
-            >
-              <p className="font-semibold">{table.name}</p>
-              <p className="mt-2 text-xs">{table.status}</p>
-            </button>
-          ))}
+          {tables.map((table) => {
+            const computedStatus: TableStatus =
+              table.status === "INACTIVE"
+                ? "INACTIVE"
+                : occupiedDineInTableIds.has(table.id)
+                ? "OCCUPIED"
+                : "AVAILABLE";
+            return (
+              <button
+                key={table.id}
+                type="button"
+                className={`rounded-xl border p-3 text-left ${tableStatusClass[computedStatus]} ${
+                  selectedTable === table.id ? "ring-2 ring-brand-400/70" : ""
+                }`}
+                disabled={computedStatus === "INACTIVE"}
+                onClick={() => {
+                  const existingDraft = activeOrders.find(
+                    (order) =>
+                      order.orderType === "DINEIN" &&
+                      order.selectedTable === table.id &&
+                      order.orderItems.length > 0
+                  );
+                  if (existingDraft) {
+                    switchDraftOrder(existingDraft.id);
+                    toast.success(`Resumed ${existingDraft.label}.`);
+                  } else {
+                    setSelectedTable(table.id);
+                  }
+                  setIsTableModalOpen(false);
+                }}
+              >
+                <p className="font-semibold">{table.name}</p>
+                <p className="mt-2 text-xs">{computedStatus}</p>
+              </button>
+            );
+          })}
+        </div>
+      </Modal>
+
+      <Modal isOpen={isOrdersModalOpen} onClose={() => setIsOrdersModalOpen(false)} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Delivery & Take-Away Orders</h3>
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          Dine-in orders are managed from Tables. Select an order below to resume.
+        </p>
+        <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
+          {nonDineInOrders.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              No active delivery or take-away orders.
+            </div>
+          ) : (
+            nonDineInOrders.map((draft) => (
+              <button
+                key={draft.id}
+                type="button"
+                onClick={() => {
+                  switchDraftOrder(draft.id);
+                  setIsOrdersModalOpen(false);
+                }}
+                className={`w-full rounded-lg border px-3 py-2.5 text-left ${
+                  draft.id === activeOrderId
+                    ? "border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15"
+                    : "border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{draft.label}</p>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">{draft.orderItems.length} items</span>
+                </div>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  {draft.orderType === "DINEIN"
+                    ? `Table: ${tables.find((table) => table.id === draft.selectedTable)?.name || "Not selected"}`
+                    : draft.orderType}
+                  {draft.selectedCustomer ? ` | Customer: ${draft.selectedCustomer.name}` : ""}
+                </p>
+              </button>
+            ))
+          )}
         </div>
       </Modal>
 
@@ -912,32 +1214,32 @@ export default function POSNewBillClient() {
 
       <Modal
         isOpen={isItemOptionsModalOpen}
-        onClose={() => setIsItemOptionsModalOpen(false)}
-        className="mx-4 max-w-xl p-5 dark:bg-gray-900"
+        onClose={closeItemOptionsModal}
+        className="mx-4 max-w-3xl p-5 dark:bg-gray-900"
       >
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
           Customize {selectedMenuItem?.name ?? "item"}
         </h3>
-        <div className="mt-4 space-y-4">
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Choose variant and add-ons in this single popup.</p>
+        <div className="mt-4 space-y-5">
           {(selectedMenuItem?.variants?.length ?? 0) > 0 ? (
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                 Variant
               </p>
-              <div className="space-y-2">
+              <div className="grid max-h-48 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
                 {(selectedMenuItem?.variants ?? []).map((variant) => (
                   <button
                     key={variant.id}
                     type="button"
                     onClick={() => setSelectedVariantId(variant.id)}
-                    className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-sm ${
+                    className={`flex h-12 w-full items-center rounded-xl border px-3 text-left text-sm transition ${
                       selectedVariantId === variant.id
-                        ? "border-brand-400 bg-brand-50 text-brand-700 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
-                        : "border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                        ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                        : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-brand-500/40"
                     }`}
                   >
-                    <span>{variant.name}</span>
-                    <span>₹{variant.price.toFixed(2)}</span>
+                    <span className="line-clamp-1 font-medium">{variant.name}</span>
                   </button>
                 ))}
               </div>
@@ -949,7 +1251,7 @@ export default function POSNewBillClient() {
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                 Add-ons
               </p>
-              <div className="space-y-2">
+              <div className="grid max-h-48 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
                 {(selectedMenuItem?.addons ?? []).map((addon) => {
                   const checked = selectedAddonIds.includes(addon.id);
                   return (
@@ -957,14 +1259,13 @@ export default function POSNewBillClient() {
                       key={addon.id}
                       type="button"
                       onClick={() => toggleAddonSelection(addon.id)}
-                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-sm ${
+                      className={`flex h-12 w-full items-center rounded-xl border px-3 text-left text-sm transition ${
                         checked
-                          ? "border-brand-400 bg-brand-50 text-brand-700 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
-                          : "border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                          ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                          : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-brand-500/40"
                       }`}
                     >
-                      <span>{addon.name}</span>
-                      <span>+₹{addon.price.toFixed(2)}</span>
+                      <span className="line-clamp-1 font-medium">{addon.name}</span>
                     </button>
                   );
                 })}
@@ -972,8 +1273,23 @@ export default function POSNewBillClient() {
             </div>
           ) : null}
 
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+            <div className="flex justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Base Price</span>
+              <span>₹{baseItemPrice.toFixed(2)}</span>
+            </div>
+            <div className="mt-1 flex justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Add-ons</span>
+              <span>₹{selectedAddonsTotal.toFixed(2)}</span>
+            </div>
+            <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-base font-semibold dark:border-gray-700">
+              <span>Item Total</span>
+              <span className="text-brand-600 dark:text-brand-400">₹{customizedItemPrice.toFixed(2)}</span>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => setIsItemOptionsModalOpen(false)}>
+            <Button type="button" size="sm" variant="outline" onClick={closeItemOptionsModal}>
               Cancel
             </Button>
             <Button type="button" size="sm" onClick={confirmItemOptions}>

@@ -133,6 +133,7 @@ export const navItems: NavItem[] = [
     icon: DocsIcon,
     name: "Settings",
     subItems: [
+      { name: "Restaurant Details", path: "/settings/restaurant-details" },
       { name: "System Controls", path: "/settings/system-controls" },
       { name: "Registers", path: "/settings/registers" },
       { name: "Tables", path: "/settings/tables" },

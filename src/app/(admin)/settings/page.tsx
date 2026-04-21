@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function SettingsPage() {
-  redirect("/settings/system-controls");
+  redirect("/settings/restaurant-details");
 }

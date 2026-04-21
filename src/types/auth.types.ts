@@ -23,6 +23,29 @@ export type Restaurant = {
   isActive: boolean;
 };
 
+export type RestaurantDetails = {
+  id: string;
+  displayName: string;
+  restaurantType: string;
+  address: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  mobileNumber: string;
+  email: string;
+  website: string;
+  brn: string;
+  businessRegistrationNumber?: string;
+  taxId: string;
+  isActive: boolean;
+  logoUrl?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type Register = {
   id: string;
   restaurantId: string;
@@ -138,9 +161,24 @@ export type UpdateRegisterPayload = {
 
 /** `PATCH /restaurants/{id}` */
 export type UpdateRestaurantPayload = {
-  name: string;
-  mobileNumber: string;
-  isActive: boolean;
+  name?: string;
+  displayName?: string;
+  restaurantType?: string;
+  address?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  mobileNumber?: string;
+  email?: string;
+  website?: string;
+  brn?: string;
+  businessRegistrationNumber?: string;
+  taxId?: string;
+  logoUrl?: string;
+  isActive?: boolean;
 };
 
 /** `POST /users/admins` */
