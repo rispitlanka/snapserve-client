@@ -1,0 +1,166 @@
+import type { Register } from "@/lib/auth";
+import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant, OrderItem } from "../types";
+
+export type OrderType = "DINEIN" | "TAKEAWAY" | "DELIVERY";
+export type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "CREDIT";
+export type TableStatus = "AVAILABLE" | "OCCUPIED" | "INACTIVE";
+
+export type PosTable = { id: string; name: string; status: TableStatus };
+export type WaiterOption = { id: string; name: string };
+
+export type ActiveDraftOrder = {
+  id: string;
+  label: string;
+  orderType: OrderType;
+  selectedTable: string;
+  selectedWaiterId: string;
+  selectedCustomer: CustomerChoice | null;
+  orderItems: OrderItem[];
+  discountPercent: number;
+  discountInput: string;
+};
+
+export type POSState = {
+  businessId: string;
+  menuItems: MenuItem[];
+  customers: CustomerChoice[];
+  selectedCategory: string;
+  orderType: OrderType;
+  selectedTable: string;
+  selectedWaiterId: string;
+  selectedCustomer: CustomerChoice | null;
+  orderItems: OrderItem[];
+  discountPercent: number;
+  discountInput: string;
+  searchQuery: string;
+  customerSearch: string;
+  isCustomerModalOpen: boolean;
+  isTableModalOpen: boolean;
+  isOrdersModalOpen: boolean;
+  isDiscountModalOpen: boolean;
+  isPaymentModalOpen: boolean;
+  isItemOptionsModalOpen: boolean;
+  selectedMenuItem: MenuItem | null;
+  selectedVariantId: string;
+  selectedAddonIds: string[];
+  isSubmitting: boolean;
+  isItemsLoading: boolean;
+  itemsError: string;
+  tables: PosTable[];
+  waiters: WaiterOption[];
+  isTablesLoading: boolean;
+  tablesError: string;
+  isCustomersLoading: boolean;
+  customersError: string;
+  waitersError: string;
+  sessionRegisterName: string;
+  sessionRegisterId: string;
+  registerCatalog: Register[];
+  isHydrated: boolean;
+  activeOrders: ActiveDraftOrder[];
+  activeOrderId: string;
+};
+
+export const ORDER_TYPE_TO_API = {
+  DINEIN: "DINEIN",
+  TAKEAWAY: "TAKE_AWAY",
+  DELIVERY: "TAKE_AWAY",
+} as const satisfies Record<OrderType, string>;
+
+export const PAYMENT_METHOD_TO_API = {
+  CASH: "CASH",
+  CARD: "CARD",
+  BANK_TRANSFER: "BANK",
+  CREDIT: "CASH",
+} as const satisfies Record<PaymentMethod, string>;
+
+export const orderTypeLabel: Record<OrderType, string> = {
+  DINEIN: "Dine-In",
+  TAKEAWAY: "Take-Away",
+  DELIVERY: "Delivery",
+};
+
+export const tableStatusClass: Record<TableStatus, string> = {
+  AVAILABLE: "border-success-500/70 bg-success-500/10 text-success-500",
+  OCCUPIED: "border-error-500/70 bg-error-500/10 text-error-500",
+  INACTIVE: "border-gray-500/60 bg-gray-500/10 text-gray-500",
+};
+
+export const SERVICE_CHARGE_PERCENT = 5;
+export const VAT_PERCENT = 5;
+
+export const createInitialDraft = (): ActiveDraftOrder => ({
+  id: "draft-1",
+  label: "Order 1",
+  orderType: "DINEIN",
+  selectedTable: "",
+  selectedWaiterId: "",
+  selectedCustomer: null,
+  orderItems: [],
+  discountPercent: 0,
+  discountInput: "",
+});
+
+export const initialPOSState: POSState = {
+  businessId: "RESTAURANT",
+  menuItems: [],
+  customers: [],
+  selectedCategory: "All",
+  orderType: "DINEIN",
+  selectedTable: "",
+  selectedWaiterId: "",
+  selectedCustomer: null,
+  orderItems: [],
+  discountPercent: 0,
+  discountInput: "",
+  searchQuery: "",
+  customerSearch: "",
+  isCustomerModalOpen: false,
+  isTableModalOpen: false,
+  isOrdersModalOpen: false,
+  isDiscountModalOpen: false,
+  isPaymentModalOpen: false,
+  isItemOptionsModalOpen: false,
+  selectedMenuItem: null,
+  selectedVariantId: "",
+  selectedAddonIds: [],
+  isSubmitting: false,
+  isItemsLoading: false,
+  itemsError: "",
+  tables: [],
+  waiters: [],
+  isTablesLoading: false,
+  tablesError: "",
+  isCustomersLoading: false,
+  customersError: "",
+  waitersError: "",
+  sessionRegisterName: "",
+  sessionRegisterId: "",
+  registerCatalog: [],
+  isHydrated: false,
+  activeOrders: [createInitialDraft()],
+  activeOrderId: "draft-1",
+};
+
+export type POSDerived = {
+  categories: string[];
+  selectedTableName: string;
+  resolvedRegisterId: string;
+  registerDisplayLabel: string;
+  activeOrder: ActiveDraftOrder | null;
+  nonDineInOrders: ActiveDraftOrder[];
+  filteredItems: MenuItem[];
+  filteredCustomers: CustomerChoice[];
+  occupiedDineInTableIds: Set<string>;
+  subtotal: number;
+  discountAmount: number;
+  taxable: number;
+  vatAmount: number;
+  serviceChargeAmount: number;
+  total: number;
+  selectedVariant: MenuItemVariant | null;
+  selectedAddons: MenuItemAddon[];
+  baseItemPrice: number;
+  selectedAddonsTotal: number;
+  customizedItemPrice: number;
+};

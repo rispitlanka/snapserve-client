@@ -1,0 +1,109 @@
+import type { MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
+import {
+  SERVICE_CHARGE_PERCENT,
+  VAT_PERCENT,
+  type POSDerived,
+  type POSState,
+} from "./pos.types";
+
+export const getSelectedVariant = (item: MenuItem, variantId?: string): MenuItemVariant | null => {
+  const variants = item.variants ?? [];
+  if (!variants.length) return null;
+  if (variantId) {
+    const byId = variants.find((variant) => variant.id === variantId);
+    if (byId) return byId;
+  }
+  return variants.find((variant) => variant.isDefault) ?? variants[0];
+};
+
+export const derivePOSState = (state: POSState): POSDerived => {
+  const categories = ["All", ...Array.from(new Set(state.menuItems.map((item) => item.category)))];
+  const selectedTableName = state.tables.find((table) => table.id === state.selectedTable)?.name ?? "";
+
+  const resolvedRegisterId = (() => {
+    const directRegisterId = state.sessionRegisterId.trim();
+    if (directRegisterId) return directRegisterId;
+
+    const registerName = state.sessionRegisterName.trim();
+    if (registerName) {
+      const byTable = state.tables.find((table) => table.name === registerName);
+      if (byTable) return byTable.id;
+      const byTerminal = state.registerCatalog.find((register) => register.name === registerName);
+      if (byTerminal) return byTerminal.id;
+    }
+    if (state.selectedTable) return state.selectedTable;
+    return "";
+  })();
+
+  const registerDisplayLabel = (() => {
+    const id = resolvedRegisterId.trim();
+    if (!id) return "";
+    const fromCatalog = state.registerCatalog.find((register) => register.id === id)?.name?.trim();
+    if (fromCatalog) return fromCatalog;
+    const hint = state.sessionRegisterName.trim();
+    if (hint && hint !== id) return hint;
+    return id;
+  })();
+
+  const activeOrder = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+  const nonDineInOrders = state.activeOrders.filter(
+    (order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY"
+  );
+  const q = state.searchQuery.trim().toLowerCase();
+  const filteredItems = state.menuItems.filter((item) => {
+    const categoryMatch = state.selectedCategory === "All" || item.category === state.selectedCategory;
+    const searchMatch = !q || item.name.toLowerCase().includes(q);
+    return categoryMatch && searchMatch;
+  });
+
+  const customerQ = state.customerSearch.trim().toLowerCase();
+  const filteredCustomers = !customerQ
+    ? state.customers
+    : state.customers.filter((c) => `${c.name} ${c.mobileNumber}`.toLowerCase().includes(customerQ));
+
+  const occupiedDineInTableIds = new Set(
+    state.activeOrders
+      .filter((order) => order.orderType === "DINEIN" && order.selectedTable && order.orderItems.length > 0)
+      .map((order) => order.selectedTable)
+  );
+
+  const subtotal = state.orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const discountAmount = (subtotal * state.discountPercent) / 100;
+  const taxable = Math.max(subtotal - discountAmount, 0);
+  const vatAmount = taxable * (VAT_PERCENT / 100);
+  const serviceChargeAmount = subtotal * (SERVICE_CHARGE_PERCENT / 100);
+  const total = taxable + vatAmount + serviceChargeAmount;
+
+  const selectedVariant = state.selectedMenuItem
+    ? getSelectedVariant(state.selectedMenuItem, state.selectedVariantId)
+    : null;
+  const selectedAddons: MenuItemAddon[] = state.selectedMenuItem
+    ? (state.selectedMenuItem.addons ?? []).filter((addon) => state.selectedAddonIds.includes(addon.id))
+    : [];
+  const baseItemPrice = selectedVariant?.price ?? state.selectedMenuItem?.price ?? 0;
+  const selectedAddonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.price, 0);
+  const customizedItemPrice = baseItemPrice + selectedAddonsTotal;
+
+  return {
+    categories,
+    selectedTableName,
+    resolvedRegisterId,
+    registerDisplayLabel,
+    activeOrder,
+    nonDineInOrders,
+    filteredItems,
+    filteredCustomers,
+    occupiedDineInTableIds,
+    subtotal,
+    discountAmount,
+    taxable,
+    vatAmount,
+    serviceChargeAmount,
+    total,
+    selectedVariant,
+    selectedAddons,
+    baseItemPrice,
+    selectedAddonsTotal,
+    customizedItemPrice,
+  };
+};

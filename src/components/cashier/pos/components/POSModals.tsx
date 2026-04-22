@@ -1,0 +1,383 @@
+import Input from "@/components/form/input/InputField";
+import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
+import type { ActiveDraftOrder, PaymentMethod, PosTable, TableStatus } from "../state/pos.types";
+import type { CustomerChoice, MenuItem } from "../types";
+
+type POSModalsProps = {
+  isCustomerModalOpen: boolean;
+  isTableModalOpen: boolean;
+  isOrdersModalOpen: boolean;
+  isDiscountModalOpen: boolean;
+  isItemOptionsModalOpen: boolean;
+  isPaymentModalOpen: boolean;
+  customersError: string;
+  isCustomersLoading: boolean;
+  filteredCustomers: CustomerChoice[];
+  customerSearch: string;
+  tablesError: string;
+  isTablesLoading: boolean;
+  tables: PosTable[];
+  tableStatusClass: Record<TableStatus, string>;
+  occupiedDineInTableIds: Set<string>;
+  selectedTable: string;
+  activeOrders: ActiveDraftOrder[];
+  activeOrderId: string;
+  nonDineInOrders: ActiveDraftOrder[];
+  subtotal: number;
+  discountAmount: number;
+  total: number;
+  discountInput: string;
+  selectedMenuItem: MenuItem | null;
+  selectedVariantId: string;
+  selectedAddonIds: string[];
+  baseItemPrice: number;
+  selectedAddonsTotal: number;
+  customizedItemPrice: number;
+  isSubmitting: boolean;
+  onCustomerSearchChange: (value: string) => void;
+  onSelectCustomer: (customer: CustomerChoice) => void;
+  onCloseCustomerModal: () => void;
+  onCloseTableModal: () => void;
+  onSwitchDraftOrder: (draftId: string) => void;
+  onSelectTable: (tableId: string) => void;
+  onCloseOrdersModal: () => void;
+  onCloseDiscountModal: () => void;
+  onDiscountInputChange: (value: string) => void;
+  onApplyDiscount: () => void;
+  onCloseItemOptionsModal: () => void;
+  onSelectVariant: (variantId: string) => void;
+  onToggleAddonSelection: (addonId: string) => void;
+  onConfirmItemOptions: () => void;
+  onClosePaymentModal: () => void;
+  onPay: (method: PaymentMethod) => void;
+};
+
+export default function POSModals(props: POSModalsProps) {
+  const {
+    isCustomerModalOpen,
+    isTableModalOpen,
+    isOrdersModalOpen,
+    isDiscountModalOpen,
+    isItemOptionsModalOpen,
+    isPaymentModalOpen,
+    customersError,
+    isCustomersLoading,
+    filteredCustomers,
+    customerSearch,
+    tablesError,
+    isTablesLoading,
+    tables,
+    tableStatusClass,
+    occupiedDineInTableIds,
+    selectedTable,
+    activeOrders,
+    activeOrderId,
+    nonDineInOrders,
+    subtotal,
+    discountAmount,
+    total,
+    discountInput,
+    selectedMenuItem,
+    selectedVariantId,
+    selectedAddonIds,
+    baseItemPrice,
+    selectedAddonsTotal,
+    customizedItemPrice,
+    isSubmitting,
+    onCustomerSearchChange,
+    onSelectCustomer,
+    onCloseCustomerModal,
+    onCloseTableModal,
+    onSwitchDraftOrder,
+    onSelectTable,
+    onCloseOrdersModal,
+    onCloseDiscountModal,
+    onDiscountInputChange,
+    onApplyDiscount,
+    onCloseItemOptionsModal,
+    onSelectVariant,
+    onToggleAddonSelection,
+    onConfirmItemOptions,
+    onClosePaymentModal,
+    onPay,
+  } = props;
+
+  return (
+    <>
+      <Modal isOpen={isCustomerModalOpen} onClose={onCloseCustomerModal} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Customers</h3>
+        {customersError ? (
+          <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+            {customersError}
+          </div>
+        ) : null}
+        <div className="mt-3 flex gap-2">
+          <Input
+            id="customer-search"
+            type="text"
+            value={customerSearch}
+            onChange={(e) => onCustomerSearchChange(e.target.value)}
+            placeholder="Search by name or phone..."
+            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          />
+          <Button size="sm" disabled>
+            Add
+          </Button>
+        </div>
+        <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
+          {isCustomersLoading ? (
+            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              Loading customers...
+            </div>
+          ) : null}
+          {!isCustomersLoading && filteredCustomers.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              No customers found.
+            </div>
+          ) : null}
+          {filteredCustomers.map((customer) => (
+            <button
+              key={customer.id}
+              type="button"
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-left hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
+              onClick={() => onSelectCustomer(customer)}
+            >
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{customer.name}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{customer.mobileNumber || "No mobile"}</p>
+            </button>
+          ))}
+        </div>
+      </Modal>
+
+      <Modal isOpen={isTableModalOpen} onClose={onCloseTableModal} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Restaurant Tables</h3>
+        {tablesError ? (
+          <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+            {tablesError}
+          </div>
+        ) : null}
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
+          {isTablesLoading ? (
+            <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              Loading tables...
+            </div>
+          ) : null}
+          {!isTablesLoading && tables.length === 0 ? (
+            <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              No tables available.
+            </div>
+          ) : null}
+          {tables.map((table) => {
+            const computedStatus: TableStatus =
+              table.status === "INACTIVE" ? "INACTIVE" : occupiedDineInTableIds.has(table.id) ? "OCCUPIED" : "AVAILABLE";
+            return (
+              <button
+                key={table.id}
+                type="button"
+                className={`rounded-xl border p-3 text-left ${tableStatusClass[computedStatus]} ${
+                  selectedTable === table.id ? "ring-2 ring-brand-400/70" : ""
+                }`}
+                disabled={computedStatus === "INACTIVE"}
+                onClick={() => {
+                  const existingDraft = activeOrders.find(
+                    (order) => order.orderType === "DINEIN" && order.selectedTable === table.id && order.orderItems.length > 0
+                  );
+                  if (existingDraft) {
+                    onSwitchDraftOrder(existingDraft.id);
+                  } else {
+                    onSelectTable(table.id);
+                  }
+                  onCloseTableModal();
+                }}
+              >
+                <p className="font-semibold">{table.name}</p>
+                <p className="mt-2 text-xs">{computedStatus}</p>
+              </button>
+            );
+          })}
+        </div>
+      </Modal>
+
+      <Modal isOpen={isOrdersModalOpen} onClose={onCloseOrdersModal} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Delivery & Take-Away Orders</h3>
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          Dine-in orders are managed from Tables. Select an order below to resume.
+        </p>
+        <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
+          {nonDineInOrders.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              No active delivery or take-away orders.
+            </div>
+          ) : (
+            nonDineInOrders.map((draft) => (
+              <button
+                key={draft.id}
+                type="button"
+                onClick={() => {
+                  onSwitchDraftOrder(draft.id);
+                  onCloseOrdersModal();
+                }}
+                className={`w-full rounded-lg border px-3 py-2.5 text-left ${
+                  draft.id === activeOrderId
+                    ? "border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15"
+                    : "border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{draft.label}</p>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">{draft.orderItems.length} items</span>
+                </div>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  {draft.orderType}
+                  {draft.selectedCustomer ? ` | Customer: ${draft.selectedCustomer.name}` : ""}
+                </p>
+              </button>
+            ))
+          )}
+        </div>
+      </Modal>
+
+      <Modal isOpen={isDiscountModalOpen} onClose={onCloseDiscountModal} className="mx-4 max-w-lg p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Apply Discount</h3>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Apply percentage discount to current order.</p>
+        <div className="mt-3 space-y-2">
+          <label htmlFor="discount-input" className="text-xs text-gray-500 dark:text-gray-400">
+            Discount Percentage
+          </label>
+          <Input
+            id="discount-input"
+            type="number"
+            value={discountInput}
+            onChange={(e) => onDiscountInputChange(e.target.value)}
+            placeholder="Enter %"
+            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          />
+          <div className="flex flex-wrap gap-2">
+            {[5, 10, 15, 20, 25].map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className="rounded-md border border-gray-300 bg-white px-3 py-1 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                onClick={() => onDiscountInputChange(String(pct))}
+              >
+                {pct}%
+              </button>
+            ))}
+          </div>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+            <div className="flex justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
+              <span>₹{subtotal.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-error-500">
+              <span>Discount</span>
+              <span>-₹{discountAmount.toFixed(2)}</span>
+            </div>
+            <div className="mt-2 flex justify-between text-base font-bold text-brand-600 dark:text-brand-400">
+              <span>New Total</span>
+              <span>₹{total.toFixed(2)}</span>
+            </div>
+          </div>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={onCloseDiscountModal}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" onClick={onApplyDiscount}>
+              Apply Discount
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={isItemOptionsModalOpen} onClose={onCloseItemOptionsModal} className="mx-4 max-w-3xl p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Customize {selectedMenuItem?.name ?? "item"}</h3>
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Choose variant and add-ons in this single popup.</p>
+        <div className="mt-4 space-y-5">
+          {(selectedMenuItem?.variants?.length ?? 0) > 0 ? (
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Variant</p>
+              <div className="grid max-h-48 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                {(selectedMenuItem?.variants ?? []).map((variant) => (
+                  <button
+                    key={variant.id}
+                    type="button"
+                    onClick={() => onSelectVariant(variant.id)}
+                    className={`flex h-12 w-full items-center rounded-xl border px-3 text-left text-sm transition ${
+                      selectedVariantId === variant.id
+                        ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                        : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-brand-500/40"
+                    }`}
+                  >
+                    <span className="line-clamp-1 font-medium">{variant.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {(selectedMenuItem?.addons?.length ?? 0) > 0 ? (
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Add-ons</p>
+              <div className="grid max-h-48 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                {(selectedMenuItem?.addons ?? []).map((addon) => {
+                  const checked = selectedAddonIds.includes(addon.id);
+                  return (
+                    <button
+                      key={addon.id}
+                      type="button"
+                      onClick={() => onToggleAddonSelection(addon.id)}
+                      className={`flex h-12 w-full items-center rounded-xl border px-3 text-left text-sm transition ${
+                        checked
+                          ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                          : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-brand-500/40"
+                      }`}
+                    >
+                      <span className="line-clamp-1 font-medium">{addon.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+            <div className="flex justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Base Price</span>
+              <span>₹{baseItemPrice.toFixed(2)}</span>
+            </div>
+            <div className="mt-1 flex justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Add-ons</span>
+              <span>₹{selectedAddonsTotal.toFixed(2)}</span>
+            </div>
+            <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-base font-semibold dark:border-gray-700">
+              <span>Item Total</span>
+              <span className="text-brand-600 dark:text-brand-400">₹{customizedItemPrice.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={onCloseItemOptionsModal}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" onClick={onConfirmItemOptions}>
+              Add to Order
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={isPaymentModalOpen} onClose={onClosePaymentModal} className="mx-4 max-w-md p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Complete Payment</h3>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Select payment method for this order.</p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {(["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as PaymentMethod[]).map((method) => (
+            <Button key={method} variant="outline" onClick={() => onPay(method)} disabled={isSubmitting}>
+              {isSubmitting ? "Saving..." : method.replace("_", " ")}
+            </Button>
+          ))}
+        </div>
+      </Modal>
+    </>
+  );
+}

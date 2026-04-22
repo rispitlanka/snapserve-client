@@ -224,7 +224,10 @@ export const fetchOrderSalesRows = async (accessToken: string): Promise<Array<Re
   throw new Error(lastError);
 };
 
-export const createSaleOrder = async (accessToken: string, payload: Record<string, unknown>) => {
+export const createSaleOrder = async (
+  accessToken: string,
+  payload: Record<string, unknown>
+): Promise<unknown> => {
   const endpoints = ["/orders"];
   let lastError = "Failed to create sale.";
 
@@ -240,7 +243,15 @@ export const createSaleOrder = async (accessToken: string, payload: Record<strin
         body: JSON.stringify(payload),
       });
 
-      if (response.ok) return;
+      if (response.ok) {
+        const text = (await response.text()).trim();
+        if (!text) return null;
+        try {
+          return JSON.parse(text) as unknown;
+        } catch {
+          return text;
+        }
+      }
 
       const text = (await response.text()).trim();
       const isRouteMissing = response.status === 404 || response.status === 405;

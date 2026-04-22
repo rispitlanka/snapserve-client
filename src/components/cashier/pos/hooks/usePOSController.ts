@@ -1,0 +1,270 @@
+import { useEffect, useMemo, useReducer } from "react";
+import toast from "react-hot-toast";
+import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
+import { createSaleOrder } from "@/lib/sales/api";
+import { useSidebar } from "@/context/SidebarContext";
+import { addItemToOrder, createFreshDraft, updateOrderQty } from "../domain/pos.actions";
+import { getSessionUserId } from "../domain/pos.normalizers";
+import { buildSalePayload } from "../domain/pos.payload";
+import { posReducer } from "../state/pos.reducer";
+import { derivePOSState, getSelectedVariant } from "../state/pos.selectors";
+import { initialPOSState, orderTypeLabel, tableStatusClass, type PaymentMethod } from "../state/pos.types";
+import type { MenuItem } from "../types";
+import { usePOSBootstrapData } from "./usePOSBootstrapData";
+
+export const usePOSController = () => {
+  const sidebar = useSidebar();
+  const [state, dispatch] = useReducer(posReducer, initialPOSState);
+  usePOSBootstrapData(dispatch);
+
+  useEffect(() => {
+    return () => {
+      sidebar.closeMobileSidebar();
+    };
+  }, [sidebar]);
+
+  const derived = useMemo(() => derivePOSState(state), [state]);
+
+  useEffect(() => {
+    dispatch({ type: "SYNC_ACTIVE_DRAFT" });
+  }, [
+    state.activeOrderId,
+    state.orderType,
+    state.selectedTable,
+    state.selectedWaiterId,
+    state.selectedCustomer,
+    state.orderItems,
+    state.discountPercent,
+    state.discountInput,
+  ]);
+
+  const handlers = {
+    setSelectedCategory: (selectedCategory: string) => dispatch({ type: "PATCH", payload: { selectedCategory } }),
+    setOrderType: (orderType: typeof state.orderType) => dispatch({ type: "PATCH", payload: { orderType } }),
+    setSelectedWaiterId: (selectedWaiterId: string) => dispatch({ type: "PATCH", payload: { selectedWaiterId } }),
+    setSearchQuery: (searchQuery: string) => dispatch({ type: "PATCH", payload: { searchQuery } }),
+    setCustomerSearch: (customerSearch: string) => dispatch({ type: "PATCH", payload: { customerSearch } }),
+    setDiscountInput: (discountInput: string) => dispatch({ type: "PATCH", payload: { discountInput } }),
+    setSelectedVariantId: (selectedVariantId: string) => dispatch({ type: "PATCH", payload: { selectedVariantId } }),
+    toggleMobileSidebar: sidebar.toggleMobileSidebar,
+    openTableModal: () => dispatch({ type: "PATCH", payload: { isTableModalOpen: true } }),
+    closeTableModal: () => dispatch({ type: "PATCH", payload: { isTableModalOpen: false } }),
+    openCustomerModal: () => dispatch({ type: "PATCH", payload: { isCustomerModalOpen: true } }),
+    closeCustomerModal: () => dispatch({ type: "PATCH", payload: { isCustomerModalOpen: false } }),
+    openOrdersModal: () => dispatch({ type: "PATCH", payload: { isOrdersModalOpen: true } }),
+    closeOrdersModal: () => dispatch({ type: "PATCH", payload: { isOrdersModalOpen: false } }),
+    openDiscountModal: () => dispatch({ type: "PATCH", payload: { isDiscountModalOpen: true } }),
+    closeDiscountModal: () => dispatch({ type: "PATCH", payload: { isDiscountModalOpen: false } }),
+    openPaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: true } }),
+    closePaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: false } }),
+    clearOrder: () =>
+      dispatch({
+        type: "PATCH",
+        payload: { orderItems: [], discountPercent: 0, discountInput: "", selectedCustomer: null },
+      }),
+    updateQty: (lineId: string, delta: number) =>
+      dispatch({ type: "SET_ORDER_ITEMS", payload: updateOrderQty(state.orderItems, lineId, delta) }),
+    toggleAddonSelection: (addonId: string) =>
+      dispatch({
+        type: "PATCH",
+        payload: {
+          selectedAddonIds: state.selectedAddonIds.includes(addonId)
+            ? state.selectedAddonIds.filter((id) => id !== addonId)
+            : [...state.selectedAddonIds, addonId],
+        },
+      }),
+    closeItemOptionsModal: () =>
+      dispatch({
+        type: "PATCH",
+        payload: {
+          isItemOptionsModalOpen: false,
+          selectedMenuItem: null,
+          selectedVariantId: "",
+          selectedAddonIds: [],
+        },
+      }),
+    handleMenuItemClick: (item: MenuItem) => {
+      const variants = item.variants ?? [];
+      const addons = item.addons ?? [];
+      const defaultVariant = variants.find((variant) => variant.isDefault);
+      const hasVariantSelection = variants.length > 1 || (variants.length === 1 && !defaultVariant);
+      const hasAddonSelection = addons.length > 0;
+      if (!hasVariantSelection && !hasAddonSelection) {
+        dispatch({
+          type: "SET_ORDER_ITEMS",
+          payload: addItemToOrder(state.orderItems, item, defaultVariant ?? variants[0] ?? null, []),
+        });
+        return;
+      }
+      dispatch({
+        type: "PATCH",
+        payload: {
+          selectedMenuItem: item,
+          selectedVariantId: (defaultVariant ?? variants[0])?.id || "",
+          selectedAddonIds: [],
+          isItemOptionsModalOpen: true,
+        },
+      });
+    },
+    confirmItemOptions: () => {
+      if (!state.selectedMenuItem) return;
+      const chosenVariant = getSelectedVariant(state.selectedMenuItem, state.selectedVariantId);
+      const chosenAddons = (state.selectedMenuItem.addons ?? []).filter((addon) =>
+        state.selectedAddonIds.includes(addon.id)
+      );
+      dispatch({
+        type: "PATCH",
+        payload: {
+          orderItems: addItemToOrder(state.orderItems, state.selectedMenuItem, chosenVariant, chosenAddons),
+          isItemOptionsModalOpen: false,
+          selectedMenuItem: null,
+          selectedVariantId: "",
+          selectedAddonIds: [],
+        },
+      });
+    },
+    switchDraftOrder: (draftId: string) => {
+      const target = state.activeOrders.find((order) => order.id === draftId);
+      if (!target) return;
+      dispatch({ type: "LOAD_DRAFT", payload: target });
+      dispatch({ type: "SET_ACTIVE_ORDER_ID", payload: target.id });
+    },
+    saveCurrentAsDraftAndClear: () => {
+      if (state.orderItems.length === 0) return toast.error("Add items before submitting draft.");
+      if (state.orderType === "DINEIN" && !state.selectedTable) return toast.error("Select a table before submitting dine-in draft.");
+      const label =
+        state.orderType === "DINEIN" && derived.selectedTableName ? `Table ${derived.selectedTableName}` : `Order ${state.activeOrders.length}`;
+      const updatedOrders = state.activeOrders.map((order) =>
+        order.id === state.activeOrderId
+          ? {
+              ...order,
+              label,
+              orderType: state.orderType,
+              selectedTable: state.selectedTable,
+              selectedWaiterId: state.selectedWaiterId,
+              selectedCustomer: state.selectedCustomer,
+              orderItems: state.orderItems,
+              discountPercent: state.discountPercent,
+              discountInput: state.discountInput,
+            }
+          : order
+      );
+      const freshDraft = createFreshDraft(`Order ${state.activeOrders.length + 1}`);
+      dispatch({
+        type: "PATCH",
+        payload: {
+          activeOrders: [...updatedOrders, freshDraft],
+          activeOrderId: freshDraft.id,
+          orderType: freshDraft.orderType,
+          selectedTable: freshDraft.selectedTable,
+          selectedWaiterId: freshDraft.selectedWaiterId,
+          selectedCustomer: freshDraft.selectedCustomer,
+          orderItems: freshDraft.orderItems,
+          discountPercent: freshDraft.discountPercent,
+          discountInput: freshDraft.discountInput,
+        },
+      });
+      toast.success("Draft submitted. POS is ready for next order.");
+    },
+    applyDiscount: () => {
+      const parsed = Number(state.discountInput);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) return toast.error("Enter a valid discount between 0 and 100.");
+      dispatch({ type: "PATCH", payload: { discountPercent: parsed, isDiscountModalOpen: false } });
+    },
+    selectCustomer: (customer: typeof state.selectedCustomer) =>
+      dispatch({ type: "PATCH", payload: { selectedCustomer: customer, isCustomerModalOpen: false } }),
+    selectTable: (tableId: string) => dispatch({ type: "PATCH", payload: { selectedTable: tableId, isTableModalOpen: false } }),
+    pay: async (method: PaymentMethod) => {
+      if (state.orderItems.length === 0) return;
+      if (state.orderType === "DINEIN" && !state.selectedTable) return toast.error("Select a table for dine-in orders.");
+      if (state.orderType === "DINEIN" && !state.selectedWaiterId) return toast.error("Select a waiter for dine-in orders.");
+      if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
+      dispatch({ type: "PATCH", payload: { isSubmitting: true } });
+      try {
+        const session = getAuthSession();
+        if (!session?.accessToken) throw new Error("Session expired. Please sign in again.");
+        const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
+        let orderAccessToken = session.accessToken;
+        try {
+          const parsed = parseAuthSession(selectRegisterResponse);
+          orderAccessToken = parsed.accessToken;
+          saveAuthSession({
+            ...parsed,
+            registerId: derived.resolvedRegisterId,
+            requiresRegisterSelection: false,
+            user: {
+              ...parsed.user,
+              registerId: derived.resolvedRegisterId,
+              register:
+                state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
+                parsed.user.register?.trim() ||
+                derived.resolvedRegisterId,
+            },
+          });
+        } catch {
+          saveAuthSession({
+            ...session,
+            registerId: derived.resolvedRegisterId,
+            requiresRegisterSelection: false,
+            user: {
+              ...session.user,
+              registerId: derived.resolvedRegisterId,
+              register:
+                state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
+                session.user.register?.trim() ||
+                derived.resolvedRegisterId,
+            },
+          });
+        }
+        const payload = buildSalePayload({ method, state, derived, actorId: getSessionUserId() });
+        const orderResponse = await createSaleOrder(orderAccessToken, payload);
+        toast.success(`Order placed via ${method.replace("_", " ")}.`);
+        if (orderResponse && typeof orderResponse === "object") {
+          const responseBody = orderResponse as Record<string, unknown>;
+          const warningCandidates = [responseBody.stockWarnings, responseBody.warnings, responseBody.alerts, responseBody.messages];
+          const warningText = warningCandidates
+            .flatMap((candidate) =>
+              Array.isArray(candidate) ? candidate.map((item) => (typeof item === "string" ? item.trim() : "")) : []
+            )
+            .filter(Boolean)
+            .join("\n");
+          if (warningText) toast.error(`Stock warnings:\n${warningText}`, { duration: 6000 });
+        }
+        const updatedSession = getAuthSession();
+        const persistedId = updatedSession?.user?.registerId?.trim() || updatedSession?.registerId?.trim() || derived.resolvedRegisterId;
+        const remainingDrafts = state.activeOrders.filter((order) => order.id !== state.activeOrderId);
+        const fallbackDraft = createFreshDraft("Order 1");
+        const nextDraft = remainingDrafts[0] ?? fallbackDraft;
+        const nextOrders = remainingDrafts.length > 0 ? remainingDrafts : [fallbackDraft];
+        dispatch({
+          type: "PATCH",
+          payload: {
+            sessionRegisterId: persistedId || state.sessionRegisterId,
+            sessionRegisterName:
+              (persistedId
+                ? state.registerCatalog.find((register) => register.id === persistedId)?.name?.trim() ||
+                  updatedSession?.user?.register?.trim() ||
+                  persistedId
+                : state.sessionRegisterName) || "",
+            activeOrders: nextOrders,
+            activeOrderId: nextDraft.id,
+            orderType: nextDraft.orderType,
+            selectedTable: nextDraft.selectedTable,
+            selectedWaiterId: nextDraft.selectedWaiterId,
+            selectedCustomer: nextDraft.selectedCustomer,
+            orderItems: nextDraft.orderItems,
+            discountPercent: nextDraft.discountPercent,
+            discountInput: nextDraft.discountInput,
+            isPaymentModalOpen: false,
+          },
+        });
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to create bill.");
+      } finally {
+        dispatch({ type: "PATCH", payload: { isSubmitting: false } });
+      }
+    },
+  };
+
+  return { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass };
+};
