@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useReducer } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import toast from "react-hot-toast";
 import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
+import { createCustomer } from "@/lib/customers";
 import { createSaleOrder } from "@/lib/sales/api";
 import { useSidebar } from "@/context/SidebarContext";
 import { addItemToOrder, createFreshDraft, updateOrderQty } from "../domain/pos.actions";
-import { getSessionUserId } from "../domain/pos.normalizers";
+import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalizers";
 import { buildSalePayload } from "../domain/pos.payload";
 import { posReducer } from "../state/pos.reducer";
 import { derivePOSState, getSelectedVariant } from "../state/pos.selectors";
@@ -14,14 +15,16 @@ import { usePOSBootstrapData } from "./usePOSBootstrapData";
 
 export const usePOSController = () => {
   const sidebar = useSidebar();
+  const { closeMobileSidebar, toggleMobileSidebar } = sidebar;
   const [state, dispatch] = useReducer(posReducer, initialPOSState);
+  const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   usePOSBootstrapData(dispatch);
 
   useEffect(() => {
     return () => {
-      sidebar.closeMobileSidebar();
+      closeMobileSidebar();
     };
-  }, [sidebar]);
+  }, [closeMobileSidebar]);
 
   const derived = useMemo(() => derivePOSState(state), [state]);
 
@@ -46,7 +49,7 @@ export const usePOSController = () => {
     setCustomerSearch: (customerSearch: string) => dispatch({ type: "PATCH", payload: { customerSearch } }),
     setDiscountInput: (discountInput: string) => dispatch({ type: "PATCH", payload: { discountInput } }),
     setSelectedVariantId: (selectedVariantId: string) => dispatch({ type: "PATCH", payload: { selectedVariantId } }),
-    toggleMobileSidebar: sidebar.toggleMobileSidebar,
+    toggleMobileSidebar,
     openTableModal: () => dispatch({ type: "PATCH", payload: { isTableModalOpen: true } }),
     closeTableModal: () => dispatch({ type: "PATCH", payload: { isTableModalOpen: false } }),
     openCustomerModal: () => dispatch({ type: "PATCH", payload: { isCustomerModalOpen: true } }),
@@ -173,11 +176,51 @@ export const usePOSController = () => {
     },
     selectCustomer: (customer: typeof state.selectedCustomer) =>
       dispatch({ type: "PATCH", payload: { selectedCustomer: customer, isCustomerModalOpen: false } }),
+    createCustomer: async (nameInput: string, mobileInput: string) => {
+      const name = nameInput.trim();
+      const mobileRaw = mobileInput.trim();
+      const mobileNumber = mobileRaw.replace(/\D/g, "");
+
+      if (!name) return toast.error("Customer name is required.");
+      if (!mobileRaw) return toast.error("Mobile number is required.");
+      if (!/^[0-9]{10,15}$/.test(mobileNumber)) {
+        return toast.error("Mobile number must be 10-15 digits (numbers only).");
+      }
+
+      const session = getAuthSession();
+      if (!session?.accessToken) return toast.error("Session expired. Please sign in again.");
+
+      setIsCreatingCustomer(true);
+      try {
+        const created = await createCustomer(session.accessToken, { name, mobileNumber });
+        const normalized = normalizePosCustomers([created])[0];
+        if (!normalized) throw new Error("Failed to normalize created customer.");
+        const exists = state.customers.some((customer) => customer.id === normalized.id);
+        dispatch({
+          type: "PATCH",
+          payload: {
+            customers: exists ? state.customers : [normalized, ...state.customers],
+            selectedCustomer: normalized,
+            isCustomerModalOpen: false,
+            customerSearch: "",
+          },
+        });
+        toast.success("Customer added successfully.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to create customer.");
+      } finally {
+        setIsCreatingCustomer(false);
+      }
+    },
     selectTable: (tableId: string) => dispatch({ type: "PATCH", payload: { selectedTable: tableId, isTableModalOpen: false } }),
     pay: async (method: PaymentMethod) => {
       if (state.orderItems.length === 0) return;
       if (state.orderType === "DINEIN" && !state.selectedTable) return toast.error("Select a table for dine-in orders.");
       if (state.orderType === "DINEIN" && !state.selectedWaiterId) return toast.error("Select a waiter for dine-in orders.");
+      if (method === "CREDIT" && !state.selectedCustomer) {
+        dispatch({ type: "PATCH", payload: { isCustomerModalOpen: true } });
+        return toast.error("Select a customer for credit payment.");
+      }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
       dispatch({ type: "PATCH", payload: { isSubmitting: true } });
       try {
@@ -266,5 +309,5 @@ export const usePOSController = () => {
     },
   };
 
-  return { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass };
+  return { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass, isCreatingCustomer };
 };

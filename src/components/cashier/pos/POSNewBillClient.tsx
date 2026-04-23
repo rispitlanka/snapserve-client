@@ -9,7 +9,7 @@ import POSModals from "./components/POSModals";
 import { usePOSController } from "./hooks/usePOSController";
 
 export default function POSNewBillClient() {
-  const { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass } = usePOSController();
+  const { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass, isCreatingCustomer } = usePOSController();
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -103,8 +103,10 @@ export default function POSNewBillClient() {
         selectedAddonsTotal={derived.selectedAddonsTotal}
         customizedItemPrice={derived.customizedItemPrice}
         isSubmitting={state.isSubmitting}
+        isCreatingCustomer={isCreatingCustomer}
         onCustomerSearchChange={handlers.setCustomerSearch}
         onSelectCustomer={handlers.selectCustomer}
+        onCreateCustomer={handlers.createCustomer}
         onCloseCustomerModal={handlers.closeCustomerModal}
         onCloseTableModal={handlers.closeTableModal}
         onSwitchDraftOrder={handlers.switchDraftOrder}

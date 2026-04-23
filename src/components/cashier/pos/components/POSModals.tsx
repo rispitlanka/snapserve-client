@@ -1,6 +1,7 @@
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { useState } from "react";
 import type { ActiveDraftOrder, PaymentMethod, PosTable, TableStatus } from "../state/pos.types";
 import type { CustomerChoice, MenuItem } from "../types";
 
@@ -35,8 +36,10 @@ type POSModalsProps = {
   selectedAddonsTotal: number;
   customizedItemPrice: number;
   isSubmitting: boolean;
+  isCreatingCustomer: boolean;
   onCustomerSearchChange: (value: string) => void;
   onSelectCustomer: (customer: CustomerChoice) => void;
+  onCreateCustomer: (name: string, mobileNumber: string) => void;
   onCloseCustomerModal: () => void;
   onCloseTableModal: () => void;
   onSwitchDraftOrder: (draftId: string) => void;
@@ -85,8 +88,10 @@ export default function POSModals(props: POSModalsProps) {
     selectedAddonsTotal,
     customizedItemPrice,
     isSubmitting,
+    isCreatingCustomer,
     onCustomerSearchChange,
     onSelectCustomer,
+    onCreateCustomer,
     onCloseCustomerModal,
     onCloseTableModal,
     onSwitchDraftOrder,
@@ -102,6 +107,8 @@ export default function POSModals(props: POSModalsProps) {
     onClosePaymentModal,
     onPay,
   } = props;
+  const [newCustomerName, setNewCustomerName] = useState("");
+  const [newCustomerMobile, setNewCustomerMobile] = useState("");
 
   return (
     <>
@@ -121,8 +128,39 @@ export default function POSModals(props: POSModalsProps) {
             placeholder="Search by name or phone..."
             className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           />
-          <Button size="sm" disabled>
-            Add
+          <Button size="sm" type="button" onClick={() => filteredCustomers[0] && onSelectCustomer(filteredCustomers[0])} disabled={isCustomersLoading || filteredCustomers.length === 0}>
+            Select
+          </Button>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700 sm:grid-cols-[1fr_1fr_auto]">
+          <Input
+            id="new-customer-name"
+            type="text"
+            value={newCustomerName}
+            onChange={(e) => setNewCustomerName(e.target.value)}
+            placeholder="New customer name"
+            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          />
+          <Input
+            id="new-customer-mobile"
+            type="text"
+            value={newCustomerMobile}
+            onChange={(e) => setNewCustomerMobile(e.target.value)}
+            placeholder="Mobile number"
+            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          />
+          <Button
+            size="sm"
+            type="button"
+            onClick={() => {
+              onCreateCustomer(newCustomerName, newCustomerMobile);
+              setNewCustomerName("");
+              setNewCustomerMobile("");
+            }}
+            disabled={isCreatingCustomer}
+            className="h-10"
+          >
+            {isCreatingCustomer ? "Adding..." : "Add"}
           </Button>
         </div>
         <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
