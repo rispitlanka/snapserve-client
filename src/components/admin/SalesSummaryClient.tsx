@@ -59,6 +59,9 @@ const formatMoney = (value: unknown) =>
 const summaryValue = (record: Record<string, unknown> | null, key: string): string =>
   record ? formatMoney(record[key]) : formatMoney(0);
 
+const resolveBillingStatus = (row: Record<string, unknown>) =>
+  getField(row, ["paymentStatus", "payment_status", "status", "orderStatus"]);
+
 const loyaltyRedeemedFromRows = (rows: Array<Record<string, unknown>>) =>
   rows.reduce((acc, row) => acc + toNumber(row.loyaltyPointsUsed ?? row.loyalty_points_used), 0);
 
@@ -68,9 +71,12 @@ const actionIconButtonClass =
 const formatInvoiceDisplay = (rawInvoiceId: string): string => {
   if (!rawInvoiceId || rawInvoiceId === "—") return rawInvoiceId;
 
-  const digits = rawInvoiceId.replace(/\D/g, "");
-  if (!digits) return rawInvoiceId;
-  return digits.slice(0, 6);
+  const segments = rawInvoiceId
+    .split(/[-_]+/)
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+  const targetSegment = segments[2] ?? segments[segments.length - 1] ?? rawInvoiceId;
+  return targetSegment.slice(-5);
 };
 
 export default function SalesSummaryClient() {
@@ -128,7 +134,7 @@ export default function SalesSummaryClient() {
         getField(row, ["invoiceId", "id"]),
         getField(row, ["invoiceDate", "createdAt"]),
         getField(row, ["type", "saleType"]),
-        getField(row, ["status"]),
+        resolveBillingStatus(row),
         getField(row, ["remarks"]),
         String(toNumber(row.totalAmount)),
         String(toNumber(row.netAmount)),
@@ -348,7 +354,7 @@ export default function SalesSummaryClient() {
                           {formatMoney(row.netAmount)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {getField(row, ["status", "orderStatus"])}
+                          {resolveBillingStatus(row)}
                         </TableCell>
                         <TableCell className="max-w-xs truncate px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                           {getField(row, ["remarks"])}

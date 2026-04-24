@@ -25,6 +25,8 @@ const Button: React.FC<ButtonProps> = ({
   type = "button",
   form,
 }) => {
+  const isDisabled = Boolean(disabled);
+
   // Size Classes
   const sizeClasses = {
     sm: "px-4 py-3 text-sm",
@@ -46,10 +48,11 @@ const Button: React.FC<ButtonProps> = ({
       className={`inline-flex items-center justify-center font-medium gap-2 rounded-lg transition ${className} ${
         sizeClasses[size]
       } ${variantClasses[variant]} ${
-        disabled ? "cursor-not-allowed opacity-50" : ""
+        isDisabled ? "cursor-not-allowed opacity-50" : ""
       }`}
       onClick={onClick}
-      disabled={disabled}
+      disabled={isDisabled}
+      suppressHydrationWarning
     >
       {startIcon && <span className="flex items-center">{startIcon}</span>}
       {children}

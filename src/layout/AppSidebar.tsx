@@ -14,10 +14,7 @@ import React, {
     useSyncExternalStore,
 } from "react";
 import { useSidebar } from "../context/SidebarContext";
-import {
-    ChevronDownIcon,
-    UserIcon,
-} from "../icons/index";
+import { ChevronDownIcon } from "../icons/index";
 // import SidebarWidget from "./SidebarWidget";
 
 // const othersItems: NavItem[] = [
@@ -93,29 +90,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     () => navItems.filter((item) => !item.roles || (!!userRole && item.roles.includes(userRole))),
     [userRole]
   );
-
-  const showBottomProfileLink = Boolean(
-    userRole && ["superadmin", "admin", "cashier"].includes(userRole)
-  );
-
-  const profileLinkIsActive = pathname === "/profile";
-
-  const profileName = authUser?.name?.trim() || "User";
-  const profileRoleLabel =
-    authUser?.role === "superadmin"
-      ? "Super Admin"
-      : authUser?.role === "admin"
-      ? "Restaurant Admin"
-      : authUser?.role === "cashier"
-      ? "Cashier"
-      : "";
-
-  const profileInitials = profileName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "U";
 
   const renderMenuItems = (
     navItems: NavItem[],
@@ -412,60 +386,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
             </div> */}
           </div>
         </nav>
-        {showBottomProfileLink ? (
-          <div className="mt-auto pb-6">
-            {isExpanded || isMobileOpen ? (
-              <Link
-                href="/profile"
-                className={`group block rounded-2xl border p-3 transition-all ${
-                  profileLinkIsActive
-                    ? "border-brand-200 bg-brand-50/70 dark:border-brand-800 dark:bg-brand-500/10"
-                    : "border-gray-200 bg-gray-50 hover:border-gray-300 hover:bg-white dark:border-gray-800 dark:bg-white/3 dark:hover:border-gray-700 dark:hover:bg-gray-800/60"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/10 text-sm font-semibold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
-                    {profileInitials}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-gray-800 dark:text-white/90">
-                      {profileName}
-                    </p>
-                    <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                      {profileRoleLabel}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center justify-between rounded-xl bg-white/80 px-3 py-2 text-xs font-medium text-gray-600 dark:bg-gray-900/60 dark:text-gray-300">
-                  <span>User Profile</span>
-                  <span
-                    className={`transition-transform ${
-                      profileLinkIsActive ? "text-brand-600 dark:text-brand-400" : ""
-                    } group-hover:translate-x-0.5`}
-                  >
-                    →
-                  </span>
-                </div>
-              </Link>
-            ) : (
-              <Link
-                href="/profile"
-                className={`menu-item group justify-center ${
-                  profileLinkIsActive ? "menu-item-active" : "menu-item-inactive"
-                }`}
-                aria-label="User Profile"
-              >
-                <span
-                  className={`${
-                    profileLinkIsActive ? "menu-item-icon-active" : "menu-item-icon-inactive"
-                  }`}
-                >
-                  <UserIcon />
-                </span>
-              </Link>
-            )}
-          </div>
-        ) : null}
         {/* {isExpanded || isMobileOpen ? <SidebarWidget /> : null} */}
       </div>
     </aside>

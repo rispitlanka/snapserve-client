@@ -26,6 +26,20 @@ const emptyCustomerForm: CustomerFormState = {
 };
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
+const CUSTOMER_BREADCRUMB_EVENT = "app:customer-breadcrumb-label-updated";
+const setCustomerBreadcrumbName = (customerId: string, customerName: string) => {
+  if (typeof window === "undefined") return;
+  const trimmedId = customerId.trim();
+  const trimmedName = customerName.trim();
+  if (!trimmedId || !trimmedName) return;
+  try {
+    window.sessionStorage.setItem(`customer-breadcrumb:${trimmedId}`, trimmedName);
+    window.dispatchEvent(new Event(CUSTOMER_BREADCRUMB_EVENT));
+  } catch {
+    // ignore cache write failures
+  }
+};
+
 const getValue = (record: Record<string, unknown>, keys: string[]) => {
   for (const key of keys) {
     const value = record[key];
@@ -308,7 +322,11 @@ export default function ManageCustomersClient() {
                           size="sm"
                           variant="outline"
                           startIcon={<EyeIcon className="size-4" />}
-                          onClick={() => router.push(`/manage-customers/${encodeURIComponent(record.id)}`)}
+                          onClick={() => {
+                            const customerName = getValue(row, ["name", "customerName"]);
+                            setCustomerBreadcrumbName(record.id, customerName);
+                            router.push(`/manage-customers/${encodeURIComponent(record.id)}`);
+                          }}
                         >
                           View
                         </Button>

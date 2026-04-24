@@ -1,0 +1,67 @@
+import Input from "@/components/form/input/InputField";
+import type { MenuItem } from "../types";
+
+type MenuGridProps = {
+  searchQuery: string;
+  itemsError: string;
+  isItemsLoading: boolean;
+  filteredItems: MenuItem[];
+  onSearchQueryChange: (value: string) => void;
+  onMenuItemClick: (item: MenuItem) => void;
+};
+
+export default function MenuGrid({
+  searchQuery,
+  itemsError,
+  isItemsLoading,
+  filteredItems,
+  onSearchQueryChange,
+  onMenuItemClick,
+}: MenuGridProps) {
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+      <div className="mb-3 flex items-center gap-2">
+        <Input
+          id="pos-search"
+          type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchQueryChange(e.target.value)}
+          placeholder="Search menu items..."
+          className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+        />
+      </div>
+      {itemsError ? (
+        <div className="mb-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+          {itemsError}
+        </div>
+      ) : null}
+      <div className="grid max-h-[calc(100vh-220px)] grid-cols-2 gap-2 overflow-y-auto md:grid-cols-4 xl:grid-cols-6">
+        {isItemsLoading ? (
+          <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
+            Loading menu items...
+          </div>
+        ) : null}
+        {!isItemsLoading && filteredItems.length === 0 ? (
+          <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
+            No menu items found.
+          </div>
+        ) : null}
+        {filteredItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onMenuItemClick(item)}
+            className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
+          >
+            <p className="line-clamp-2 text-sm font-medium">{item.name}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">{item.category}</p>
+            <p className="mt-1 text-base font-semibold text-brand-600 dark:text-brand-400">LKR {item.price.toFixed(0)}</p>
+            {item.variants?.length || item.addons?.length ? (
+              <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">Customize</p>
+            ) : null}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}

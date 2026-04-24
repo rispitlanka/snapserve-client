@@ -224,7 +224,10 @@ export const fetchOrderSalesRows = async (accessToken: string): Promise<Array<Re
   throw new Error(lastError);
 };
 
-export const createSaleOrder = async (accessToken: string, payload: Record<string, unknown>) => {
+export const createSaleOrder = async (
+  accessToken: string,
+  payload: Record<string, unknown>
+): Promise<unknown> => {
   const endpoints = ["/orders"];
   let lastError = "Failed to create sale.";
 
@@ -240,7 +243,15 @@ export const createSaleOrder = async (accessToken: string, payload: Record<strin
         body: JSON.stringify(payload),
       });
 
-      if (response.ok) return;
+      if (response.ok) {
+        const text = (await response.text()).trim();
+        if (!text) return null;
+        try {
+          return JSON.parse(text) as unknown;
+        } catch {
+          return text;
+        }
+      }
 
       const text = (await response.text()).trim();
       const isRouteMissing = response.status === 404 || response.status === 405;
@@ -260,4 +271,54 @@ export const createSaleOrder = async (accessToken: string, payload: Record<strin
   }
 
   throw new Error(lastError);
+};
+
+export const printOrderKOT = async (
+  accessToken: string,
+  orderId: string,
+  orderLineIds: string[]
+): Promise<unknown> => {
+  const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}/kot/print`, {
+    method: "PATCH",
+    credentials: "omit",
+    headers: authHeaders(accessToken),
+    body: JSON.stringify({ orderLineIds }),
+  });
+
+  const text = (await response.text()).trim();
+  if (!response.ok) {
+    throw new Error(text || `Request failed (${response.status})`);
+  }
+
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+};
+
+export const closeOrderBill = async (
+  accessToken: string,
+  orderId: string,
+  force = false
+): Promise<unknown> => {
+  const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}/close`, {
+    method: "PATCH",
+    credentials: "omit",
+    headers: authHeaders(accessToken),
+    body: JSON.stringify({ force }),
+  });
+
+  const text = (await response.text()).trim();
+  if (!response.ok) {
+    throw new Error(text || `Request failed (${response.status})`);
+  }
+
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
 };
