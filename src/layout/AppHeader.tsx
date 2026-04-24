@@ -1,5 +1,6 @@
 "use client";
 import { ThemeToggleButton } from "@/components/common/ThemeToggleButton";
+import UserDropdown from "@/components/header/UserDropdown";
 // import NotificationDropdown from "@/components/header/NotificationDropdown";
 import { useSidebar } from "@/context/SidebarContext";
 import { navItems } from "@/layout/navigationConfig";
@@ -116,6 +117,7 @@ const AppHeader: React.FC = () => {
   const logoHomeHref = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "/signin";
 
   const breadcrumbs = useMemo(() => {
+    void customerLabelSnapshot;
     const first = currentRole ? roleLabel[currentRole] : "User";
     const dashboardPath = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "";
     const visibleNavItems = navItems.filter(
@@ -160,6 +162,11 @@ const AppHeader: React.FC = () => {
   }, [currentRole, pathname, customerLabelSnapshot]);
 
   const handleToggle = () => {
+    // POS uses overlay-only sidebar behavior, so always toggle the mobile drawer there.
+    if (pathname.startsWith("/pos")) {
+      toggleMobileSidebar();
+      return;
+    }
     if (window.innerWidth >= 1024) {
       if (isMobileOpen) {
         toggleMobileSidebar();
@@ -228,6 +235,10 @@ const AppHeader: React.FC = () => {
               </span>
             </div>
           </Link>
+          <div className="flex items-center gap-2 lg:hidden">
+            <ThemeToggleButton />
+            <UserDropdown />
+          </div>
 
           {/* <div className="hidden lg:block">
             <form>
@@ -292,6 +303,7 @@ const AppHeader: React.FC = () => {
             <ThemeToggleButton />
             {/* <!-- Dark Mode Toggler --> */}
 
+            <UserDropdown />
            {/* <NotificationDropdown /> */}
             {/* <!-- Notification Menu Area --> */}
           </div>

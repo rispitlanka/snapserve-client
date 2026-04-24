@@ -1,9 +1,149 @@
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { useState } from "react";
-import type { ActiveDraftOrder, PaymentMethod, PosTable, TableStatus } from "../state/pos.types";
+import { useMemo, useState } from "react";
+import { computePosBillBreakdown } from "../state/pos.selectors";
+import type { ActiveDraftOrder, DiscountType, PaymentMethod, PosTable, TableStatus } from "../state/pos.types";
 import type { CustomerChoice, MenuItem } from "../types";
+
+function PosDiscountModalBody(props: {
+  discountType: DiscountType;
+  discountInput: string;
+  subtotal: number;
+  onDiscountInputChange: (value: string) => void;
+  onApplyDiscount: (discountType: DiscountType, discountInput: string) => void;
+  onClose: () => void;
+}) {
+  const {
+    discountType,
+    discountInput,
+    subtotal,
+    onDiscountInputChange,
+    onApplyDiscount,
+    onClose,
+  } = props;
+
+  const [modalDiscountType, setModalDiscountType] = useState<DiscountType>(discountType);
+
+  const discountPreview = useMemo(() => {
+    const parsed = Number(discountInput);
+    if (modalDiscountType === "PERCENT") {
+      const pct = Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, 100) : 0;
+      return computePosBillBreakdown({ subtotal, discountType: "PERCENT", discountPercent: pct, discountFixedAmount: 0 });
+    }
+    const fixed = Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, subtotal) : 0;
+    return computePosBillBreakdown({ subtotal, discountType: "AMOUNT", discountPercent: 0, discountFixedAmount: fixed });
+  }, [discountInput, modalDiscountType, subtotal]);
+
+  const amountQuickPicks = useMemo(() => {
+    if (subtotal <= 0) return [];
+    const picks = [50, 100, 250, 500, 1000].filter((value) => value < subtotal);
+    const half = Math.round((subtotal / 2) * 100) / 100;
+    const roundedHalf = half > 0 && half < subtotal ? [half] : [];
+    return Array.from(new Set([...roundedHalf, ...picks])).sort((a, b) => a - b).slice(0, 5);
+  }, [subtotal]);
+
+  return (
+    <>
+      <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Apply Discount</h3>
+      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Use a percentage or a fixed LKR amount; totals update as you type.</p>
+      <div className="mt-3 space-y-2">
+        <p className="text-xs font-medium text-gray-600 dark:text-gray-300">Discount type</p>
+        <div className="flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
+          {(["PERCENT", "AMOUNT"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => {
+                setModalDiscountType(mode);
+                onDiscountInputChange("");
+              }}
+              className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+                modalDiscountType === mode
+                  ? "bg-brand-500 text-white shadow-sm"
+                  : "text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+              }`}
+            >
+              {mode === "PERCENT" ? "Percentage" : "Fixed amount"}
+            </button>
+          ))}
+        </div>
+        <label htmlFor="discount-input" className="text-xs text-gray-500 dark:text-gray-400">
+          {modalDiscountType === "PERCENT" ? "Discount (%)" : "Discount (LKR)"}
+        </label>
+        <Input
+          id="discount-input"
+          type="number"
+          value={discountInput}
+          onChange={(e) => onDiscountInputChange(e.target.value)}
+          placeholder={modalDiscountType === "PERCENT" ? "e.g. 10" : "e.g. 250"}
+          className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+        />
+        {modalDiscountType === "PERCENT" ? (
+          <div className="flex flex-wrap gap-2">
+            {[5, 10, 15, 20, 25].map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className="rounded-md border border-gray-300 bg-white px-3 py-1 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                onClick={() => onDiscountInputChange(String(pct))}
+              >
+                {pct}%
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {amountQuickPicks.map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                className="rounded-md border border-gray-300 bg-white px-3 py-1 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                onClick={() => onDiscountInputChange(String(amt))}
+              >
+                LKR {amt.toFixed(2)}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+          <div className="flex justify-between">
+            <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
+            <span>LKR {subtotal.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between text-error-500">
+            <span>Discount (preview)</span>
+            <span>-LKR {discountPreview.discountAmount.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500 dark:text-gray-400">After discount (taxable)</span>
+            <span>LKR {discountPreview.taxable.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500 dark:text-gray-400">VAT (5%)</span>
+            <span>LKR {discountPreview.vatAmount.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500 dark:text-gray-400">Service (5%)</span>
+            <span>LKR {discountPreview.serviceChargeAmount.toFixed(2)}</span>
+          </div>
+          <div className="mt-2 flex justify-between text-base font-bold text-brand-600 dark:text-brand-400">
+            <span>Total after discount</span>
+            <span>LKR {discountPreview.total.toFixed(2)}</span>
+          </div>
+        </div>
+        <div className="mt-2 flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="button" size="sm" onClick={() => onApplyDiscount(modalDiscountType, discountInput)}>
+            Apply Discount
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+}
 
 type POSModalsProps = {
   isCustomerModalOpen: boolean;
@@ -26,8 +166,7 @@ type POSModalsProps = {
   activeOrderId: string;
   nonDineInOrders: ActiveDraftOrder[];
   subtotal: number;
-  discountAmount: number;
-  total: number;
+  discountType: DiscountType;
   discountInput: string;
   selectedMenuItem: MenuItem | null;
   selectedVariantId: string;
@@ -47,7 +186,7 @@ type POSModalsProps = {
   onCloseOrdersModal: () => void;
   onCloseDiscountModal: () => void;
   onDiscountInputChange: (value: string) => void;
-  onApplyDiscount: () => void;
+  onApplyDiscount: (discountType: DiscountType, discountInput: string) => void;
   onCloseItemOptionsModal: () => void;
   onSelectVariant: (variantId: string) => void;
   onToggleAddonSelection: (addonId: string) => void;
@@ -78,8 +217,7 @@ export default function POSModals(props: POSModalsProps) {
     activeOrderId,
     nonDineInOrders,
     subtotal,
-    discountAmount,
-    total,
+    discountType,
     discountInput,
     selectedMenuItem,
     selectedVariantId,
@@ -277,55 +415,17 @@ export default function POSModals(props: POSModalsProps) {
       </Modal>
 
       <Modal isOpen={isDiscountModalOpen} onClose={onCloseDiscountModal} className="mx-4 max-w-lg p-5 dark:bg-gray-900">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Apply Discount</h3>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Apply percentage discount to current order.</p>
-        <div className="mt-3 space-y-2">
-          <label htmlFor="discount-input" className="text-xs text-gray-500 dark:text-gray-400">
-            Discount Percentage
-          </label>
-          <Input
-            id="discount-input"
-            type="number"
-            value={discountInput}
-            onChange={(e) => onDiscountInputChange(e.target.value)}
-            placeholder="Enter %"
-            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+        {isDiscountModalOpen ? (
+          <PosDiscountModalBody
+            key={`${activeOrderId}:${discountType}`}
+            discountType={discountType}
+            discountInput={discountInput}
+            subtotal={subtotal}
+            onDiscountInputChange={onDiscountInputChange}
+            onApplyDiscount={onApplyDiscount}
+            onClose={onCloseDiscountModal}
           />
-          <div className="flex flex-wrap gap-2">
-            {[5, 10, 15, 20, 25].map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                className="rounded-md border border-gray-300 bg-white px-3 py-1 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-                onClick={() => onDiscountInputChange(String(pct))}
-              >
-                {pct}%
-              </button>
-            ))}
-          </div>
-          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
-            <div className="flex justify-between">
-              <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
-              <span>LKR {subtotal.toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between text-error-500">
-              <span>Discount</span>
-              <span>-LKR {discountAmount.toFixed(2)}</span>
-            </div>
-            <div className="mt-2 flex justify-between text-base font-bold text-brand-600 dark:text-brand-400">
-              <span>New Total</span>
-              <span>LKR {total.toFixed(2)}</span>
-            </div>
-          </div>
-          <div className="mt-2 flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onCloseDiscountModal}>
-              Cancel
-            </Button>
-            <Button type="button" size="sm" onClick={onApplyDiscount}>
-              Apply Discount
-            </Button>
-          </div>
-        </div>
+        ) : null}
       </Modal>
 
       <Modal isOpen={isItemOptionsModalOpen} onClose={onCloseItemOptionsModal} className="mx-4 max-w-3xl p-5 dark:bg-gray-900">

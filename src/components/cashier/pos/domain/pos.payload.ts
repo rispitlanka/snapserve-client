@@ -27,6 +27,7 @@ export const buildSalePayload = ({
   const toMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const paymentStatus = intent === "DRAFT" ? "PENDING" : method === "CREDIT" ? "CREDIT" : "PAID";
   const paymentMethodForApi = PAYMENT_METHOD_TO_API[method];
+  const normalizedDiscountAmount = toMoney(Math.max(derived.discountAmount, 0));
 
   const lineItems = state.orderItems.map((item) => {
     const lineGross = toMoney(item.price * item.quantity);
@@ -52,10 +53,6 @@ export const buildSalePayload = ({
   const payload: Record<string, unknown> = {
     items: lineItems,
     billTotal: toMoney(derived.subtotal),
-    billDiscount: {
-      type: "AMOUNT",
-      value: toMoney(derived.discountAmount),
-    },
     vatAmount: toMoney(derived.vatAmount),
     serviceChargePercent: SERVICE_CHARGE_PERCENT,
     extraCharges: [],
@@ -76,6 +73,16 @@ export const buildSalePayload = ({
       state.activeOrders.find((order) => order.id === state.activeOrderId)?.idempotencyKey ||
       (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`),
   };
+
+  if (normalizedDiscountAmount > 0) {
+    payload.billDiscount = {
+      type: state.discountType === "PERCENT" ? "PERCENTAGE" : "AMOUNT",
+      value:
+        state.discountType === "PERCENT"
+          ? toMoney(Math.min(Math.max(state.discountPercent, 0), 100))
+          : normalizedDiscountAmount,
+    };
+  }
 
   if (state.orderType === "DINEIN" && state.selectedTable) payload.tableId = state.selectedTable;
   if (state.orderType === "DINEIN" && state.selectedWaiterId) payload.waiterUserId = state.selectedWaiterId;

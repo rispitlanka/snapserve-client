@@ -2,9 +2,30 @@ import type { MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
 import {
   SERVICE_CHARGE_PERCENT,
   VAT_PERCENT,
+  type DiscountType,
   type POSDerived,
   type POSState,
 } from "./pos.types";
+
+export const computePosBillBreakdown = (args: {
+  subtotal: number;
+  discountType: DiscountType;
+  discountPercent: number;
+  discountFixedAmount: number;
+}) => {
+  const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const subtotal = roundMoney(args.subtotal);
+  const discountAmount = roundMoney(
+    args.discountType === "AMOUNT"
+      ? Math.min(Math.max(args.discountFixedAmount, 0), subtotal)
+      : (subtotal * args.discountPercent) / 100
+  );
+  const taxable = roundMoney(Math.max(subtotal - discountAmount, 0));
+  const vatAmount = roundMoney(taxable * (VAT_PERCENT / 100));
+  const serviceChargeAmount = roundMoney(taxable * (SERVICE_CHARGE_PERCENT / 100));
+  const total = roundMoney(taxable + vatAmount + serviceChargeAmount);
+  return { subtotal, discountAmount, taxable, vatAmount, serviceChargeAmount, total };
+};
 
 export const getSelectedVariant = (item: MenuItem, variantId?: string): MenuItemVariant | null => {
   const variants = item.variants ?? [];
@@ -17,7 +38,6 @@ export const getSelectedVariant = (item: MenuItem, variantId?: string): MenuItem
 };
 
 export const derivePOSState = (state: POSState): POSDerived => {
-  const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const categories = ["All", ...Array.from(new Set(state.menuItems.map((item) => item.category)))];
   const selectedTableName = state.tables.find((table) => table.id === state.selectedTable)?.name ?? "";
 
@@ -73,12 +93,13 @@ export const derivePOSState = (state: POSState): POSDerived => {
     (order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY"
   ).length;
 
-  const subtotal = roundMoney(state.orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0));
-  const discountAmount = roundMoney((subtotal * state.discountPercent) / 100);
-  const taxable = roundMoney(Math.max(subtotal - discountAmount, 0));
-  const vatAmount = roundMoney(taxable * (VAT_PERCENT / 100));
-  const serviceChargeAmount = roundMoney(taxable * (SERVICE_CHARGE_PERCENT / 100));
-  const total = roundMoney(taxable + vatAmount + serviceChargeAmount);
+  const rawSubtotal = state.orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const { subtotal, discountAmount, taxable, vatAmount, serviceChargeAmount, total } = computePosBillBreakdown({
+    subtotal: rawSubtotal,
+    discountType: state.discountType,
+    discountPercent: state.discountPercent,
+    discountFixedAmount: state.discountFixedAmount,
+  });
 
   const selectedVariant = state.selectedMenuItem
     ? getSelectedVariant(state.selectedMenuItem, state.selectedVariantId)
@@ -103,6 +124,9 @@ export const derivePOSState = (state: POSState): POSDerived => {
     dineInOpenOrdersCount,
     nonDineInOpenOrdersCount,
     subtotal,
+    discountType: state.discountType,
+    discountPercent: state.discountPercent,
+    discountFixedAmount: state.discountFixedAmount,
     discountAmount,
     taxable,
     vatAmount,

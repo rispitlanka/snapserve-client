@@ -1,4 +1,3 @@
-import Button from "@/components/ui/button/Button";
 import type { OrderType, WaiterOption } from "../state/pos.types";
 
 type POSHeaderProps = {
@@ -13,7 +12,6 @@ type POSHeaderProps = {
   dineInOpenOrdersCount: number;
   nonDineInOpenOrdersCount: number;
   orderTypeLabel: Record<OrderType, string>;
-  onToggleMenu: () => void;
   onOrderTypeChange: (value: OrderType) => void;
   onOpenTableModal: () => void;
   onWaiterChange: (value: string) => void;
@@ -34,7 +32,6 @@ export default function POSHeader(props: POSHeaderProps) {
     dineInOpenOrdersCount,
     nonDineInOpenOrdersCount,
     orderTypeLabel,
-    onToggleMenu,
     onOrderTypeChange,
     onOpenTableModal,
     onWaiterChange,
@@ -56,10 +53,7 @@ export default function POSHeader(props: POSHeaderProps) {
         )}
       </div>
       <div className="flex flex-col items-stretch gap-2 md:flex-row md:items-center">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 md:w-[720px]">
-          <Button type="button" variant="outline" onClick={onToggleMenu} className="h-10 justify-center">
-            Menu
-          </Button>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:w-[720px]">
           <select
             value={orderType}
             onChange={(e) => onOrderTypeChange(e.target.value as OrderType)}

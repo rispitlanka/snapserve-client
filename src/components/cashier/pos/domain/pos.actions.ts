@@ -54,6 +54,8 @@ export const createFreshDraft = (label: string): ActiveDraftOrder => ({
   selectedWaiterId: "",
   selectedCustomer: null,
   orderItems: [],
+  discountType: "PERCENT",
   discountPercent: 0,
+  discountFixedAmount: 0,
   discountInput: "",
 });

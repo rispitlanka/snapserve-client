@@ -1,12 +1,14 @@
 import Button from "@/components/ui/button/Button";
-import type { ActiveDraftOrder, OrderType } from "../state/pos.types";
+import type { ActiveDraftOrder, DiscountType, OrderType } from "../state/pos.types";
 import type { OrderItem } from "../types";
 
 type OrderPanelProps = {
   activeOrder: ActiveDraftOrder | null;
   orderItems: OrderItem[];
   subtotal: number;
+  discountType: DiscountType;
   discountPercent: number;
+  discountFixedAmount: number;
   discountAmount: number;
   vatAmount: number;
   total: number;
@@ -30,7 +32,9 @@ export default function OrderPanel(props: OrderPanelProps) {
     activeOrder,
     orderItems,
     subtotal,
+    discountType,
     discountPercent,
+    discountFixedAmount,
     discountAmount,
     vatAmount,
     total,
@@ -48,6 +52,12 @@ export default function OrderPanel(props: OrderPanelProps) {
     onClearOrder,
     onOpenPaymentModal,
   } = props;
+  const discountLabel =
+    discountAmount <= 0
+      ? "Discount"
+      : discountType === "PERCENT"
+        ? `Discount (${discountPercent}%)`
+        : `Discount (LKR ${discountFixedAmount.toFixed(2)})`;
   const handlePriceCommit = (lineId: string, rawValue: string): string => {
     const orderItem = orderItems.find((row) => row.lineId === lineId);
     if (!orderItem) return "0.00";
@@ -132,7 +142,7 @@ export default function OrderPanel(props: OrderPanelProps) {
           <span>LKR {subtotal.toFixed(2)}</span>
         </div>
         <div className="mb-1 flex justify-between text-error-500">
-          <span>Discount ({discountPercent}%)</span>
+          <span>{discountLabel}</span>
           <span>-LKR {discountAmount.toFixed(2)}</span>
         </div>
         <div className="mb-1 flex justify-between">
@@ -152,7 +162,7 @@ export default function OrderPanel(props: OrderPanelProps) {
           className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
           onClick={onOpenDiscountModal}
         >
-          % Discount
+          Discount
         </Button>
         <Button
           size="sm"
@@ -182,7 +192,7 @@ export default function OrderPanel(props: OrderPanelProps) {
 
       <div className="mt-2 grid grid-cols-3 gap-2">
         <Button variant="outline" onClick={onSaveDraft} disabled={!isHydrated || orderItems.length === 0 || isSubmitting}>
-          Hold
+          Submit
         </Button>
         <Button
           variant="outline"
@@ -190,7 +200,7 @@ export default function OrderPanel(props: OrderPanelProps) {
           onClick={onClearOrder}
           disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
         >
-          Discard
+          Clear
         </Button>
         <Button
           className="bg-brand-500 text-white hover:bg-brand-600"
@@ -204,7 +214,7 @@ export default function OrderPanel(props: OrderPanelProps) {
             (orderType === "DINEIN" && !selectedWaiterId)
           }
         >
-          Finalize LKR {total.toFixed(2)}
+          Pay
         </Button>
       </div>
     </section>

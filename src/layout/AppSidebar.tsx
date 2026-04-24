@@ -1,10 +1,10 @@
 "use client";
 import { navItems, type NavItem } from "@/layout/navigationConfig";
 import type { UserRole } from "@/lib/auth";
-import { clearAuthSession, getAuthSession, logout, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import React, {
     useCallback,
     useEffect,
@@ -13,12 +13,8 @@ import React, {
     useState,
     useSyncExternalStore,
 } from "react";
-import toast from "react-hot-toast";
 import { useSidebar } from "../context/SidebarContext";
-import {
-    ChevronDownIcon,
-    UserIcon,
-} from "../icons/index";
+import { ChevronDownIcon } from "../icons/index";
 // import SidebarWidget from "./SidebarWidget";
 
 // const othersItems: NavItem[] = [
@@ -59,7 +55,6 @@ type AppSidebarProps = {
 const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
   const { isExpanded, isMobileOpen } = useSidebar();
   const pathname = usePathname();
-  const router = useRouter();
 
   const subscribeToSession = useCallback(() => {
     return () => {
@@ -95,42 +90,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     () => navItems.filter((item) => !item.roles || (!!userRole && item.roles.includes(userRole))),
     [userRole]
   );
-
-  const showBottomProfileLink = Boolean(
-    userRole && ["superadmin", "admin", "cashier"].includes(userRole)
-  );
-
-  const profileLinkIsActive = pathname === "/profile";
-
-  const profileName = authUser?.name?.trim() || "User";
-  const profileRoleLabel =
-    authUser?.role === "superadmin"
-      ? "Super Admin"
-      : authUser?.role === "admin"
-      ? "Restaurant Admin"
-      : authUser?.role === "cashier"
-      ? "Cashier"
-      : "";
-
-  const profileInitials = profileName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "U";
-
-  const handleLogout = useCallback(async () => {
-    const session = getAuthSession();
-    try {
-      await logout(session?.refreshToken);
-      toast.success("Signed out successfully.");
-    } catch {
-      toast.error("Sign-out request failed. Clearing local session.");
-    } finally {
-      clearAuthSession();
-      router.push("/signin");
-    }
-  }, [router]);
 
   const renderMenuItems = (
     navItems: NavItem[],
@@ -427,98 +386,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
             </div> */}
           </div>
         </nav>
-        {showBottomProfileLink ? (
-          <div className="mt-auto pb-6">
-            {isExpanded || isMobileOpen ? (
-              <div className="rounded-2xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-white/3">
-                <div className="mt-2 grid grid-cols-1 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleLogout()}
-                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-error-600 transition hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path
-                        d="M15 7V5.5C15 4.67 15.67 4 16.5 4H19.5C20.33 4 21 4.67 21 5.5V18.5C21 19.33 20.33 20 19.5 20H16.5C15.67 20 15 19.33 15 18.5V17"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M10 8L6 12L10 16M6 12H16"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span>Logout</span>
-                  </button>
-                  <Link
-                    href="/profile"
-                    className={`group flex items-center gap-3 rounded-xl p-2 transition ${
-                      profileLinkIsActive
-                        ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
-                        : "hover:bg-white dark:hover:bg-gray-800/70"
-                    }`}
-                  >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/10 text-sm font-semibold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
-                      {profileInitials}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-gray-800 dark:text-white/90">{profileName}</p>
-                      <p className="truncate text-xs text-gray-500 dark:text-gray-400">{profileRoleLabel}</p>
-                    </div>
-                  </Link>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => void handleLogout()}
-                  className="menu-item group justify-center menu-item-inactive"
-                  aria-label="Logout"
-                  title="Logout"
-                >
-                  <span className="menu-item-icon-inactive text-error-500 dark:text-error-400">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path
-                        d="M15 7V5.5C15 4.67 15.67 4 16.5 4H19.5C20.33 4 21 4.67 21 5.5V18.5C21 19.33 20.33 20 19.5 20H16.5C15.67 20 15 19.33 15 18.5V17"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M10 8L6 12L10 16M6 12H16"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
-                </button>
-                <Link
-                  href="/profile"
-                  className={`menu-item group justify-center ${
-                    profileLinkIsActive ? "menu-item-active" : "menu-item-inactive"
-                  }`}
-                  aria-label={profileRoleLabel || "Profile"}
-                  title={profileRoleLabel || "Profile"}
-                >
-                  <span
-                    className={`${
-                      profileLinkIsActive ? "menu-item-icon-active" : "menu-item-icon-inactive"
-                    }`}
-                  >
-                    <UserIcon />
-                  </span>
-                </Link>
-              </div>
-            )}
-          </div>
-        ) : null}
         {/* {isExpanded || isMobileOpen ? <SidebarWidget /> : null} */}
       </div>
     </aside>

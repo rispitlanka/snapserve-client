@@ -1,6 +1,7 @@
 "use client";
 
 import AppSidebar from "@/layout/AppSidebar";
+import AppHeader from "@/layout/AppHeader";
 import CategorySidebar from "./components/CategorySidebar";
 import MenuGrid from "./components/MenuGrid";
 import OrderPanel from "./components/OrderPanel";
@@ -15,6 +16,7 @@ export default function POSNewBillClient() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
       <AppSidebar overlayOnly />
+      <AppHeader />
       {sidebar.isMobileOpen ? <div className="fixed inset-0 z-40 bg-gray-900/50" onClick={handlers.toggleMobileSidebar} /> : null}
       <div className="w-full px-2 py-3 md:px-3 md:py-4" suppressHydrationWarning>
         <POSHeader
@@ -29,7 +31,6 @@ export default function POSNewBillClient() {
           dineInOpenOrdersCount={derived.dineInOpenOrdersCount}
           nonDineInOpenOrdersCount={derived.nonDineInOpenOrdersCount}
           orderTypeLabel={orderTypeLabel}
-          onToggleMenu={handlers.toggleMobileSidebar}
           onOrderTypeChange={handlers.setOrderType}
           onOpenTableModal={handlers.openTableModal}
           onWaiterChange={handlers.setSelectedWaiterId}
@@ -57,7 +58,9 @@ export default function POSNewBillClient() {
             activeOrder={derived.activeOrder}
             orderItems={state.orderItems}
             subtotal={derived.subtotal}
+            discountType={state.discountType}
             discountPercent={state.discountPercent}
+            discountFixedAmount={state.discountFixedAmount}
             discountAmount={derived.discountAmount}
             vatAmount={derived.vatAmount}
             total={derived.total}
@@ -99,8 +102,7 @@ export default function POSNewBillClient() {
         activeOrderId={state.activeOrderId}
         nonDineInOrders={derived.nonDineInOrders}
         subtotal={derived.subtotal}
-        discountAmount={derived.discountAmount}
-        total={derived.total}
+        discountType={state.discountType}
         discountInput={state.discountInput}
         selectedMenuItem={state.selectedMenuItem}
         selectedVariantId={state.selectedVariantId}

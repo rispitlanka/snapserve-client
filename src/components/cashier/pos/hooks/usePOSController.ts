@@ -9,7 +9,14 @@ import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalize
 import { buildSalePayload } from "../domain/pos.payload";
 import { posReducer } from "../state/pos.reducer";
 import { derivePOSState, getSelectedVariant } from "../state/pos.selectors";
-import { initialPOSState, orderTypeLabel, tableStatusClass, type PaymentMethod } from "../state/pos.types";
+import {
+  initialPOSState,
+  orderTypeLabel,
+  tableStatusClass,
+  type ActiveDraftOrder,
+  type DiscountType,
+  type PaymentMethod,
+} from "../state/pos.types";
 import type { MenuItem } from "../types";
 import { usePOSBootstrapData } from "./usePOSBootstrapData";
 
@@ -26,7 +33,7 @@ const getStringFromKeys = (record: Record<string, unknown>, keys: string[]): str
   return "";
 };
 
-const DRAFT_STORAGE_VERSION = 1;
+const DRAFT_STORAGE_VERSION = 2;
 
 type StoredPosDraft = {
   version: number;
@@ -38,9 +45,26 @@ type StoredPosDraft = {
   selectedWaiterId: string;
   selectedCustomer: typeof initialPOSState.selectedCustomer;
   orderItems: typeof initialPOSState.orderItems;
+  discountType: typeof initialPOSState.discountType;
   discountPercent: number;
+  discountFixedAmount: number;
   discountInput: string;
 };
+
+const migrateActiveOrders = (orders: unknown[]): ActiveDraftOrder[] =>
+  orders
+    .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null && !Array.isArray(row))
+    .map((row) => {
+      const base = row as unknown as ActiveDraftOrder;
+      return {
+        ...base,
+        discountType: base.discountType === "AMOUNT" ? "AMOUNT" : "PERCENT",
+        discountPercent: typeof base.discountPercent === "number" && Number.isFinite(base.discountPercent) ? base.discountPercent : 0,
+        discountFixedAmount:
+          typeof base.discountFixedAmount === "number" && Number.isFinite(base.discountFixedAmount) ? base.discountFixedAmount : 0,
+        discountInput: typeof base.discountInput === "string" ? base.discountInput : "",
+      };
+    });
 
 const extractKotOrderRef = (
   response: unknown
@@ -119,7 +143,9 @@ export const usePOSController = () => {
     state.selectedWaiterId,
     state.selectedCustomer,
     state.orderItems,
+    state.discountType,
     state.discountPercent,
+    state.discountFixedAmount,
     state.discountInput,
   ]);
 
@@ -132,30 +158,32 @@ export const usePOSController = () => {
       const raw = globalThis.localStorage?.getItem(draftStorageKey);
       if (!raw) return;
       const parsed = JSON.parse(raw) as StoredPosDraft;
-      if (!parsed || parsed.version !== DRAFT_STORAGE_VERSION || !Array.isArray(parsed.activeOrders)) return;
-      const hasHeldBill = parsed.activeOrders.some((order) => (order?.orderItems?.length ?? 0) > 0);
+      if (!parsed || !Array.isArray(parsed.activeOrders)) return;
+      if (parsed.version !== 1 && parsed.version !== DRAFT_STORAGE_VERSION) return;
+      const migratedOrders = migrateActiveOrders(parsed.activeOrders);
+      const hasHeldBill = migratedOrders.some((order) => (order?.orderItems?.length ?? 0) > 0);
       if (!hasHeldBill) return;
-      const shouldResume = globalThis.window?.confirm?.("Resume held POS bill from last session?");
-      if (!shouldResume) return;
 
-      const activeDraftId = parsed.activeOrders.some((order) => order.id === parsed.activeOrderId)
+      const activeDraftId = migratedOrders.some((order) => order.id === parsed.activeOrderId)
         ? parsed.activeOrderId
-        : parsed.activeOrders[0]?.id;
+        : migratedOrders[0]?.id;
       if (!activeDraftId) return;
-      const activeDraft = parsed.activeOrders.find((order) => order.id === activeDraftId);
+      const activeDraft = migratedOrders.find((order) => order.id === activeDraftId);
       if (!activeDraft) return;
 
       dispatch({
         type: "PATCH",
         payload: {
-          activeOrders: parsed.activeOrders,
+          activeOrders: migratedOrders,
           activeOrderId: activeDraftId,
           orderType: activeDraft.orderType,
           selectedTable: activeDraft.selectedTable,
           selectedWaiterId: activeDraft.selectedWaiterId,
           selectedCustomer: activeDraft.selectedCustomer,
           orderItems: activeDraft.orderItems,
+          discountType: activeDraft.discountType,
           discountPercent: activeDraft.discountPercent,
+          discountFixedAmount: activeDraft.discountFixedAmount,
           discountInput: activeDraft.discountInput,
           finalizeState: "DRAFT",
         },
@@ -184,7 +212,9 @@ export const usePOSController = () => {
       selectedWaiterId: state.selectedWaiterId,
       selectedCustomer: state.selectedCustomer,
       orderItems: state.orderItems,
+      discountType: state.discountType,
       discountPercent: state.discountPercent,
+      discountFixedAmount: state.discountFixedAmount,
       discountInput: state.discountInput,
     };
     globalThis.localStorage?.setItem(draftStorageKey, JSON.stringify(payload));
@@ -193,7 +223,9 @@ export const usePOSController = () => {
     state.activeOrderId,
     state.activeOrders,
     state.discountInput,
+    state.discountType,
     state.discountPercent,
+    state.discountFixedAmount,
     state.isHydrated,
     state.orderItems,
     state.orderType,
@@ -209,6 +241,7 @@ export const usePOSController = () => {
     setSearchQuery: (searchQuery: string) => dispatch({ type: "PATCH", payload: { searchQuery } }),
     setCustomerSearch: (customerSearch: string) => dispatch({ type: "PATCH", payload: { customerSearch } }),
     setDiscountInput: (discountInput: string) => dispatch({ type: "PATCH", payload: { discountInput } }),
+    setDiscountType: (discountType: DiscountType) => dispatch({ type: "PATCH", payload: { discountType } }),
     setSelectedVariantId: (selectedVariantId: string) => dispatch({ type: "PATCH", payload: { selectedVariantId } }),
     toggleMobileSidebar,
     openTableModal: () => dispatch({ type: "PATCH", payload: { isTableModalOpen: true } }),
@@ -217,7 +250,21 @@ export const usePOSController = () => {
     closeCustomerModal: () => dispatch({ type: "PATCH", payload: { isCustomerModalOpen: false } }),
     openOrdersModal: () => dispatch({ type: "PATCH", payload: { isOrdersModalOpen: true } }),
     closeOrdersModal: () => dispatch({ type: "PATCH", payload: { isOrdersModalOpen: false } }),
-    openDiscountModal: () => dispatch({ type: "PATCH", payload: { isDiscountModalOpen: true } }),
+    openDiscountModal: () =>
+      dispatch({
+        type: "PATCH",
+        payload: {
+          isDiscountModalOpen: true,
+          discountInput:
+            state.discountType === "AMOUNT"
+              ? state.discountFixedAmount > 0
+                ? String(state.discountFixedAmount)
+                : state.discountInput
+              : state.discountPercent > 0
+                ? String(state.discountPercent)
+                : state.discountInput,
+        },
+      }),
     closeDiscountModal: () => dispatch({ type: "PATCH", payload: { isDiscountModalOpen: false } }),
     openPaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: true } }),
     closePaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: false } }),
@@ -296,7 +343,15 @@ export const usePOSController = () => {
     clearOrder: () =>
       dispatch({
         type: "PATCH",
-        payload: { orderItems: [], discountPercent: 0, discountInput: "", selectedCustomer: null, finalizeState: "DRAFT" },
+        payload: {
+          orderItems: [],
+          discountType: "PERCENT",
+          discountPercent: 0,
+          discountFixedAmount: 0,
+          discountInput: "",
+          selectedCustomer: null,
+          finalizeState: "DRAFT",
+        },
       }),
     updateQty: (lineId: string, delta: number) =>
       dispatch({ type: "SET_ORDER_ITEMS", payload: updateOrderQty(state.orderItems, lineId, delta) }),
@@ -382,7 +437,9 @@ export const usePOSController = () => {
               selectedWaiterId: state.selectedWaiterId,
               selectedCustomer: state.selectedCustomer,
               orderItems: state.orderItems,
+              discountType: state.discountType,
               discountPercent: state.discountPercent,
+              discountFixedAmount: state.discountFixedAmount,
               discountInput: state.discountInput,
             }
           : order
@@ -398,17 +455,52 @@ export const usePOSController = () => {
           selectedWaiterId: freshDraft.selectedWaiterId,
           selectedCustomer: freshDraft.selectedCustomer,
           orderItems: freshDraft.orderItems,
+          discountType: freshDraft.discountType,
           discountPercent: freshDraft.discountPercent,
+          discountFixedAmount: freshDraft.discountFixedAmount,
           discountInput: freshDraft.discountInput,
           finalizeState: "DRAFT",
         },
       });
       toast.success("Draft submitted. POS is ready for next order.");
     },
-    applyDiscount: () => {
-      const parsed = Number(state.discountInput);
-      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) return toast.error("Enter a valid discount between 0 and 100.");
-      dispatch({ type: "PATCH", payload: { discountPercent: parsed, isDiscountModalOpen: false } });
+    applyDiscount: (discountTypeArg?: DiscountType, discountInputArg?: string) => {
+      const mode = discountTypeArg ?? state.discountType;
+      const rawInput = discountInputArg ?? state.discountInput;
+      const parsed = Number(rawInput);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        return toast.error("Enter a valid discount value.");
+      }
+
+      const subtotal = state.orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      if (subtotal <= 0) return toast.error("Add items before applying a discount.");
+
+      if (mode === "PERCENT") {
+        if (parsed > 100) return toast.error("Percentage discount cannot exceed 100%.");
+        dispatch({
+          type: "PATCH",
+          payload: {
+            discountType: "PERCENT",
+            discountPercent: parsed,
+            discountFixedAmount: 0,
+            discountInput: String(parsed),
+            isDiscountModalOpen: false,
+          },
+        });
+        return;
+      }
+
+      const capped = Math.min(parsed, subtotal);
+      dispatch({
+        type: "PATCH",
+        payload: {
+          discountType: "AMOUNT",
+          discountPercent: 0,
+          discountFixedAmount: capped,
+          discountInput: String(capped),
+          isDiscountModalOpen: false,
+        },
+      });
     },
     selectCustomer: (customer: typeof state.selectedCustomer) =>
       dispatch({ type: "PATCH", payload: { selectedCustomer: customer, isCustomerModalOpen: false } }),
@@ -538,7 +630,9 @@ export const usePOSController = () => {
             selectedWaiterId: nextDraft.selectedWaiterId,
             selectedCustomer: nextDraft.selectedCustomer,
             orderItems: nextDraft.orderItems,
+            discountType: nextDraft.discountType,
             discountPercent: nextDraft.discountPercent,
+            discountFixedAmount: nextDraft.discountFixedAmount,
             discountInput: nextDraft.discountInput,
             isPaymentModalOpen: false,
             finalizeState: "FINALIZED",

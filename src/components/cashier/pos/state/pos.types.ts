@@ -4,6 +4,7 @@ import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant, OrderIte
 export type OrderType = "DINEIN" | "TAKEAWAY" | "DELIVERY";
 export type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "CREDIT";
 export type TableStatus = "AVAILABLE" | "OCCUPIED" | "INACTIVE";
+export type DiscountType = "PERCENT" | "AMOUNT";
 
 export type PosTable = { id: string; name: string; status: TableStatus };
 export type WaiterOption = { id: string; name: string };
@@ -17,7 +18,9 @@ export type ActiveDraftOrder = {
   selectedWaiterId: string;
   selectedCustomer: CustomerChoice | null;
   orderItems: OrderItem[];
+  discountType: DiscountType;
   discountPercent: number;
+  discountFixedAmount: number;
   discountInput: string;
 };
 
@@ -31,7 +34,9 @@ export type POSState = {
   selectedWaiterId: string;
   selectedCustomer: CustomerChoice | null;
   orderItems: OrderItem[];
+  discountType: DiscountType;
   discountPercent: number;
+  discountFixedAmount: number;
   discountInput: string;
   searchQuery: string;
   customerSearch: string;
@@ -76,7 +81,7 @@ export const PAYMENT_METHOD_TO_API = {
   CASH: "CASH",
   CARD: "CARD",
   BANK_TRANSFER: "BANK",
-  CREDIT: "CREDIT",
+  CREDIT: "BANK",
 } as const satisfies Record<PaymentMethod, string>;
 
 export const orderTypeLabel: Record<OrderType, string> = {
@@ -103,7 +108,9 @@ export const createInitialDraft = (): ActiveDraftOrder => ({
   selectedWaiterId: "",
   selectedCustomer: null,
   orderItems: [],
+  discountType: "PERCENT",
   discountPercent: 0,
+  discountFixedAmount: 0,
   discountInput: "",
 });
 
@@ -117,7 +124,9 @@ export const initialPOSState: POSState = {
   selectedWaiterId: "",
   selectedCustomer: null,
   orderItems: [],
+  discountType: "PERCENT",
   discountPercent: 0,
+  discountFixedAmount: 0,
   discountInput: "",
   searchQuery: "",
   customerSearch: "",
@@ -162,6 +171,9 @@ export type POSDerived = {
   dineInOpenOrdersCount: number;
   nonDineInOpenOrdersCount: number;
   subtotal: number;
+  discountType: DiscountType;
+  discountPercent: number;
+  discountFixedAmount: number;
   discountAmount: number;
   taxable: number;
   vatAmount: number;
