@@ -26,11 +26,49 @@ const toTitle = (value: string) =>
 const isPathMatch = (pathname: string, basePath: string) =>
   pathname === basePath || pathname.startsWith(`${basePath}/`);
 
+const CUSTOMER_BREADCRUMB_EVENT = "app:customer-breadcrumb-label-updated";
+
+const readCustomerLabelCacheSnapshot = () => {
+  if (typeof window === "undefined") return "";
+  try {
+    const entries: string[] = [];
+    for (let index = 0; index < window.sessionStorage.length; index += 1) {
+      const key = window.sessionStorage.key(index);
+      if (!key || !key.startsWith("customer-breadcrumb:")) continue;
+      const value = window.sessionStorage.getItem(key);
+      if (!value) continue;
+      entries.push(`${key}:${value}`);
+    }
+    return entries.sort().join("|");
+  } catch {
+    return "";
+  }
+};
+
+const getCustomerBreadcrumbLabel = (customerId: string): string => {
+  if (typeof window === "undefined" || !customerId) return "";
+  try {
+    return (window.sessionStorage.getItem(`customer-breadcrumb:${customerId}`) ?? "").trim();
+  } catch {
+    return "";
+  }
+};
+
 const getPathTailLabels = (pathname: string, basePath: string): string[] => {
   if (!pathname.startsWith(basePath)) return [];
   const tail = pathname.slice(basePath.length).replace(/^\//, "");
   if (!tail) return [];
-  return tail.split("/").filter(Boolean).map((segment) => toTitle(decodeURIComponent(segment)));
+  return tail
+    .split("/")
+    .filter(Boolean)
+    .map((segment, index) => {
+      const decoded = decodeURIComponent(segment);
+      if (basePath === "/manage-customers" && index === 0) {
+        const customerName = getCustomerBreadcrumbLabel(decoded);
+        if (customerName) return customerName;
+      }
+      return toTitle(decoded);
+    });
 };
 
 const AppHeader: React.FC = () => {
@@ -50,6 +88,21 @@ const AppHeader: React.FC = () => {
       const user = getAuthSession()?.user;
       return user ? `${user.role}::${user.name ?? ""}` : "";
     },
+    () => ""
+  );
+
+  const customerLabelSnapshot = useSyncExternalStore<string>(
+    (onStoreChange) => {
+      if (typeof window === "undefined") return () => {};
+      const handler = () => onStoreChange();
+      window.addEventListener(CUSTOMER_BREADCRUMB_EVENT, handler);
+      window.addEventListener("storage", handler);
+      return () => {
+        window.removeEventListener(CUSTOMER_BREADCRUMB_EVENT, handler);
+        window.removeEventListener("storage", handler);
+      };
+    },
+    readCustomerLabelCacheSnapshot,
     () => ""
   );
 
@@ -104,7 +157,7 @@ const AppHeader: React.FC = () => {
 
     const fallback = rawSegments.map((segment) => toTitle(decodeURIComponent(segment)));
     return [first, ...fallback];
-  }, [currentRole, pathname]);
+  }, [currentRole, pathname, customerLabelSnapshot]);
 
   const handleToggle = () => {
     if (window.innerWidth >= 1024) {

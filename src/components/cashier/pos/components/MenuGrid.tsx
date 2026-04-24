@@ -53,10 +53,9 @@ export default function MenuGrid({
             onClick={() => onMenuItemClick(item)}
             className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
           >
-            <div className="mb-2 h-10 w-full rounded-md bg-gray-200 dark:bg-white/10" />
             <p className="line-clamp-2 text-sm font-medium">{item.name}</p>
             <p className="text-xs text-gray-500 dark:text-gray-400">{item.category}</p>
-            <p className="mt-1 text-base font-semibold text-brand-600 dark:text-brand-400">₹{item.price.toFixed(0)}</p>
+            <p className="mt-1 text-base font-semibold text-brand-600 dark:text-brand-400">LKR {item.price.toFixed(0)}</p>
             {item.variants?.length || item.addons?.length ? (
               <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">Customize</p>
             ) : null}

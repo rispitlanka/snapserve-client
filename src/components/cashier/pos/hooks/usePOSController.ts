@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
-import { createSaleOrder } from "@/lib/sales/api";
+import { createSaleOrder, printOrderKOT } from "@/lib/sales/api";
 import { useSidebar } from "@/context/SidebarContext";
-import { addItemToOrder, createFreshDraft, updateOrderQty } from "../domain/pos.actions";
+import { addItemToOrder, createFreshDraft, updateOrderItemPrice, updateOrderQty } from "../domain/pos.actions";
 import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalizers";
 import { buildSalePayload } from "../domain/pos.payload";
 import { posReducer } from "../state/pos.reducer";
@@ -13,11 +13,86 @@ import { initialPOSState, orderTypeLabel, tableStatusClass, type PaymentMethod }
 import type { MenuItem } from "../types";
 import { usePOSBootstrapData } from "./usePOSBootstrapData";
 
+const asRecord = (value: unknown): Record<string, unknown> | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+};
+
+const getStringFromKeys = (record: Record<string, unknown>, keys: string[]): string => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+};
+
+const DRAFT_STORAGE_VERSION = 1;
+
+type StoredPosDraft = {
+  version: number;
+  timestamp: number;
+  activeOrders: typeof initialPOSState.activeOrders;
+  activeOrderId: string;
+  orderType: typeof initialPOSState.orderType;
+  selectedTable: string;
+  selectedWaiterId: string;
+  selectedCustomer: typeof initialPOSState.selectedCustomer;
+  orderItems: typeof initialPOSState.orderItems;
+  discountPercent: number;
+  discountInput: string;
+};
+
+const extractKotOrderRef = (
+  response: unknown
+): {
+  orderId: string;
+  orderLineIds: string[];
+} => {
+  const root = asRecord(response);
+  const data = asRecord(root?.data);
+  const order = asRecord(data?.order) ?? asRecord(root?.order);
+  const nodes = [root, data, order].filter((node): node is Record<string, unknown> => Boolean(node));
+
+  let orderId = "";
+  for (const node of nodes) {
+    orderId = getStringFromKeys(node, ["id", "orderId", "order_id"]);
+    if (orderId) break;
+  }
+
+  const lineIds: string[] = [];
+  const seen = new Set<string>();
+  const lineKeySets = [
+    ["orderLines", "lines", "orderLineItems", "lineItems", "items"],
+    ["orderLines", "lines", "orderLineItems", "lineItems", "items"],
+    ["orderLines", "lines", "orderLineItems", "lineItems", "items"],
+  ];
+
+  nodes.forEach((node, index) => {
+    for (const key of lineKeySets[index] ?? []) {
+      const candidate = node[key];
+      if (!Array.isArray(candidate)) continue;
+      for (const row of candidate) {
+        const rowRecord = asRecord(row);
+        if (!rowRecord) continue;
+        const id = getStringFromKeys(rowRecord, ["orderLineId", "order_line_id", "lineId", "line_id", "id"]);
+        if (id && !seen.has(id)) {
+          seen.add(id);
+          lineIds.push(id);
+        }
+      }
+    }
+  });
+
+  return { orderId, orderLineIds: lineIds };
+};
+
 export const usePOSController = () => {
   const sidebar = useSidebar();
   const { closeMobileSidebar, toggleMobileSidebar } = sidebar;
   const [state, dispatch] = useReducer(posReducer, initialPOSState);
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
+  const [isPrintingKot, setIsPrintingKot] = useState(false);
+  const didAttemptDraftRestoreRef = useRef(false);
   usePOSBootstrapData(dispatch);
 
   useEffect(() => {
@@ -27,6 +102,13 @@ export const usePOSController = () => {
   }, [closeMobileSidebar]);
 
   const derived = useMemo(() => derivePOSState(state), [state]);
+  const draftStorageKey = useMemo(() => {
+    const session = getAuthSession();
+    const cashierId =
+      (session?.user && typeof session.user === "object" ? (session.user as Record<string, unknown>).id : "") || "";
+    const terminalId = state.sessionRegisterId.trim() || session?.registerId?.trim() || "";
+    return `pos:draft:${terminalId || cashierId || "default"}`;
+  }, [state.sessionRegisterId]);
 
   useEffect(() => {
     dispatch({ type: "SYNC_ACTIVE_DRAFT" });
@@ -39,6 +121,85 @@ export const usePOSController = () => {
     state.orderItems,
     state.discountPercent,
     state.discountInput,
+  ]);
+
+  useEffect(() => {
+    if (!state.isHydrated) return;
+    if (didAttemptDraftRestoreRef.current) return;
+    didAttemptDraftRestoreRef.current = true;
+
+    try {
+      const raw = globalThis.localStorage?.getItem(draftStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as StoredPosDraft;
+      if (!parsed || parsed.version !== DRAFT_STORAGE_VERSION || !Array.isArray(parsed.activeOrders)) return;
+      const hasHeldBill = parsed.activeOrders.some((order) => (order?.orderItems?.length ?? 0) > 0);
+      if (!hasHeldBill) return;
+      const shouldResume = globalThis.window?.confirm?.("Resume held POS bill from last session?");
+      if (!shouldResume) return;
+
+      const activeDraftId = parsed.activeOrders.some((order) => order.id === parsed.activeOrderId)
+        ? parsed.activeOrderId
+        : parsed.activeOrders[0]?.id;
+      if (!activeDraftId) return;
+      const activeDraft = parsed.activeOrders.find((order) => order.id === activeDraftId);
+      if (!activeDraft) return;
+
+      dispatch({
+        type: "PATCH",
+        payload: {
+          activeOrders: parsed.activeOrders,
+          activeOrderId: activeDraftId,
+          orderType: activeDraft.orderType,
+          selectedTable: activeDraft.selectedTable,
+          selectedWaiterId: activeDraft.selectedWaiterId,
+          selectedCustomer: activeDraft.selectedCustomer,
+          orderItems: activeDraft.orderItems,
+          discountPercent: activeDraft.discountPercent,
+          discountInput: activeDraft.discountInput,
+          finalizeState: "DRAFT",
+        },
+      });
+      toast.success("Held bill resumed.");
+    } catch {
+      // Ignore malformed draft payloads.
+    }
+  }, [draftStorageKey, state.isHydrated]);
+
+  useEffect(() => {
+    if (!state.isHydrated) return;
+    const hasHeldBill = state.activeOrders.some((order) => order.orderItems.length > 0);
+    if (!hasHeldBill) {
+      globalThis.localStorage?.removeItem(draftStorageKey);
+      return;
+    }
+
+    const payload: StoredPosDraft = {
+      version: DRAFT_STORAGE_VERSION,
+      timestamp: Date.now(),
+      activeOrders: state.activeOrders,
+      activeOrderId: state.activeOrderId,
+      orderType: state.orderType,
+      selectedTable: state.selectedTable,
+      selectedWaiterId: state.selectedWaiterId,
+      selectedCustomer: state.selectedCustomer,
+      orderItems: state.orderItems,
+      discountPercent: state.discountPercent,
+      discountInput: state.discountInput,
+    };
+    globalThis.localStorage?.setItem(draftStorageKey, JSON.stringify(payload));
+  }, [
+    draftStorageKey,
+    state.activeOrderId,
+    state.activeOrders,
+    state.discountInput,
+    state.discountPercent,
+    state.isHydrated,
+    state.orderItems,
+    state.orderType,
+    state.selectedCustomer,
+    state.selectedTable,
+    state.selectedWaiterId,
   ]);
 
   const handlers = {
@@ -60,13 +221,87 @@ export const usePOSController = () => {
     closeDiscountModal: () => dispatch({ type: "PATCH", payload: { isDiscountModalOpen: false } }),
     openPaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: true } }),
     closePaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: false } }),
+    printKOT: async () => {
+      if (state.orderItems.length === 0) return toast.error("Add items before printing KOT.");
+      const session = getAuthSession();
+      if (!session?.accessToken) return toast.error("Session expired. Please sign in again.");
+      if (!derived.resolvedRegisterId) {
+        return toast.error("Cashier must select a register before printing KOT.");
+      }
+
+      setIsPrintingKot(true);
+      try {
+        const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
+        let kotAccessToken = session.accessToken;
+        try {
+          const parsed = parseAuthSession(selectRegisterResponse);
+          kotAccessToken = parsed.accessToken;
+          saveAuthSession({
+            ...parsed,
+            registerId: derived.resolvedRegisterId,
+            requiresRegisterSelection: false,
+            user: {
+              ...parsed.user,
+              registerId: derived.resolvedRegisterId,
+              register:
+                state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
+                parsed.user.register?.trim() ||
+                derived.resolvedRegisterId,
+            },
+          });
+        } catch {
+          saveAuthSession({
+            ...session,
+            registerId: derived.resolvedRegisterId,
+            requiresRegisterSelection: false,
+            user: {
+              ...session.user,
+              registerId: derived.resolvedRegisterId,
+              register:
+                state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
+                session.user.register?.trim() ||
+                derived.resolvedRegisterId,
+            },
+          });
+        }
+
+        let orderId = derived.activeOrder?.id?.trim() || "";
+        let orderLineIds = state.orderItems.map((item) => item.lineId).filter(Boolean);
+
+        // Drafts are local-only; create a pending backend order first so KOT can print without payment.
+        if (!orderId || orderId.startsWith("draft-")) {
+          const payload = buildSalePayload({
+            method: "CREDIT",
+            state,
+            derived,
+            actorId: getSessionUserId(),
+            intent: "DRAFT",
+          });
+          const createdOrder = await createSaleOrder(kotAccessToken, payload);
+          const extracted = extractKotOrderRef(createdOrder);
+          orderId = extracted.orderId;
+          orderLineIds = extracted.orderLineIds;
+        }
+
+        if (!orderId) throw new Error("Unable to resolve order for KOT printing.");
+        if (orderLineIds.length === 0) throw new Error("Unable to resolve order lines for KOT printing.");
+        await printOrderKOT(kotAccessToken, orderId, orderLineIds);
+        toast.success("KOT sent to printer.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to print KOT.");
+      } finally {
+        setIsPrintingKot(false);
+      }
+    },
     clearOrder: () =>
       dispatch({
         type: "PATCH",
-        payload: { orderItems: [], discountPercent: 0, discountInput: "", selectedCustomer: null },
+        payload: { orderItems: [], discountPercent: 0, discountInput: "", selectedCustomer: null, finalizeState: "DRAFT" },
       }),
     updateQty: (lineId: string, delta: number) =>
       dispatch({ type: "SET_ORDER_ITEMS", payload: updateOrderQty(state.orderItems, lineId, delta) }),
+    updateItemPrice: (lineId: string, nextPrice: number) =>
+      dispatch({ type: "SET_ORDER_ITEMS", payload: updateOrderItemPrice(state.orderItems, lineId, nextPrice) }),
     toggleAddonSelection: (addonId: string) =>
       dispatch({
         type: "PATCH",
@@ -165,6 +400,7 @@ export const usePOSController = () => {
           orderItems: freshDraft.orderItems,
           discountPercent: freshDraft.discountPercent,
           discountInput: freshDraft.discountInput,
+          finalizeState: "DRAFT",
         },
       });
       toast.success("Draft submitted. POS is ready for next order.");
@@ -222,7 +458,7 @@ export const usePOSController = () => {
         return toast.error("Select a customer for credit payment.");
       }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
-      dispatch({ type: "PATCH", payload: { isSubmitting: true } });
+      dispatch({ type: "PATCH", payload: { isSubmitting: true, finalizeState: "FINALIZING" } });
       try {
         const session = getAuthSession();
         if (!session?.accessToken) throw new Error("Session expired. Please sign in again.");
@@ -259,7 +495,13 @@ export const usePOSController = () => {
             },
           });
         }
-        const payload = buildSalePayload({ method, state, derived, actorId: getSessionUserId() });
+        const payload = buildSalePayload({
+          method,
+          state,
+          derived,
+          actorId: getSessionUserId(),
+          idempotencyKey: derived.activeOrder?.idempotencyKey,
+        });
         const orderResponse = await createSaleOrder(orderAccessToken, payload);
         toast.success(`Order placed via ${method.replace("_", " ")}.`);
         if (orderResponse && typeof orderResponse === "object") {
@@ -299,9 +541,11 @@ export const usePOSController = () => {
             discountPercent: nextDraft.discountPercent,
             discountInput: nextDraft.discountInput,
             isPaymentModalOpen: false,
+            finalizeState: "FINALIZED",
           },
         });
       } catch (error) {
+        dispatch({ type: "PATCH", payload: { finalizeState: "FAILED" } });
         toast.error(error instanceof Error ? error.message : "Failed to create bill.");
       } finally {
         dispatch({ type: "PATCH", payload: { isSubmitting: false } });
@@ -309,5 +553,5 @@ export const usePOSController = () => {
     },
   };
 
-  return { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass, isCreatingCustomer };
+  return { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass, isCreatingCustomer, isPrintingKot };
 };

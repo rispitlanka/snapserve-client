@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/modal";
 import Button from "@/components/ui/button/Button";
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
+import { closeOrderBill } from "@/lib/sales/api";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -170,6 +171,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   const [isVoiding, setIsVoiding] = useState(false);
   const [isWasting, setIsWasting] = useState(false);
   const [isRefunding, setIsRefunding] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [isVoidModalOpen, setIsVoidModalOpen] = useState(false);
   const [isWasteModalOpen, setIsWasteModalOpen] = useState(false);
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
@@ -375,6 +377,35 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     }
   }, [callOrderPatch, getOrderId, loadOrder, refundItems]);
 
+  const handleCloseBill = useCallback(async () => {
+    const orderId = getOrderId();
+    if (!orderId) {
+      toast.error("Order ID is missing.");
+      return;
+    }
+    const session = getAuthSession();
+    if (!session?.accessToken) {
+      router.replace("/signin");
+      toast.error("Session expired. Please sign in again.");
+      return;
+    }
+    if (session.user.role !== "admin") {
+      toast.error("Only restaurant admins can close bills.");
+      return;
+    }
+
+    try {
+      setIsClosing(true);
+      await closeOrderBill(session.accessToken, orderId, false);
+      toast.success("Bill closed successfully.");
+      await loadOrder();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to close bill.");
+    } finally {
+      setIsClosing(false);
+    }
+  }, [getOrderId, loadOrder, router]);
+
   const computedItemsNetTotal = useMemo(
     () =>
       itemRows.reduce(
@@ -424,7 +455,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing}
             onClick={() => setIsVoidModalOpen(true)}
           >
             {isVoiding ? "Voiding..." : "Void"}
@@ -433,7 +464,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing}
             onClick={() => setIsWasteModalOpen(true)}
           >
             {isWasting ? "Saving..." : "Waste"}
@@ -442,10 +473,19 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing}
             onClick={openRefundModal}
           >
             {isRefunding ? "Refunding..." : "Refund"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing}
+            onClick={handleCloseBill}
+          >
+            {isClosing ? "Closing..." : "Close Bill"}
           </Button>
           <Button
             type="button"

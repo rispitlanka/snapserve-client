@@ -10,6 +10,7 @@ export type WaiterOption = { id: string; name: string };
 
 export type ActiveDraftOrder = {
   id: string;
+  idempotencyKey: string;
   label: string;
   orderType: OrderType;
   selectedTable: string;
@@ -57,9 +58,13 @@ export type POSState = {
   sessionRegisterId: string;
   registerCatalog: Register[];
   isHydrated: boolean;
+  finalizeState: "DRAFT" | "FINALIZING" | "FINALIZED" | "FAILED";
   activeOrders: ActiveDraftOrder[];
   activeOrderId: string;
 };
+
+export const createIdempotencyKey = () =>
+  globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export const ORDER_TYPE_TO_API = {
   DINEIN: "DINEIN",
@@ -71,7 +76,7 @@ export const PAYMENT_METHOD_TO_API = {
   CASH: "CASH",
   CARD: "CARD",
   BANK_TRANSFER: "BANK",
-  CREDIT: "CASH",
+  CREDIT: "CREDIT",
 } as const satisfies Record<PaymentMethod, string>;
 
 export const orderTypeLabel: Record<OrderType, string> = {
@@ -91,6 +96,7 @@ export const VAT_PERCENT = 5;
 
 export const createInitialDraft = (): ActiveDraftOrder => ({
   id: "draft-1",
+  idempotencyKey: createIdempotencyKey(),
   label: "Order 1",
   orderType: "DINEIN",
   selectedTable: "",
@@ -138,6 +144,7 @@ export const initialPOSState: POSState = {
   sessionRegisterId: "",
   registerCatalog: [],
   isHydrated: false,
+  finalizeState: "DRAFT",
   activeOrders: [createInitialDraft()],
   activeOrderId: "draft-1",
 };
@@ -152,6 +159,8 @@ export type POSDerived = {
   filteredItems: MenuItem[];
   filteredCustomers: CustomerChoice[];
   occupiedDineInTableIds: Set<string>;
+  dineInOpenOrdersCount: number;
+  nonDineInOpenOrdersCount: number;
   subtotal: number;
   discountAmount: number;
   taxable: number;

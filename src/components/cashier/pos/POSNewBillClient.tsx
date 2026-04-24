@@ -9,7 +9,8 @@ import POSModals from "./components/POSModals";
 import { usePOSController } from "./hooks/usePOSController";
 
 export default function POSNewBillClient() {
-  const { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass, isCreatingCustomer } = usePOSController();
+  const { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass, isCreatingCustomer, isPrintingKot } =
+    usePOSController();
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -25,6 +26,8 @@ export default function POSNewBillClient() {
           selectedWaiterId={state.selectedWaiterId}
           waiters={state.waiters}
           waitersError={state.waitersError}
+          dineInOpenOrdersCount={derived.dineInOpenOrdersCount}
+          nonDineInOpenOrdersCount={derived.nonDineInOpenOrdersCount}
           orderTypeLabel={orderTypeLabel}
           onToggleMenu={handlers.toggleMobileSidebar}
           onOrderTypeChange={handlers.setOrderType}
@@ -60,11 +63,14 @@ export default function POSNewBillClient() {
             total={derived.total}
             isHydrated={state.isHydrated}
             isSubmitting={state.isSubmitting}
+            isPrintingKot={isPrintingKot}
             orderType={state.orderType}
             resolvedRegisterId={derived.resolvedRegisterId}
             selectedWaiterId={state.selectedWaiterId}
             onUpdateQty={handlers.updateQty}
+            onUpdateItemPrice={handlers.updateItemPrice}
             onOpenDiscountModal={handlers.openDiscountModal}
+            onPrintKOT={handlers.printKOT}
             onSaveDraft={handlers.saveCurrentAsDraftAndClear}
             onClearOrder={handlers.clearOrder}
             onOpenPaymentModal={handlers.openPaymentModal}

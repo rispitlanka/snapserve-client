@@ -20,9 +20,9 @@ import type {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
-const formatInr = (value: number | null | undefined) => {
+const formatLkr = (value: number | null | undefined) => {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
-  return `₹${Number(value).toFixed(2)}`;
+  return `LKR ${Number(value).toFixed(2)}`;
 };
 
 const toIsoDate = (dateInput: string) => {
@@ -46,9 +46,9 @@ const entryAmount = (entry: PettyCashEntry) => {
 const formatSignedEntryAmount = (entry: PettyCashEntry) => {
   const n = entryAmount(entry);
   const t = String(entry.type ?? "").toUpperCase();
-  if (t === "REIMBURSEMENT") return `+₹${n.toFixed(2)}`;
-  if (t === "EXPENSE") return `−₹${n.toFixed(2)}`;
-  return formatInr(n);
+  if (t === "REIMBURSEMENT") return `+LKR ${n.toFixed(2)}`;
+  if (t === "EXPENSE") return `−LKR ${n.toFixed(2)}`;
+  return formatLkr(n);
 };
 
 const defaultForm = () => ({
@@ -98,7 +98,7 @@ export default function PettyCashSection({
       setEntries(list);
       const running = sum?.runningBalance;
       if (running !== null && running !== undefined && !Number.isNaN(Number(running))) {
-        onRunningBalanceText?.(formatInr(Number(running)));
+        onRunningBalanceText?.(formatLkr(Number(running)));
       } else {
         onRunningBalanceText?.("—");
       }
@@ -284,7 +284,7 @@ export default function PettyCashSection({
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
             <p className="text-sm text-gray-600 dark:text-gray-400">Opening amount</p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-              {formatInr(
+              {formatLkr(
                 summary?.openingAmount !== undefined && summary?.openingAmount !== null
                   ? Number(summary.openingAmount)
                   : null
@@ -294,7 +294,7 @@ export default function PettyCashSection({
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
             <p className="text-sm text-gray-600 dark:text-gray-400">Running balance</p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-              {formatInr(
+              {formatLkr(
                 summary?.runningBalance !== undefined && summary?.runningBalance !== null
                   ? Number(summary.runningBalance)
                   : null
@@ -320,7 +320,7 @@ export default function PettyCashSection({
               </p>
             </div>
             <div className="max-w-xs">
-              <Label htmlFor="petty-opening-amount">Starting amount (₹)</Label>
+              <Label htmlFor="petty-opening-amount">Starting amount (LKR)</Label>
               <Input
                 id="petty-opening-amount"
                 type="number"
@@ -443,7 +443,7 @@ export default function PettyCashSection({
 
             <div>
               <Label htmlFor="petty-amount">
-                {entryForm.type === "REIMBURSEMENT" ? "Amount to add back (₹)" : "Amount spent (₹)"}
+                {entryForm.type === "REIMBURSEMENT" ? "Amount to add back (LKR)" : "Amount spent (LKR)"}
               </Label>
               <Input
                 id="petty-amount"

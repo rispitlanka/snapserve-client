@@ -17,6 +17,7 @@ export const getSelectedVariant = (item: MenuItem, variantId?: string): MenuItem
 };
 
 export const derivePOSState = (state: POSState): POSDerived => {
+  const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const categories = ["All", ...Array.from(new Set(state.menuItems.map((item) => item.category)))];
   const selectedTableName = state.tables.find((table) => table.id === state.selectedTable)?.name ?? "";
 
@@ -66,13 +67,18 @@ export const derivePOSState = (state: POSState): POSDerived => {
       .filter((order) => order.orderType === "DINEIN" && order.selectedTable && order.orderItems.length > 0)
       .map((order) => order.selectedTable)
   );
+  const openOrders = state.activeOrders.filter((order) => order.orderItems.length > 0);
+  const dineInOpenOrdersCount = openOrders.filter((order) => order.orderType === "DINEIN").length;
+  const nonDineInOpenOrdersCount = openOrders.filter(
+    (order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY"
+  ).length;
 
-  const subtotal = state.orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const discountAmount = (subtotal * state.discountPercent) / 100;
-  const taxable = Math.max(subtotal - discountAmount, 0);
-  const vatAmount = taxable * (VAT_PERCENT / 100);
-  const serviceChargeAmount = subtotal * (SERVICE_CHARGE_PERCENT / 100);
-  const total = taxable + vatAmount + serviceChargeAmount;
+  const subtotal = roundMoney(state.orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0));
+  const discountAmount = roundMoney((subtotal * state.discountPercent) / 100);
+  const taxable = roundMoney(Math.max(subtotal - discountAmount, 0));
+  const vatAmount = roundMoney(taxable * (VAT_PERCENT / 100));
+  const serviceChargeAmount = roundMoney(taxable * (SERVICE_CHARGE_PERCENT / 100));
+  const total = roundMoney(taxable + vatAmount + serviceChargeAmount);
 
   const selectedVariant = state.selectedMenuItem
     ? getSelectedVariant(state.selectedMenuItem, state.selectedVariantId)
@@ -94,6 +100,8 @@ export const derivePOSState = (state: POSState): POSDerived => {
     filteredItems,
     filteredCustomers,
     occupiedDineInTableIds,
+    dineInOpenOrdersCount,
+    nonDineInOpenOrdersCount,
     subtotal,
     discountAmount,
     taxable,

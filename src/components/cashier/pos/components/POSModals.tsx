@@ -306,15 +306,15 @@ export default function POSModals(props: POSModalsProps) {
           <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
             <div className="flex justify-between">
               <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
-              <span>₹{subtotal.toFixed(2)}</span>
+              <span>LKR {subtotal.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-error-500">
               <span>Discount</span>
-              <span>-₹{discountAmount.toFixed(2)}</span>
+              <span>-LKR {discountAmount.toFixed(2)}</span>
             </div>
             <div className="mt-2 flex justify-between text-base font-bold text-brand-600 dark:text-brand-400">
               <span>New Total</span>
-              <span>₹{total.toFixed(2)}</span>
+              <span>LKR {total.toFixed(2)}</span>
             </div>
           </div>
           <div className="mt-2 flex justify-end gap-2">
@@ -382,15 +382,15 @@ export default function POSModals(props: POSModalsProps) {
           <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
             <div className="flex justify-between">
               <span className="text-gray-500 dark:text-gray-400">Base Price</span>
-              <span>₹{baseItemPrice.toFixed(2)}</span>
+              <span>LKR {baseItemPrice.toFixed(2)}</span>
             </div>
             <div className="mt-1 flex justify-between">
               <span className="text-gray-500 dark:text-gray-400">Add-ons</span>
-              <span>₹{selectedAddonsTotal.toFixed(2)}</span>
+              <span>LKR {selectedAddonsTotal.toFixed(2)}</span>
             </div>
             <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-base font-semibold dark:border-gray-700">
               <span>Item Total</span>
-              <span className="text-brand-600 dark:text-brand-400">₹{customizedItemPrice.toFixed(2)}</span>
+              <span className="text-brand-600 dark:text-brand-400">LKR {customizedItemPrice.toFixed(2)}</span>
             </div>
           </div>
 

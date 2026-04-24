@@ -13,6 +13,20 @@ type CustomerDetailsClientProps = {
   customerId: string;
 };
 
+const CUSTOMER_BREADCRUMB_EVENT = "app:customer-breadcrumb-label-updated";
+const setCustomerBreadcrumbName = (id: string, name: string) => {
+  if (typeof window === "undefined") return;
+  const trimmedId = id.trim();
+  const trimmedName = name.trim();
+  if (!trimmedId || !trimmedName) return;
+  try {
+    window.sessionStorage.setItem(`customer-breadcrumb:${trimmedId}`, trimmedName);
+    window.dispatchEvent(new Event(CUSTOMER_BREADCRUMB_EVENT));
+  } catch {
+    // ignore cache write failures
+  }
+};
+
 const getValue = (record: Record<string, unknown>, keys: string[], fallback = "—") => {
   for (const key of keys) {
     const value = record[key];
@@ -71,8 +85,10 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
         const selected = customers.find((customer) => customer.id === decodedId);
         if (selected) {
           const row = selected as Record<string, unknown>;
-          setCustomerName(getValue(row, ["name", "customerName"], "Customer"));
+          const resolvedName = getValue(row, ["name", "customerName"], "Customer");
+          setCustomerName(resolvedName);
           setCustomerPhone(getValue(row, ["mobileNumber", "phone", "contactNumber", "mobile"], "—"));
+          setCustomerBreadcrumbName(decodedId, resolvedName);
         } else {
           setCustomerName("Customer");
           setCustomerPhone("—");

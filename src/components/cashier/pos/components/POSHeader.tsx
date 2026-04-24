@@ -10,6 +10,8 @@ type POSHeaderProps = {
   selectedWaiterId: string;
   waiters: WaiterOption[];
   waitersError: string;
+  dineInOpenOrdersCount: number;
+  nonDineInOpenOrdersCount: number;
   orderTypeLabel: Record<OrderType, string>;
   onToggleMenu: () => void;
   onOrderTypeChange: (value: OrderType) => void;
@@ -29,6 +31,8 @@ export default function POSHeader(props: POSHeaderProps) {
     selectedWaiterId,
     waiters,
     waitersError,
+    dineInOpenOrdersCount,
+    nonDineInOpenOrdersCount,
     orderTypeLabel,
     onToggleMenu,
     onOrderTypeChange,
@@ -37,6 +41,7 @@ export default function POSHeader(props: POSHeaderProps) {
     onOpenCustomerModal,
     onOpenOrdersModal,
   } = props;
+  const isDineIn = orderType === "DINEIN";
 
   return (
     <div className="mb-3 flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900 md:flex-row md:items-center md:justify-between">
@@ -69,14 +74,24 @@ export default function POSHeader(props: POSHeaderProps) {
           <button
             type="button"
             onClick={onOpenTableModal}
-            className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-left text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            disabled={!isDineIn}
+            className={`h-10 rounded-lg border px-3 text-left text-sm ${
+              isDineIn
+                ? "border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                : "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+            }`}
           >
             {selectedTableName || "Table"}
           </button>
           <select
             value={selectedWaiterId}
             onChange={(e) => onWaiterChange(e.target.value)}
-            className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            disabled={!isDineIn}
+            className={`h-10 rounded-lg border px-3 text-sm ${
+              isDineIn
+                ? "border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                : "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+            }`}
           >
             <option value="">Waiter</option>
             {waiters.map((waiter) => (
@@ -91,9 +106,19 @@ export default function POSHeader(props: POSHeaderProps) {
           <button
             type="button"
             onClick={onOpenTableModal}
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            disabled={!isDineIn}
+            className={`relative inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs ${
+              isDineIn
+                ? "border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                : "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+            }`}
           >
             Tables
+            {dineInOpenOrdersCount > 0 ? (
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                {dineInOpenOrdersCount}
+              </span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -105,9 +130,14 @@ export default function POSHeader(props: POSHeaderProps) {
           <button
             type="button"
             onClick={onOpenOrdersModal}
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className="relative inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           >
             Orders
+            {nonDineInOpenOrdersCount > 0 ? (
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                {nonDineInOpenOrdersCount}
+              </span>
+            ) : null}
           </button>
         </div>
       </div>

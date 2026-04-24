@@ -12,20 +12,30 @@ type BuildPayloadArgs = {
   state: POSState;
   derived: POSDerived;
   actorId: string;
+  intent?: "DRAFT" | "FINAL";
+  idempotencyKey?: string;
 };
 
-export const buildSalePayload = ({ method, state, derived, actorId }: BuildPayloadArgs) => {
-  const paymentStatus = method === "CREDIT" ? "PENDING" : "PAID";
+export const buildSalePayload = ({
+  method,
+  state,
+  derived,
+  actorId,
+  intent = "FINAL",
+  idempotencyKey,
+}: BuildPayloadArgs) => {
+  const toMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const paymentStatus = intent === "DRAFT" ? "PENDING" : method === "CREDIT" ? "CREDIT" : "PAID";
   const paymentMethodForApi = PAYMENT_METHOD_TO_API[method];
 
   const lineItems = state.orderItems.map((item) => {
-    const lineGross = item.price * item.quantity;
+    const lineGross = toMoney(item.price * item.quantity);
     return {
       id: item.menuItemId,
       name: item.name,
       variantId: item.variantId || "",
       variantName: item.variantName || "",
-      price: item.price,
+      price: toMoney(item.price),
       quantity: item.quantity,
       discount: 0,
       netAmount: lineGross,
@@ -41,32 +51,30 @@ export const buildSalePayload = ({ method, state, derived, actorId }: BuildPaylo
 
   const payload: Record<string, unknown> = {
     items: lineItems,
-    billTotal: derived.subtotal,
+    billTotal: toMoney(derived.subtotal),
     billDiscount: {
       type: "AMOUNT",
-      value: derived.discountAmount,
+      value: toMoney(derived.discountAmount),
     },
-    vatAmount: derived.vatAmount,
+    vatAmount: toMoney(derived.vatAmount),
     serviceChargePercent: SERVICE_CHARGE_PERCENT,
-    extraCharges: [
-      {
-        reason: "Service Charge",
-        amount: derived.serviceChargeAmount,
-      },
-    ],
-    totalAmount: derived.total,
+    extraCharges: [],
+    totalAmount: toMoney(derived.total),
     saleType: ORDER_TYPE_TO_API[state.orderType],
     returnedAmount: 0,
     remarks: derived.selectedTableName ? `Table: ${derived.selectedTableName}` : "",
     payments: [
       {
         method: paymentMethodForApi,
-        amount: derived.total,
+        amount: intent === "DRAFT" || method === "CREDIT" ? 0 : toMoney(derived.total),
       },
     ],
     paymentStatus,
     loyaltyPointsUsed: 0,
-    idempotencyKey: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    idempotencyKey:
+      idempotencyKey ||
+      state.activeOrders.find((order) => order.id === state.activeOrderId)?.idempotencyKey ||
+      (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`),
   };
 
   if (state.orderType === "DINEIN" && state.selectedTable) payload.tableId = state.selectedTable;
