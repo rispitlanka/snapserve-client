@@ -1,6 +1,6 @@
 import { getAuthSession, type RestaurantTable, type Staff } from "@/lib/auth";
-import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
 import type { PosTable, WaiterOption } from "../state/pos.types";
+import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
 
 const textField = (row: Record<string, unknown>, keys: string[]): string => {
   for (const key of keys) {
@@ -143,7 +143,8 @@ export const normalizePosCustomers = (rawRows: unknown[]): CustomerChoice[] =>
         textField(row, ["mobileNumber", "phone", "contactNumber"]) ||
         "Unnamed Customer";
       const mobileNumber = textField(row, ["mobileNumber", "phone", "contactNumber", "mobile"]) || "No mobile";
-      return { id, name, mobileNumber };
+      const address = textField(row, ["address", "deliveryAddress", "streetAddress", "location"]);
+      return { id, name, mobileNumber, address };
     });
 
 export const mapRestaurantTables = (restaurantTables: RestaurantTable[]): PosTable[] =>

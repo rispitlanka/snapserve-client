@@ -1,6 +1,10 @@
+import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
+import { useMemo, useState } from "react";
+import { computeOrderItemDiscountAmount, computeOrderItemNetTotal } from "../state/pos.selectors";
 import type { ActiveDraftOrder, DiscountType, OrderType } from "../state/pos.types";
-import type { OrderItem } from "../types";
+import type { CustomerChoice, OrderItem } from "../types";
 
 type OrderPanelProps = {
   activeOrder: ActiveDraftOrder | null;
@@ -18,8 +22,18 @@ type OrderPanelProps = {
   orderType: OrderType;
   resolvedRegisterId: string;
   selectedWaiterId: string;
+  customers: CustomerChoice[];
+  deliveryCustomerName: string;
+  deliveryCustomerMobile: string;
+  deliveryAddress: string;
+  onDeliveryCustomerNameChange: (value: string) => void;
+  onDeliveryCustomerMobileChange: (value: string) => void;
+  onDeliveryAddressChange: (value: string) => void;
   onUpdateQty: (lineId: string, delta: number) => void;
-  onUpdateItemPrice: (lineId: string, nextPrice: number) => void;
+  onUpdateItemDetails: (
+    lineId: string,
+    next: { quantity: number; price: number; itemDiscountType: "PERCENT" | "AMOUNT"; itemDiscountPercent: number; itemDiscountAmount: number }
+  ) => void;
   onOpenDiscountModal: () => void;
   onPrintKOT: () => void;
   onSaveDraft: () => void;
@@ -44,8 +58,15 @@ export default function OrderPanel(props: OrderPanelProps) {
     orderType,
     resolvedRegisterId,
     selectedWaiterId,
+    customers,
+    deliveryCustomerName,
+    deliveryCustomerMobile,
+    deliveryAddress,
+    onDeliveryCustomerNameChange,
+    onDeliveryCustomerMobileChange,
+    onDeliveryAddressChange,
     onUpdateQty,
-    onUpdateItemPrice,
+    onUpdateItemDetails,
     onOpenDiscountModal,
     onPrintKOT,
     onSaveDraft,
@@ -58,18 +79,72 @@ export default function OrderPanel(props: OrderPanelProps) {
       : discountType === "PERCENT"
         ? `Discount (${discountPercent}%)`
         : `Discount (LKR ${discountFixedAmount.toFixed(2)})`;
-  const handlePriceCommit = (lineId: string, rawValue: string): string => {
-    const orderItem = orderItems.find((row) => row.lineId === lineId);
-    if (!orderItem) return "0.00";
-    const parsed = Number(rawValue.trim());
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      return orderItem.price.toFixed(2);
-    }
-    const nextPrice = Number(parsed.toFixed(2));
-    if (Math.abs(orderItem.price - nextPrice) > 0.0001) {
-      onUpdateItemPrice(lineId, nextPrice);
-    }
-    return nextPrice.toFixed(2);
+  const [editingLineId, setEditingLineId] = useState<string | null>(null);
+  const [editQtyInput, setEditQtyInput] = useState("1");
+  const [editPriceInput, setEditPriceInput] = useState("0");
+  const [editDiscountType, setEditDiscountType] = useState<"PERCENT" | "AMOUNT">("PERCENT");
+  const [editDiscountInput, setEditDiscountInput] = useState("0");
+
+  const editingItem = useMemo(
+    () => (editingLineId ? orderItems.find((item) => item.lineId === editingLineId) ?? null : null),
+    [editingLineId, orderItems]
+  );
+
+  const openEditor = (item: OrderItem) => {
+    setEditingLineId(item.lineId);
+    setEditQtyInput(String(item.quantity));
+    setEditPriceInput(item.price.toFixed(2));
+    const type = item.itemDiscountType ?? "PERCENT";
+    setEditDiscountType(type);
+    setEditDiscountInput(String(type === "AMOUNT" ? item.itemDiscountAmount ?? 0 : item.itemDiscountPercent ?? 0));
+  };
+
+  const closeEditor = () => {
+    setEditingLineId(null);
+    setEditQtyInput("1");
+    setEditPriceInput("0");
+    setEditDiscountType("PERCENT");
+    setEditDiscountInput("0");
+  };
+
+  const editingPreview = useMemo(() => {
+    const qty = Number(editQtyInput);
+    const price = Number(editPriceInput);
+    const discountValue = Number(editDiscountInput);
+    const safeQty = Number.isFinite(qty) ? Math.max(1, Math.floor(qty)) : 1;
+    const safePrice = Number.isFinite(price) ? Math.max(price, 0) : 0;
+    const safeDiscount = Number.isFinite(discountValue) ? Math.max(discountValue, 0) : 0;
+    const fakeItem: OrderItem = {
+      ...(editingItem ?? ({} as OrderItem)),
+      price: safePrice,
+      quantity: safeQty,
+      itemDiscountType: editDiscountType,
+      itemDiscountPercent: editDiscountType === "PERCENT" ? Math.min(safeDiscount, 100) : 0,
+      itemDiscountAmount: editDiscountType === "AMOUNT" ? safeDiscount : 0,
+    };
+    const lineGross = safePrice * safeQty;
+    const discount = computeOrderItemDiscountAmount(fakeItem);
+    const net = computeOrderItemNetTotal(fakeItem);
+    return { lineGross, discount, net };
+  }, [editDiscountInput, editDiscountType, editPriceInput, editQtyInput, editingItem]);
+
+  const saveItemEdit = () => {
+    if (!editingItem) return;
+    const qty = Number(editQtyInput);
+    const price = Number(editPriceInput);
+    const discountValue = Number(editDiscountInput);
+    if (!Number.isFinite(qty) || qty <= 0) return;
+    if (!Number.isFinite(price) || price < 0) return;
+    if (!Number.isFinite(discountValue) || discountValue < 0) return;
+
+    onUpdateItemDetails(editingItem.lineId, {
+      quantity: Math.floor(qty),
+      price,
+      itemDiscountType: editDiscountType,
+      itemDiscountPercent: editDiscountType === "PERCENT" ? Math.min(discountValue, 100) : 0,
+      itemDiscountAmount: editDiscountType === "AMOUNT" ? discountValue : 0,
+    });
+    closeEditor();
   };
 
   return (
@@ -85,11 +160,33 @@ export default function OrderPanel(props: OrderPanelProps) {
             No items in order
           </div>
         ) : (
-          orderItems.map((item) => (
-            <div key={item.lineId} className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-gray-700 dark:bg-gray-800">
+          orderItems.map((item) => {
+            const lineDiscount = computeOrderItemDiscountAmount(item);
+            const lineNet = computeOrderItemNetTotal(item);
+            return (
+            <div
+              key={item.lineId}
+              role="button"
+              tabIndex={0}
+              onClick={() => openEditor(item)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  openEditor(item);
+                }
+              }}
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 p-2.5 text-left transition hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
+            >
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate text-sm font-medium">{item.name}</p>
-                <button type="button" className="text-xs text-error-500" onClick={() => onUpdateQty(item.lineId, -999)}>
+                <button
+                  type="button"
+                  className="text-xs text-error-500"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onUpdateQty(item.lineId, -999);
+                  }}
+                >
                   Remove
                 </button>
               </div>
@@ -99,40 +196,15 @@ export default function OrderPanel(props: OrderPanelProps) {
                   {(item.addons?.length ?? 0) > 0 ? ` | + ${item.addons?.map((addon) => addon.name).join(", ")}` : ""}
                 </p>
               ) : null}
-              <div className="mt-2 flex items-center justify-between">
-                <div className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-1 py-0.5 dark:border-gray-700">
-                  <button type="button" onClick={() => onUpdateQty(item.lineId, -1)} className="px-2 text-sm">
-                    -
-                  </button>
-                  <span className="w-6 text-center text-sm">{item.quantity}</span>
-                  <button type="button" onClick={() => onUpdateQty(item.lineId, 1)} className="px-2 text-sm">
-                    +
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <label className="text-xs text-gray-500 dark:text-gray-400" htmlFor={`item-price-${item.lineId}`}>
-                    Unit LKR
-                  </label>
-                  <input
-                    id={`item-price-${item.lineId}`}
-                    type="text"
-                    inputMode="decimal"
-                    defaultValue={item.price.toFixed(2)}
-                    onBlur={(event) => {
-                      event.currentTarget.value = handlePriceCommit(item.lineId, event.currentTarget.value);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.currentTarget.blur();
-                      }
-                    }}
-                    className="h-8 w-24 rounded-md border border-gray-300 bg-white px-2 text-right text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-                  />
-                  <p className="w-20 text-right text-sm font-semibold">LKR {(item.price * item.quantity).toFixed(2)}</p>
-                </div>
+              <div className="mt-2 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                <span>
+                  Qty {item.quantity} x LKR {item.price.toFixed(2)}
+                </span>
+                <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">LKR {lineNet.toFixed(2)}</span>
               </div>
+              {lineDiscount > 0 ? <p className="mt-1 text-[11px] text-error-500">Item discount: -LKR {lineDiscount.toFixed(2)}</p> : null}
             </div>
-          ))
+          )})
         )}
       </div>
 
@@ -154,6 +226,40 @@ export default function OrderPanel(props: OrderPanelProps) {
           <span className="text-brand-600 dark:text-brand-400">LKR {total.toFixed(2)}</span>
         </div>
       </div>
+
+      {orderType === "DELIVERY" ? (
+        <div className="mt-3 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Delivery Details</p>
+          <Input
+            list="delivery-customer-name-options"
+            type="text"
+            value={deliveryCustomerName}
+            onChange={(e) => onDeliveryCustomerNameChange(e.target.value)}
+            placeholder="Customer name or choose from customers"
+            autoComplete="off"
+            className="h-10!"
+          />
+          <Input
+            type="tel"
+            value={deliveryCustomerMobile}
+            onChange={(e) => onDeliveryCustomerMobileChange(e.target.value)}
+            placeholder="Customer mobile number"
+            className="h-10!"
+          />
+          <Input
+            type="text"
+            value={deliveryAddress}
+            onChange={(e) => onDeliveryAddressChange(e.target.value)}
+            placeholder="Delivery address"
+            className="h-10!"
+          />
+          <datalist id="delivery-customer-name-options">
+            {customers.map((customer) => (
+              <option key={customer.id} value={customer.name} label={`${customer.mobileNumber}${customer.address ? ` | ${customer.address}` : ""}`} />
+            ))}
+          </datalist>
+        </div>
+      ) : null}
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Button
@@ -217,6 +323,83 @@ export default function OrderPanel(props: OrderPanelProps) {
           Pay
         </Button>
       </div>
+
+      <Modal isOpen={Boolean(editingItem)} onClose={closeEditor} className="mx-4 max-w-md p-5 dark:bg-gray-900">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Edit Item</h3>
+        {editingItem ? (
+          <div className="mt-3 space-y-3">
+            <p className="text-sm text-gray-600 dark:text-gray-300">{editingItem.name}</p>
+            <div>
+              <label className="text-xs text-gray-500 dark:text-gray-400">Quantity</label>
+              <Input type="number" value={editQtyInput} onChange={(e) => setEditQtyInput(e.target.value)} min="1" />
+            </div>
+            <div>
+              <label className="text-xs text-gray-500 dark:text-gray-400">Unit price (LKR)</label>
+              <Input type="number" value={editPriceInput} onChange={(e) => setEditPriceInput(e.target.value)} min="0" />
+            </div>
+            <div>
+              <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">Item discount</p>
+              <div className="flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
+                {(["PERCENT", "AMOUNT"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setEditDiscountType(mode);
+                      setEditDiscountInput("0");
+                    }}
+                    className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+                      editDiscountType === mode ? "bg-brand-500 text-white" : "text-gray-600 dark:text-gray-300"
+                    }`}
+                  >
+                    {mode === "PERCENT" ? "Percent" : "Amount"}
+                  </button>
+                ))}
+              </div>
+              <Input
+                type="number"
+                value={editDiscountInput}
+                onChange={(e) => setEditDiscountInput(e.target.value)}
+                min="0"
+                placeholder={editDiscountType === "PERCENT" ? "Discount %" : "Discount amount"}
+                className="mt-2"
+              />
+            </div>
+            <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+              <div className="flex justify-between">
+                <span>Line gross</span>
+                <span>LKR {editingPreview.lineGross.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-error-500">
+                <span>Discount</span>
+                <span>-LKR {editingPreview.discount.toFixed(2)}</span>
+              </div>
+              <div className="mt-1 flex justify-between font-semibold">
+                <span>Line total</span>
+                <span>LKR {editingPreview.net.toFixed(2)}</span>
+              </div>
+            </div>
+            <div className="flex justify-between gap-2">
+              <Button
+                variant="outline"
+                className="border-error-500/40 bg-error-500/10 text-error-500"
+                onClick={() => {
+                  onUpdateQty(editingItem.lineId, -999);
+                  closeEditor();
+                }}
+              >
+                Remove
+              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={closeEditor}>
+                  Cancel
+                </Button>
+                <Button onClick={saveItemEdit}>Save</Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </section>
   );
 }

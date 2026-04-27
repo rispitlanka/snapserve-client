@@ -1,17 +1,17 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import { formatDateTimeForDisplay } from "@/lib/format";
 import {
-  listCustomerCredits,
-  listCustomers,
-  type Customer,
-  type CustomerCredit,
+    listCustomerCredits,
+    listCustomers,
+    type Customer,
+    type CustomerCredit,
 } from "@/lib/customers";
+import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -145,9 +145,10 @@ export default function CustomerCreditSettlementClient() {
       const row = customer as Record<string, unknown>;
       const name = getValue(row, ["name", "customerName"]);
       const mobile = getValue(row, ["mobileNumber", "phone", "contactNumber"]);
+      const address = getValue(row, ["address", "deliveryAddress", "streetAddress", "location"]);
       const loyalty = getValue(row, ["loyaltyPoints", "pointsBalance", "loyalty_points", "points"]);
       const summary = customerCreditSummary[customer.id];
-      const searchable = `${name} ${mobile} ${loyalty} ${summary?.invoiceCount ?? 0} ${
+      const searchable = `${name} ${mobile} ${address} ${loyalty} ${summary?.invoiceCount ?? 0} ${
         summary?.outstandingTotal ?? 0
       }`.toLowerCase();
       return !q || searchable.includes(q);
@@ -211,7 +212,7 @@ export default function CustomerCreditSettlementClient() {
         type="text"
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
-        placeholder="Search customer, mobile, loyalty, outstanding..."
+        placeholder="Search customer, mobile, address, loyalty, outstanding..."
         className="h-11! md:max-w-sm"
       />
       <AdminTableFrame>
@@ -220,6 +221,7 @@ export default function CustomerCreditSettlementClient() {
             <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
               <th className="px-3 py-3">Customer</th>
               <th className="px-3 py-3">Mobile</th>
+              <th className="px-3 py-3">Address</th>
               <th className="px-3 py-3">Loyalty Points</th>
               <th className="px-3 py-3">Outstanding Invoices</th>
               <th className="px-3 py-3">Outstanding Amount</th>
@@ -229,13 +231,13 @@ export default function CustomerCreditSettlementClient() {
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {isLoadingCustomers || isLoadingSummary ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                <td colSpan={7} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                   Loading customer credits...
                 </td>
               </tr>
             ) : filteredSortedCustomers.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                <td colSpan={7} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                   No customers found.
                 </td>
               </tr>
@@ -256,6 +258,9 @@ export default function CustomerCreditSettlementClient() {
                     </td>
                     <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {getValue(row, ["mobileNumber", "phone", "contactNumber"]) || "-"}
+                    </td>
+                    <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      {getValue(row, ["address", "deliveryAddress", "streetAddress", "location"]) || "-"}
                     </td>
                     <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {getValue(row, ["loyaltyPoints", "pointsBalance", "loyalty_points", "points"]) || "0"}

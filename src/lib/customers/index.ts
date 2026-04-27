@@ -3,7 +3,7 @@ export {
   getCustomerLoyaltyPoints,
   listCustomerCredits,
   listCustomers,
-  listCustomerSales,
+  listCustomerSales
 } from "./api";
 
 export type {
@@ -12,5 +12,6 @@ export type {
   CustomerCredit,
   CustomerLoyaltyPoints,
   CustomerSale,
-  LoyaltyTransaction,
+  LoyaltyTransaction
 } from "./types";
+

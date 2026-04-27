@@ -1,10 +1,10 @@
 import type { MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
 import {
-  SERVICE_CHARGE_PERCENT,
-  VAT_PERCENT,
-  type DiscountType,
-  type POSDerived,
-  type POSState,
+    SERVICE_CHARGE_PERCENT,
+    VAT_PERCENT,
+    type DiscountType,
+    type POSDerived,
+    type POSState,
 } from "./pos.types";
 
 export const computePosBillBreakdown = (args: {
@@ -25,6 +25,36 @@ export const computePosBillBreakdown = (args: {
   const serviceChargeAmount = roundMoney(taxable * (SERVICE_CHARGE_PERCENT / 100));
   const total = roundMoney(taxable + vatAmount + serviceChargeAmount);
   return { subtotal, discountAmount, taxable, vatAmount, serviceChargeAmount, total };
+};
+
+export const computeOrderItemDiscountAmount = (item: {
+  price: number;
+  quantity: number;
+  itemDiscountType?: "PERCENT" | "AMOUNT";
+  itemDiscountPercent?: number;
+  itemDiscountAmount?: number;
+}) => {
+  const lineGross = Math.max(item.price, 0) * Math.max(item.quantity, 0);
+  if (lineGross <= 0) return 0;
+  if (item.itemDiscountType === "AMOUNT") {
+    const fixed = Number.isFinite(item.itemDiscountAmount) ? Math.max(item.itemDiscountAmount ?? 0, 0) : 0;
+    return Math.min(fixed, lineGross);
+  }
+  const pct = Number.isFinite(item.itemDiscountPercent) ? Math.min(Math.max(item.itemDiscountPercent ?? 0, 0), 100) : 0;
+  return (lineGross * pct) / 100;
+};
+
+export const computeOrderItemNetTotal = (item: {
+  price: number;
+  quantity: number;
+  itemDiscountType?: "PERCENT" | "AMOUNT";
+  itemDiscountPercent?: number;
+  itemDiscountAmount?: number;
+}) => {
+  const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const lineGross = roundMoney(Math.max(item.price, 0) * Math.max(item.quantity, 0));
+  const discount = roundMoney(computeOrderItemDiscountAmount(item));
+  return roundMoney(Math.max(lineGross - discount, 0));
 };
 
 export const getSelectedVariant = (item: MenuItem, variantId?: string): MenuItemVariant | null => {
@@ -80,7 +110,7 @@ export const derivePOSState = (state: POSState): POSDerived => {
   const customerQ = state.customerSearch.trim().toLowerCase();
   const filteredCustomers = !customerQ
     ? state.customers
-    : state.customers.filter((c) => `${c.name} ${c.mobileNumber}`.toLowerCase().includes(customerQ));
+    : state.customers.filter((c) => `${c.name} ${c.mobileNumber} ${c.address ?? ""}`.toLowerCase().includes(customerQ));
 
   const occupiedDineInTableIds = new Set(
     state.activeOrders
@@ -93,7 +123,7 @@ export const derivePOSState = (state: POSState): POSDerived => {
     (order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY"
   ).length;
 
-  const rawSubtotal = state.orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const rawSubtotal = state.orderItems.reduce((sum, item) => sum + computeOrderItemNetTotal(item), 0);
   const { subtotal, discountAmount, taxable, vatAmount, serviceChargeAmount, total } = computePosBillBreakdown({
     subtotal: rawSubtotal,
     discountType: state.discountType,

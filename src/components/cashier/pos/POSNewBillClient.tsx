@@ -1,7 +1,7 @@
 "use client";
 
-import AppSidebar from "@/layout/AppSidebar";
 import AppHeader from "@/layout/AppHeader";
+import AppSidebar from "@/layout/AppSidebar";
 import CategorySidebar from "./components/CategorySidebar";
 import MenuGrid from "./components/MenuGrid";
 import OrderPanel from "./components/OrderPanel";
@@ -70,8 +70,15 @@ export default function POSNewBillClient() {
             orderType={state.orderType}
             resolvedRegisterId={derived.resolvedRegisterId}
             selectedWaiterId={state.selectedWaiterId}
+            customers={state.customers}
+            deliveryCustomerName={state.deliveryCustomerName}
+            deliveryCustomerMobile={state.deliveryCustomerMobile}
+            deliveryAddress={state.deliveryAddress}
+            onDeliveryCustomerNameChange={handlers.setDeliveryCustomerName}
+            onDeliveryCustomerMobileChange={handlers.setDeliveryCustomerMobile}
+            onDeliveryAddressChange={handlers.setDeliveryAddress}
             onUpdateQty={handlers.updateQty}
-            onUpdateItemPrice={handlers.updateItemPrice}
+            onUpdateItemDetails={handlers.updateItemDetails}
             onOpenDiscountModal={handlers.openDiscountModal}
             onPrintKOT={handlers.printKOT}
             onSaveDraft={handlers.saveCurrentAsDraftAndClear}

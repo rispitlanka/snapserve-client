@@ -1,11 +1,11 @@
 import { AUTH_API_BASE_URL } from "../auth/constants";
 import type {
-  CreateCustomerPayload,
-  Customer,
-  CustomerCredit,
-  CustomerLoyaltyPoints,
-  CustomerSale,
-  LoyaltyTransaction,
+    CreateCustomerPayload,
+    Customer,
+    CustomerCredit,
+    CustomerLoyaltyPoints,
+    CustomerSale,
+    LoyaltyTransaction,
 } from "./types";
 
 const getAuthHeaders = (accessToken?: string) => {
