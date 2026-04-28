@@ -150,7 +150,6 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           <TableHeader>
             <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
               <TableCell isHeader className="px-3 py-3">#</TableCell>
-              <TableCell isHeader className="px-3 py-3">Item Id</TableCell>
               <TableCell isHeader className="px-3 py-3">Item Name</TableCell>
               <TableCell isHeader className="px-3 py-3 text-right">Purchase price</TableCell>
               <TableCell isHeader className="px-3 py-3 text-right">Selling price</TableCell>
@@ -161,7 +160,7 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
             {lines.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                   No purchase items found for this record.
                 </TableCell>
               </TableRow>
@@ -169,7 +168,6 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
               lines.map((line, index) => (
                 <TableRow key={`${line.id}-${index}`}>
                   <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{index + 1}</TableCell>
-                  <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{line.id}</TableCell>
                   <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{line.name}</TableCell>
                   <TableCell className="px-3 py-3 text-right text-sm text-gray-700 dark:text-gray-300">
                     {line.purchasePrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

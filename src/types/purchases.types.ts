@@ -28,6 +28,34 @@ export type CreditSettlementPayload = {
   note: string;
 };
 
+/** Shape of draft payload persisted by /purchases/drafts endpoints. */
+export type PurchaseDraftPayload = {
+  supplierId?: string;
+  receiveDate?: string;
+  paymentMethod?: string;
+  creditDueDate?: string;
+  notes?: string;
+  refNo?: string;
+  subTotal?: number | string;
+  items?: Array<Record<string, unknown>>;
+} & Record<string, unknown>;
+
+/** POST /purchases/drafts body; backend may also accept {}. */
+export type CreatePurchaseDraftPayload = {
+  payload?: PurchaseDraftPayload;
+};
+
+/** PATCH /purchases/drafts/{id} body. */
+export type UpdatePurchaseDraftPayload = {
+  payload: PurchaseDraftPayload;
+};
+
+/** Draft record returned by draft endpoints (normalized id + passthrough fields). */
+export type PurchaseDraft = {
+  id: string;
+  payload?: PurchaseDraftPayload;
+} & Record<string, unknown>;
+
 /** GET /purchases — normalized list row (extra fields pass through from API). */
 export type Purchase = {
   id: string;

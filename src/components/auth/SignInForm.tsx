@@ -5,6 +5,7 @@ import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { DollarLineIcon, EnvelopeIcon, EyeCloseIcon, EyeIcon, LockIcon, UserIcon } from "@/icons";
 import {
+    clearAuthSession,
     getAuthSession,
     login,
     parseAuthSession,
@@ -30,7 +31,7 @@ export default function SignInForm() {
   useEffect(() => {
     const session = getAuthSession();
     const role = session?.user?.role as UserRole | undefined;
-    if (role && ROLE_DASHBOARD_ROUTE[role]) {
+    if (role && role in ROLE_DASHBOARD_ROUTE) {
       router.replace(ROLE_DASHBOARD_ROUTE[role]);
     }
   }, [router]);
@@ -65,6 +66,10 @@ export default function SignInForm() {
       });
 
       const session = parseAuthSession(response);
+      if (!(session.user.role in ROLE_DASHBOARD_ROUTE)) {
+        clearAuthSession();
+        throw new Error("This account does not have a web dashboard in SnapServe.");
+      }
       saveAuthSession(session);
       toast.success("Signed in successfully.");
 

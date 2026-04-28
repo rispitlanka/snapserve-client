@@ -7,7 +7,7 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import type { InventoryBrand, InventoryCategory, InventoryItem, InventorySubCategory } from "@/lib/inventory";
-import { FC, useCallback, useMemo, useState } from "react";
+import { FC, useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 const PAYMENT_METHODS = ["CASH", "CREDIT"] as const;
@@ -57,6 +57,8 @@ interface PurchaseInvoiceUIProps {
     expiryDate?: string;
   }) => Promise<void>;
   isLoading?: boolean;
+  initialData?: PurchaseInvoiceSubmitPayload | null;
+  onDraftChange?: (data: PurchaseInvoiceSubmitPayload) => void;
 }
 
 const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
@@ -68,6 +70,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   onSubmit,
   onCreateInventoryItem,
   isLoading = false,
+  initialData = null,
+  onDraftChange,
 }) => {
   const [isCreateItemModalOpen, setIsCreateItemModalOpen] = useState(false);
   const [isCreatingInventoryItem, setIsCreatingInventoryItem] = useState(false);
@@ -309,6 +313,50 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   }, [createItemForm, onCreateInventoryItem]);
 
   const supplierName = suppliers.find((s) => s.id === purchaseDetails.supplier)?.name ?? "—";
+
+  useEffect(() => {
+    if (!onDraftChange) return;
+    onDraftChange({
+      purchase_details: purchaseDetails,
+      line_items: lineItems,
+      subtotal,
+    });
+  }, [onDraftChange, purchaseDetails, lineItems, subtotal]);
+
+  useEffect(() => {
+    if (!initialData) return;
+
+    const nextHeader: PurchaseHeaderForm = {
+      supplier: initialData.purchase_details.supplier ?? "",
+      invoice_date:
+        initialData.purchase_details.invoice_date?.trim() || new Date().toISOString().split("T")[0],
+      credit_due_date: initialData.purchase_details.credit_due_date ?? "",
+      reference_no: initialData.purchase_details.reference_no ?? "",
+      payment_method: initialData.purchase_details.payment_method ?? "CASH",
+      notes: initialData.purchase_details.notes ?? "",
+    };
+
+    const nextLines: LineItem[] = (initialData.line_items ?? []).map((line, index) => ({
+      id: line.id || `restored-line-${index + 1}`,
+      item_name: line.item_name,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      total: line.total,
+    }));
+
+    const nextHeaderIsValid =
+      Boolean(nextHeader.supplier.trim()) &&
+      Boolean(nextHeader.invoice_date.trim()) &&
+      Boolean(nextHeader.reference_no.trim()) &&
+      Boolean(nextHeader.payment_method.trim()) &&
+      (nextHeader.payment_method.trim().toUpperCase() !== "CREDIT" ||
+        Boolean(nextHeader.credit_due_date.trim()));
+
+    setPurchaseDetails(nextHeader);
+    setLineItems(nextLines);
+    setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
+    setPurchaseDetailsCompleted(nextLines.length > 0 || nextHeaderIsValid);
+  }, [initialData]);
 
   return (
     <div className="w-full space-y-6 rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/3">

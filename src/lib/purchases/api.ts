@@ -1,5 +1,12 @@
 import { AUTH_API_BASE_URL } from "../auth/constants";
-import type { CreatePurchasePayload, CreditSettlementPayload, Purchase } from "./types";
+import type {
+  CreatePurchaseDraftPayload,
+  CreatePurchasePayload,
+  CreditSettlementPayload,
+  Purchase,
+  PurchaseDraft,
+  UpdatePurchaseDraftPayload,
+} from "./types";
 
 const getAuthHeaders = (accessToken?: string) => {
   const headers: Record<string, string> = {
@@ -98,6 +105,27 @@ const mapPurchase = (raw: unknown): Purchase | null => {
   return { ...obj, id } as Purchase;
 };
 
+const mapPurchaseDraft = (raw: unknown): PurchaseDraft | null => {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+
+  const obj = raw as Record<string, unknown>;
+  const id = getString(obj, ["id", "_id", "draftId", "draft_id"]);
+  if (!id) return null;
+
+  return { ...obj, id } as PurchaseDraft;
+};
+
+const parseResponseBody = async (response: Response): Promise<unknown> => {
+  const text = await response.text();
+  if (!text.trim()) return null;
+
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+};
+
 /** GET /purchases — list all purchases for this restaurant. */
 export const listPurchases = async (accessToken: string): Promise<Purchase[]> => {
   const response = await makeRequest(`${AUTH_API_BASE_URL}/purchases`, {
@@ -130,14 +158,7 @@ export const createPurchase = async (
     throw new Error(await parseApiError(response, "Failed to create purchase."));
   }
 
-  const text = await response.text();
-  if (!text.trim()) return null;
-
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
+  return parseResponseBody(response);
 };
 
 /** PATCH /purchases/{id}/credit-settlement — partial or full credit settlement. */
@@ -159,12 +180,134 @@ export const settlePurchaseCredit = async (
     throw new Error(await parseApiError(response, "Failed to settle purchase credit."));
   }
 
-  const text = await response.text();
-  if (!text.trim()) return null;
+  return parseResponseBody(response);
+};
 
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
+/** GET /purchases/drafts — list purchase drafts for this restaurant/admin. */
+export const listPurchaseDrafts = async (accessToken: string): Promise<PurchaseDraft[]> => {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/purchases/drafts`, {
+    method: "GET",
+    headers: getAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to load purchase drafts."));
   }
+
+  const body = (await response.json()) as unknown;
+  const list = getListData(body);
+  return list.map(mapPurchaseDraft).filter((row): row is PurchaseDraft => row !== null);
+};
+
+/** POST /purchases/drafts — create a new purchase draft. */
+export const createPurchaseDraft = async (
+  accessToken: string,
+  payload: CreatePurchaseDraftPayload = {}
+): Promise<PurchaseDraft | null> => {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/purchases/drafts`, {
+    method: "POST",
+    headers: getAuthHeaders(accessToken),
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to create purchase draft."));
+  }
+
+  const body = await parseResponseBody(response);
+  const mapped = mapPurchaseDraft(body);
+  if (mapped) return mapped;
+
+  if (Array.isArray(body)) {
+    const firstMapped = body.map(mapPurchaseDraft).find((entry): entry is PurchaseDraft => entry !== null);
+    if (firstMapped) return firstMapped;
+  }
+
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    const wrapped = (body as Record<string, unknown>).data;
+    const wrappedMapped = mapPurchaseDraft(wrapped);
+    if (wrappedMapped) return wrappedMapped;
+  }
+
+  return null;
+};
+
+/** GET /purchases/drafts/{id} — fetch one purchase draft by id. */
+export const getPurchaseDraftById = async (
+  accessToken: string,
+  draftId: string
+): Promise<PurchaseDraft> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/purchases/drafts/${encodeURIComponent(draftId)}`,
+    {
+      method: "GET",
+      headers: getAuthHeaders(accessToken),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to load purchase draft."));
+  }
+
+  const body = (await response.json()) as unknown;
+  const direct = mapPurchaseDraft(body);
+  if (direct) return direct;
+
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    const wrapped = mapPurchaseDraft((body as Record<string, unknown>).data);
+    if (wrapped) return wrapped;
+  }
+
+  throw new Error("Unexpected purchase draft response.");
+};
+
+/** PATCH /purchases/drafts/{id} — update an existing purchase draft. */
+export const updatePurchaseDraft = async (
+  accessToken: string,
+  draftId: string,
+  payload: UpdatePurchaseDraftPayload
+): Promise<PurchaseDraft> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/purchases/drafts/${encodeURIComponent(draftId)}`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to update purchase draft."));
+  }
+
+  const body = await parseResponseBody(response);
+  const direct = mapPurchaseDraft(body);
+  if (direct) return direct;
+
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    const wrapped = mapPurchaseDraft((body as Record<string, unknown>).data);
+    if (wrapped) return wrapped;
+  }
+
+  throw new Error("Unexpected purchase draft response.");
+};
+
+/** PATCH /purchases/drafts/{id}/post — post a draft and create purchase. */
+export const postPurchaseDraft = async (
+  accessToken: string,
+  draftId: string
+): Promise<unknown> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/purchases/drafts/${encodeURIComponent(draftId)}/post`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(accessToken),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to post purchase draft."));
+  }
+
+  return parseResponseBody(response);
 };

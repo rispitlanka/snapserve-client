@@ -69,6 +69,26 @@ type SuperadminDashboardClientProps = {
   pageType?: "Users" | "admins";
 };
 
+const RESTAURANT_TYPE_OPTIONS = [
+  { value: "FOOD_STALL", label: "Food Stall" },
+  { value: "CASUAL_DINING", label: "Casual Dining" },
+  { value: "FINE_DINING", label: "Fine Dining" },
+  { value: "CAFE", label: "Cafe" },
+] as const;
+
+const normalizeRestaurantType = (value: string) => {
+  const raw = value.trim().toUpperCase();
+  if (!raw) return "FOOD_STALL";
+  const directMatch = RESTAURANT_TYPE_OPTIONS.find((option) => option.value === raw);
+  if (directMatch) return directMatch.value;
+
+  if (raw === "FOOD STALL") return "FOOD_STALL";
+  if (raw === "CASUAL DINING") return "CASUAL_DINING";
+  if (raw === "FINE DINING") return "FINE_DINING";
+
+  return "FOOD_STALL";
+};
+
 export default function SuperadminDashboardClient({
   defaultActiveTab = "restaurants",
   showTabSwitcher = true,
@@ -78,7 +98,7 @@ export default function SuperadminDashboardClient({
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [displayName, setDisplayName] = useState("");
   const [restaurantIdInput, setRestaurantIdInput] = useState("");
-  const [restaurantType, setRestaurantType] = useState("Food Stall");
+  const [restaurantType, setRestaurantType] = useState("FOOD_STALL");
   const [restaurantAddress, setRestaurantAddress] = useState("");
   const [restaurantMobile, setRestaurantMobile] = useState("");
   const [restaurantEmail, setRestaurantEmail] = useState("");
@@ -148,7 +168,7 @@ export default function SuperadminDashboardClient({
   const closeRestaurantModal = () => {
     setDisplayName("");
     setRestaurantIdInput("");
-    setRestaurantType("Food Stall");
+    setRestaurantType("FOOD_STALL");
     setRestaurantAddress("");
     setRestaurantMobile("");
     setRestaurantEmail("");
@@ -166,7 +186,7 @@ export default function SuperadminDashboardClient({
     setEditingRestaurant(restaurant);
     setRestaurantEditForm({
       displayName: restaurant.displayName,
-      restaurantType: restaurant.restaurantType,
+      restaurantType: normalizeRestaurantType(restaurant.restaurantType),
       logoUrl: restaurant.logoUrl ?? "",
       addressLine1: restaurant.addressLine1,
       addressLine2: restaurant.addressLine2,
@@ -251,7 +271,7 @@ export default function SuperadminDashboardClient({
           (item.id as string) ||
           `RST${String(index + 1).padStart(3, "0")}`,
         displayName: String(item.displayName ?? item.name ?? "Restaurant").trim(),
-        restaurantType: String(item.restaurantType ?? item.type ?? "").trim(),
+        restaurantType: normalizeRestaurantType(String(item.restaurantType ?? item.type ?? "")),
         address: String(item.address ?? "").trim(),
         addressLine1: String(item.addressLine1 ?? item.address_line1 ?? "").trim(),
         addressLine2: String(item.addressLine2 ?? item.address_line2 ?? "").trim(),
@@ -328,10 +348,8 @@ export default function SuperadminDashboardClient({
       if (!session) throw new Error("Session not found");
 
       await updateRestaurant(session.accessToken, restaurant.restaurantId, {
-        name: restaurant.displayName,
         displayName: restaurant.displayName,
-        restaurantType: restaurant.restaurantType,
-        address: restaurant.address,
+        restaurantType: normalizeRestaurantType(restaurant.restaurantType),
         addressLine1: restaurant.addressLine1,
         addressLine2: restaurant.addressLine2,
         city: restaurant.city,
@@ -341,7 +359,6 @@ export default function SuperadminDashboardClient({
         mobileNumber: restaurant.mobileNumber || "",
         email: restaurant.email,
         website: restaurant.website,
-        brn: restaurant.brn,
         businessRegistrationNumber: restaurant.brn,
         taxId: restaurant.taxId,
         logoUrl: restaurant.logoUrl ?? "",
@@ -382,8 +399,7 @@ export default function SuperadminDashboardClient({
 
       await updateRestaurant(session.accessToken, editingRestaurant.restaurantId, {
         displayName: trimmedDisplayName,
-        name: trimmedDisplayName,
-        restaurantType: trimmedRestaurantType || "FOOD_STALL",
+        restaurantType: normalizeRestaurantType(trimmedRestaurantType),
         logoUrl: restaurantEditForm.logoUrl.trim(),
         addressLine1: restaurantEditForm.addressLine1.trim(),
         addressLine2: restaurantEditForm.addressLine2.trim(),
@@ -395,7 +411,6 @@ export default function SuperadminDashboardClient({
         email: restaurantEditForm.email.trim(),
         website: restaurantEditForm.website.trim(),
         businessRegistrationNumber: restaurantEditForm.businessRegistrationNumber.trim(),
-        brn: restaurantEditForm.businessRegistrationNumber.trim(),
         taxId: restaurantEditForm.taxId.trim(),
         isActive: restaurantEditForm.isActive,
       });
@@ -422,13 +437,14 @@ export default function SuperadminDashboardClient({
       if (!session) throw new Error("Session not found");
       await createRestaurant(session.accessToken, {
         id: trimmedId,
+        name: trimmedName,
         displayName: trimmedName,
-        restaurantType: restaurantType.trim() || "Food Stall",
-        address: restaurantAddress.trim(),
+        restaurantType: normalizeRestaurantType(restaurantType),
+        addressLine1: restaurantAddress.trim(),
         mobileNumber: trimmedMobile,
         email: restaurantEmail.trim(),
         website: restaurantWebsite.trim(),
-        brn: restaurantBrn.trim(),
+        businessRegistrationNumber: restaurantBrn.trim(),
         taxId: restaurantTaxId.trim(),
         isActive,
       }, restaurantLogoFile ?? undefined);
@@ -905,13 +921,13 @@ export default function SuperadminDashboardClient({
 
           <div>
             <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Display Name <span className="text-error-500">*</span>
+              Name <span className="text-error-500">*</span>
             </label>
             <input
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Restaurant display name"
+              placeholder="Restaurant name"
               className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
             />
           </div>
@@ -920,13 +936,17 @@ export default function SuperadminDashboardClient({
             <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
               Restaurant Type
             </label>
-            <input
-              type="text"
+            <select
               value={restaurantType}
               onChange={(e) => setRestaurantType(e.target.value)}
-              placeholder="Food Stall"
               className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-            />
+            >
+              {RESTAURANT_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -1087,9 +1107,6 @@ export default function SuperadminDashboardClient({
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               Edit Restaurant
             </h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Update restaurant details (super admin only).
-            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1110,14 +1127,19 @@ export default function SuperadminDashboardClient({
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                 Restaurant Type
               </label>
-              <input
-                type="text"
+              <select
                 value={restaurantEditForm.restaurantType}
                 onChange={(e) =>
                   setRestaurantEditForm((prev) => ({ ...prev, restaurantType: e.target.value }))
                 }
                 className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
+              >
+                {RESTAURANT_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
