@@ -17,6 +17,9 @@ export type ActiveDraftOrder = {
   selectedTable: string;
   selectedWaiterId: string;
   selectedCustomer: CustomerChoice | null;
+  deliveryCustomerName: string;
+  deliveryCustomerMobile: string;
+  deliveryAddress: string;
   orderItems: OrderItem[];
   discountType: DiscountType;
   discountPercent: number;
@@ -33,6 +36,9 @@ export type POSState = {
   selectedTable: string;
   selectedWaiterId: string;
   selectedCustomer: CustomerChoice | null;
+  deliveryCustomerName: string;
+  deliveryCustomerMobile: string;
+  deliveryAddress: string;
   orderItems: OrderItem[];
   discountType: DiscountType;
   discountPercent: number;
@@ -107,6 +113,9 @@ export const createInitialDraft = (): ActiveDraftOrder => ({
   selectedTable: "",
   selectedWaiterId: "",
   selectedCustomer: null,
+  deliveryCustomerName: "",
+  deliveryCustomerMobile: "",
+  deliveryAddress: "",
   orderItems: [],
   discountType: "PERCENT",
   discountPercent: 0,
@@ -123,6 +132,9 @@ export const initialPOSState: POSState = {
   selectedTable: "",
   selectedWaiterId: "",
   selectedCustomer: null,
+  deliveryCustomerName: "",
+  deliveryCustomerMobile: "",
+  deliveryAddress: "",
   orderItems: [],
   discountType: "PERCENT",
   discountPercent: 0,

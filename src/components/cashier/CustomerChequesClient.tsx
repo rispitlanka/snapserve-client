@@ -1,11 +1,11 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import { formatDateTimeForDisplay } from "@/lib/format";
 import { listCustomerCredits, listCustomers, type CustomerCredit } from "@/lib/customers";
+import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -16,6 +16,7 @@ type ChequeRow = {
   customerId: string;
   customerName: string;
   mobileNumber: string;
+  address: string;
   credit: CustomerCredit;
 };
 
@@ -66,6 +67,7 @@ export default function CustomerChequesClient() {
             const customerRecord = customer as Record<string, unknown>;
             const customerName = getValue(customerRecord, ["name", "customerName"]) || customer.id;
             const mobileNumber = getValue(customerRecord, ["mobileNumber", "phone", "contactNumber"]);
+            const address = getValue(customerRecord, ["address", "deliveryAddress", "streetAddress", "location"]);
             try {
               const credits = await listCustomerCredits(session.accessToken, customer.id);
               return credits
@@ -75,6 +77,7 @@ export default function CustomerChequesClient() {
                   customerId: customer.id,
                   customerName,
                   mobileNumber,
+                  address,
                   credit,
                 }));
             } catch {
@@ -100,6 +103,7 @@ export default function CustomerChequesClient() {
       const searchable = [
         entry.customerName,
         entry.mobileNumber,
+        entry.address,
         getValue(row, ["invoiceNo", "invoice", "refNo"]),
         getValue(row, ["chequeNo", "chequeNumber", "checkNo", "checkNumber"]),
         getValue(row, ["outstanding", "remainingBalance", "balance"]),
@@ -175,6 +179,7 @@ export default function CustomerChequesClient() {
             <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
               <th className="px-3 py-3">Customer</th>
               <th className="px-3 py-3">Mobile</th>
+              <th className="px-3 py-3">Address</th>
               <th className="px-3 py-3">Invoice</th>
               <th className="px-3 py-3">Cheque No</th>
               <th className="px-3 py-3">Cheque Date</th>
@@ -184,13 +189,13 @@ export default function CustomerChequesClient() {
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                <td colSpan={7} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                   Loading cheque records...
                 </td>
               </tr>
             ) : filteredSorted.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                <td colSpan={7} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                   No cheque records found.
                 </td>
               </tr>
@@ -201,6 +206,7 @@ export default function CustomerChequesClient() {
                   <tr key={entry.id}>
                     <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{entry.customerName}</td>
                     <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{entry.mobileNumber || "-"}</td>
+                    <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{entry.address || "-"}</td>
                     <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {getValue(row, ["invoiceNo", "invoice", "refNo"]) || "-"}
                     </td>

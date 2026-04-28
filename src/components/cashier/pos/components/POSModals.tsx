@@ -178,7 +178,7 @@ type POSModalsProps = {
   isCreatingCustomer: boolean;
   onCustomerSearchChange: (value: string) => void;
   onSelectCustomer: (customer: CustomerChoice) => void;
-  onCreateCustomer: (name: string, mobileNumber: string) => void;
+  onCreateCustomer: (name: string, mobileNumber: string, address: string) => void;
   onCloseCustomerModal: () => void;
   onCloseTableModal: () => void;
   onSwitchDraftOrder: (draftId: string) => void;
@@ -247,6 +247,7 @@ export default function POSModals(props: POSModalsProps) {
   } = props;
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerMobile, setNewCustomerMobile] = useState("");
+  const [newCustomerAddress, setNewCustomerAddress] = useState("");
 
   return (
     <>
@@ -270,7 +271,7 @@ export default function POSModals(props: POSModalsProps) {
             Select
           </Button>
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700 sm:grid-cols-[1fr_1fr_auto]">
+        <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700 sm:grid-cols-2">
           <Input
             id="new-customer-name"
             type="text"
@@ -287,16 +288,25 @@ export default function POSModals(props: POSModalsProps) {
             placeholder="Mobile number"
             className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           />
+          <Input
+            id="new-customer-address"
+            type="text"
+            value={newCustomerAddress}
+            onChange={(e) => setNewCustomerAddress(e.target.value)}
+            placeholder="Address (optional)"
+            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 sm:col-span-2"
+          />
           <Button
             size="sm"
             type="button"
             onClick={() => {
-              onCreateCustomer(newCustomerName, newCustomerMobile);
+              onCreateCustomer(newCustomerName, newCustomerMobile, newCustomerAddress);
               setNewCustomerName("");
               setNewCustomerMobile("");
+              setNewCustomerAddress("");
             }}
             disabled={isCreatingCustomer}
-            className="h-10"
+            className="h-10 sm:col-span-2"
           >
             {isCreatingCustomer ? "Adding..." : "Add"}
           </Button>
@@ -321,6 +331,7 @@ export default function POSModals(props: POSModalsProps) {
             >
               <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{customer.name}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">{customer.mobileNumber || "No mobile"}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{customer.address?.trim() || "No address"}</p>
             </button>
           ))}
         </div>

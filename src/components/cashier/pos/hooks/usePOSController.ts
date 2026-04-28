@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import toast from "react-hot-toast";
+import { useSidebar } from "@/context/SidebarContext";
 import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
 import { createSaleOrder, printOrderKOT } from "@/lib/sales/api";
-import { useSidebar } from "@/context/SidebarContext";
-import { addItemToOrder, createFreshDraft, updateOrderItemPrice, updateOrderQty } from "../domain/pos.actions";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import toast from "react-hot-toast";
+import { addItemToOrder, createFreshDraft, updateOrderItemDetails, updateOrderQty } from "../domain/pos.actions";
 import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalizers";
 import { buildSalePayload } from "../domain/pos.payload";
 import { posReducer } from "../state/pos.reducer";
@@ -44,6 +44,9 @@ type StoredPosDraft = {
   selectedTable: string;
   selectedWaiterId: string;
   selectedCustomer: typeof initialPOSState.selectedCustomer;
+  deliveryCustomerName: string;
+  deliveryCustomerMobile: string;
+  deliveryAddress: string;
   orderItems: typeof initialPOSState.orderItems;
   discountType: typeof initialPOSState.discountType;
   discountPercent: number;
@@ -63,6 +66,9 @@ const migrateActiveOrders = (orders: unknown[]): ActiveDraftOrder[] =>
         discountFixedAmount:
           typeof base.discountFixedAmount === "number" && Number.isFinite(base.discountFixedAmount) ? base.discountFixedAmount : 0,
         discountInput: typeof base.discountInput === "string" ? base.discountInput : "",
+        deliveryCustomerName: typeof base.deliveryCustomerName === "string" ? base.deliveryCustomerName : "",
+        deliveryCustomerMobile: typeof base.deliveryCustomerMobile === "string" ? base.deliveryCustomerMobile : "",
+        deliveryAddress: typeof base.deliveryAddress === "string" ? base.deliveryAddress : "",
       };
     });
 
@@ -142,6 +148,9 @@ export const usePOSController = () => {
     state.selectedTable,
     state.selectedWaiterId,
     state.selectedCustomer,
+    state.deliveryCustomerName,
+    state.deliveryCustomerMobile,
+    state.deliveryAddress,
     state.orderItems,
     state.discountType,
     state.discountPercent,
@@ -180,6 +189,9 @@ export const usePOSController = () => {
           selectedTable: activeDraft.selectedTable,
           selectedWaiterId: activeDraft.selectedWaiterId,
           selectedCustomer: activeDraft.selectedCustomer,
+          deliveryCustomerName: activeDraft.deliveryCustomerName,
+          deliveryCustomerMobile: activeDraft.deliveryCustomerMobile,
+          deliveryAddress: activeDraft.deliveryAddress,
           orderItems: activeDraft.orderItems,
           discountType: activeDraft.discountType,
           discountPercent: activeDraft.discountPercent,
@@ -211,6 +223,9 @@ export const usePOSController = () => {
       selectedTable: state.selectedTable,
       selectedWaiterId: state.selectedWaiterId,
       selectedCustomer: state.selectedCustomer,
+      deliveryCustomerName: state.deliveryCustomerName,
+      deliveryCustomerMobile: state.deliveryCustomerMobile,
+      deliveryAddress: state.deliveryAddress,
       orderItems: state.orderItems,
       discountType: state.discountType,
       discountPercent: state.discountPercent,
@@ -232,6 +247,9 @@ export const usePOSController = () => {
     state.selectedCustomer,
     state.selectedTable,
     state.selectedWaiterId,
+    state.deliveryCustomerName,
+    state.deliveryCustomerMobile,
+    state.deliveryAddress,
   ]);
 
   const handlers = {
@@ -240,6 +258,39 @@ export const usePOSController = () => {
     setSelectedWaiterId: (selectedWaiterId: string) => dispatch({ type: "PATCH", payload: { selectedWaiterId } }),
     setSearchQuery: (searchQuery: string) => dispatch({ type: "PATCH", payload: { searchQuery } }),
     setCustomerSearch: (customerSearch: string) => dispatch({ type: "PATCH", payload: { customerSearch } }),
+    setDeliveryCustomerName: (deliveryCustomerName: string) => {
+      const trimmedName = deliveryCustomerName.trim();
+      if (!trimmedName) {
+        dispatch({
+          type: "PATCH",
+          payload: {
+            deliveryCustomerName: "",
+            deliveryCustomerMobile: "",
+            deliveryAddress: "",
+            selectedCustomer: null,
+          },
+        });
+        return;
+      }
+
+      const matchedCustomer = state.customers.find((customer) => customer.name.trim().toLowerCase() === trimmedName.toLowerCase()) ?? null;
+      if (matchedCustomer) {
+        dispatch({
+          type: "PATCH",
+          payload: {
+            selectedCustomer: matchedCustomer,
+            deliveryCustomerName: matchedCustomer.name,
+            deliveryCustomerMobile: matchedCustomer.mobileNumber,
+            deliveryAddress: matchedCustomer.address ?? "",
+          },
+        });
+        return;
+      }
+
+      dispatch({ type: "PATCH", payload: { deliveryCustomerName, selectedCustomer: null } });
+    },
+    setDeliveryCustomerMobile: (deliveryCustomerMobile: string) => dispatch({ type: "PATCH", payload: { deliveryCustomerMobile } }),
+    setDeliveryAddress: (deliveryAddress: string) => dispatch({ type: "PATCH", payload: { deliveryAddress } }),
     setDiscountInput: (discountInput: string) => dispatch({ type: "PATCH", payload: { discountInput } }),
     setDiscountType: (discountType: DiscountType) => dispatch({ type: "PATCH", payload: { discountType } }),
     setSelectedVariantId: (selectedVariantId: string) => dispatch({ type: "PATCH", payload: { selectedVariantId } }),
@@ -350,13 +401,18 @@ export const usePOSController = () => {
           discountFixedAmount: 0,
           discountInput: "",
           selectedCustomer: null,
+          deliveryCustomerName: "",
+          deliveryCustomerMobile: "",
+          deliveryAddress: "",
           finalizeState: "DRAFT",
         },
       }),
     updateQty: (lineId: string, delta: number) =>
       dispatch({ type: "SET_ORDER_ITEMS", payload: updateOrderQty(state.orderItems, lineId, delta) }),
-    updateItemPrice: (lineId: string, nextPrice: number) =>
-      dispatch({ type: "SET_ORDER_ITEMS", payload: updateOrderItemPrice(state.orderItems, lineId, nextPrice) }),
+    updateItemDetails: (
+      lineId: string,
+      next: { quantity: number; price: number; itemDiscountType: "PERCENT" | "AMOUNT"; itemDiscountPercent: number; itemDiscountAmount: number }
+    ) => dispatch({ type: "SET_ORDER_ITEMS", payload: updateOrderItemDetails(state.orderItems, lineId, next) }),
     toggleAddonSelection: (addonId: string) =>
       dispatch({
         type: "PATCH",
@@ -436,6 +492,9 @@ export const usePOSController = () => {
               selectedTable: state.selectedTable,
               selectedWaiterId: state.selectedWaiterId,
               selectedCustomer: state.selectedCustomer,
+              deliveryCustomerName: state.deliveryCustomerName,
+              deliveryCustomerMobile: state.deliveryCustomerMobile,
+              deliveryAddress: state.deliveryAddress,
               orderItems: state.orderItems,
               discountType: state.discountType,
               discountPercent: state.discountPercent,
@@ -454,6 +513,9 @@ export const usePOSController = () => {
           selectedTable: freshDraft.selectedTable,
           selectedWaiterId: freshDraft.selectedWaiterId,
           selectedCustomer: freshDraft.selectedCustomer,
+          deliveryCustomerName: freshDraft.deliveryCustomerName,
+          deliveryCustomerMobile: freshDraft.deliveryCustomerMobile,
+          deliveryAddress: freshDraft.deliveryAddress,
           orderItems: freshDraft.orderItems,
           discountType: freshDraft.discountType,
           discountPercent: freshDraft.discountPercent,
@@ -472,7 +534,7 @@ export const usePOSController = () => {
         return toast.error("Enter a valid discount value.");
       }
 
-      const subtotal = state.orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      const subtotal = derived.subtotal;
       if (subtotal <= 0) return toast.error("Add items before applying a discount.");
 
       if (mode === "PERCENT") {
@@ -503,11 +565,21 @@ export const usePOSController = () => {
       });
     },
     selectCustomer: (customer: typeof state.selectedCustomer) =>
-      dispatch({ type: "PATCH", payload: { selectedCustomer: customer, isCustomerModalOpen: false } }),
-    createCustomer: async (nameInput: string, mobileInput: string) => {
+      dispatch({
+        type: "PATCH",
+        payload: {
+          selectedCustomer: customer,
+          deliveryCustomerName: customer?.name ?? state.deliveryCustomerName,
+          deliveryCustomerMobile: customer?.mobileNumber ?? state.deliveryCustomerMobile,
+          deliveryAddress: customer?.address ?? state.deliveryAddress,
+          isCustomerModalOpen: false,
+        },
+      }),
+    createCustomer: async (nameInput: string, mobileInput: string, addressInput: string) => {
       const name = nameInput.trim();
       const mobileRaw = mobileInput.trim();
       const mobileNumber = mobileRaw.replace(/\D/g, "");
+      void addressInput;
 
       if (!name) return toast.error("Customer name is required.");
       if (!mobileRaw) return toast.error("Mobile number is required.");
@@ -520,7 +592,10 @@ export const usePOSController = () => {
 
       setIsCreatingCustomer(true);
       try {
-        const created = await createCustomer(session.accessToken, { name, mobileNumber });
+        const created = await createCustomer(session.accessToken, {
+          name,
+          mobileNumber,
+        });
         const normalized = normalizePosCustomers([created])[0];
         if (!normalized) throw new Error("Failed to normalize created customer.");
         const exists = state.customers.some((customer) => customer.id === normalized.id);
@@ -545,15 +620,64 @@ export const usePOSController = () => {
       if (state.orderItems.length === 0) return;
       if (state.orderType === "DINEIN" && !state.selectedTable) return toast.error("Select a table for dine-in orders.");
       if (state.orderType === "DINEIN" && !state.selectedWaiterId) return toast.error("Select a waiter for dine-in orders.");
-      if (method === "CREDIT" && !state.selectedCustomer) {
+      const session = getAuthSession();
+      if (!session?.accessToken) return toast.error("Session expired. Please sign in again.");
+
+      let customerForSale = state.selectedCustomer;
+      if (state.orderType === "DELIVERY") {
+        const name = state.deliveryCustomerName.trim();
+        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
+        const address = state.deliveryAddress.trim();
+        if (!name) return toast.error("Customer name is required for delivery orders.");
+        if (!/^[0-9]{10,15}$/.test(mobile)) {
+          return toast.error("Customer mobile number must be 10-15 digits for delivery orders.");
+        }
+        if (!address) return toast.error("Delivery address is required for delivery orders.");
+      }
+      if (method === "CREDIT" && !customerForSale && !state.deliveryCustomerName.trim()) {
         dispatch({ type: "PATCH", payload: { isCustomerModalOpen: true } });
         return toast.error("Select a customer for credit payment.");
       }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
+
+      if (method === "CREDIT" && !customerForSale) {
+        const customerName = state.deliveryCustomerName.trim();
+        const customerMobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
+        const matchedCustomer =
+          state.customers.find(
+            (customer) =>
+              customer.name.trim().toLowerCase() === customerName.toLowerCase() || customer.mobileNumber.trim() === customerMobile
+          ) ?? null;
+
+        try {
+          if (matchedCustomer) {
+            customerForSale = matchedCustomer;
+            dispatch({ type: "PATCH", payload: { selectedCustomer: matchedCustomer } });
+          } else if (customerName) {
+            const created = await createCustomer(session.accessToken, {
+              name: customerName,
+              mobileNumber: customerMobile,
+            });
+            const normalized = normalizePosCustomers([created])[0];
+            if (!normalized) throw new Error("Failed to normalize created customer.");
+
+            customerForSale = normalized;
+            const exists = state.customers.some((customer) => customer.id === normalized.id);
+            dispatch({
+              type: "PATCH",
+              payload: {
+                customers: exists ? state.customers : [normalized, ...state.customers],
+                selectedCustomer: normalized,
+              },
+            });
+          }
+        } catch (error) {
+          return toast.error(error instanceof Error ? error.message : "Failed to create customer.");
+        }
+      }
+
       dispatch({ type: "PATCH", payload: { isSubmitting: true, finalizeState: "FINALIZING" } });
       try {
-        const session = getAuthSession();
-        if (!session?.accessToken) throw new Error("Session expired. Please sign in again.");
         const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
         let orderAccessToken = session.accessToken;
         try {
@@ -587,9 +711,10 @@ export const usePOSController = () => {
             },
           });
         }
+        const saleState = customerForSale ? { ...state, selectedCustomer: customerForSale } : state;
         const payload = buildSalePayload({
           method,
-          state,
+          state: saleState,
           derived,
           actorId: getSessionUserId(),
           idempotencyKey: derived.activeOrder?.idempotencyKey,
@@ -629,6 +754,9 @@ export const usePOSController = () => {
             selectedTable: nextDraft.selectedTable,
             selectedWaiterId: nextDraft.selectedWaiterId,
             selectedCustomer: nextDraft.selectedCustomer,
+            deliveryCustomerName: nextDraft.deliveryCustomerName,
+            deliveryCustomerMobile: nextDraft.deliveryCustomerMobile,
+            deliveryAddress: nextDraft.deliveryAddress,
             orderItems: nextDraft.orderItems,
             discountType: nextDraft.discountType,
             discountPercent: nextDraft.discountPercent,

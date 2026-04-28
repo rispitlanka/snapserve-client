@@ -24,6 +24,8 @@ export interface MenuItemAddon {
   price: number;
 }
 
+export type ItemDiscountType = "PERCENT" | "AMOUNT";
+
 export interface OrderItem extends MenuItem {
   lineId: string;
   menuItemId: string;
@@ -31,10 +33,14 @@ export interface OrderItem extends MenuItem {
   variantName?: string;
   addons?: MenuItemAddon[];
   quantity: number;
+  itemDiscountType?: ItemDiscountType;
+  itemDiscountPercent?: number;
+  itemDiscountAmount?: number;
 }
 
 export interface CustomerChoice {
   id: string;
   name: string;
   mobileNumber: string;
+  address?: string;
 }

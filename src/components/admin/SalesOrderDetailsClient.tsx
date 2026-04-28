@@ -2,14 +2,15 @@
 
 import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
-import { Modal } from "@/components/ui/modal";
 import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { closeOrderBill } from "@/lib/sales/api";
-import toast from "react-hot-toast";
+import { formatPaymentMethodLabel } from "@/lib/sales/format";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 
 type SalesOrderDetailsClientProps = {
   invoiceId: string;
@@ -117,32 +118,6 @@ const resolveObject = (value: unknown): Record<string, unknown> | null => {
   return value as Record<string, unknown>;
 };
 
-const resolvePaymentMethod = (order: Record<string, unknown> | null): string => {
-  if (!order) return "—";
-
-  const direct = getField(order, ["paymentMethod", "payment_method"], "");
-  if (direct) return direct;
-
-  const nested = resolveObject(order.order);
-  if (nested) {
-    const nestedDirect = getField(nested, ["paymentMethod", "payment_method"], "");
-    if (nestedDirect) return nestedDirect;
-    const payments = nested.payments;
-    if (Array.isArray(payments) && payments.length > 0) {
-      const first = resolveObject(payments[0]);
-      if (first) return getField(first, ["method"], "—");
-    }
-  }
-
-  const payments = order.payments;
-  if (Array.isArray(payments) && payments.length > 0) {
-    const first = resolveObject(payments[0]);
-    if (first) return getField(first, ["method"], "—");
-  }
-
-  return "—";
-};
-
 const resolvePersonName = (order: Record<string, unknown> | null, key: "placedBy" | "receivedBy"): string => {
   if (!order) return "—";
   const nested = resolveObject(order.order);
@@ -161,6 +136,17 @@ const resolveCustomer = (order: Record<string, unknown> | null): string => {
   const customerObj = resolveObject(nested?.customer ?? order.customer);
   if (!customerObj) return "—";
   return getField(customerObj, ["name"], "—");
+};
+
+const resolveCustomerMobile = (order: Record<string, unknown> | null): string => {
+  if (!order) return "—";
+  const direct = getField(order, ["customerMobile", "mobileNumber", "customerPhone"], "");
+  if (direct) return direct;
+
+  const nested = resolveObject(order.order);
+  const customerObj = resolveObject(nested?.customer ?? order.customer);
+  if (!customerObj) return "—";
+  return getField(customerObj, ["mobileNumber", "phone", "contactNumber", "mobile"], "—");
 };
 
 export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetailsClientProps) {
@@ -527,11 +513,15 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           </div>
           <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
             <p className="text-xs text-gray-500 dark:text-gray-400">Payment Method</p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{resolvePaymentMethod(orderRow)}</p>
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{formatPaymentMethodLabel(orderRow)}</p>
           </div>
           <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
             <p className="text-xs text-gray-500 dark:text-gray-400">Customer</p>
             <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{resolveCustomer(orderRow)}</p>
+          </div>
+          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+            <p className="text-xs text-gray-500 dark:text-gray-400">Customer Mobile</p>
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{resolveCustomerMobile(orderRow)}</p>
           </div>
         </div>
       </section>

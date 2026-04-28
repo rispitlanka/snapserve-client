@@ -1,11 +1,12 @@
-import {
-  ORDER_TYPE_TO_API,
-  PAYMENT_METHOD_TO_API,
-  SERVICE_CHARGE_PERCENT,
-  type PaymentMethod,
-  type POSState,
-} from "../state/pos.types";
+import { computeOrderItemDiscountAmount, computeOrderItemNetTotal } from "../state/pos.selectors";
 import type { POSDerived } from "../state/pos.types";
+import {
+    ORDER_TYPE_TO_API,
+    PAYMENT_METHOD_TO_API,
+    SERVICE_CHARGE_PERCENT,
+    type PaymentMethod,
+    type POSState,
+} from "../state/pos.types";
 
 type BuildPayloadArgs = {
   method: PaymentMethod;
@@ -30,7 +31,8 @@ export const buildSalePayload = ({
   const normalizedDiscountAmount = toMoney(Math.max(derived.discountAmount, 0));
 
   const lineItems = state.orderItems.map((item) => {
-    const lineGross = toMoney(item.price * item.quantity);
+    const lineDiscountAmount = toMoney(computeOrderItemDiscountAmount(item));
+    const lineNet = toMoney(computeOrderItemNetTotal(item));
     return {
       id: item.menuItemId,
       name: item.name,
@@ -38,8 +40,8 @@ export const buildSalePayload = ({
       variantName: item.variantName || "",
       price: toMoney(item.price),
       quantity: item.quantity,
-      discount: 0,
-      netAmount: lineGross,
+      discount: lineDiscountAmount,
+      netAmount: lineNet,
       returnedAmount: 0,
       addons: (item.addons ?? []).map((addon) => ({
         addonId: String(addon.id),
@@ -98,6 +100,13 @@ export const buildSalePayload = ({
       mobileNumber: state.selectedCustomer.mobileNumber,
     };
   }
+
+  const customerName = state.deliveryCustomerName.trim();
+  const customerMobile = state.deliveryCustomerMobile.trim();
+  const deliveryAddress = state.deliveryAddress.trim();
+  if (customerName) payload.customerName = customerName;
+  if (customerMobile) payload.customerMobile = customerMobile;
+  if (deliveryAddress) payload.deliveryAddress = deliveryAddress;
 
   return payload;
 };

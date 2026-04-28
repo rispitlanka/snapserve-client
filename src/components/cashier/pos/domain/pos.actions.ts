@@ -1,5 +1,5 @@
-import type { MenuItem, MenuItemAddon, MenuItemVariant, OrderItem } from "../types";
 import { createIdempotencyKey, type ActiveDraftOrder } from "../state/pos.types";
+import type { MenuItem, MenuItemAddon, MenuItemVariant, OrderItem } from "../types";
 
 const getSignature = (menuItemId: string, variantId: string, addonIds: string[]) =>
   `${menuItemId}::${variantId}::${addonIds.sort().join(",")}`;
@@ -31,6 +31,9 @@ export const addItemToOrder = (
           addons,
           price: unitPrice,
           quantity: 1,
+          itemDiscountType: "PERCENT",
+          itemDiscountPercent: 0,
+          itemDiscountAmount: 0,
         },
       ];
 };
@@ -45,6 +48,35 @@ export const updateOrderItemPrice = (prev: OrderItem[], lineId: string, nextPric
   return prev.map((row) => (row.lineId === lineId ? { ...row, price: safePrice } : row));
 };
 
+export const updateOrderItemDetails = (
+  prev: OrderItem[],
+  lineId: string,
+  next: {
+    quantity: number;
+    price: number;
+    itemDiscountType: "PERCENT" | "AMOUNT";
+    itemDiscountPercent: number;
+    itemDiscountAmount: number;
+  }
+): OrderItem[] => {
+  const safeQty = Number.isFinite(next.quantity) ? Math.max(1, Math.floor(next.quantity)) : 1;
+  const safePrice = Number.isFinite(next.price) ? Math.max(0, next.price) : 0;
+  const safeDiscountPercent = Number.isFinite(next.itemDiscountPercent) ? Math.min(Math.max(next.itemDiscountPercent, 0), 100) : 0;
+  const safeDiscountAmount = Number.isFinite(next.itemDiscountAmount) ? Math.max(next.itemDiscountAmount, 0) : 0;
+  return prev.map((row) =>
+    row.lineId === lineId
+      ? {
+          ...row,
+          quantity: safeQty,
+          price: safePrice,
+          itemDiscountType: next.itemDiscountType,
+          itemDiscountPercent: safeDiscountPercent,
+          itemDiscountAmount: safeDiscountAmount,
+        }
+      : row
+  );
+};
+
 export const createFreshDraft = (label: string): ActiveDraftOrder => ({
   id: `draft-${Date.now()}`,
   idempotencyKey: createIdempotencyKey(),
@@ -53,6 +85,9 @@ export const createFreshDraft = (label: string): ActiveDraftOrder => ({
   selectedTable: "",
   selectedWaiterId: "",
   selectedCustomer: null,
+  deliveryCustomerName: "",
+  deliveryCustomerMobile: "",
+  deliveryAddress: "",
   orderItems: [],
   discountType: "PERCENT",
   discountPercent: 0,
