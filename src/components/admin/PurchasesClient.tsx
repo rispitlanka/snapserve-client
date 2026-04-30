@@ -34,7 +34,7 @@ import {
   type Purchase,
   updatePurchaseDraft,
 } from "@/lib/purchases";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -160,6 +160,25 @@ function getNumericField(r: Record<string, unknown>, keys: string[]): number | n
   return null;
 }
 
+function normalizeStatusCode(value: unknown): string {
+  if (value == null) return "";
+  return String(value).trim().toUpperCase();
+}
+
+function isSettledStatus(status: string): boolean {
+  return (
+    status === "SETTLED" ||
+    status === "COMPLETED" ||
+    status === "PAID" ||
+    status === "FULLY_PAID" ||
+    status === "FULL_PAID"
+  );
+}
+
+function hasPendingSettlement(status: string): boolean {
+  return status === "PENDING" || status === "PARTIAL" || status === "PARTIALLY_SETTLED";
+}
+
 function getPurchaseLineRows(record: Record<string, unknown>): Array<Record<string, unknown>> {
   const raw = record.items ?? record.lines ?? record.lineItems ?? record.orderItems;
   if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
@@ -182,6 +201,7 @@ function purchaseMatchesItemSearch(record: Record<string, unknown>, query: strin
 
 export default function PurchasesClient({ section }: PurchasesClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [sessionReady, setSessionReady] = useState(false);
   const [error, setError] = useState("");
   void error;
@@ -621,7 +641,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     const items = data.line_items.map((item) => ({
       itemName: item.item_name.trim(),
       quantity: item.quantity,
+      description: "",
       purchasePrice: item.unit_price,
+      sellingPrice: 0,
       total: item.total,
       ...(resolveInventoryItemId(item.item_name) ? { inventoryItemId: resolveInventoryItemId(item.item_name) } : {}),
     }));
@@ -770,7 +792,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       toast.success("Settlement recorded.");
       setSettlementAmount("");
       setSettlementNote("");
-      void loadPurchases();
+      router.push("/manage-purchases/summary");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to settle credit.");
     } finally {
@@ -780,13 +802,31 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   const creditCandidates = useMemo(() => {
     return purchases.filter((p) => {
-      const method = String(getField(p, ["paymentMethod", "payment_method"])).toUpperCase();
-      const status = String(getField(p, ["paymentStatus", "payment_status"])).toUpperCase();
-      return method === "CREDIT" || status.includes("CREDIT") || status === "PENDING" || status === "PARTIAL";
+      const row = p as Record<string, unknown>;
+      const method = normalizeStatusCode(getField(row, ["paymentMethod", "payment_method"], ""));
+      const status = normalizeStatusCode(getField(row, ["paymentStatus", "payment_status"], ""));
+      const outstanding = getNumericField(row, [
+        "outstanding",
+        "outstandingAmount",
+        "outstanding_amount",
+        "remainingBalance",
+        "remaining_balance",
+        "balance",
+        "dueAmount",
+        "due_amount",
+        "creditOutstanding",
+        "credit_outstanding",
+      ]);
+
+      const isCreditPurchase = method === "CREDIT" || status.includes("CREDIT") || hasPendingSettlement(status);
+      const hasOutstandingBalance = outstanding != null && outstanding > 0;
+      const markedAsSettled = isSettledStatus(status);
+
+      return isCreditPurchase && hasOutstandingBalance && !markedAsSettled;
     });
   }, [purchases]);
 
-  const settlementOptions = creditCandidates.length > 0 ? creditCandidates : purchases;
+  const settlementOptions = creditCandidates;
   const settlementMethods = PAYMENT_METHODS.filter((m) => m !== "CREDIT");
   const selectedSettlementPurchase = useMemo(
     () => settlementOptions.find((purchase) => purchase.id === settlementPurchaseId) ?? null,
@@ -808,6 +848,26 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       "credit_outstanding",
     ]);
   }, [selectedSettlementPurchase]);
+  const settlementPurchaseFromQuery = searchParams.get("purchaseId")?.trim() ?? "";
+
+  useEffect(() => {
+    if (section !== "settlement") return;
+    if (!settlementPurchaseFromQuery) return;
+    if (settlementPurchaseId) return;
+    const existsInOptions = settlementOptions.some((purchase) => purchase.id === settlementPurchaseFromQuery);
+    if (existsInOptions) {
+      setSettlementPurchaseId(settlementPurchaseFromQuery);
+    }
+  }, [section, settlementOptions, settlementPurchaseFromQuery, settlementPurchaseId]);
+
+  useEffect(() => {
+    if (!settlementPurchaseId) return;
+    const stillAvailable = settlementOptions.some((purchase) => purchase.id === settlementPurchaseId);
+    if (!stillAvailable) {
+      setSettlementPurchaseId("");
+      setSettlementAmount("");
+    }
+  }, [settlementOptions, settlementPurchaseId]);
 
   if (!sessionReady) {
     return <AppLoader message="Loading purchases..." />;
@@ -960,6 +1020,24 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     ) : (
                       purchasePaged.slice.map((row) => {
                         const r = row as Record<string, unknown>;
+                        const paymentMethod = normalizeStatusCode(getField(r, ["paymentMethod", "payment_method"], ""));
+                        const paymentStatus = normalizeStatusCode(getField(r, ["paymentStatus", "payment_status"], ""));
+                        const isCreditStatus =
+                          paymentMethod === "CREDIT" ||
+                          paymentStatus.includes("CREDIT") ||
+                          hasPendingSettlement(paymentStatus);
+                        const outstandingAmount = getNumericField(r, [
+                          "outstanding",
+                          "outstandingAmount",
+                          "outstanding_amount",
+                          "remainingBalance",
+                          "remaining_balance",
+                          "balance",
+                          "dueAmount",
+                          "due_amount",
+                          "creditOutstanding",
+                          "credit_outstanding",
+                        ]);
                         return (
                           <TableRow key={row.id} className="bg-white dark:bg-transparent">
                             <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
@@ -977,7 +1055,14 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                               {getField(r, ["paymentMethod", "payment_method"])}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                              {humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}
+                              <div className="flex items-center gap-1.5">
+                                <span>{humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}</span>
+                                {isCreditStatus && outstandingAmount != null && outstandingAmount > 0 ? (
+                                  <span className="font-semibold text-error-600 dark:text-error-400">
+                                    ({outstandingAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })})
+                                  </span>
+                                ) : null}
+                              </div>
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                               {formatMoney(r.subTotal ?? r.sub_total ?? r.total)}
@@ -1083,8 +1168,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
             <>
               {creditCandidates.length === 0 && purchases.length > 0 ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                  No purchases flagged as credit in the list; you can still select any purchase below if the
-                  backend allows settlement.
+                  No pending credit settlements found. Completed or fully paid purchases are hidden.
                 </div>
               ) : null}
 
@@ -1115,6 +1199,24 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     </select>
                   </div>
                   <div className={invoiceFieldWrap}>
+                    <Label htmlFor="settle-outstanding">Amount to be Settled</Label>
+                    <Input
+                      id="settle-outstanding"
+                      type="text"
+                      value={
+                        selectedSettlementOutstanding != null
+                          ? selectedSettlementOutstanding.toLocaleString(undefined, {
+                              minimumFractionDigits: 0,
+                              maximumFractionDigits: 2,
+                            })
+                          : ""
+                      }
+                      placeholder="Select a purchase first"
+                      readOnly
+                      className="h-11! border-brand-300 bg-brand-50 font-semibold text-brand-700 dark:border-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
+                    />
+                  </div>
+                  <div className={invoiceFieldWrap}>
                     <Label htmlFor="settle-amount">Amount</Label>
                     <Input
                       id="settle-amount"
@@ -1130,19 +1232,6 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       onChange={(e) => setSettlementAmount(e.target.value)}
                       placeholder="0"
                     />
-                    {selectedSettlementOutstanding != null ? (
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Amount to settle (max):{" "}
-                        {selectedSettlementOutstanding.toLocaleString(undefined, {
-                          minimumFractionDigits: 0,
-                          maximumFractionDigits: 2,
-                        })}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Enter the amount to settle for the selected purchase.
-                      </p>
-                    )}
                   </div>
                   <div className={invoiceFieldWrap}>
                     <Label htmlFor="settle-method">Method</Label>
@@ -1159,7 +1248,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       ))}
                     </select>
                   </div>
-                  <div className={`${invoiceFieldWrap} sm:col-span-2`}>
+                  <div className={invoiceFieldWrap}>
                     <Label htmlFor="settle-note">Note</Label>
                     <Input
                       id="settle-note"

@@ -76,6 +76,17 @@ const mapToForm = (details: RestaurantDetails | null, fallbackId: string): Resta
   };
 };
 
+const isValidHttpUrl = (value: string): boolean => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const normalizeMobileDigits = (value: string): string => value.replace(/\D/g, "");
+
 export default function RestaurantDetailsClient() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
@@ -124,21 +135,35 @@ export default function RestaurantDetailsClient() {
       return;
     }
 
+    const trimmedLogoUrl = normalizedLogoUrl;
+    if (trimmedLogoUrl && !isValidHttpUrl(trimmedLogoUrl)) {
+      toast.error("Logo URL must be a valid http/https URL.");
+      return;
+    }
+
+    const normalizedMobileNumber = normalizeMobileDigits(form.mobileNumber);
+    if (normalizedMobileNumber.length < 10 || normalizedMobileNumber.length > 15) {
+      toast.error("Mobile number must contain 10 to 15 digits.");
+      return;
+    }
+
     setSaving(true);
     try {
-      const updated = await updateMyRestaurantProfile(session.accessToken, {
+      const payload = {
         displayName: form.displayName.trim(),
-        logoUrl: normalizedLogoUrl,
         addressLine1: form.addressLine1.trim(),
         addressLine2: form.addressLine2.trim(),
         city: form.city.trim(),
         province: form.province.trim(),
         postalCode: form.postalCode.trim(),
         country: form.country.trim(),
-        mobileNumber: form.mobileNumber.trim(),
+        mobileNumber: normalizedMobileNumber,
         email: form.email.trim(),
         website: form.website.trim(),
-      });
+        ...(trimmedLogoUrl ? { logoUrl: trimmedLogoUrl } : {}),
+      };
+
+      const updated = await updateMyRestaurantProfile(session.accessToken, payload);
       if (updated) {
         setForm(mapToForm(updated, form.id));
         if (updated.logoUrl) setLogoPreview(updated.logoUrl);

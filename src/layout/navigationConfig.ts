@@ -1,11 +1,21 @@
 import {
     BoxCubeIcon,
     BoxIcon,
+    BrandIcon,
     DocsIcon,
     DollarLineIcon,
     GridIcon,
     GroupIcon,
+    ListIcon,
+    PendingIcon,
+    PlugInIcon,
+    ReceiptIcon,
+    SubcategoryIcon,
+    SupplierIcon,
+    TableIcon,
+    TaskIcon,
     MenuFoodIcon,
+    PlusIcon,
     PieChartIcon,
     UserIcon,
 } from "@/icons";
@@ -15,6 +25,7 @@ import type React from "react";
 export type NavSubItem = {
   name: string;
   path: string;
+  icon?: React.ComponentType;
   pro?: boolean;
   new?: boolean;
 };
@@ -71,7 +82,7 @@ export const navItems: NavItem[] = [
     roles: ["admin"],
   },
   {
-    icon: GroupIcon,
+    icon: SupplierIcon,
     name: "Suppliers",
     path: "/manage-suppliers",
     roles: ["admin"],
@@ -80,20 +91,20 @@ export const navItems: NavItem[] = [
     icon: BoxIcon,
     name: "Inventory",
     subItems: [
-      { name: "Items", path: "/manage-inventory/items" },
-      { name: "Brands", path: "/manage-inventory/brands" },
-      { name: "Categories", path: "/manage-inventory/categories" },
-      { name: "Sub-categories", path: "/manage-inventory/sub-categories" },
+      { name: "Items", path: "/manage-inventory/items", icon: BoxIcon },
+      { name: "Brands", path: "/manage-inventory/brands", icon: BrandIcon },
+      { name: "Categories", path: "/manage-inventory/categories", icon: ListIcon },
+      { name: "Sub-categories", path: "/manage-inventory/sub-categories", icon: SubcategoryIcon },
     ],
     roles: ["admin"],
   },
   {
-    icon: DocsIcon,
+    icon: ReceiptIcon,
     name: "Purchases",
     subItems: [
-      { name: "Summary", path: "/manage-purchases/summary" },
-      { name: "Invoice", path: "/manage-purchases/invoice" },
-      { name: "Settlement", path: "/manage-purchases/settlement" },
+      { name: "Summary", path: "/manage-purchases/summary", icon: ListIcon },
+      { name: "Invoice", path: "/manage-purchases/invoice", icon: DocsIcon },
+      { name: "Settlement", path: "/manage-purchases/settlement", icon: DollarLineIcon },
     ],
     roles: ["admin"],
   },
@@ -104,7 +115,7 @@ export const navItems: NavItem[] = [
     roles: ["admin"],
   },
   {
-    icon: DocsIcon,
+    icon: PieChartIcon,
     name: "Sales",
     path: "/manage-sales",
     roles: ["admin"],
@@ -113,10 +124,10 @@ export const navItems: NavItem[] = [
     icon: MenuFoodIcon,
     name: "Menu",
     subItems: [
-      { name: "Menu List", path: "/manage-menu/list" },
-      { name: "Category", path: "/manage-menu/category" },
-      { name: "Variant", path: "/manage-menu/variant" },
-      { name: "Add On", path: "/manage-menu/add-on" },
+      { name: "Menu List", path: "/manage-menu/list", icon: ListIcon },
+      { name: "Category", path: "/manage-menu/category", icon: ListIcon },
+      { name: "Variant", path: "/manage-menu/variant", icon: SubcategoryIcon },
+      { name: "Add On", path: "/manage-menu/add-on", icon: PlusIcon },
     ],
     roles: ["admin"],
   },
@@ -124,19 +135,19 @@ export const navItems: NavItem[] = [
     icon: GroupIcon,
     name: "Customers",
     subItems: [
-      { name: "Manage Customers", path: "/manage-customers" },
-      { name: "Credit Settlement", path: "/manage-customers/credit-settlement" },
+      { name: "Manage Customers", path: "/manage-customers", icon: GroupIcon },
+      { name: "Credit Settlement", path: "/manage-customers/credit-settlement", icon: DollarLineIcon },
     ],
     roles: ["admin"],
   },
   {
-    icon: DocsIcon,
+    icon: PlugInIcon,
     name: "Settings",
     subItems: [
-      { name: "Restaurant Details", path: "/settings/restaurant-details" },
-      { name: "System Controls", path: "/settings/system-controls" },
-      { name: "Registers", path: "/settings/registers" },
-      { name: "Tables", path: "/settings/tables" },
+      { name: "Restaurant Details", path: "/settings/restaurant-details", icon: BoxCubeIcon },
+      { name: "System Controls", path: "/settings/system-controls", icon: PlugInIcon },
+      { name: "Registers", path: "/settings/registers", icon: ReceiptIcon },
+      { name: "Tables", path: "/settings/tables", icon: TableIcon },
     ],
     roles: ["admin"],
   },
@@ -147,25 +158,25 @@ export const navItems: NavItem[] = [
     roles: ["cashier"],
   },
   {
-    icon: GroupIcon,
+    icon: UserIcon,
     name: "Customers",
     subItems: [
-      { name: "Manage Customers", path: "/manage-customers" },
-      { name: "Credit Settlement", path: "/manage-customers/credit-settlement" },
+      { name: "Manage Customers", path: "/manage-customers", icon: GroupIcon },
+      { name: "Credit Settlement", path: "/manage-customers/credit-settlement", icon: DollarLineIcon },
     ],
     roles: ["cashier"],
   },
   {
-    icon: DocsIcon,
+    icon: TaskIcon,
     name: "Main Sales",
     subItems: [
-      { name: "Sales Summary", path: "/manage-sales" },
-      { name: "New Bill", path: "/pos" },
+      { name: "Sales Summary", path: "/manage-sales", icon: PieChartIcon },
+      { name: "New Bill", path: "/pos", icon: DocsIcon },
     ],
     roles: ["cashier"],
   },
   {
-    icon: DollarLineIcon,
+    icon: PendingIcon,
     name: "Petty Cash",
     path: "/manage-petty-cash",
     roles: ["cashier"],

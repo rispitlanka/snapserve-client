@@ -55,6 +55,7 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [reference, setReference] = useState("—");
+  const [outstandingAmount, setOutstandingAmount] = useState<number | null>(null);
   const [lines, setLines] = useState<PurchaseLine[]>([]);
 
   useEffect(() => {
@@ -82,6 +83,20 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
 
         const row = target as Record<string, unknown>;
         setReference(getField(row, ["refNo", "ref_no", "reference"]));
+        setOutstandingAmount(
+          toNumber(
+            row.outstanding ??
+              row.outstandingAmount ??
+              row.outstanding_amount ??
+              row.remainingBalance ??
+              row.remaining_balance ??
+              row.balance ??
+              row.dueAmount ??
+              row.due_amount ??
+              row.creditOutstanding ??
+              row.credit_outstanding
+          )
+        );
         const lineRows = getList(row.items ?? row.lines ?? row.lineItems ?? row.orderItems);
         const mapped = lineRows.map((line, index) => {
           const lineId = getField(
@@ -134,9 +149,24 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">View Purchase Items</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Reference: {reference}</p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => router.push("/manage-purchases/summary")}>
-          Back to Summary
-        </Button>
+        <div className="flex items-center gap-2">
+          {outstandingAmount != null && outstandingAmount > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() =>
+                router.push(
+                  `/manage-purchases/settlement?purchaseId=${encodeURIComponent(decodeURIComponent(purchaseId))}`
+                )
+              }
+            >
+              Make Settlement
+            </Button>
+          ) : null}
+          <Button type="button" variant="outline" size="sm" onClick={() => router.push("/manage-purchases/summary")}>
+            Back to Summary
+          </Button>
+        </div>
       </div>
 
       {error ? (

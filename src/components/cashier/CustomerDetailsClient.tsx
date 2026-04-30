@@ -54,7 +54,7 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
   const [error, setError] = useState("");
   const [customerName, setCustomerName] = useState("Customer");
   const [customerPhone, setCustomerPhone] = useState("—");
-  const [customerAddress, setCustomerAddress] = useState("—");
+  const [customerAddress, setCustomerAddress] = useState("");
   const [salesRows, setSalesRows] = useState<Array<Record<string, unknown>>>([]);
   const [creditRows, setCreditRows] = useState<Array<Record<string, unknown>>>([]);
   const [loyaltyBalance, setLoyaltyBalance] = useState(0);
@@ -89,12 +89,12 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
           const resolvedName = getValue(row, ["name", "customerName"], "Customer");
           setCustomerName(resolvedName);
           setCustomerPhone(getValue(row, ["mobileNumber", "phone", "contactNumber", "mobile"], "—"));
-          setCustomerAddress(getValue(row, ["address", "deliveryAddress", "streetAddress", "location"], "—"));
+          setCustomerAddress(getValue(row, ["address", "deliveryAddress", "streetAddress", "location"], ""));
           setCustomerBreadcrumbName(decodedId, resolvedName);
         } else {
           setCustomerName("Customer");
           setCustomerPhone("—");
-          setCustomerAddress("—");
+          setCustomerAddress("");
         }
 
         setSalesRows(sales as Array<Record<string, unknown>>);
@@ -234,7 +234,9 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {customerName} ({customerPhone})
           </p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Address: {customerAddress}</p>
+          {customerAddress ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400">Address: {customerAddress}</p>
+          ) : null}
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => router.push("/manage-customers")}>
           Back

@@ -87,13 +87,16 @@ export default function LoadDataLottieOverlay() {
             }}
           >
             <div className="relative flex h-44 w-44 items-center justify-center">
-              <DotLottieReact
-                src={animationSrc}
-                autoplay
-                loop
-                className="h-44 w-44"
+              {/* Light plate + brightness(0) = solid black spoon regardless of multi-color source art. */}
+              <div className="flex h-40 w-40 items-center justify-center rounded-2xl bg-white shadow-inner ring-1 ring-black/5 dark:bg-white/95 dark:ring-white/10">
+                <div className="h-36 w-36 brightness-0 contrast-125">
+                  <DotLottieReact src={animationSrc} autoplay loop className="h-36 w-36" />
+                </div>
+              </div>
+              <span
+                className="pointer-events-none absolute inset-0 m-auto h-10 w-10 animate-spin rounded-full border-2 border-black border-t-transparent opacity-75"
+                aria-hidden
               />
-              <span className="absolute inset-0 m-auto h-10 w-10 animate-spin rounded-full border-2 border-gray-200 border-t-brand-500 dark:border-gray-700 dark:border-t-brand-400" />
             </div>
           </div>
         </div>
