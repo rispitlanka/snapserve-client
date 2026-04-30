@@ -1,5 +1,7 @@
 import { useSidebar } from "@/context/SidebarContext";
 import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
+import { DEFAULT_PRINT_SETTINGS } from "@/lib/printing/defaults";
+import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
 import { createCustomer } from "@/lib/customers";
 import { createSaleOrder, printOrderKOT } from "@/lib/sales/api";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -16,6 +18,7 @@ import {
   type ActiveDraftOrder,
   type DiscountType,
   type PaymentMethod,
+  type SplitPaymentLine,
 } from "../state/pos.types";
 import type { MenuItem } from "../types";
 import { usePOSBootstrapData } from "./usePOSBootstrapData";
@@ -34,6 +37,7 @@ const getStringFromKeys = (record: Record<string, unknown>, keys: string[]): str
 };
 
 const DRAFT_STORAGE_VERSION = 2;
+const ORDER_LABEL_PREFIX = "Order ";
 
 type StoredPosDraft = {
   version: number;
@@ -71,6 +75,62 @@ const migrateActiveOrders = (orders: unknown[]): ActiveDraftOrder[] =>
         deliveryAddress: typeof base.deliveryAddress === "string" ? base.deliveryAddress : "",
       };
     });
+
+const parseOrderLabelNumber = (label: string): number => {
+  const match = label.trim().match(/^order\s+(\d+)$/i);
+  if (!match) return 0;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+};
+
+const getNextOrderLabel = (orders: ActiveDraftOrder[]): string => {
+  const maxOrderNumber = orders.reduce((max, order) => {
+    const current = parseOrderLabelNumber(order.label);
+    return current > max ? current : max;
+  }, 0);
+  return `${ORDER_LABEL_PREFIX}${maxOrderNumber + 1}`;
+};
+
+const normalizeOrderLabels = (orders: ActiveDraftOrder[]): ActiveDraftOrder[] => {
+  const used = new Set<string>();
+  const seenNumericLabelCount = new Map<number, number>();
+  let maxNumericLabel = 0;
+
+  for (const order of orders) {
+    const number = parseOrderLabelNumber(order.label);
+    if (number > 0) {
+      maxNumericLabel = Math.max(maxNumericLabel, number);
+      seenNumericLabelCount.set(number, (seenNumericLabelCount.get(number) ?? 0) + 1);
+    }
+  }
+
+  let cursor = Math.max(maxNumericLabel + 1, 1);
+
+  return orders.map((order) => {
+    const originalLabel = order.label.trim();
+    const number = parseOrderLabelNumber(originalLabel);
+    const isDuplicateNumber = number > 0 && (seenNumericLabelCount.get(number) ?? 0) > 1;
+    const isTakenTextLabel = originalLabel.length > 0 && used.has(originalLabel.toLowerCase());
+
+    let nextLabel = originalLabel;
+    if (number > 0 && isDuplicateNumber) {
+      nextLabel = "";
+    }
+    if (isTakenTextLabel) {
+      nextLabel = "";
+    }
+    if (!nextLabel) {
+      while (used.has(`${ORDER_LABEL_PREFIX}${cursor}`.toLowerCase())) {
+        cursor += 1;
+      }
+      nextLabel = `${ORDER_LABEL_PREFIX}${cursor}`;
+      cursor += 1;
+    }
+
+    used.add(nextLabel.toLowerCase());
+    return nextLabel === order.label ? order : { ...order, label: nextLabel };
+  });
+};
 
 const extractKotOrderRef = (
   response: unknown
@@ -169,7 +229,7 @@ export const usePOSController = () => {
       const parsed = JSON.parse(raw) as StoredPosDraft;
       if (!parsed || !Array.isArray(parsed.activeOrders)) return;
       if (parsed.version !== 1 && parsed.version !== DRAFT_STORAGE_VERSION) return;
-      const migratedOrders = migrateActiveOrders(parsed.activeOrders);
+      const migratedOrders = normalizeOrderLabels(migrateActiveOrders(parsed.activeOrders));
       const hasHeldBill = migratedOrders.some((order) => (order?.orderItems?.length ?? 0) > 0);
       if (!hasHeldBill) return;
 
@@ -391,6 +451,45 @@ export const usePOSController = () => {
         setIsPrintingKot(false);
       }
     },
+    printBill: () => {
+      if (state.orderItems.length === 0) {
+        toast.error("Add items before printing bill.");
+        return;
+      }
+
+      const receiptData = {
+        invoiceNumber: derived.activeOrder?.id || `DRAFT-${Date.now()}`,
+        cashierName: getSessionUserId() || "Cashier",
+        orderType: state.orderType.toLowerCase() as "dine-in" | "takeaway" | "delivery" | "online",
+        tableName: derived.selectedTableName || undefined,
+        tokenNumber: undefined,
+        createdAt: new Date().toISOString(),
+        customerName:
+          state.selectedCustomer?.name || state.deliveryCustomerName.trim() || undefined,
+        items: state.orderItems.map((item) => ({
+          id: item.lineId,
+          name: item.name,
+          quantity: item.quantity,
+          unitPrice: item.price,
+          totalPrice: item.price * item.quantity,
+        })),
+        subtotal: derived.subtotal,
+        discount: derived.discountAmount,
+        tax: derived.vatAmount,
+        total: derived.total,
+      };
+
+      const html = generateReceiptHtml(DEFAULT_PRINT_SETTINGS.receipt, receiptData);
+      const popup = window.open("", "_blank");
+      if (!popup) {
+        toast.error("Enable pop-ups to print bills.");
+        return;
+      }
+      popup.document.write(html);
+      popup.document.close();
+      popup.focus();
+      popup.print();
+    },
     clearOrder: () =>
       dispatch({
         type: "PATCH",
@@ -480,9 +579,17 @@ export const usePOSController = () => {
     },
     saveCurrentAsDraftAndClear: () => {
       if (state.orderItems.length === 0) return toast.error("Add items before submitting draft.");
-      if (state.orderType === "DINEIN" && !state.selectedTable) return toast.error("Select a table before submitting dine-in draft.");
+      const currentOrderLabel = derived.activeOrder?.label?.trim() ?? "";
+      const normalizedCurrentLabel = currentOrderLabel.toLowerCase();
+      const hasDuplicateCurrentLabel = state.activeOrders.some(
+        (order) => order.id !== state.activeOrderId && order.label.trim().toLowerCase() === normalizedCurrentLabel
+      );
       const label =
-        state.orderType === "DINEIN" && derived.selectedTableName ? `Table ${derived.selectedTableName}` : `Order ${state.activeOrders.length}`;
+        state.orderType === "DINEIN" && derived.selectedTableName
+          ? `Table ${derived.selectedTableName}`
+          : parseOrderLabelNumber(currentOrderLabel) > 0 && !hasDuplicateCurrentLabel
+            ? currentOrderLabel
+            : getNextOrderLabel(state.activeOrders);
       const updatedOrders = state.activeOrders.map((order) =>
         order.id === state.activeOrderId
           ? {
@@ -503,7 +610,7 @@ export const usePOSController = () => {
             }
           : order
       );
-      const freshDraft = createFreshDraft(`Order ${state.activeOrders.length + 1}`);
+      const freshDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
       dispatch({
         type: "PATCH",
         payload: {
@@ -616,12 +723,22 @@ export const usePOSController = () => {
       }
     },
     selectTable: (tableId: string) => dispatch({ type: "PATCH", payload: { selectedTable: tableId, isTableModalOpen: false } }),
-    pay: async (method: PaymentMethod) => {
+    pay: async (payments: SplitPaymentLine[]) => {
       if (state.orderItems.length === 0) return;
-      if (state.orderType === "DINEIN" && !state.selectedTable) return toast.error("Select a table for dine-in orders.");
-      if (state.orderType === "DINEIN" && !state.selectedWaiterId) return toast.error("Select a waiter for dine-in orders.");
       const session = getAuthSession();
       if (!session?.accessToken) return toast.error("Session expired. Please sign in again.");
+      const normalizedPayments = payments
+        .map((payment) => ({
+          method: payment.method,
+          amount: Number.isFinite(payment.amount) ? Math.max(payment.amount, 0) : 0,
+        }))
+        .filter((payment) => payment.amount > 0);
+      if (normalizedPayments.length === 0) return toast.error("Add at least one valid payment amount.");
+      const totalPaid = normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0);
+      if (Math.abs(totalPaid - derived.total) > 0.01) {
+        return toast.error(`Total paid must equal LKR ${derived.total.toFixed(2)}.`);
+      }
+      const hasCreditPayment = normalizedPayments.some((payment) => payment.method === "CREDIT");
 
       let customerForSale = state.selectedCustomer;
       if (state.orderType === "DELIVERY") {
@@ -634,13 +751,13 @@ export const usePOSController = () => {
         }
         if (!address) return toast.error("Delivery address is required for delivery orders.");
       }
-      if (method === "CREDIT" && !customerForSale && !state.deliveryCustomerName.trim()) {
+      if (hasCreditPayment && !customerForSale && !state.deliveryCustomerName.trim()) {
         dispatch({ type: "PATCH", payload: { isCustomerModalOpen: true } });
         return toast.error("Select a customer for credit payment.");
       }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
 
-      if (method === "CREDIT" && !customerForSale) {
+      if (hasCreditPayment && !customerForSale) {
         const customerName = state.deliveryCustomerName.trim();
         const customerMobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
         const matchedCustomer =
@@ -713,14 +830,15 @@ export const usePOSController = () => {
         }
         const saleState = customerForSale ? { ...state, selectedCustomer: customerForSale } : state;
         const payload = buildSalePayload({
-          method,
+          payments: normalizedPayments,
+          method: normalizedPayments[0]?.method as PaymentMethod | undefined,
           state: saleState,
           derived,
           actorId: getSessionUserId(),
           idempotencyKey: derived.activeOrder?.idempotencyKey,
         });
         const orderResponse = await createSaleOrder(orderAccessToken, payload);
-        toast.success(`Order placed via ${method.replace("_", " ")}.`);
+        toast.success("Order placed successfully.");
         if (orderResponse && typeof orderResponse === "object") {
           const responseBody = orderResponse as Record<string, unknown>;
           const warningCandidates = [responseBody.stockWarnings, responseBody.warnings, responseBody.alerts, responseBody.messages];

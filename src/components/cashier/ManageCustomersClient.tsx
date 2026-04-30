@@ -288,7 +288,6 @@ export default function ManageCustomersClient() {
               <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                 <th className="px-3 py-3">Name</th>
                 <th className="px-3 py-3">Mobile Number</th>
-                <th className="px-3 py-3">Address</th>
                 <th className="px-3 py-3">Loyalty Points</th>
                 <th className="px-3 py-3 text-right">Action</th>
               </tr>
@@ -296,13 +295,13 @@ export default function ManageCustomersClient() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoadingCustomers ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                     Loading customers...
                   </td>
                 </tr>
               ) : sortedCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                     {customers.length === 0 ? "No customers found." : "No customers match your search."}
                   </td>
                 </tr>
@@ -316,9 +315,6 @@ export default function ManageCustomersClient() {
                       </td>
                       <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getValue(row, ["mobileNumber", "phone", "contactNumber", "mobile"]) || "-"}
-                      </td>
-                      <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {getValue(row, ["address", "deliveryAddress", "streetAddress", "location"]) || "-"}
                       </td>
                       <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getValue(row, ["loyaltyPoints", "pointsBalance", "loyalty_points", "points"]) || "0"}

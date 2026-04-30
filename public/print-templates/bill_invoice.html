@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bill Invoice</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    background: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 30px;
+  }
+
+  .receipt {
+    width: 300px;
+    background: #fff;
+    padding: 20px 18px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+    position: relative;
+  }
+
+  .receipt::before {
+    content: '';
+    display: block;
+    height: 10px;
+    background: repeating-linear-gradient(
+      90deg,
+      #fff 0px, #fff 10px,
+      transparent 10px, transparent 14px
+    );
+    position: absolute;
+    top: -10px;
+    left: 0;
+    right: 0;
+  }
+
+  .logo {
+    text-align: center;
+    margin-bottom: 10px;
+  }
+
+  .logo img {
+    width: 70px;
+    height: 70px;
+    object-fit: contain;
+  }
+
+  .logo-placeholder {
+    width: 70px;
+    height: 70px;
+    border: 3px solid #000;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: bold;
+    margin: 0 auto;
+  }
+
+  .header {
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.6;
+    margin-bottom: 12px;
+  }
+
+  .header .shop-name {
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px dashed #555;
+    margin: 8px 0;
+  }
+
+  .invoice-meta {
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .invoice-meta .invoice-no {
+    font-weight: bold;
+    font-size: 13px;
+  }
+
+  table {
+    width: 100%;
+    font-size: 11px;
+    border-collapse: collapse;
+    margin-top: 6px;
+  }
+
+  thead tr th {
+    font-weight: bold;
+    padding: 4px 2px;
+    text-align: left;
+    border-bottom: 1px solid #000;
+  }
+
+  thead tr th:nth-child(2),
+  thead tr th:nth-child(3),
+  thead tr th:nth-child(4) {
+    text-align: right;
+  }
+
+  tbody tr td {
+    padding: 6px 2px;
+    vertical-align: top;
+  }
+
+  tbody tr td:nth-child(2),
+  tbody tr td:nth-child(3),
+  tbody tr td:nth-child(4) {
+    text-align: right;
+  }
+
+  .total-row {
+    border-top: 1px solid #000;
+    margin-top: 4px;
+  }
+
+  .total-row td {
+    padding-top: 8px !important;
+    font-weight: bold;
+    font-size: 13px;
+  }
+
+  .footer {
+    text-align: center;
+    font-size: 10px;
+    margin-top: 14px;
+    line-height: 1.7;
+  }
+
+  .footer .thank-you {
+    font-weight: bold;
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+
+  .powered {
+    font-size: 9px;
+    color: #666;
+    margin-top: 8px;
+    border-top: 1px dashed #aaa;
+    padding-top: 6px;
+  }
+
+  @media print {
+    body {
+      background: none;
+      padding: 0;
+    }
+    .receipt {
+      box-shadow: none;
+      width: 80mm;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="receipt">
+
+  <div class="logo">
+    <div class="logo-placeholder">🍛</div>
+  </div>
+
+  <div class="header">
+    <div class="shop-name" id="shop-name"></div>
+    <div id="shop-address-line-1"></div>
+    <div id="shop-address-line-2"></div>
+    <div id="shop-phone"></div>
+    <strong id="order-type"></strong>
+  </div>
+
+  <hr class="divider">
+
+  <div class="invoice-meta">
+    <span>Invoice Date: <strong id="invoice-date"></strong></span>
+    <span class="invoice-no" id="invoice-no"></span>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Item Name</th>
+        <th>Price</th>
+        <th>Qty</th>
+        <th>Amount</th>
+      </tr>
+    </thead>
+    <tbody id="items-body"></tbody>
+    <tfoot>
+      <tr class="total-row">
+        <td colspan="3">Total</td>
+        <td id="total-amount"></td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="footer">
+    <div class="thank-you">Thank you visit again.</div>
+    <div class="powered">
+      Powered by SnapServe<br>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const resolveBillData = () => {
+    if (window.__SNAPSERVE_BILL_DATA__ && typeof window.__SNAPSERVE_BILL_DATA__ === 'object') {
+      return window.__SNAPSERVE_BILL_DATA__;
+    }
+    if (window.billData && typeof window.billData === 'object') {
+      return window.billData;
+    }
+    return {};
+  };
+
+  const billData = resolveBillData();
+
+  document.getElementById('shop-name').textContent = billData.shopName ?? '';
+  document.getElementById('shop-address-line-1').textContent = billData.shopAddressLine1 ?? '';
+  document.getElementById('shop-address-line-2').textContent = billData.shopAddressLine2 ?? '';
+  document.getElementById('shop-phone').textContent = billData.shopPhone ?? '';
+  document.getElementById('order-type').textContent = billData.orderType ?? '';
+  document.getElementById('invoice-date').textContent = billData.invoiceDate ?? '';
+  document.getElementById('invoice-no').textContent = billData.invoiceNo ?? '';
+
+  let total = 0;
+  const tbody = document.getElementById('items-body');
+  tbody.innerHTML = '';
+
+  (Array.isArray(billData.items) ? billData.items : []).forEach((item) => {
+    const price = Number(item.price ?? 0);
+    const qty = Number(item.qty ?? 0);
+    const name = item.name ?? '';
+    const amount = price * qty;
+    total += amount;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${name}</td>
+      <td>${price.toFixed(2)}</td>
+      <td>${qty}</td>
+      <td>${amount.toFixed(2)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('total-amount').textContent = String(
+    billData.totalAmount != null ? Number(billData.totalAmount).toFixed(2) : total.toFixed(2)
+  );
+</script>
+
+</body>
+</html>

@@ -74,7 +74,7 @@ export default function AdminLayout({
   }, [authorizedRole, isHydrated]);
 
   if (!isHydrated || !authorizedRole) {
-    return <AppLoader fullScreen message="Loading workspace..." />;
+    return <AppLoader fullScreen message="Loading..." />;
   }
 
   // Dynamic class for main content margin based on sidebar state

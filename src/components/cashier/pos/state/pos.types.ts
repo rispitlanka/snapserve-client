@@ -3,6 +3,7 @@ import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant, OrderIte
 
 export type OrderType = "DINEIN" | "TAKEAWAY" | "DELIVERY";
 export type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "CREDIT";
+export type SplitPaymentLine = { method: PaymentMethod; amount: number };
 export type TableStatus = "AVAILABLE" | "OCCUPIED" | "INACTIVE";
 export type DiscountType = "PERCENT" | "AMOUNT";
 

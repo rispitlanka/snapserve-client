@@ -4,12 +4,14 @@ import {
     ORDER_TYPE_TO_API,
     PAYMENT_METHOD_TO_API,
     SERVICE_CHARGE_PERCENT,
+    type SplitPaymentLine,
     type PaymentMethod,
     type POSState,
 } from "../state/pos.types";
 
 type BuildPayloadArgs = {
-  method: PaymentMethod;
+  method?: PaymentMethod;
+  payments?: SplitPaymentLine[];
   state: POSState;
   derived: POSDerived;
   actorId: string;
@@ -19,6 +21,7 @@ type BuildPayloadArgs = {
 
 export const buildSalePayload = ({
   method,
+  payments,
   state,
   derived,
   actorId,
@@ -26,8 +29,21 @@ export const buildSalePayload = ({
   idempotencyKey,
 }: BuildPayloadArgs) => {
   const toMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-  const paymentStatus = intent === "DRAFT" ? "PENDING" : method === "CREDIT" ? "CREDIT" : "PAID";
-  const paymentMethodForApi = PAYMENT_METHOD_TO_API[method];
+  const effectiveMethod: PaymentMethod = method ?? payments?.[0]?.method ?? "CASH";
+  const normalizedPayments =
+    payments && payments.length > 0
+      ? payments.map((payment) => ({
+          method: PAYMENT_METHOD_TO_API[payment.method],
+          amount: intent === "DRAFT" ? 0 : toMoney(Math.max(payment.amount, 0)),
+        }))
+      : [
+          {
+            method: PAYMENT_METHOD_TO_API[effectiveMethod],
+            amount: intent === "DRAFT" || effectiveMethod === "CREDIT" ? 0 : toMoney(derived.total),
+          },
+        ];
+  const hasOnlyCreditPayment = normalizedPayments.length === 1 && normalizedPayments[0].method === PAYMENT_METHOD_TO_API.CREDIT;
+  const paymentStatus = intent === "DRAFT" ? "PENDING" : hasOnlyCreditPayment ? "CREDIT" : "PAID";
   const normalizedDiscountAmount = toMoney(Math.max(derived.discountAmount, 0));
 
   const lineItems = state.orderItems.map((item) => {
@@ -62,12 +78,7 @@ export const buildSalePayload = ({
     saleType: ORDER_TYPE_TO_API[state.orderType],
     returnedAmount: 0,
     remarks: derived.selectedTableName ? `Table: ${derived.selectedTableName}` : "",
-    payments: [
-      {
-        method: paymentMethodForApi,
-        amount: intent === "DRAFT" || method === "CREDIT" ? 0 : toMoney(derived.total),
-      },
-    ],
+    payments: normalizedPayments,
     paymentStatus,
     loyaltyPointsUsed: 0,
     idempotencyKey:
@@ -107,6 +118,12 @@ export const buildSalePayload = ({
   if (customerName) payload.customerName = customerName;
   if (customerMobile) payload.customerMobile = customerMobile;
   if (deliveryAddress) payload.deliveryAddress = deliveryAddress;
+
+  // POS should only send payment-related status.
+  // Lifecycle/order statuses like CLOSED/VOID/WASTE must come from dedicated admin actions.
+  delete payload.status;
+  delete payload.orderStatus;
+  delete payload.order_status;
 
   return payload;
 };

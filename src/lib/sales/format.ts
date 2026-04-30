@@ -24,24 +24,34 @@ const humanizeCodeLabel = (raw: string): string => {
     .join(" ");
 };
 
-const resolveStatusKey = (row: Record<string, unknown>): string => {
-  const direct = getField(row, ["paymentStatus", "payment_status", "status", "orderStatus"], "");
-  return direct.toUpperCase();
-};
-
 export const formatSaleStatusLabel = (row: Record<string, unknown>): string => {
-  const raw = resolveStatusKey(row);
-  if (!raw) return "—";
+  const lifecycleStatus = getField(row, ["status", "orderStatus", "order_status"], "").toUpperCase();
+  const paymentStatus = getField(row, ["paymentStatus", "payment_status"], "").toUpperCase();
+  const combined = [lifecycleStatus, paymentStatus].filter(Boolean).join(" ");
 
-  if (raw.includes("VOID") || raw.includes("CANCEL")) return "🚫 Void";
-  if (raw.includes("WASTE")) return "🗑 Waste";
-  if (raw.includes("CLOSE")) return "🔒 Close";
-  if (raw.includes("CREDIT")) return "🧾 Credit Sale";
-  if (raw.includes("PAID") || raw.includes("SETTLED") || raw.includes("COMPLETE") || raw.includes("SUCCESS")) return "✅ Paid";
-  if (raw.includes("PARTIAL")) return "🟡 Partial";
-  if (raw.includes("PENDING") || raw.includes("DRAFT") || raw.includes("OPEN")) return "⏳ Pending";
+  if (!combined) return "—";
 
-  return humanizeCodeLabel(raw);
+  // Lifecycle status has precedence over payment status.
+  if (lifecycleStatus.includes("VOID") || lifecycleStatus.includes("CANCEL")) return "🚫 Void";
+  if (lifecycleStatus.includes("WASTE")) return "🗑 Waste";
+  if (lifecycleStatus.includes("CLOSE")) return "🔒 Closed";
+
+  if (paymentStatus.includes("CREDIT")) return "⏳ Pending";
+  if (paymentStatus.includes("PARTIAL")) return "🟡 Partial";
+  if (paymentStatus.includes("PENDING") || paymentStatus.includes("DRAFT") || paymentStatus.includes("OPEN")) return "⏳ Pending";
+  if (
+    paymentStatus.includes("PAID") ||
+    paymentStatus.includes("SETTLED") ||
+    paymentStatus.includes("COMPLETE") ||
+    paymentStatus.includes("SUCCESS")
+  )
+    return "✅ Paid";
+
+  if (combined.includes("CREDIT")) return "⏳ Pending";
+  if (combined.includes("PAID") || combined.includes("SETTLED") || combined.includes("COMPLETE") || combined.includes("SUCCESS")) return "✅ Paid";
+  if (combined.includes("PENDING") || combined.includes("DRAFT") || combined.includes("OPEN")) return "⏳ Pending";
+
+  return humanizeCodeLabel(combined);
 };
 
 export const formatPaymentMethodLabel = (order: Record<string, unknown> | null): string => {

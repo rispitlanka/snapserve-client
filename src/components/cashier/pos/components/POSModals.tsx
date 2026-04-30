@@ -1,9 +1,9 @@
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { useMemo, useState } from "react";
-import { computePosBillBreakdown } from "../state/pos.selectors";
-import type { ActiveDraftOrder, DiscountType, PaymentMethod, PosTable, TableStatus } from "../state/pos.types";
+import { useEffect, useMemo, useState } from "react";
+import { computeOrderItemNetTotal, computePosBillBreakdown } from "../state/pos.selectors";
+import type { ActiveDraftOrder, DiscountType, PaymentMethod, PosTable, SplitPaymentLine, TableStatus } from "../state/pos.types";
 import type { CustomerChoice, MenuItem } from "../types";
 
 function PosDiscountModalBody(props: {
@@ -166,6 +166,7 @@ type POSModalsProps = {
   activeOrderId: string;
   nonDineInOrders: ActiveDraftOrder[];
   subtotal: number;
+  total: number;
   discountType: DiscountType;
   discountInput: string;
   selectedMenuItem: MenuItem | null;
@@ -192,7 +193,7 @@ type POSModalsProps = {
   onToggleAddonSelection: (addonId: string) => void;
   onConfirmItemOptions: () => void;
   onClosePaymentModal: () => void;
-  onPay: (method: PaymentMethod) => void;
+  onPay: (payments: SplitPaymentLine[]) => void;
 };
 
 export default function POSModals(props: POSModalsProps) {
@@ -217,6 +218,7 @@ export default function POSModals(props: POSModalsProps) {
     activeOrderId,
     nonDineInOrders,
     subtotal,
+    total,
     discountType,
     discountInput,
     selectedMenuItem,
@@ -248,6 +250,32 @@ export default function POSModals(props: POSModalsProps) {
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerMobile, setNewCustomerMobile] = useState("");
   const [newCustomerAddress, setNewCustomerAddress] = useState("");
+  const [paymentRows, setPaymentRows] = useState<Array<{ id: string; method: PaymentMethod; amount: string }>>([]);
+
+  useEffect(() => {
+    if (!isPaymentModalOpen) return;
+    setPaymentRows([
+      {
+        id: globalThis.crypto?.randomUUID?.() ?? `pay-${Date.now()}`,
+        method: "CASH",
+        amount: total > 0 ? total.toFixed(2) : "0",
+      },
+    ]);
+  }, [isPaymentModalOpen, total]);
+
+  const paymentSummary = useMemo(() => {
+    const parsedRows = paymentRows.map((row) => {
+      const amount = Number(row.amount);
+      return {
+        ...row,
+        amountValue: Number.isFinite(amount) ? Math.max(0, amount) : 0,
+      };
+    });
+    const totalPaid = parsedRows.reduce((sum, row) => sum + row.amountValue, 0);
+    const balance = Math.max(0, total - totalPaid);
+    const overPaid = Math.max(0, totalPaid - total);
+    return { parsedRows, totalPaid, balance, overPaid };
+  }, [paymentRows, total]);
 
   return (
     <>
@@ -389,7 +417,7 @@ export default function POSModals(props: POSModalsProps) {
       <Modal isOpen={isOrdersModalOpen} onClose={onCloseOrdersModal} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Delivery & Take-Away Orders</h3>
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Dine-in orders are managed from Tables. Select an order below to resume.
+          Dine-in orders without a table are shown here as takeaway queue items until a table is assigned.
         </p>
         <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
           {nonDineInOrders.length === 0 ? (
@@ -398,6 +426,15 @@ export default function POSModals(props: POSModalsProps) {
             </div>
           ) : (
             nonDineInOrders.map((draft) => (
+              (() => {
+                const subtotal = draft.orderItems.reduce((sum, item) => sum + computeOrderItemNetTotal(item), 0);
+                const breakdown = computePosBillBreakdown({
+                  subtotal,
+                  discountType: draft.discountType,
+                  discountPercent: draft.discountPercent,
+                  discountFixedAmount: draft.discountFixedAmount,
+                });
+                return (
               <button
                 key={draft.id}
                 type="button"
@@ -416,10 +453,15 @@ export default function POSModals(props: POSModalsProps) {
                   <span className="text-xs text-gray-500 dark:text-gray-400">{draft.orderItems.length} items</span>
                 </div>
                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {draft.orderType}
+                  {draft.orderType === "DINEIN" && !draft.selectedTable ? "TAKEAWAY (DINE-IN QUEUE)" : draft.orderType}
                   {draft.selectedCustomer ? ` | Customer: ${draft.selectedCustomer.name}` : ""}
                 </p>
+                <p className="mt-1 text-xs font-medium text-brand-600 dark:text-brand-300">
+                  Total: LKR {breakdown.total.toFixed(2)}
+                </p>
               </button>
+                );
+              })()
             ))
           )}
         </div>
@@ -517,14 +559,93 @@ export default function POSModals(props: POSModalsProps) {
       </Modal>
 
       <Modal isOpen={isPaymentModalOpen} onClose={onClosePaymentModal} className="mx-4 max-w-md p-5 dark:bg-gray-900">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Complete Payment</h3>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Select payment method for this order.</p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {(["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as PaymentMethod[]).map((method) => (
-            <Button key={method} variant="outline" onClick={() => onPay(method)} disabled={isSubmitting}>
-              {isSubmitting ? "Saving..." : method.replace("_", " ")}
-            </Button>
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Payment</h3>
+        <p className="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-100">Total: LKR {total.toFixed(2)}</p>
+        <div className="mt-4 space-y-2">
+          {paymentRows.map((row) => (
+            <div key={row.id} className="grid grid-cols-[140px_1fr_auto] items-center gap-2">
+              <select
+                value={row.method}
+                onChange={(event) => {
+                  const method = event.target.value as PaymentMethod;
+                  setPaymentRows((prev) => prev.map((entry) => (entry.id === row.id ? { ...entry, method } : entry)));
+                }}
+                className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              >
+                {(["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as PaymentMethod[]).map((method) => (
+                  <option key={method} value={method}>
+                    {method.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={row.amount}
+                onChange={(event) => {
+                  const amount = event.target.value;
+                  setPaymentRows((prev) => prev.map((entry) => (entry.id === row.id ? { ...entry, amount } : entry)));
+                }}
+                placeholder="Amount"
+                className="h-10!"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPaymentRows((prev) => prev.filter((entry) => entry.id !== row.id))}
+                disabled={paymentRows.length === 1 || isSubmitting}
+              >
+                Remove
+              </Button>
+            </div>
           ))}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              setPaymentRows((prev) => [
+                ...prev,
+                {
+                  id: globalThis.crypto?.randomUUID?.() ?? `pay-${Date.now()}-${prev.length + 1}`,
+                  method: "CASH",
+                  amount: Math.max(0, total - prev.reduce((sum, row) => {
+                    const parsed = Number(row.amount);
+                    return sum + (Number.isFinite(parsed) ? Math.max(parsed, 0) : 0);
+                  }, 0)).toFixed(2),
+                },
+              ])
+            }
+            disabled={isSubmitting}
+          >
+            + Add Payment Method
+          </Button>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+            <div className="flex items-center justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Total Paid</span>
+              <span className="font-medium text-gray-800 dark:text-gray-100">LKR {paymentSummary.totalPaid.toFixed(2)}</span>
+            </div>
+            <div className="mt-1 flex items-center justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Balance</span>
+              <span className="font-medium text-gray-800 dark:text-gray-100">LKR {paymentSummary.balance.toFixed(2)}</span>
+            </div>
+            {paymentSummary.overPaid > 0 ? (
+              <p className="mt-2 text-xs text-error-500">Paid amount exceeds total by LKR {paymentSummary.overPaid.toFixed(2)}.</p>
+            ) : null}
+          </div>
+          <div className="mt-3 flex items-center justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClosePaymentModal} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => onPay(paymentSummary.parsedRows.map((row) => ({ method: row.method, amount: row.amountValue })))}
+              disabled={isSubmitting || paymentSummary.balance > 0 || paymentSummary.overPaid > 0}
+            >
+              {isSubmitting ? "Saving..." : "Complete Sale"}
+            </Button>
+          </div>
         </div>
       </Modal>
     </>

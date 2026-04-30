@@ -369,7 +369,7 @@ export default function PettyCashSection({
                         String(row.type).toUpperCase() === "REIMBURSEMENT"
                           ? "text-success-600 dark:text-success-400"
                           : String(row.type).toUpperCase() === "EXPENSE"
-                          ? "text-gray-900 dark:text-white"
+                          ? "text-error-600 dark:text-error-400"
                           : ""
                       }
                     >

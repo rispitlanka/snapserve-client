@@ -328,10 +328,11 @@ export default function SalesSummaryClient() {
                 ) : (
                   paged.slice.map((row, idx) => {
                     const rowNum = (paged.safePage - 1) * pageSize + idx + 1;
-                    const id = getField(row, ["id", "invoiceId"], "");
+                    const rowId = getField(row, ["id"], "");
+                    const detailsRouteId = getField(row, ["invoiceId", "saleOrderId", "id"], "");
 
                     return (
-                      <TableRow key={`${id || "sale"}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
+                      <TableRow key={`${rowId || detailsRouteId || "sale"}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{rowNum}</TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-brand-600 dark:text-brand-400">
                           {formatInvoiceDisplay(getField(row, ["invoiceId", "id"]))}
@@ -383,9 +384,9 @@ export default function SalesSummaryClient() {
                               className={actionIconButtonClass}
                               aria-label="View invoice"
                               title="View invoice"
-                              disabled={!id}
+                              disabled={!detailsRouteId}
                               onClick={() => {
-                                if (id) router.push(`/manage-sales/${encodeURIComponent(id)}`);
+                                if (detailsRouteId) router.push(`/manage-sales/${encodeURIComponent(detailsRouteId)}`);
                               }}
                             >
                               <EyeIcon className="size-4" />

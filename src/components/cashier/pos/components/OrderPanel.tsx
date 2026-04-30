@@ -21,7 +21,7 @@ type OrderPanelProps = {
   isPrintingKot: boolean;
   orderType: OrderType;
   resolvedRegisterId: string;
-  selectedWaiterId: string;
+  selectedCustomer: CustomerChoice | null;
   customers: CustomerChoice[];
   deliveryCustomerName: string;
   deliveryCustomerMobile: string;
@@ -36,6 +36,7 @@ type OrderPanelProps = {
   ) => void;
   onOpenDiscountModal: () => void;
   onPrintKOT: () => void;
+  onPrintBill: () => void;
   onSaveDraft: () => void;
   onClearOrder: () => void;
   onOpenPaymentModal: () => void;
@@ -57,7 +58,7 @@ export default function OrderPanel(props: OrderPanelProps) {
     isPrintingKot,
     orderType,
     resolvedRegisterId,
-    selectedWaiterId,
+    selectedCustomer,
     customers,
     deliveryCustomerName,
     deliveryCustomerMobile,
@@ -69,6 +70,7 @@ export default function OrderPanel(props: OrderPanelProps) {
     onUpdateItemDetails,
     onOpenDiscountModal,
     onPrintKOT,
+    onPrintBill,
     onSaveDraft,
     onClearOrder,
     onOpenPaymentModal,
@@ -153,6 +155,12 @@ export default function OrderPanel(props: OrderPanelProps) {
         <h2 className="text-base font-semibold">Current Order {activeOrder ? `- ${activeOrder.label}` : ""}</h2>
         <span className="rounded-full bg-brand-500/15 px-2 py-1 text-xs text-brand-500">{orderItems.length} items</span>
       </div>
+      {selectedCustomer ? (
+        <div className="mb-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+          Customer: <span className="font-semibold">{selectedCustomer.name}</span>
+          {selectedCustomer.mobileNumber ? ` (${selectedCustomer.mobileNumber})` : ""}
+        </div>
+      ) : null}
 
       <div className="max-h-[calc(100vh-390px)] space-y-2 overflow-y-auto">
         {orderItems.length === 0 ? (
@@ -283,7 +291,8 @@ export default function OrderPanel(props: OrderPanelProps) {
           size="sm"
           variant="outline"
           className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-          disabled
+          onClick={onPrintBill}
+          disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
         >
           Print
         </Button>
@@ -316,8 +325,7 @@ export default function OrderPanel(props: OrderPanelProps) {
             orderItems.length === 0 ||
             isSubmitting ||
             total <= 0 ||
-            (!resolvedRegisterId && orderType !== "DINEIN") ||
-            (orderType === "DINEIN" && !selectedWaiterId)
+            (!resolvedRegisterId && orderType !== "DINEIN")
           }
         >
           Pay

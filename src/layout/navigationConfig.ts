@@ -125,8 +125,8 @@ export const navItems: NavItem[] = [
     name: "Menu",
     subItems: [
       { name: "Menu List", path: "/manage-menu/list", icon: ListIcon },
-      { name: "Category", path: "/manage-menu/category", icon: ListIcon },
-      { name: "Variant", path: "/manage-menu/variant", icon: SubcategoryIcon },
+      { name: "Category", path: "/manage-menu/category", icon: SubcategoryIcon },
+      { name: "Variant", path: "/manage-menu/variant", icon: BrandIcon },
       { name: "Add On", path: "/manage-menu/add-on", icon: PlusIcon },
     ],
     roles: ["admin"],
@@ -146,7 +146,8 @@ export const navItems: NavItem[] = [
     subItems: [
       { name: "Restaurant Details", path: "/settings/restaurant-details", icon: BoxCubeIcon },
       { name: "System Controls", path: "/settings/system-controls", icon: PlugInIcon },
-      { name: "Registers", path: "/settings/registers", icon: ReceiptIcon },
+      { name: "Printing", path: "/settings/printing", icon: ReceiptIcon },
+      { name: "Registers", path: "/settings/registers", icon: TaskIcon },
       { name: "Tables", path: "/settings/tables", icon: TableIcon },
     ],
     roles: ["admin"],
