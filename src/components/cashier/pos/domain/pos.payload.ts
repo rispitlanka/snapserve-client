@@ -6,10 +6,12 @@ import {
     SERVICE_CHARGE_PERCENT,
     type PaymentMethod,
     type POSState,
+    type SplitPaymentLine,
 } from "../state/pos.types";
 
 type BuildPayloadArgs = {
-  method: PaymentMethod;
+  method?: PaymentMethod;
+  payments?: SplitPaymentLine[];
   state: POSState;
   derived: POSDerived;
   actorId: string;
@@ -19,6 +21,7 @@ type BuildPayloadArgs = {
 
 export const buildSalePayload = ({
   method,
+  payments,
   state,
   derived,
   actorId,
@@ -26,8 +29,29 @@ export const buildSalePayload = ({
   idempotencyKey,
 }: BuildPayloadArgs) => {
   const toMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-  const paymentStatus = intent === "DRAFT" ? "PENDING" : method === "CREDIT" ? "CREDIT" : "PAID";
-  const paymentMethodForApi = PAYMENT_METHOD_TO_API[method];
+  const effectiveMethod: PaymentMethod = method ?? payments?.[0]?.method ?? "CASH";
+  const normalizedPayments =
+    payments !== undefined
+      ? payments
+          .filter((payment) => payment.method !== "CREDIT")
+          .map((payment) => ({
+            method: PAYMENT_METHOD_TO_API[payment.method],
+            amount: intent === "DRAFT" ? 0 : toMoney(Math.max(payment.amount, 0)),
+          }))
+          .filter((payment) => payment.amount > 0)
+      : [
+          {
+            method: PAYMENT_METHOD_TO_API[effectiveMethod],
+            amount: intent === "DRAFT" || effectiveMethod === "CREDIT" ? 0 : toMoney(derived.total),
+          },
+        ];
+  const collectedAmount = normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const paymentStatus =
+    intent === "DRAFT"
+      ? "PENDING"
+      : derived.total > 0 && collectedAmount + 0.01 < derived.total
+        ? "CREDIT"
+        : "PAID";
   const normalizedDiscountAmount = toMoney(Math.max(derived.discountAmount, 0));
 
   const lineItems = state.orderItems.map((item) => {
@@ -61,13 +85,15 @@ export const buildSalePayload = ({
     totalAmount: toMoney(derived.total),
     saleType: ORDER_TYPE_TO_API[state.orderType],
     returnedAmount: 0,
-    remarks: derived.selectedTableName ? `Table: ${derived.selectedTableName}` : "",
-    payments: [
-      {
-        method: paymentMethodForApi,
-        amount: intent === "DRAFT" || method === "CREDIT" ? 0 : toMoney(derived.total),
-      },
-    ],
+    // Avoid table hints on DRAFT — some backends infer table assignment from remarks/waiter and lock the table.
+    // On FINAL dine-in with `tableId`, omit duplicate "Table:" remarks so the server does not open a second table binding.
+    remarks:
+      intent === "FINAL" &&
+      derived.selectedTableName &&
+      !(state.orderType === "DINEIN" && state.selectedTable)
+        ? `Table: ${derived.selectedTableName}`
+        : "",
+    payments: normalizedPayments,
     paymentStatus,
     loyaltyPointsUsed: 0,
     idempotencyKey:
@@ -86,8 +112,9 @@ export const buildSalePayload = ({
     };
   }
 
-  if (state.orderType === "DINEIN" && state.selectedTable) payload.tableId = state.selectedTable;
-  if (state.orderType === "DINEIN" && state.selectedWaiterId) payload.waiterUserId = state.selectedWaiterId;
+  // Only attach table / waiter on final checkout so KOT (DRAFT) does not open a table-bound bill.
+  if (state.orderType === "DINEIN" && state.selectedTable && intent === "FINAL") payload.tableId = state.selectedTable;
+  if (state.orderType === "DINEIN" && state.selectedWaiterId && intent === "FINAL") payload.waiterUserId = state.selectedWaiterId;
   if (actorId) {
     payload.placedByUserId = actorId;
     payload.receivedByUserId = actorId;
@@ -107,6 +134,11 @@ export const buildSalePayload = ({
   if (customerName) payload.customerName = customerName;
   if (customerMobile) payload.customerMobile = customerMobile;
   if (deliveryAddress) payload.deliveryAddress = deliveryAddress;
+
+  // Backend create-sale DTO forbids lifecycle fields (e.g. orderStatus); omit them here.
+  delete payload.status;
+  delete payload.orderStatus;
+  delete payload.order_status;
 
   return payload;
 };

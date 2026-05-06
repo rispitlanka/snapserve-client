@@ -1,8 +1,10 @@
 import { useSidebar } from "@/context/SidebarContext";
 import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
-import { createSaleOrder, printOrderKOT } from "@/lib/sales/api";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { DEFAULT_PRINT_SETTINGS } from "@/lib/printing/defaults";
+import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
+import { closeOrderBill, createSaleOrder, getOpenOrderByTable, printOrderKOT, updateSaleOrder } from "@/lib/sales/api";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { addItemToOrder, createFreshDraft, updateOrderItemDetails, updateOrderQty } from "../domain/pos.actions";
 import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalizers";
@@ -16,8 +18,9 @@ import {
   type ActiveDraftOrder,
   type DiscountType,
   type PaymentMethod,
+  type SplitPaymentLine,
 } from "../state/pos.types";
-import type { MenuItem } from "../types";
+import type { MenuItem, OrderItem } from "../types";
 import { usePOSBootstrapData } from "./usePOSBootstrapData";
 
 const asRecord = (value: unknown): Record<string, unknown> | null => {
@@ -33,7 +36,117 @@ const getStringFromKeys = (record: Record<string, unknown>, keys: string[]): str
   return "";
 };
 
+const getNumberFromKeys = (record: Record<string, unknown>, keys: string[]): number => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim()) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return 0;
+};
+
+const ORDER_ID_KEYS = ["id", "saleOrderId", "sale_order_id", "orderId", "order_id", "invoiceId", "invoice_id"];
+
+const getOrderIdFromRecord = (record: Record<string, unknown>): string => getStringFromKeys(record, ORDER_ID_KEYS);
+
+const getTableIdFromOrder = (order: Record<string, unknown>): string => {
+  const tableNode = asRecord(order.table);
+  return getStringFromKeys(order, ["tableId", "table_id"]) || getStringFromKeys(tableNode ?? {}, ["id", "tableId", "table_id"]);
+};
+
+const resolveDraftOrderType = (order: Record<string, unknown>): "DINEIN" | "TAKEAWAY" | "DELIVERY" => {
+  const raw = getStringFromKeys(order, ["saleType", "orderType", "type"]).toUpperCase();
+  if (raw.includes("DINE")) return "DINEIN";
+  if (raw.includes("DELIVERY") || raw.includes("ONLINE")) return "DELIVERY";
+  return "TAKEAWAY";
+};
+
+const getOrderLineRecords = (order: Record<string, unknown>): Record<string, unknown>[] => {
+  const roots = [order, asRecord(order.order), asRecord(order.data), asRecord(asRecord(order.data)?.order)].filter(
+    (node): node is Record<string, unknown> => Boolean(node)
+  );
+  const lines: Record<string, unknown>[] = [];
+  for (const root of roots) {
+    for (const key of ["orderLines", "lines", "orderLineItems", "lineItems", "items"]) {
+      const candidate = root[key];
+      if (!Array.isArray(candidate)) continue;
+      for (const row of candidate) {
+        const parsed = asRecord(row);
+        if (parsed) lines.push(parsed);
+      }
+      if (lines.length > 0) return lines;
+    }
+  }
+  return lines;
+};
+
+const isOrderAlreadyClosedError = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.toLowerCase();
+  return (
+    message.includes("already closed") ||
+    message.includes("order is closed") ||
+    message.includes("not open") ||
+    message.includes("cannot close")
+  );
+};
+
+const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
+  const lineRows = getOrderLineRecords(order);
+  return lineRows
+    .map((row, index) => {
+      const quantity = Math.max(1, Math.floor(getNumberFromKeys(row, ["quantity", "qty"]) || 1));
+      const lineNetAmount = getNumberFromKeys(row, ["netAmount", "net_amount", "total", "totalAmount", "amount"]);
+      const unitPriceCandidate = getNumberFromKeys(row, ["price", "unitPrice", "unit_price", "sellingPrice", "rate"]);
+      const unitPrice = unitPriceCandidate > 0 ? unitPriceCandidate : lineNetAmount > 0 ? lineNetAmount / quantity : 0;
+      const lineDiscount = getNumberFromKeys(row, ["discount", "discountAmount", "discount_amount"]);
+      const addonsRaw = row.addons;
+      const addons = Array.isArray(addonsRaw)
+        ? addonsRaw
+            .map((addon) => {
+              const addonRecord = asRecord(addon);
+              if (!addonRecord) return null;
+              const addonId = getStringFromKeys(addonRecord, ["addonId", "id", "itemId", "menuItemId"]);
+              if (!addonId) return null;
+              return {
+                id: addonId,
+                name: getStringFromKeys(addonRecord, ["name", "itemName", "addonName"]) || "Addon",
+                price: getNumberFromKeys(addonRecord, ["price", "unitPrice", "amount"]),
+              };
+            })
+            .filter((addon): addon is { id: string; name: string; price: number } => Boolean(addon))
+        : [];
+
+      const lineId =
+        getStringFromKeys(row, ["orderLineId", "order_line_id", "lineId", "line_id", "id"]) ||
+        `restored-line-${index + 1}`;
+      const menuItemId = getStringFromKeys(row, ["menuItemId", "menu_item_id", "itemId", "item_id", "id"]) || lineId;
+      const name = getStringFromKeys(row, ["menuItemName", "itemName", "name", "productName", "title"]) || `Item ${index + 1}`;
+
+      return {
+        id: menuItemId,
+        menuItemId,
+        lineId,
+        name,
+        category: "General",
+        price: Math.max(0, unitPrice),
+        quantity,
+        variantId: getStringFromKeys(row, ["variantId", "variant_id"]),
+        variantName: getStringFromKeys(row, ["variantName", "variant_name"]),
+        addons,
+        itemDiscountType: lineDiscount > 0 ? "AMOUNT" : "PERCENT",
+        itemDiscountPercent: 0,
+        itemDiscountAmount: Math.max(0, lineDiscount),
+      } as OrderItem;
+    })
+    .filter((item) => item.quantity > 0);
+};
+
 const DRAFT_STORAGE_VERSION = 2;
+const ORDER_LABEL_PREFIX = "Order ";
 
 type StoredPosDraft = {
   version: number;
@@ -72,6 +185,70 @@ const migrateActiveOrders = (orders: unknown[]): ActiveDraftOrder[] =>
       };
     });
 
+const parseOrderLabelNumber = (label: string): number => {
+  const match = label.trim().match(/^order\s+(\d+)$/i);
+  if (!match) return 0;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+};
+
+const getNextOrderLabel = (orders: ActiveDraftOrder[]): string => {
+  const maxOrderNumber = orders.reduce((max, order) => {
+    const current = parseOrderLabelNumber(order.label);
+    return current > max ? current : max;
+  }, 0);
+  return `${ORDER_LABEL_PREFIX}${maxOrderNumber + 1}`;
+};
+
+const normalizeOrderLabels = (orders: ActiveDraftOrder[]): ActiveDraftOrder[] => {
+  const used = new Set<string>();
+  const seenNumericLabelCount = new Map<number, number>();
+  let maxNumericLabel = 0;
+
+  for (const order of orders) {
+    const number = parseOrderLabelNumber(order.label);
+    if (number > 0) {
+      maxNumericLabel = Math.max(maxNumericLabel, number);
+      seenNumericLabelCount.set(number, (seenNumericLabelCount.get(number) ?? 0) + 1);
+    }
+  }
+
+  let cursor = Math.max(maxNumericLabel + 1, 1);
+
+  return orders.map((order) => {
+    const originalLabel = order.label.trim();
+    const number = parseOrderLabelNumber(originalLabel);
+    const isDuplicateNumber = number > 0 && (seenNumericLabelCount.get(number) ?? 0) > 1;
+    const isTakenTextLabel = originalLabel.length > 0 && used.has(originalLabel.toLowerCase());
+
+    let nextLabel = originalLabel;
+    if (number > 0 && isDuplicateNumber) {
+      nextLabel = "";
+    }
+    if (isTakenTextLabel) {
+      nextLabel = "";
+    }
+    if (!nextLabel) {
+      while (used.has(`${ORDER_LABEL_PREFIX}${cursor}`.toLowerCase())) {
+        cursor += 1;
+      }
+      nextLabel = `${ORDER_LABEL_PREFIX}${cursor}`;
+      cursor += 1;
+    }
+
+    used.add(nextLabel.toLowerCase());
+    return nextLabel === order.label ? order : { ...order, label: nextLabel };
+  });
+};
+
+const getErrorHttpStatus = (error: unknown): number | undefined => {
+  if (error && typeof error === "object" && "status" in error) {
+    const s = (error as { status: unknown }).status;
+    if (typeof s === "number" && Number.isFinite(s)) return s;
+  }
+  return undefined;
+};
+
 const extractKotOrderRef = (
   response: unknown
 ): {
@@ -83,9 +260,11 @@ const extractKotOrderRef = (
   const order = asRecord(data?.order) ?? asRecord(root?.order);
   const nodes = [root, data, order].filter((node): node is Record<string, unknown> => Boolean(node));
 
+  /** Match admin `getOrderId` / order APIs — POST bodies often use `saleOrderId` without a top-level `id`. */
+  const orderIdKeys = ["id", "saleOrderId", "sale_order_id", "orderId", "order_id", "invoiceId", "invoice_id"];
   let orderId = "";
   for (const node of nodes) {
-    orderId = getStringFromKeys(node, ["id", "orderId", "order_id"]);
+    orderId = getStringFromKeys(node, orderIdKeys);
     if (orderId) break;
   }
 
@@ -123,6 +302,8 @@ export const usePOSController = () => {
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   const [isPrintingKot, setIsPrintingKot] = useState(false);
   const didAttemptDraftRestoreRef = useRef(false);
+  /** Set synchronously when KOT creates a server bill so pay() cannot miss `backendOrderId` before React re-renders. */
+  const currentOrderIdRef = useRef("");
   usePOSBootstrapData(dispatch);
 
   useEffect(() => {
@@ -132,6 +313,12 @@ export const usePOSController = () => {
   }, [closeMobileSidebar]);
 
   const derived = useMemo(() => derivePOSState(state), [state]);
+
+  useEffect(() => {
+    const active = state.activeOrders.find((order) => order.id === state.activeOrderId);
+    currentOrderIdRef.current = active?.backendOrderId?.trim() ?? "";
+  }, [state.activeOrders, state.activeOrderId]);
+
   const draftStorageKey = useMemo(() => {
     const session = getAuthSession();
     const cashierId =
@@ -139,24 +326,6 @@ export const usePOSController = () => {
     const terminalId = state.sessionRegisterId.trim() || session?.registerId?.trim() || "";
     return `pos:draft:${terminalId || cashierId || "default"}`;
   }, [state.sessionRegisterId]);
-
-  useEffect(() => {
-    dispatch({ type: "SYNC_ACTIVE_DRAFT" });
-  }, [
-    state.activeOrderId,
-    state.orderType,
-    state.selectedTable,
-    state.selectedWaiterId,
-    state.selectedCustomer,
-    state.deliveryCustomerName,
-    state.deliveryCustomerMobile,
-    state.deliveryAddress,
-    state.orderItems,
-    state.discountType,
-    state.discountPercent,
-    state.discountFixedAmount,
-    state.discountInput,
-  ]);
 
   useEffect(() => {
     if (!state.isHydrated) return;
@@ -169,7 +338,7 @@ export const usePOSController = () => {
       const parsed = JSON.parse(raw) as StoredPosDraft;
       if (!parsed || !Array.isArray(parsed.activeOrders)) return;
       if (parsed.version !== 1 && parsed.version !== DRAFT_STORAGE_VERSION) return;
-      const migratedOrders = migrateActiveOrders(parsed.activeOrders);
+      const migratedOrders = normalizeOrderLabels(migrateActiveOrders(parsed.activeOrders));
       const hasHeldBill = migratedOrders.some((order) => (order?.orderItems?.length ?? 0) > 0);
       if (!hasHeldBill) return;
 
@@ -251,6 +420,119 @@ export const usePOSController = () => {
     state.deliveryCustomerMobile,
     state.deliveryAddress,
   ]);
+
+  const restoreOpenOrderForTable = useCallback(
+    async (accessToken: string, tableId: string, options?: { quiet?: boolean }): Promise<string> => {
+      const normalizedTableId = tableId.trim();
+      if (!normalizedTableId) return "";
+
+      const localDraftForTable = state.activeOrders.find(
+        (order) => order.orderType === "DINEIN" && order.selectedTable === normalizedTableId && order.backendOrderId?.trim()
+      );
+      if (localDraftForTable?.backendOrderId?.trim()) {
+        currentOrderIdRef.current = localDraftForTable.backendOrderId.trim();
+        return currentOrderIdRef.current;
+      }
+
+      const openOrder = await getOpenOrderByTable(accessToken, normalizedTableId);
+      if (!openOrder) return "";
+
+      const orderId = getOrderIdFromRecord(openOrder);
+      if (!orderId) return "";
+
+      const restoredTableId = getTableIdFromOrder(openOrder) || normalizedTableId;
+      const restoredOrderType = resolveDraftOrderType(openOrder);
+      const restoredItems = toRestoredOrderItems(openOrder);
+      const restoredWaiterId = getStringFromKeys(openOrder, ["waiterUserId", "waiter_user_id", "waiterId", "waiter_id"]);
+      const customerId = getStringFromKeys(openOrder, ["customerId", "customer_id"]);
+      const customerName = getStringFromKeys(openOrder, ["customerName", "customer_name"]);
+      const customerMobile = getStringFromKeys(openOrder, ["customerMobile", "customer_mobile", "mobileNumber", "mobile_number"]);
+      const deliveryAddress = getStringFromKeys(openOrder, ["deliveryAddress", "delivery_address", "address"]);
+      const selectedCustomer =
+        state.customers.find((customer) =>
+          customerId
+            ? customer.id === customerId
+            : customerMobile
+              ? customer.mobileNumber.trim() === customerMobile
+              : customerName
+                ? customer.name.trim().toLowerCase() === customerName.toLowerCase()
+                : false
+        ) ?? null;
+
+      const billDiscount = asRecord(openOrder.billDiscount);
+      const rawDiscountType = getStringFromKeys(billDiscount ?? {}, ["type"]).toUpperCase();
+      const rawDiscountValue = getNumberFromKeys(billDiscount ?? {}, ["value"]);
+      const discountType: DiscountType = rawDiscountType.includes("AMOUNT") ? "AMOUNT" : "PERCENT";
+      const discountPercent = discountType === "PERCENT" ? Math.min(Math.max(rawDiscountValue, 0), 100) : 0;
+      const discountFixedAmount = discountType === "AMOUNT" ? Math.max(rawDiscountValue, 0) : 0;
+      const discountInput = rawDiscountValue > 0 ? String(rawDiscountValue) : "";
+
+      const tableName = state.tables.find((table) => table.id === restoredTableId)?.name ?? restoredTableId;
+      const draftLabel = `Table ${tableName}`;
+      const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+      const existingDraftForTable = state.activeOrders.find(
+        (order) => order.orderType === "DINEIN" && order.selectedTable === restoredTableId
+      );
+      const canReuseActiveDraft = Boolean(activeDraft && activeDraft.orderItems.length === 0 && !activeDraft.backendOrderId?.trim());
+
+      const baseDraft = existingDraftForTable ?? (canReuseActiveDraft && activeDraft ? activeDraft : createFreshDraft(draftLabel));
+      const restoredDraft: ActiveDraftOrder = {
+        ...baseDraft,
+        label: baseDraft.label || draftLabel,
+        backendOrderId: orderId,
+        orderType: restoredOrderType,
+        selectedTable: restoredTableId,
+        selectedWaiterId: restoredWaiterId || baseDraft.selectedWaiterId,
+        selectedCustomer,
+        deliveryCustomerName: customerName,
+        deliveryCustomerMobile: customerMobile,
+        deliveryAddress,
+        orderItems: restoredItems.length > 0 ? restoredItems : baseDraft.orderItems,
+        discountType,
+        discountPercent,
+        discountFixedAmount,
+        discountInput,
+      };
+
+      const nextActiveOrders = (() => {
+        if (existingDraftForTable) {
+          return state.activeOrders.map((order) => (order.id === existingDraftForTable.id ? restoredDraft : order));
+        }
+        if (canReuseActiveDraft && activeDraft) {
+          return state.activeOrders.map((order) => (order.id === activeDraft.id ? restoredDraft : order));
+        }
+        return [...state.activeOrders, restoredDraft];
+      })();
+
+      currentOrderIdRef.current = orderId;
+      dispatch({
+        type: "PATCH",
+        payload: {
+          activeOrders: nextActiveOrders,
+          activeOrderId: restoredDraft.id,
+          orderType: restoredDraft.orderType,
+          selectedTable: restoredDraft.selectedTable,
+          selectedWaiterId: restoredDraft.selectedWaiterId,
+          selectedCustomer: restoredDraft.selectedCustomer,
+          deliveryCustomerName: restoredDraft.deliveryCustomerName,
+          deliveryCustomerMobile: restoredDraft.deliveryCustomerMobile,
+          deliveryAddress: restoredDraft.deliveryAddress,
+          orderItems: restoredDraft.orderItems,
+          discountType: restoredDraft.discountType,
+          discountPercent: restoredDraft.discountPercent,
+          discountFixedAmount: restoredDraft.discountFixedAmount,
+          discountInput: restoredDraft.discountInput,
+          finalizeState: "DRAFT",
+        },
+      });
+
+      if (!options?.quiet) {
+        toast.success(`Restored open bill for ${tableName}.`);
+      }
+      return orderId;
+    },
+    [state.activeOrderId, state.activeOrders, state.customers, state.tables]
+  );
 
   const handlers = {
     setSelectedCategory: (selectedCategory: string) => dispatch({ type: "PATCH", payload: { selectedCategory } }),
@@ -363,11 +645,15 @@ export const usePOSController = () => {
           });
         }
 
-        let orderId = derived.activeOrder?.id?.trim() || "";
+        let orderId = derived.activeOrder?.backendOrderId?.trim() || currentOrderIdRef.current.trim() || "";
         let orderLineIds = state.orderItems.map((item) => item.lineId).filter(Boolean);
 
+        if (!orderId && state.orderType === "DINEIN" && state.selectedTable) {
+          orderId = await restoreOpenOrderForTable(kotAccessToken, state.selectedTable, { quiet: true });
+        }
+
         // Drafts are local-only; create a pending backend order first so KOT can print without payment.
-        if (!orderId || orderId.startsWith("draft-")) {
+        if (!orderId) {
           const payload = buildSalePayload({
             method: "CREDIT",
             state,
@@ -379,6 +665,15 @@ export const usePOSController = () => {
           const extracted = extractKotOrderRef(createdOrder);
           orderId = extracted.orderId;
           orderLineIds = extracted.orderLineIds;
+          if (orderId) {
+            currentOrderIdRef.current = orderId;
+            dispatch({
+              type: "SET_ACTIVE_ORDERS",
+              payload: state.activeOrders.map((o) =>
+                o.id === state.activeOrderId ? { ...o, backendOrderId: orderId } : o
+              ),
+            });
+          }
         }
 
         if (!orderId) throw new Error("Unable to resolve order for KOT printing.");
@@ -391,22 +686,126 @@ export const usePOSController = () => {
         setIsPrintingKot(false);
       }
     },
-    clearOrder: () =>
-      dispatch({
-        type: "PATCH",
-        payload: {
-          orderItems: [],
-          discountType: "PERCENT",
-          discountPercent: 0,
-          discountFixedAmount: 0,
-          discountInput: "",
-          selectedCustomer: null,
-          deliveryCustomerName: "",
-          deliveryCustomerMobile: "",
-          deliveryAddress: "",
-          finalizeState: "DRAFT",
-        },
-      }),
+    printBill: () => {
+      if (state.orderItems.length === 0) {
+        toast.error("Add items before printing bill.");
+        return;
+      }
+
+      const receiptData = {
+        invoiceNumber: derived.activeOrder?.id || `DRAFT-${Date.now()}`,
+        cashierName: getSessionUserId() || "Cashier",
+        orderType: state.orderType.toLowerCase() as "dine-in" | "takeaway" | "delivery" | "online",
+        tableName: derived.selectedTableName || undefined,
+        tokenNumber: undefined,
+        createdAt: new Date().toISOString(),
+        customerName:
+          state.selectedCustomer?.name || state.deliveryCustomerName.trim() || undefined,
+        items: state.orderItems.map((item) => ({
+          id: item.lineId,
+          name: item.name,
+          quantity: item.quantity,
+          unitPrice: item.price,
+          totalPrice: item.price * item.quantity,
+        })),
+        subtotal: derived.subtotal,
+        discount: derived.discountAmount,
+        tax: derived.vatAmount,
+        total: derived.total,
+      };
+
+      const html = generateReceiptHtml(DEFAULT_PRINT_SETTINGS.receipt, receiptData);
+      const popup = window.open("", "_blank");
+      if (!popup) {
+        toast.error("Enable pop-ups to print bills.");
+        return;
+      }
+      popup.document.write(html);
+      popup.document.close();
+      popup.focus();
+      popup.print();
+    },
+    clearOrder: () => {
+      const session = getAuthSession();
+      const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+      const backendOrderId = activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
+
+      void (async () => {
+        if (session?.accessToken && backendOrderId) {
+          try {
+            await closeOrderBill(session.accessToken, backendOrderId, true);
+          } catch (error) {
+            if (!isOrderAlreadyClosedError(error)) {
+              toast.error(error instanceof Error ? error.message : "Failed to cancel the order on the server.");
+            }
+          }
+        }
+
+        currentOrderIdRef.current = "";
+
+        const updatedOrders = state.activeOrders.filter((o) => o.id !== state.activeOrderId);
+        const nextDraft = updatedOrders[0] ?? null;
+        const hasHeldBill = updatedOrders.some((order) => order.orderItems.length > 0);
+
+        if (hasHeldBill && nextDraft) {
+          const payload: StoredPosDraft = {
+            version: DRAFT_STORAGE_VERSION,
+            timestamp: Date.now(),
+            activeOrders: updatedOrders,
+            activeOrderId: nextDraft.id,
+            orderType: nextDraft.orderType,
+            selectedTable: nextDraft.selectedTable,
+            selectedWaiterId: nextDraft.selectedWaiterId,
+            selectedCustomer: nextDraft.selectedCustomer,
+            deliveryCustomerName: nextDraft.deliveryCustomerName,
+            deliveryCustomerMobile: nextDraft.deliveryCustomerMobile,
+            deliveryAddress: nextDraft.deliveryAddress,
+            orderItems: nextDraft.orderItems,
+            discountType: nextDraft.discountType,
+            discountPercent: nextDraft.discountPercent,
+            discountFixedAmount: nextDraft.discountFixedAmount,
+            discountInput: nextDraft.discountInput,
+          };
+          globalThis.localStorage?.setItem(draftStorageKey, JSON.stringify(payload));
+        } else {
+          globalThis.localStorage?.removeItem(draftStorageKey);
+        }
+
+        dispatch({
+          type: "SET_ACTIVE_ORDERS",
+          payload: updatedOrders,
+        });
+
+        if (updatedOrders.length > 0) {
+          const nextOrderId = nextDraft?.id ?? updatedOrders[0].id;
+          dispatch({ type: "SET_ACTIVE_ORDER_ID", payload: nextOrderId });
+          if (nextDraft) {
+            dispatch({ type: "LOAD_DRAFT", payload: nextDraft });
+          }
+          return;
+        }
+
+        dispatch({ type: "SET_ACTIVE_ORDER_ID", payload: "" });
+        dispatch({
+          type: "PATCH",
+          payload: {
+            orderType: "TAKEAWAY",
+            selectedTable: "",
+            selectedWaiterId: "",
+            selectedCustomer: null,
+            deliveryCustomerName: "",
+            deliveryCustomerMobile: "",
+            deliveryAddress: "",
+            orderItems: [],
+            discountType: "PERCENT",
+            discountPercent: 0,
+            discountFixedAmount: 0,
+            discountInput: "",
+            finalizeState: "DRAFT",
+          },
+        });
+      })();
+    },
     updateQty: (lineId: string, delta: number) =>
       dispatch({ type: "SET_ORDER_ITEMS", payload: updateOrderQty(state.orderItems, lineId, delta) }),
     updateItemDetails: (
@@ -477,12 +876,24 @@ export const usePOSController = () => {
       if (!target) return;
       dispatch({ type: "LOAD_DRAFT", payload: target });
       dispatch({ type: "SET_ACTIVE_ORDER_ID", payload: target.id });
+      // Restore backend order ID so clearing/updating works properly
+      if (target.backendOrderId) {
+        currentOrderIdRef.current = target.backendOrderId;
+      }
     },
     saveCurrentAsDraftAndClear: () => {
       if (state.orderItems.length === 0) return toast.error("Add items before submitting draft.");
-      if (state.orderType === "DINEIN" && !state.selectedTable) return toast.error("Select a table before submitting dine-in draft.");
+      const currentOrderLabel = derived.activeOrder?.label?.trim() ?? "";
+      const normalizedCurrentLabel = currentOrderLabel.toLowerCase();
+      const hasDuplicateCurrentLabel = state.activeOrders.some(
+        (order) => order.id !== state.activeOrderId && order.label.trim().toLowerCase() === normalizedCurrentLabel
+      );
       const label =
-        state.orderType === "DINEIN" && derived.selectedTableName ? `Table ${derived.selectedTableName}` : `Order ${state.activeOrders.length}`;
+        state.orderType === "DINEIN" && derived.selectedTableName
+          ? `Table ${derived.selectedTableName}`
+          : parseOrderLabelNumber(currentOrderLabel) > 0 && !hasDuplicateCurrentLabel
+            ? currentOrderLabel
+            : getNextOrderLabel(state.activeOrders);
       const updatedOrders = state.activeOrders.map((order) =>
         order.id === state.activeOrderId
           ? {
@@ -503,7 +914,7 @@ export const usePOSController = () => {
             }
           : order
       );
-      const freshDraft = createFreshDraft(`Order ${state.activeOrders.length + 1}`);
+      const freshDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
       dispatch({
         type: "PATCH",
         payload: {
@@ -615,13 +1026,32 @@ export const usePOSController = () => {
         setIsCreatingCustomer(false);
       }
     },
-    selectTable: (tableId: string) => dispatch({ type: "PATCH", payload: { selectedTable: tableId, isTableModalOpen: false } }),
-    pay: async (method: PaymentMethod) => {
+    selectTable: async (tableId: string) => {
+      dispatch({ type: "PATCH", payload: { selectedTable: tableId, isTableModalOpen: false, orderType: "DINEIN" } });
+      const session = getAuthSession();
+      if (!session?.accessToken) return;
+      try {
+        await restoreOpenOrderForTable(session.accessToken, tableId, { quiet: false });
+      } catch {
+        // If lookup fails, cashier can still continue and create a new order later.
+      }
+    },
+    pay: async (payments: SplitPaymentLine[]) => {
       if (state.orderItems.length === 0) return;
-      if (state.orderType === "DINEIN" && !state.selectedTable) return toast.error("Select a table for dine-in orders.");
-      if (state.orderType === "DINEIN" && !state.selectedWaiterId) return toast.error("Select a waiter for dine-in orders.");
       const session = getAuthSession();
       if (!session?.accessToken) return toast.error("Session expired. Please sign in again.");
+      const normalizedPayments = payments
+        .filter((payment) => payment.method !== "CREDIT")
+        .map((payment) => ({
+          method: payment.method,
+          amount: Number.isFinite(payment.amount) ? Math.max(payment.amount, 0) : 0,
+        }))
+        .filter((payment) => payment.amount > 0);
+      const totalPaid = normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0);
+      if (totalPaid - derived.total > 0.01) {
+        return toast.error(`Total paid cannot exceed LKR ${derived.total.toFixed(2)}.`);
+      }
+      const hasOutstandingBalance = derived.total - totalPaid > 0.01;
 
       let customerForSale = state.selectedCustomer;
       if (state.orderType === "DELIVERY") {
@@ -634,13 +1064,13 @@ export const usePOSController = () => {
         }
         if (!address) return toast.error("Delivery address is required for delivery orders.");
       }
-      if (method === "CREDIT" && !customerForSale && !state.deliveryCustomerName.trim()) {
+      if (hasOutstandingBalance && !customerForSale && !state.deliveryCustomerName.trim()) {
         dispatch({ type: "PATCH", payload: { isCustomerModalOpen: true } });
         return toast.error("Select a customer for credit payment.");
       }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
 
-      if (method === "CREDIT" && !customerForSale) {
+      if (hasOutstandingBalance && !customerForSale) {
         const customerName = state.deliveryCustomerName.trim();
         const customerMobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
         const matchedCustomer =
@@ -712,15 +1142,64 @@ export const usePOSController = () => {
           });
         }
         const saleState = customerForSale ? { ...state, selectedCustomer: customerForSale } : state;
+        const isCreditSale = derived.total - totalPaid > 0.01;
         const payload = buildSalePayload({
-          method,
+          payments: normalizedPayments,
+          method: normalizedPayments[0]?.method as PaymentMethod | undefined,
           state: saleState,
           derived,
           actorId: getSessionUserId(),
           idempotencyKey: derived.activeOrder?.idempotencyKey,
         });
-        const orderResponse = await createSaleOrder(orderAccessToken, payload);
-        toast.success(`Order placed via ${method.replace("_", " ")}.`);
+        const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId);
+        let currentOrderId = (activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim()) || "";
+        if (!currentOrderId && saleState.orderType === "DINEIN" && saleState.selectedTable) {
+          currentOrderId = await restoreOpenOrderForTable(orderAccessToken, saleState.selectedTable, { quiet: true });
+        }
+        let orderResponse: unknown;
+        if (currentOrderId) {
+          try {
+            orderResponse = await updateSaleOrder(orderAccessToken, currentOrderId, payload);
+          } catch (first) {
+            const st = getErrorHttpStatus(first);
+            // Do not fallback to POST on table/business validation errors.
+            if (st === 404 || st === 405) {
+              orderResponse = await createSaleOrder(orderAccessToken, payload);
+            } else {
+              throw first;
+            }
+          }
+        } else {
+          // Only create when there is no known current/open backend order for this table.
+          orderResponse = await createSaleOrder(orderAccessToken, payload);
+        }
+
+        const resolvedOrderId = (() => {
+          const extracted = extractKotOrderRef(orderResponse);
+          return extracted.orderId || currentOrderId;
+        })();
+
+        if (resolvedOrderId) {
+          currentOrderIdRef.current = resolvedOrderId;
+          dispatch({
+            type: "SET_ACTIVE_ORDERS",
+            payload: state.activeOrders.map((order) =>
+              order.id === state.activeOrderId ? { ...order, backendOrderId: resolvedOrderId } : order
+            ),
+          });
+        }
+
+        if (resolvedOrderId) {
+          try {
+            await closeOrderBill(orderAccessToken, resolvedOrderId, isCreditSale);
+          } catch (closeError) {
+            if (!isOrderAlreadyClosedError(closeError)) {
+              throw closeError;
+            }
+          }
+        }
+
+        toast.success("Order placed successfully.");
         if (orderResponse && typeof orderResponse === "object") {
           const responseBody = orderResponse as Record<string, unknown>;
           const warningCandidates = [responseBody.stockWarnings, responseBody.warnings, responseBody.alerts, responseBody.messages];
@@ -734,6 +1213,7 @@ export const usePOSController = () => {
         }
         const updatedSession = getAuthSession();
         const persistedId = updatedSession?.user?.registerId?.trim() || updatedSession?.registerId?.trim() || derived.resolvedRegisterId;
+        currentOrderIdRef.current = "";
         const remainingDrafts = state.activeOrders.filter((order) => order.id !== state.activeOrderId);
         const fallbackDraft = createFreshDraft("Order 1");
         const nextDraft = remainingDrafts[0] ?? fallbackDraft;

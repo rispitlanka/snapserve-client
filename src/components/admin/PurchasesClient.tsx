@@ -24,12 +24,18 @@ import {
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
   createPurchase,
+  createPurchaseDraft,
+  getPurchaseDraftById,
+  listPurchaseDrafts,
   listPurchases,
+  postPurchaseDraft,
   settlePurchaseCredit,
+  type PurchaseDraft,
   type Purchase,
+  updatePurchaseDraft,
 } from "@/lib/purchases";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 export type PurchasesSection = "summary" | "invoice" | "settlement";
@@ -154,6 +160,25 @@ function getNumericField(r: Record<string, unknown>, keys: string[]): number | n
   return null;
 }
 
+function normalizeStatusCode(value: unknown): string {
+  if (value == null) return "";
+  return String(value).trim().toUpperCase();
+}
+
+function isSettledStatus(status: string): boolean {
+  return (
+    status === "SETTLED" ||
+    status === "COMPLETED" ||
+    status === "PAID" ||
+    status === "FULLY_PAID" ||
+    status === "FULL_PAID"
+  );
+}
+
+function hasPendingSettlement(status: string): boolean {
+  return status === "PENDING" || status === "PARTIAL" || status === "PARTIALLY_SETTLED";
+}
+
 function getPurchaseLineRows(record: Record<string, unknown>): Array<Record<string, unknown>> {
   const raw = record.items ?? record.lines ?? record.lineItems ?? record.orderItems;
   if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
@@ -176,6 +201,7 @@ function purchaseMatchesItemSearch(record: Record<string, unknown>, query: strin
 
 export default function PurchasesClient({ section }: PurchasesClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [sessionReady, setSessionReady] = useState(false);
   const [error, setError] = useState("");
   void error;
@@ -197,6 +223,18 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const [purchaseSort, setPurchaseSort] = useState<PurchaseSummarySort>("recent");
 
   const [submittingPurchase, setSubmittingPurchase] = useState(false);
+  const [draftId, setDraftId] = useState("");
+  const [restoredInvoiceData, setRestoredInvoiceData] = useState<PurchaseInvoiceSubmitPayload | null>(null);
+  const [isDraftLoading, setIsDraftLoading] = useState(false);
+  const [isDraftSaving, setIsDraftSaving] = useState(false);
+  const [lastDraftSavedAt, setLastDraftSavedAt] = useState("");
+  const [draftError, setDraftError] = useState("");
+  const [draftSnapshot, setDraftSnapshot] = useState<PurchaseInvoiceSubmitPayload | null>(null);
+  const [invoiceFormKey, setInvoiceFormKey] = useState(0);
+  const [ignoredDraftId, setIgnoredDraftId] = useState("");
+  const saveSeqRef = useRef(0);
+  const latestAppliedSeqRef = useRef(0);
+  const lastSavedFingerprintRef = useRef("");
 
   const [settlementPurchaseId, setSettlementPurchaseId] = useState("");
   const [settlementAmount, setSettlementAmount] = useState("");
@@ -294,6 +332,125 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     [getScopedAdminSession]
   );
 
+  const mapDraftToInvoicePayload = useCallback((draft: PurchaseDraft): PurchaseInvoiceSubmitPayload => {
+    const payloadRaw = draft.payload;
+    const payload =
+      payloadRaw && typeof payloadRaw === "object" && !Array.isArray(payloadRaw)
+        ? (payloadRaw as Record<string, unknown>)
+        : {};
+
+    const paymentMethod = String(payload.paymentMethod ?? payload.payment_type ?? "CASH").trim() || "CASH";
+    const lineRows = Array.isArray(payload.items) ? payload.items : [];
+    const lineItems = lineRows.map((row, index) => {
+      const line = row as Record<string, unknown>;
+      const quantity = Number(line.quantity ?? line.qty ?? 0);
+      const unitPrice = Number(line.purchasePrice ?? line.unitPrice ?? line.unit_price ?? 0);
+      const totalCandidate = Number(line.total ?? quantity * unitPrice);
+      return {
+        id: String(line.id ?? `restored-line-${index + 1}`),
+        item_name: String(line.itemName ?? line.item_name ?? "").trim(),
+        quantity: Number.isFinite(quantity) ? quantity : 0,
+        unit_price: Number.isFinite(unitPrice) ? unitPrice : 0,
+        total: Number.isFinite(totalCandidate) ? totalCandidate : 0,
+      };
+    });
+    const cleanLines = lineItems.filter((line) => line.item_name && line.quantity > 0);
+    const subtotal = cleanLines.reduce((sum, item) => sum + item.total, 0);
+
+    return {
+      purchase_details: {
+        supplier: String(payload.supplierId ?? payload.supplier ?? "").trim(),
+        invoice_date: String(payload.receiveDate ?? payload.invoiceDate ?? "").trim(),
+        credit_due_date: String(payload.creditDueDate ?? payload.credit_due_date ?? "").trim(),
+        reference_no: String(payload.refNo ?? payload.referenceNo ?? payload.reference_no ?? "").trim(),
+        payment_method: paymentMethod.toUpperCase(),
+        notes: String(payload.notes ?? "").trim(),
+      },
+      line_items: cleanLines,
+      subtotal,
+    };
+  }, []);
+
+  const draftTimestampFromRecord = (draft: PurchaseDraft): number => {
+    const updated = Date.parse(String(draft.updatedAt ?? ""));
+    if (Number.isFinite(updated)) return updated;
+    const created = Date.parse(String(draft.createdAt ?? ""));
+    return Number.isFinite(created) ? created : 0;
+  };
+
+  const isMeaningfulDraftSnapshot = useCallback((snapshot: PurchaseInvoiceSubmitPayload): boolean => {
+    if (snapshot.line_items.length > 0) return true;
+    const details = snapshot.purchase_details;
+    return Boolean(
+      details.supplier.trim() ||
+      details.reference_no.trim() ||
+      details.notes.trim() ||
+      details.credit_due_date.trim() ||
+      (details.payment_method.trim().toUpperCase() !== "CASH") ||
+      (details.invoice_date.trim() && details.invoice_date.trim() !== new Date().toISOString().split("T")[0])
+    );
+  }, []);
+
+  const snapshotFingerprint = useCallback((snapshot: PurchaseInvoiceSubmitPayload): string => {
+    return JSON.stringify({
+      header: {
+        supplier: snapshot.purchase_details.supplier.trim(),
+        invoiceDate: snapshot.purchase_details.invoice_date.trim(),
+        creditDueDate: snapshot.purchase_details.credit_due_date.trim(),
+        referenceNo: snapshot.purchase_details.reference_no.trim(),
+        paymentMethod: snapshot.purchase_details.payment_method.trim().toUpperCase(),
+        notes: snapshot.purchase_details.notes.trim(),
+      },
+      lines: snapshot.line_items.map((line) => ({
+        itemName: line.item_name.trim(),
+        quantity: line.quantity,
+        unitPrice: line.unit_price,
+        total: line.total,
+      })),
+      subtotal: snapshot.subtotal,
+    });
+  }, []);
+
+  const loadLatestInvoiceDraft = useCallback(async () => {
+    const session = getScopedAdminSession();
+    if (!session) return;
+
+    setIsDraftLoading(true);
+    setDraftError("");
+    try {
+      const drafts = (await listPurchaseDrafts(session.accessToken)).filter(
+        (draft) => String(draft.id ?? "").trim() !== ignoredDraftId
+      );
+      if (drafts.length === 0) {
+        setDraftId("");
+        setRestoredInvoiceData(null);
+        setLastDraftSavedAt("");
+        lastSavedFingerprintRef.current = "";
+        return;
+      }
+
+      const latest = [...drafts].sort((a, b) => draftTimestampFromRecord(b) - draftTimestampFromRecord(a))[0];
+      const latestId = String(latest.id ?? "").trim();
+      if (!latestId) {
+        setDraftId("");
+        setRestoredInvoiceData(null);
+        setLastDraftSavedAt("");
+        return;
+      }
+
+      const fullDraft = await getPurchaseDraftById(session.accessToken, latestId);
+      const mappedDraft = mapDraftToInvoicePayload(fullDraft);
+      setDraftId(latestId);
+      setRestoredInvoiceData(mappedDraft);
+      setLastDraftSavedAt(String(fullDraft.updatedAt ?? fullDraft.createdAt ?? "").trim());
+      lastSavedFingerprintRef.current = snapshotFingerprint(mappedDraft);
+    } catch (e) {
+      setDraftError(e instanceof Error ? e.message : "Failed to load purchase draft.");
+    } finally {
+      setIsDraftLoading(false);
+    }
+  }, [getScopedAdminSession, ignoredDraftId, mapDraftToInvoicePayload, snapshotFingerprint]);
+
   useEffect(() => {
     const session = getScopedAdminSession();
     if (!session) return;
@@ -313,6 +470,12 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       void loadPurchases();
     }
   }, [sessionReady, section, loadPurchases]);
+
+  useEffect(() => {
+    if (!sessionReady) return;
+    if (section !== "invoice") return;
+    void loadLatestInvoiceDraft();
+  }, [sessionReady, section, loadLatestInvoiceDraft]);
 
   const supplierNameById = useMemo(() => {
     const m: Record<string, string> = {};
@@ -398,11 +561,11 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     setPurchasePage(1);
   }, [purchaseSearchQuery, purchaseItemSearchQuery, purchaseSort]);
 
-  const resolveInventoryItemId = (itemName: string) => {
+  const resolveInventoryItemId = useCallback((itemName: string) => {
     const normalized = itemName.trim().toLowerCase();
     const match = inventoryItems.find((i) => i.name.trim().toLowerCase() === normalized);
     return match?.id ?? "";
-  };
+  }, [inventoryItems]);
 
   const handlePurchaseInvoiceSubmit = async (data: PurchaseInvoiceSubmitPayload) => {
     const session = getScopedAdminSession();
@@ -437,21 +600,33 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
     setSubmittingPurchase(true);
     try {
-      const paymentMethod = data.purchase_details.payment_method.trim() || "CASH";
-      await createPurchase(session.accessToken, {
-        supplierId: data.purchase_details.supplier.trim(),
-        receiveDate: data.purchase_details.invoice_date.trim(),
-        creditDueDate:
-          paymentMethod.toUpperCase() === "CREDIT"
-            ? data.purchase_details.credit_due_date.trim()
-            : undefined,
-        notes: data.purchase_details.notes.trim(),
-        refNo: data.purchase_details.reference_no.trim(),
-        paymentMethod,
-        subTotal: computedSubtotal,
-        items: payloadItems,
-      });
+      if (draftId.trim()) {
+        await postPurchaseDraft(session.accessToken, draftId.trim());
+      } else {
+        const paymentMethod = data.purchase_details.payment_method.trim() || "CASH";
+        await createPurchase(session.accessToken, {
+          supplierId: data.purchase_details.supplier.trim(),
+          receiveDate: data.purchase_details.invoice_date.trim(),
+          creditDueDate:
+            paymentMethod.toUpperCase() === "CREDIT"
+              ? data.purchase_details.credit_due_date.trim()
+              : undefined,
+          notes: data.purchase_details.notes.trim(),
+          refNo: data.purchase_details.reference_no.trim(),
+          paymentMethod,
+          subTotal: computedSubtotal,
+          items: payloadItems,
+        });
+      }
       toast.success("Purchase created successfully.");
+      setIgnoredDraftId("");
+      setDraftId("");
+      setRestoredInvoiceData(null);
+      setDraftSnapshot(null);
+      setLastDraftSavedAt("");
+      setDraftError("");
+      lastSavedFingerprintRef.current = "";
+      setInvoiceFormKey((prev) => prev + 1);
       void loadPurchases();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create purchase.");
@@ -460,6 +635,132 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       setSubmittingPurchase(false);
     }
   };
+
+  const toDraftPayload = useCallback((data: PurchaseInvoiceSubmitPayload) => {
+    const paymentMethod = data.purchase_details.payment_method.trim() || "CASH";
+    const items = data.line_items.map((item) => ({
+      itemName: item.item_name.trim(),
+      quantity: item.quantity,
+      description: "",
+      purchasePrice: item.unit_price,
+      sellingPrice: 0,
+      total: item.total,
+      ...(resolveInventoryItemId(item.item_name) ? { inventoryItemId: resolveInventoryItemId(item.item_name) } : {}),
+    }));
+    return {
+      supplierId: data.purchase_details.supplier.trim(),
+      receiveDate: data.purchase_details.invoice_date.trim(),
+      creditDueDate:
+        paymentMethod.toUpperCase() === "CREDIT"
+          ? data.purchase_details.credit_due_date.trim()
+          : "",
+      notes: data.purchase_details.notes.trim(),
+      refNo: data.purchase_details.reference_no.trim(),
+      paymentMethod,
+      subTotal: data.subtotal,
+      items,
+    };
+  }, [resolveInventoryItemId]);
+
+  const saveInvoiceDraft = useCallback(async (
+    snapshot: PurchaseInvoiceSubmitPayload,
+    fingerprint: string
+  ) => {
+    const session = getScopedAdminSession();
+    if (!session) return;
+
+    const seq = ++saveSeqRef.current;
+    setIsDraftSaving(true);
+    setDraftError("");
+    try {
+      const payload = { payload: toDraftPayload(snapshot) };
+      let savedId = draftId.trim();
+
+      if (!savedId) {
+        const created = await createPurchaseDraft(session.accessToken, payload);
+        savedId = created?.id ? String(created.id).trim() : "";
+        if (!savedId) {
+          throw new Error("Draft created but id was missing from response.");
+        }
+      } else {
+        await updatePurchaseDraft(session.accessToken, savedId, payload);
+      }
+
+      if (seq >= latestAppliedSeqRef.current) {
+        latestAppliedSeqRef.current = seq;
+        setDraftId(savedId);
+        setLastDraftSavedAt(new Date().toISOString());
+        lastSavedFingerprintRef.current = fingerprint;
+      }
+    } catch (e) {
+      if (seq >= latestAppliedSeqRef.current) {
+        latestAppliedSeqRef.current = seq;
+        setDraftError(e instanceof Error ? e.message : "Failed to save draft.");
+      }
+    } finally {
+      if (seq >= latestAppliedSeqRef.current) {
+        setIsDraftSaving(false);
+      }
+    }
+  }, [draftId, getScopedAdminSession, toDraftPayload]);
+
+  const handleDiscardDraft = useCallback(() => {
+    if (draftId.trim()) {
+      setIgnoredDraftId(draftId.trim());
+    }
+    setDraftId("");
+    setRestoredInvoiceData(null);
+    setDraftSnapshot(null);
+    setLastDraftSavedAt("");
+    setDraftError("");
+    setIsDraftSaving(false);
+    lastSavedFingerprintRef.current = "";
+    setInvoiceFormKey((prev) => prev + 1);
+    toast.success("Draft cleared from form.");
+  }, [draftId]);
+
+  const hasPendingDraftChanges = useMemo(() => {
+    if (!draftSnapshot) return false;
+    if (!isMeaningfulDraftSnapshot(draftSnapshot)) return false;
+    const fingerprint = snapshotFingerprint(draftSnapshot);
+    return fingerprint !== lastSavedFingerprintRef.current;
+  }, [draftSnapshot, isMeaningfulDraftSnapshot, snapshotFingerprint]);
+
+  const handleRetryDraftSave = useCallback(() => {
+    if (!draftSnapshot) return;
+    if (!isMeaningfulDraftSnapshot(draftSnapshot)) return;
+    const fingerprint = snapshotFingerprint(draftSnapshot);
+    if (fingerprint === lastSavedFingerprintRef.current && !draftError) return;
+    void saveInvoiceDraft(draftSnapshot, fingerprint);
+  }, [draftError, draftSnapshot, isMeaningfulDraftSnapshot, saveInvoiceDraft, snapshotFingerprint]);
+
+  useEffect(() => {
+    if (section !== "invoice" || !sessionReady) return;
+    if (!draftSnapshot) return;
+    if (!isMeaningfulDraftSnapshot(draftSnapshot)) return;
+    const fingerprint = snapshotFingerprint(draftSnapshot);
+    if (fingerprint === lastSavedFingerprintRef.current) return;
+
+    const timeout = window.setTimeout(() => {
+      void saveInvoiceDraft(draftSnapshot, fingerprint);
+    }, 900);
+
+    return () => window.clearTimeout(timeout);
+  }, [section, sessionReady, draftSnapshot, isMeaningfulDraftSnapshot, saveInvoiceDraft, snapshotFingerprint]);
+
+  useEffect(() => {
+    if (section !== "invoice") return;
+    const shouldWarn = isDraftSaving || hasPendingDraftChanges;
+    if (!shouldWarn) return;
+
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [section, isDraftSaving, hasPendingDraftChanges]);
 
   const handleSettlement = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -491,7 +792,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       toast.success("Settlement recorded.");
       setSettlementAmount("");
       setSettlementNote("");
-      void loadPurchases();
+      router.push("/manage-purchases/summary");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to settle credit.");
     } finally {
@@ -501,13 +802,31 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   const creditCandidates = useMemo(() => {
     return purchases.filter((p) => {
-      const method = String(getField(p, ["paymentMethod", "payment_method"])).toUpperCase();
-      const status = String(getField(p, ["paymentStatus", "payment_status"])).toUpperCase();
-      return method === "CREDIT" || status.includes("CREDIT") || status === "PENDING" || status === "PARTIAL";
+      const row = p as Record<string, unknown>;
+      const method = normalizeStatusCode(getField(row, ["paymentMethod", "payment_method"], ""));
+      const status = normalizeStatusCode(getField(row, ["paymentStatus", "payment_status"], ""));
+      const outstanding = getNumericField(row, [
+        "outstanding",
+        "outstandingAmount",
+        "outstanding_amount",
+        "remainingBalance",
+        "remaining_balance",
+        "balance",
+        "dueAmount",
+        "due_amount",
+        "creditOutstanding",
+        "credit_outstanding",
+      ]);
+
+      const isCreditPurchase = method === "CREDIT" || status.includes("CREDIT") || hasPendingSettlement(status);
+      const hasOutstandingBalance = outstanding != null && outstanding > 0;
+      const markedAsSettled = isSettledStatus(status);
+
+      return isCreditPurchase && hasOutstandingBalance && !markedAsSettled;
     });
   }, [purchases]);
 
-  const settlementOptions = creditCandidates.length > 0 ? creditCandidates : purchases;
+  const settlementOptions = creditCandidates;
   const settlementMethods = PAYMENT_METHODS.filter((m) => m !== "CREDIT");
   const selectedSettlementPurchase = useMemo(
     () => settlementOptions.find((purchase) => purchase.id === settlementPurchaseId) ?? null,
@@ -529,6 +848,26 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       "credit_outstanding",
     ]);
   }, [selectedSettlementPurchase]);
+  const settlementPurchaseFromQuery = searchParams.get("purchaseId")?.trim() ?? "";
+
+  useEffect(() => {
+    if (section !== "settlement") return;
+    if (!settlementPurchaseFromQuery) return;
+    if (settlementPurchaseId) return;
+    const existsInOptions = settlementOptions.some((purchase) => purchase.id === settlementPurchaseFromQuery);
+    if (existsInOptions) {
+      setSettlementPurchaseId(settlementPurchaseFromQuery);
+    }
+  }, [section, settlementOptions, settlementPurchaseFromQuery, settlementPurchaseId]);
+
+  useEffect(() => {
+    if (!settlementPurchaseId) return;
+    const stillAvailable = settlementOptions.some((purchase) => purchase.id === settlementPurchaseId);
+    if (!stillAvailable) {
+      setSettlementPurchaseId("");
+      setSettlementAmount("");
+    }
+  }, [settlementOptions, settlementPurchaseId]);
 
   if (!sessionReady) {
     return <AppLoader message="Loading purchases..." />;
@@ -681,6 +1020,24 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     ) : (
                       purchasePaged.slice.map((row) => {
                         const r = row as Record<string, unknown>;
+                        const paymentMethod = normalizeStatusCode(getField(r, ["paymentMethod", "payment_method"], ""));
+                        const paymentStatus = normalizeStatusCode(getField(r, ["paymentStatus", "payment_status"], ""));
+                        const isCreditStatus =
+                          paymentMethod === "CREDIT" ||
+                          paymentStatus.includes("CREDIT") ||
+                          hasPendingSettlement(paymentStatus);
+                        const outstandingAmount = getNumericField(r, [
+                          "outstanding",
+                          "outstandingAmount",
+                          "outstanding_amount",
+                          "remainingBalance",
+                          "remaining_balance",
+                          "balance",
+                          "dueAmount",
+                          "due_amount",
+                          "creditOutstanding",
+                          "credit_outstanding",
+                        ]);
                         return (
                           <TableRow key={row.id} className="bg-white dark:bg-transparent">
                             <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
@@ -698,7 +1055,14 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                               {getField(r, ["paymentMethod", "payment_method"])}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                              {humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}
+                              <div className="flex items-center gap-1.5">
+                                <span>{humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}</span>
+                                {isCreditStatus && outstandingAmount != null && outstandingAmount > 0 ? (
+                                  <span className="font-semibold text-error-600 dark:text-error-400">
+                                    ({outstandingAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })})
+                                  </span>
+                                ) : null}
+                              </div>
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                               {formatMoney(r.subTotal ?? r.sub_total ?? r.total)}
@@ -746,10 +1110,41 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
       {section === "invoice" ? (
         <div>
+          {isDraftLoading ? (
+            <div className="mb-4 rounded-lg border border-blue-light-300 bg-blue-light-50 px-3 py-2 text-sm text-blue-light-800 dark:border-blue-light-500/40 dark:bg-blue-light-500/10 dark:text-blue-light-300">
+              Loading latest draft...
+            </div>
+          ) : null}
+          {!isDraftLoading && draftError ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-sm text-error-700 dark:border-error-500/40 dark:bg-error-500/10 dark:text-error-300">
+              <span>{draftError}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleRetryDraftSave}
+                disabled={isDraftSaving || !draftSnapshot}
+              >
+                {isDraftSaving ? "Saving..." : "Retry save"}
+              </Button>
+            </div>
+          ) : null}
+          {!isDraftLoading && !draftError && draftId ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-sm text-success-700 dark:border-success-500/40 dark:bg-success-500/10 dark:text-success-300">
+              <span>
+                {isDraftSaving ? "Saving draft..." : "Draft active"}
+                {lastDraftSavedAt ? ` (last saved ${formatDateTimeForDisplay(lastDraftSavedAt)})` : ""}.
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={handleDiscardDraft}>
+                Discard draft
+              </Button>
+            </div>
+          ) : null}
           {depsLoading ? (
             <AppLoader message="Loading suppliers and inventory..." />
           ) : (
             <PurchaseInvoiceUI
+              key={`invoice-form-${invoiceFormKey}`}
               suppliers={suppliers}
               inventoryItems={inventoryItems}
               inventoryCategories={inventoryCategories}
@@ -758,6 +1153,8 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
               onSubmit={handlePurchaseInvoiceSubmit}
               onCreateInventoryItem={handleCreateInventoryItemInline}
               isLoading={submittingPurchase}
+              initialData={restoredInvoiceData}
+              onDraftChange={setDraftSnapshot}
             />
           )}
         </div>
@@ -771,8 +1168,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
             <>
               {creditCandidates.length === 0 && purchases.length > 0 ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                  No purchases flagged as credit in the list; you can still select any purchase below if the
-                  backend allows settlement.
+                  No pending credit settlements found. Completed or fully paid purchases are hidden.
                 </div>
               ) : null}
 
@@ -803,6 +1199,24 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     </select>
                   </div>
                   <div className={invoiceFieldWrap}>
+                    <Label htmlFor="settle-outstanding">Amount to be Settled</Label>
+                    <Input
+                      id="settle-outstanding"
+                      type="text"
+                      value={
+                        selectedSettlementOutstanding != null
+                          ? selectedSettlementOutstanding.toLocaleString(undefined, {
+                              minimumFractionDigits: 0,
+                              maximumFractionDigits: 2,
+                            })
+                          : ""
+                      }
+                      placeholder="Select a purchase first"
+                      readOnly
+                      className="h-11! border-brand-300 bg-brand-50 font-semibold text-brand-700 dark:border-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
+                    />
+                  </div>
+                  <div className={invoiceFieldWrap}>
                     <Label htmlFor="settle-amount">Amount</Label>
                     <Input
                       id="settle-amount"
@@ -818,19 +1232,6 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       onChange={(e) => setSettlementAmount(e.target.value)}
                       placeholder="0"
                     />
-                    {selectedSettlementOutstanding != null ? (
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Amount to settle (max):{" "}
-                        {selectedSettlementOutstanding.toLocaleString(undefined, {
-                          minimumFractionDigits: 0,
-                          maximumFractionDigits: 2,
-                        })}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Enter the amount to settle for the selected purchase.
-                      </p>
-                    )}
                   </div>
                   <div className={invoiceFieldWrap}>
                     <Label htmlFor="settle-method">Method</Label>
@@ -847,7 +1248,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       ))}
                     </select>
                   </div>
-                  <div className={`${invoiceFieldWrap} sm:col-span-2`}>
+                  <div className={invoiceFieldWrap}>
                     <Label htmlFor="settle-note">Note</Label>
                     <Input
                       id="settle-note"

@@ -69,7 +69,7 @@ export default function POSNewBillClient() {
             isPrintingKot={isPrintingKot}
             orderType={state.orderType}
             resolvedRegisterId={derived.resolvedRegisterId}
-            selectedWaiterId={state.selectedWaiterId}
+            selectedCustomer={state.selectedCustomer}
             customers={state.customers}
             deliveryCustomerName={state.deliveryCustomerName}
             deliveryCustomerMobile={state.deliveryCustomerMobile}
@@ -81,6 +81,7 @@ export default function POSNewBillClient() {
             onUpdateItemDetails={handlers.updateItemDetails}
             onOpenDiscountModal={handlers.openDiscountModal}
             onPrintKOT={handlers.printKOT}
+            onPrintBill={handlers.printBill}
             onSaveDraft={handlers.saveCurrentAsDraftAndClear}
             onClearOrder={handlers.clearOrder}
             onOpenPaymentModal={handlers.openPaymentModal}
@@ -109,6 +110,7 @@ export default function POSNewBillClient() {
         activeOrderId={state.activeOrderId}
         nonDineInOrders={derived.nonDineInOrders}
         subtotal={derived.subtotal}
+        total={derived.total}
         discountType={state.discountType}
         discountInput={state.discountInput}
         selectedMenuItem={state.selectedMenuItem}

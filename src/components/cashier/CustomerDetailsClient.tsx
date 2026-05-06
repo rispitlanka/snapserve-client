@@ -45,6 +45,30 @@ const toNumber = (value: unknown): number => {
   return 0;
 };
 
+const toRecord = (value: unknown): Record<string, unknown> | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+};
+
+const getList = (record: Record<string, unknown>, keys: string[]): Record<string, unknown>[] => {
+  for (const key of keys) {
+    const value = record[key];
+    if (!Array.isArray(value)) continue;
+    return value
+      .map((entry) => toRecord(entry))
+      .filter((entry): entry is Record<string, unknown> => entry !== null);
+  }
+  return [];
+};
+
+const hasValueKey = (record: Record<string, unknown>, keys: string[]) =>
+  keys.some((key) => {
+    const value = record[key];
+    if (typeof value === "number") return Number.isFinite(value);
+    if (typeof value === "string") return value.trim().length > 0;
+    return false;
+  });
+
 const formatMoney = (value: unknown) =>
   toNumber(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -54,7 +78,7 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
   const [error, setError] = useState("");
   const [customerName, setCustomerName] = useState("Customer");
   const [customerPhone, setCustomerPhone] = useState("—");
-  const [customerAddress, setCustomerAddress] = useState("—");
+  const [customerAddress, setCustomerAddress] = useState("");
   const [salesRows, setSalesRows] = useState<Array<Record<string, unknown>>>([]);
   const [creditRows, setCreditRows] = useState<Array<Record<string, unknown>>>([]);
   const [loyaltyBalance, setLoyaltyBalance] = useState(0);
@@ -89,12 +113,12 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
           const resolvedName = getValue(row, ["name", "customerName"], "Customer");
           setCustomerName(resolvedName);
           setCustomerPhone(getValue(row, ["mobileNumber", "phone", "contactNumber", "mobile"], "—"));
-          setCustomerAddress(getValue(row, ["address", "deliveryAddress", "streetAddress", "location"], "—"));
+          setCustomerAddress(getValue(row, ["address", "deliveryAddress", "streetAddress", "location"], ""));
           setCustomerBreadcrumbName(decodedId, resolvedName);
         } else {
           setCustomerName("Customer");
           setCustomerPhone("—");
-          setCustomerAddress("—");
+          setCustomerAddress("");
         }
 
         setSalesRows(sales as Array<Record<string, unknown>>);
@@ -136,47 +160,110 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
               credit.remainingBalance ??
               credit.remaining_balance ??
               credit.dueAmount ??
-              credit.due_amount
+              credit.due_amount ??
+              credit.creditOutstanding ??
+              credit.credit_outstanding
           ),
         0
       ),
     [creditRows]
   );
 
-  const settledRows = useMemo(
-    () =>
-      creditRows.filter((credit) => {
-        const settledAmount = toNumber(
-          credit.settledAmount ??
-            credit.settled_amount ??
-            credit.paidAmount ??
-            credit.paid_amount ??
-            credit.totalSettled ??
-            credit.total_settled
+  const settledRows = useMemo(() => {
+    const settlementDateKeys = ["settledAt", "settled_at", "paymentDate", "updatedAt", "createdAt"];
+    const rows: Array<Record<string, unknown>> = [];
+    const sources = [...creditRows, ...salesRows];
+
+    for (const source of sources) {
+      const row = source as Record<string, unknown>;
+      const method = getValue(row, ["paymentMethod", "payment_method"], "").toUpperCase();
+      const status = getValue(row, ["status", "paymentStatus", "payment_status"], "").toUpperCase();
+      const invoiceType = getValue(row, ["invoiceType", "type"], "").toUpperCase();
+      const looksLikeCredit =
+        method.includes("CREDIT") ||
+        invoiceType.includes("CREDIT") ||
+        status.includes("CREDIT") ||
+        status.includes("PARTIAL") ||
+        hasValueKey(row, ["outstanding", "outstandingAmount", "remainingBalance", "dueAmount"]);
+
+      if (!looksLikeCredit) continue;
+
+      const nestedEntries = getList(row, [
+        "settlements",
+        "settlementHistory",
+        "settlement_history",
+        "creditSettlements",
+        "credit_settlements",
+        "payments",
+        "paymentHistory",
+        "payment_history",
+        "transactions",
+      ]);
+
+      if (nestedEntries.length > 0) {
+        for (const entry of nestedEntries) {
+          const amount = toNumber(
+            entry.settledAmount ??
+              entry.settled_amount ??
+              entry.paidAmount ??
+              entry.paid_amount ??
+              entry.amount ??
+              entry.paymentAmount ??
+              entry.payment_amount
+          );
+          if (amount <= 0) continue;
+          rows.push({
+            ...row,
+            ...entry,
+            settledAmount: amount,
+            settledAt:
+              entry.settledAt ??
+              entry.settled_at ??
+              entry.paymentDate ??
+              getValue(entry, ["createdAt", "updatedAt"], "") ??
+              getValue(row, settlementDateKeys, ""),
+          });
+        }
+      } else {
+        const directAmount = toNumber(
+          row.settledAmount ??
+            row.settled_amount ??
+            row.paidAmount ??
+            row.paid_amount ??
+            row.paidTotal ??
+            row.paid_total ??
+            row.totalSettled ??
+            row.total_settled
         );
-        const status = getValue(credit, ["status", "paymentStatus", "payment_status"], "").toUpperCase();
-        return settledAmount > 0 || status.includes("SETTLED") || status.includes("PARTIAL");
-      }),
-    [creditRows]
-  );
+        if (directAmount > 0) {
+          rows.push(row);
+        }
+      }
+    }
 
-  const totalSettlementAmount = useMemo(
-    () =>
-      settledRows.reduce(
-        (sum, credit) =>
-          sum +
-          toNumber(
-            credit.settledAmount ??
-              credit.settled_amount ??
-              credit.paidAmount ??
-              credit.paid_amount ??
-              credit.totalSettled ??
-              credit.total_settled
-          ),
-        0
-      ),
-    [settledRows]
-  );
+    const unique = new Map<string, Record<string, unknown>>();
+    for (const row of rows) {
+      const invoiceNo = getValue(row, ["invoiceNo", "invoice_no", "invoiceId", "id"], "");
+      const settledAt = getValue(row, settlementDateKeys, "");
+      const settledAmount = toNumber(
+        row.settledAmount ??
+          row.settled_amount ??
+          row.paidAmount ??
+          row.paid_amount ??
+          row.paidTotal ??
+          row.paid_total ??
+          row.totalSettled
+      );
+      const key = `${invoiceNo}|${settledAt}|${settledAmount}`;
+      if (!unique.has(key)) unique.set(key, row);
+    }
+
+    return Array.from(unique.values()).sort((a, b) => {
+      const ta = Date.parse(getValue(a, settlementDateKeys, "")) || 0;
+      const tb = Date.parse(getValue(b, settlementDateKeys, "")) || 0;
+      return tb - ta;
+    });
+  }, [creditRows, salesRows]);
 
   const totalCreditSettledAmount = useMemo(
     () =>
@@ -192,6 +279,8 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
               credit.settled_amount ??
               credit.paidAmount ??
               credit.paid_amount ??
+              credit.paidTotal ??
+              credit.paid_total ??
               credit.totalSettled ??
               credit.total_settled
           )
@@ -212,6 +301,8 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
           row.settled_amount ??
           row.paidAmount ??
           row.paid_amount ??
+          row.paidTotal ??
+          row.paid_total ??
           row.totalSettled ??
           row.total_settled
       );
@@ -234,7 +325,9 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {customerName} ({customerPhone})
           </p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Address: {customerAddress}</p>
+          {customerAddress ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400">Address: {customerAddress}</p>
+          ) : null}
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => router.push("/manage-customers")}>
           Back
@@ -351,16 +444,10 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
       <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
         <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Credit Settlements</h2>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
             <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Outstanding Balance</p>
             <p className="mt-2 text-lg font-semibold text-gray-800 dark:text-gray-100">{formatMoney(totalOutstanding)}</p>
-          </div>
-          <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
-            <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Total Settlements Made</p>
-            <p className="mt-2 text-lg font-semibold text-success-700 dark:text-success-400">
-              {formatMoney(totalSettlementAmount)}
-            </p>
           </div>
           <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
             <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Credit Amount Settled</p>
@@ -406,6 +493,8 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
                               credit.settled_amount ??
                               credit.paidAmount ??
                               credit.paid_amount ??
+                              credit.paidTotal ??
+                              credit.paid_total ??
                               credit.totalSettled ??
                               credit.total_settled
                           )}

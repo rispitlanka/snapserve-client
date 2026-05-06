@@ -98,7 +98,9 @@ export const derivePOSState = (state: POSState): POSDerived => {
 
   const activeOrder = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
   const nonDineInOrders = state.activeOrders.filter(
-    (order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY"
+    (order) =>
+      order.orderItems.length > 0 &&
+      (order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY" || (order.orderType === "DINEIN" && !order.selectedTable))
   );
   const q = state.searchQuery.trim().toLowerCase();
   const filteredItems = state.menuItems.filter((item) => {
@@ -120,7 +122,7 @@ export const derivePOSState = (state: POSState): POSDerived => {
   const openOrders = state.activeOrders.filter((order) => order.orderItems.length > 0);
   const dineInOpenOrdersCount = openOrders.filter((order) => order.orderType === "DINEIN").length;
   const nonDineInOpenOrdersCount = openOrders.filter(
-    (order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY"
+    (order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY" || (order.orderType === "DINEIN" && !order.selectedTable)
   ).length;
 
   const rawSubtotal = state.orderItems.reduce((sum, item) => sum + computeOrderItemNetTotal(item), 0);

@@ -13,6 +13,7 @@ import React, {
     useState,
     useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { useSidebar } from "../context/SidebarContext";
 import { ChevronDownIcon } from "../icons/index";
 // import SidebarWidget from "./SidebarWidget";
@@ -55,6 +56,7 @@ type AppSidebarProps = {
 const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
   const { isExpanded, isMobileOpen } = useSidebar();
   const pathname = usePathname();
+  const isCollapsedDesktop = !isExpanded && !isMobileOpen;
 
   const subscribeToSession = useCallback(() => {
     return () => {
@@ -91,6 +93,42 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     [userRole]
   );
 
+  const [flyoutMenu, setFlyoutMenu] = useState<{
+    nav: NavItem;
+    index: number;
+    menuType: "main" | "others";
+    top: number;
+    left: number;
+  } | null>(null);
+  const flyoutCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearFlyoutCloseTimeout = useCallback(() => {
+    if (!flyoutCloseTimeoutRef.current) return;
+    clearTimeout(flyoutCloseTimeoutRef.current);
+    flyoutCloseTimeoutRef.current = null;
+  }, []);
+
+  const scheduleFlyoutClose = useCallback(() => {
+    clearFlyoutCloseTimeout();
+    flyoutCloseTimeoutRef.current = setTimeout(() => setFlyoutMenu(null), 120);
+  }, [clearFlyoutCloseTimeout]);
+
+  const openFlyout = useCallback(
+    (nav: NavItem, index: number, menuType: "main" | "others", anchor: HTMLElement) => {
+      if (!nav.subItems?.length) return;
+      clearFlyoutCloseTimeout();
+      const rect = anchor.getBoundingClientRect();
+      setFlyoutMenu({
+        nav,
+        index,
+        menuType,
+        top: Math.max(12, rect.top),
+        left: rect.right + 10,
+      });
+    },
+    [clearFlyoutCloseTimeout]
+  );
+
   const renderMenuItems = (
     navItems: NavItem[],
     menuType: "main" | "others"
@@ -114,19 +152,26 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
         const subMenuActive =
           Boolean(nav.subItems) &&
           nav.subItems!.some((subItem) => isActive(subItem.path));
-        const collapsedDefaultPath = nav.subItems?.[0]?.path;
-
         return (
         <li key={nav.name}>
           {nav.subItems ? (
-            !isExpanded && !isMobileOpen && collapsedDefaultPath ? (
-              <Link
-                href={collapsedDefaultPath}
+            isCollapsedDesktop ? (
+              <button
+                type="button"
                 className={`menu-item group ${
                   subMenuActive ? "menu-item-active" : "menu-item-inactive"
-                } lg:justify-center`}
+                } relative lg:justify-center`}
                 aria-label={nav.name}
+                aria-haspopup="menu"
+                aria-expanded={Boolean(
+                  flyoutMenu &&
+                    flyoutMenu.menuType === menuType &&
+                    flyoutMenu.index === index
+                )}
                 title={nav.name}
+                onMouseEnter={(e) => openFlyout(nav, index, menuType, e.currentTarget)}
+                onFocus={(e) => openFlyout(nav, index, menuType, e.currentTarget)}
+                onMouseLeave={scheduleFlyoutClose}
               >
                 <span
                   className={
@@ -135,9 +180,13 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
                 >
                   <NavIcon />
                 </span>
-              </Link>
+                <span className="pointer-events-none absolute left-full ml-3 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-gray-100 dark:text-gray-900">
+                  {nav.name}
+                </span>
+              </button>
             ) : (
             <button
+              type="button"
               onClick={() => handleSubmenuToggle(index, menuType)}
               className={`menu-item group  ${
                 resolvedOpenSubmenu?.type === menuType &&
@@ -149,6 +198,11 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
                   ? "lg:justify-center"
                   : "lg:justify-start"
               }`}
+              aria-expanded={
+                resolvedOpenSubmenu?.type === menuType &&
+                resolvedOpenSubmenu?.index === index
+              }
+              aria-controls={`submenu-${menuType}-${index}`}
             >
               <span
                 className={` ${
@@ -181,7 +235,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
                 href={nav.path}
                 className={`menu-item group ${
                   navIsActive ? "menu-item-active" : "menu-item-inactive"
-                }`}
+                } ${isCollapsedDesktop ? "relative lg:justify-center" : ""}`}
+                title={isCollapsedDesktop ? nav.name : undefined}
               >
                 <span
                   className={`${
@@ -195,11 +250,17 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
                 {(isExpanded || isMobileOpen) && (
                   <span className={`menu-item-text`}>{nav.name}</span>
                 )}
+                {isCollapsedDesktop ? (
+                  <span className="pointer-events-none absolute left-full ml-3 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-gray-100 dark:text-gray-900">
+                    {nav.name}
+                  </span>
+                ) : null}
               </Link>
             )
           )}
           {nav.subItems && (isExpanded || isMobileOpen) && (
             <div
+              id={`submenu-${menuType}-${index}`}
               ref={(el) => {
                 subMenuRefs.current[`${menuType}-${index}`] = el;
               }}
@@ -212,18 +273,25 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
                     : "0px",
               }}
             >
-              <ul className="mt-2 ml-6 space-y-1">
+              <ul className="mt-2 ml-6 space-y-1" role="menu">
                 {nav.subItems.map((subItem) => (
                   <li key={subItem.name}>
+                    {(() => {
+                      const SubIcon = subItem.icon ?? NavIcon;
+                      return (
                     <Link
                       href={subItem.path}
                       className={`menu-dropdown-item ${
                         isActive(subItem.path)
                           ? "menu-dropdown-item-active"
                           : "menu-dropdown-item-inactive"
-                      }`}
+                      } flex items-center gap-2`}
+                      role="menuitem"
                     >
-                      {subItem.name}
+                      <span className="inline-flex size-4 items-center justify-center text-current">
+                        <SubIcon />
+                      </span>
+                      <span>{subItem.name}</span>
                       <span className="flex items-center gap-1 ml-auto">
                         {subItem.new && (
                           <span
@@ -249,6 +317,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
                         )}
                       </span>
                     </Link>
+                      );
+                    })()}
                   </li>
                 ))}
               </ul>
@@ -269,8 +339,10 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
   );
   const subMenuRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  // const isActive = (path: string) => path === pathname;
-  const isActive = useCallback((path: string) => path === pathname, [pathname]);
+  const isActive = useCallback(
+    (path: string) => pathname === path || pathname.startsWith(`${path}/`),
+    [pathname]
+  );
 
   const activeSubmenu = useMemo(() => {
     const index = visibleNavItems.findIndex(
@@ -291,6 +363,16 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     // while still allowing manual collapse/expand on click.
     setOpenSubmenu(activeSubmenu);
   }, [activeSubmenu]);
+
+  useEffect(() => {
+    if (!isCollapsedDesktop) {
+      setFlyoutMenu(null);
+    }
+  }, [isCollapsedDesktop]);
+
+  useEffect(() => {
+    return () => clearFlyoutCloseTimeout();
+  }, [clearFlyoutCloseTimeout]);
 
   useEffect(() => {
     // Measure submenu height for both explicitly opened menus and auto-opened active route menus.
@@ -388,6 +470,52 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
         </nav>
         {/* {isExpanded || isMobileOpen ? <SidebarWidget /> : null} */}
       </div>
+      {isCollapsedDesktop && flyoutMenu?.nav.subItems?.length
+        ? createPortal(
+            <div
+              className="fixed z-50 w-64 overflow-hidden rounded-xl border border-gray-200 bg-white p-2 shadow-2xl transition-all duration-200 dark:border-gray-700 dark:bg-gray-900"
+              style={{
+                top: flyoutMenu.top,
+                left: flyoutMenu.left,
+              }}
+              role="menu"
+              aria-label={`${flyoutMenu.nav.name} submenu`}
+              onMouseEnter={clearFlyoutCloseTimeout}
+              onMouseLeave={scheduleFlyoutClose}
+            >
+              <p className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                {flyoutMenu.nav.name}
+              </p>
+              <ul className="space-y-1">
+                {flyoutMenu.nav.subItems.map((subItem) => (
+                  <li key={subItem.path}>
+                    {(() => {
+                      const FlyoutIcon = subItem.icon ?? flyoutMenu.nav.icon;
+                      return (
+                    <Link
+                      href={subItem.path}
+                      className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                        isActive(subItem.path)
+                          ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                          : "text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                      }`}
+                      role="menuitem"
+                      onClick={() => setFlyoutMenu(null)}
+                    >
+                      <span className="inline-flex size-4 items-center justify-center text-current">
+                        <FlyoutIcon />
+                      </span>
+                      <span className="truncate">{subItem.name}</span>
+                    </Link>
+                      );
+                    })()}
+                  </li>
+                ))}
+              </ul>
+            </div>,
+            document.body
+          )
+        : null}
     </aside>
   );
 };

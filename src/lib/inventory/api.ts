@@ -284,10 +284,48 @@ const mapInventoryHistoryEntry = (raw: unknown): InventoryItemHistoryEntry | nul
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
 
   const obj = raw as Record<string, unknown>;
-  const date = getString(obj, ["date", "purchaseDate", "purchase_date", "createdAt", "created_at"]);
-  const description = getString(obj, ["description", "note", "remarks"]);
-  const qty = getString(obj, ["qty", "quantity", "stockChange", "stock_change"]);
-  const endingStock = getString(obj, ["endingStock", "ending_stock", "currentStock", "current_stock"]);
+  const date = getString(obj, [
+    "date",
+    "dateTime",
+    "date_time",
+    "purchaseDate",
+    "purchase_date",
+    "receiveDate",
+    "receive_date",
+    "transactionDate",
+    "transaction_date",
+    "movementDate",
+    "movement_date",
+    "createdAt",
+    "created_at",
+    "timestamp",
+  ]);
+  const description = getString(obj, ["description", "note", "remarks", "kind", "type"]);
+  const qty = getString(obj, [
+    "qty",
+    "quantity",
+    "quantityDelta",
+    "quantity_delta",
+    "purchasedQty",
+    "purchased_qty",
+    "purchaseQty",
+    "purchase_qty",
+    "receivedQty",
+    "received_qty",
+    "stockChange",
+    "stock_change",
+    "change",
+  ]);
+  const endingStock = getString(obj, [
+    "endingStock",
+    "ending_stock",
+    "currentStock",
+    "current_stock",
+    "stockAfter",
+    "stock_after",
+    "balanceQty",
+    "balance_qty",
+  ]);
 
   if (!date && !description && !qty && !endingStock) return null;
 

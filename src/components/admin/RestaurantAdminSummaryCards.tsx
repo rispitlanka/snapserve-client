@@ -9,6 +9,8 @@ import { listExpenses } from "@/lib/expenses";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { listInventoryItems } from "@/lib/inventory";
 import { listPurchases } from "@/lib/purchases";
+import { fetchTopSellingItems } from "@/lib/sales/api";
+import { formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import type { ApexOptions } from "apexcharts";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -17,10 +19,10 @@ import { useEffect, useMemo, useState } from "react";
 const ReactApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
 type RecentOrder = {
-  id: string;
+  invoiceId: string;
   customer: string;
   amount: number;
-  status: string;
+  paymentStatus: string;
   timeLabel: string;
 };
 
@@ -38,7 +40,7 @@ type AdminSummary = {
   lowStockItems: Array<{ id: string; name: string; stockQty: number; minStock: number }>;
   purchaseCreditSummaries: Array<{ id: string; supplierName: string; amount: number; dateLabel: string }>;
   recentOrders: RecentOrder[];
-  topSellingItems: Array<{ name: string; qty: number }>;
+  topSellingItems: Array<{ rank: number; id: string; name: string; qty: number; revenue: number }>;
 };
 
 type DateRangeFilter = {
@@ -64,6 +66,15 @@ const toNumber = (value: unknown): number => {
     if (Number.isFinite(parsed)) return parsed;
   }
   return 0;
+};
+
+const getField = (record: Record<string, unknown>, keys: string[], fallback = "—"): string => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return fallback;
 };
 
 const getDate = (value: unknown): Date | null => {
@@ -118,6 +129,7 @@ const fetchFirstWorkingJson = async (
 
 export default function RestaurantAdminSummaryCards() {
   const router = useRouter();
+  const defaultTopItemsLimit = 5;
   const today = new Date();
   const defaultEndDate = toDateInputValue(today);
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -131,6 +143,8 @@ export default function RestaurantAdminSummaryCards() {
     startDate: defaultStartDate,
     endDate: defaultEndDate,
   });
+  const [topItemsLimitInput, setTopItemsLimitInput] = useState(String(defaultTopItemsLimit));
+  const [appliedTopItemsLimit, setAppliedTopItemsLimit] = useState(defaultTopItemsLimit);
   const [showCustomRangePicker, setShowCustomRangePicker] = useState(false);
   const [filterError, setFilterError] = useState("");
   const [summary, setSummary] = useState<AdminSummary>({
@@ -219,7 +233,6 @@ export default function RestaurantAdminSummaryCards() {
 
         const weekdayTotals = new Array<number>(7).fill(0);
         const weekdayCounts = new Array<number>(7).fill(0);
-        const topSellingAccumulator = new Map<string, number>();
         const uniqueCustomersInRange = new Set<string>();
         const uniqueCustomersWeekly = new Set<string>();
         const recentOrdersAccumulator: Array<{ createdAt: Date; row: RecentOrder }> = [];
@@ -287,27 +300,21 @@ export default function RestaurantAdminSummaryCards() {
           }
 
           if (createdAt) {
+            const invoiceId = getField(order, ["invoiceId", "id"], "");
+            const paymentStatus = formatSalesSummaryPaymentStatusCell(order);
+
             recentOrdersAccumulator.push({
               createdAt,
               row: {
-                id: String(order.id ?? order.orderId ?? order.order_id ?? "N/A"),
+                invoiceId: invoiceId || "N/A",
                 customer: customerName || "Walk-in Customer",
                 amount,
-                status: String(order.status ?? order.orderStatus ?? "Pending"),
+                paymentStatus: paymentStatus || "—",
                 timeLabel: formatDateTimeForDisplay(createdAt),
               },
             });
           }
 
-          const lineItems = getList(order.items ?? order.orderItems ?? order.lines);
-          for (const line of lineItems) {
-            const itemName = String(
-              line.name ?? line.itemName ?? line.productName ?? line.title ?? ""
-            ).trim();
-            const qty = toNumber(line.qty ?? line.quantity ?? line.count ?? line.units);
-            if (!itemName || qty <= 0) continue;
-            topSellingAccumulator.set(itemName, (topSellingAccumulator.get(itemName) ?? 0) + qty);
-          }
         }
 
         for (const expense of expenses) {
@@ -357,15 +364,30 @@ export default function RestaurantAdminSummaryCards() {
           weekdayCounts[index] > 0 ? Math.round(total / weekdayCounts[index]) : 0
         );
 
-        const topSellingItems = [...topSellingAccumulator.entries()]
-          .map(([name, qty]) => ({ name, qty }))
-          .sort((a, b) => b.qty - a.qty)
-          .slice(0, 5);
+        let topSellingItems: Array<{ rank: number; id: string; name: string; qty: number; revenue: number }> = [];
+        try {
+          const apiTopSellingItems = await fetchTopSellingItems(session.accessToken, {
+            startDate: appliedDateFilter.startDate,
+            endDate: appliedDateFilter.endDate,
+            limit: appliedTopItemsLimit,
+          });
 
-        const fallbackTopItems =
-          topSellingItems.length > 0
-            ? topSellingItems
-            : inventoryItems.slice(0, 5).map((item) => ({ name: item.name, qty: 0 }));
+          topSellingItems = apiTopSellingItems.map((item, index) => ({
+            rank: item.rank > 0 ? item.rank : index + 1,
+            id: item.menuItemId,
+            name: item.menuItemName || "Unknown Item",
+            qty: item.totalQuantitySold,
+            revenue: item.totalRevenue,
+          }));
+        } catch {
+          topSellingItems = inventoryItems.slice(0, appliedTopItemsLimit).map((item, index) => ({
+            rank: index + 1,
+            id: item.id,
+            name: item.name,
+            qty: 0,
+            revenue: 0,
+          }));
+        }
 
         const lowStockItems = inventoryItems
           .map((item) => ({
@@ -447,7 +469,7 @@ export default function RestaurantAdminSummaryCards() {
           lowStockItems,
           purchaseCreditSummaries,
           recentOrders,
-          topSellingItems: fallbackTopItems,
+          topSellingItems,
         });
         setLastUpdatedAt(new Date());
       } catch (err) {
@@ -462,7 +484,7 @@ export default function RestaurantAdminSummaryCards() {
     };
 
     void loadSummary();
-  }, [router, appliedDateFilter]);
+  }, [router, appliedDateFilter, appliedTopItemsLimit]);
 
   const statsRangeLabel = toRangeLabel(appliedDateFilter.startDate, appliedDateFilter.endDate);
   const todayStr = useMemo(() => toDateInputValue(new Date()), []);
@@ -482,6 +504,17 @@ export default function RestaurantAdminSummaryCards() {
     setAppliedDateFilter(dateFilter);
   };
 
+  const handleApplyTopItemsLimit = () => {
+    const parsedLimit = Number(topItemsLimitInput);
+    if (!Number.isFinite(parsedLimit) || parsedLimit < 1 || parsedLimit > 20) {
+      setError("Top items limit must be a number between 1 and 20.");
+      return;
+    }
+
+    setError("");
+    setAppliedTopItemsLimit(Math.trunc(parsedLimit));
+  };
+
   const handleResetDefaultRange = () => {
     setFilterError("");
     const resetRange = {
@@ -490,6 +523,8 @@ export default function RestaurantAdminSummaryCards() {
     };
     setDateFilter(resetRange);
     setAppliedDateFilter(resetRange);
+    setTopItemsLimitInput(String(defaultTopItemsLimit));
+    setAppliedTopItemsLimit(defaultTopItemsLimit);
     setShowCustomRangePicker(false);
   };
 
@@ -821,17 +856,17 @@ export default function RestaurantAdminSummaryCards() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.35fr_0.95fr]">
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Recent Orders</h2>
           <div className="mt-4 overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <th className="px-3 py-3">Order ID</th>
+                  <th className="px-3 py-3">Invoice ID</th>
                   <th className="px-3 py-3">Customer</th>
                   <th className="px-3 py-3">Amount</th>
-                  <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3">Payment Status</th>
                   <th className="px-3 py-3">Time</th>
                 </tr>
               </thead>
@@ -850,8 +885,8 @@ export default function RestaurantAdminSummaryCards() {
                   </tr>
                 ) : (
                   summary.recentOrders.map((order, idx) => (
-                    <tr key={`${order.id}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
-                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.id}</td>
+                    <tr key={`${order.invoiceId}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
+                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.invoiceId}</td>
                       <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.customer}</td>
                       <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
                         {new Intl.NumberFormat("en-LK", {
@@ -862,7 +897,7 @@ export default function RestaurantAdminSummaryCards() {
                       </td>
                       <td className="px-3 py-3 text-sm">
                         <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                          {order.status}
+                          {order.paymentStatus}
                         </span>
                       </td>
                       <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{order.timeLabel}</td>
@@ -874,11 +909,34 @@ export default function RestaurantAdminSummaryCards() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
-          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-            Top-Selling Items
-          </h2>
-          <div className="mt-4 space-y-3">
+        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+              Top-Selling Items
+            </h2>
+            <div className="flex items-end gap-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Limit</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  step={1}
+                  value={topItemsLimitInput}
+                  onChange={(event) => setTopItemsLimitInput(event.target.value)}
+                  className="h-9 w-20 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 outline-none transition focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleApplyTopItemsLimit}
+                className="inline-flex h-9 items-center justify-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-600"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+          <div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
             {isLoading ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">Loading top-selling items...</p>
             ) : summary.topSellingItems.length === 0 ? (
@@ -893,22 +951,31 @@ export default function RestaurantAdminSummaryCards() {
                 return (
                   <div
                     key={`${item.name}-${index}`}
-                    className="rounded-xl border border-gray-200 px-3 py-3 dark:border-gray-800"
+                    className="rounded-lg border border-gray-200 px-3 py-2.5 dark:border-gray-800"
                   >
-                    <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                    <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-xs font-semibold text-brand-600 dark:text-brand-400">
-                          {index + 1}
+                        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-[11px] font-semibold text-brand-600 dark:text-brand-400">
+                          {item.rank || index + 1}
                         </span>
                         <span className="truncate text-gray-700 dark:text-gray-200">{item.name}</span>
                       </div>
-                      <span className="shrink-0 font-medium text-gray-600 dark:text-gray-300">
-                        {item.qty > 0 ? `${item.qty} sold` : "No sales qty yet"}
-                      </span>
+                      <div className="text-right">
+                        <p className="shrink-0 text-xs font-medium text-gray-600 dark:text-gray-300">
+                          {item.qty > 0 ? `${item.qty} sold` : "No sales qty yet"}
+                        </p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          {new Intl.NumberFormat("en-LK", {
+                            style: "currency",
+                            currency: "LKR",
+                            minimumFractionDigits: 2,
+                          }).format(item.revenue)}
+                        </p>
+                      </div>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                    <div className="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800">
                       <div
-                        className="h-2 rounded-full bg-brand-500 transition-all duration-300"
+                        className="h-1.5 rounded-full bg-brand-500 transition-all duration-300"
                         style={{ width: `${fillPercent}%` }}
                       />
                     </div>

@@ -28,6 +28,7 @@ const isPathMatch = (pathname: string, basePath: string) =>
   pathname === basePath || pathname.startsWith(`${basePath}/`);
 
 const CUSTOMER_BREADCRUMB_EVENT = "app:customer-breadcrumb-label-updated";
+const SALES_BREADCRUMB_EVENT = "app:sales-breadcrumb-label-updated";
 
 const readCustomerLabelCacheSnapshot = () => {
   if (typeof window === "undefined") return "";
@@ -55,6 +56,15 @@ const getCustomerBreadcrumbLabel = (customerId: string): string => {
   }
 };
 
+const getSalesBreadcrumbLabel = (salesId: string): string => {
+  if (typeof window === "undefined" || !salesId) return "";
+  try {
+    return (window.sessionStorage.getItem(`sales-breadcrumb:${salesId}`) ?? "").trim();
+  } catch {
+    return "";
+  }
+};
+
 const getPathTailLabels = (pathname: string, basePath: string): string[] => {
   if (!pathname.startsWith(basePath)) return [];
   const tail = pathname.slice(basePath.length).replace(/^\//, "");
@@ -67,6 +77,10 @@ const getPathTailLabels = (pathname: string, basePath: string): string[] => {
       if (basePath === "/manage-customers" && index === 0) {
         const customerName = getCustomerBreadcrumbLabel(decoded);
         if (customerName) return customerName;
+      }
+      if (basePath === "/manage-sales" && index === 0) {
+        const invoiceLabel = getSalesBreadcrumbLabel(decoded);
+        if (invoiceLabel) return invoiceLabel;
       }
       return toTitle(decoded);
     });
@@ -97,9 +111,11 @@ const AppHeader: React.FC = () => {
       if (typeof window === "undefined") return () => {};
       const handler = () => onStoreChange();
       window.addEventListener(CUSTOMER_BREADCRUMB_EVENT, handler);
+      window.addEventListener(SALES_BREADCRUMB_EVENT, handler);
       window.addEventListener("storage", handler);
       return () => {
         window.removeEventListener(CUSTOMER_BREADCRUMB_EVENT, handler);
+        window.removeEventListener(SALES_BREADCRUMB_EVENT, handler);
         window.removeEventListener("storage", handler);
       };
     },

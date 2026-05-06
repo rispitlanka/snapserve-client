@@ -24,8 +24,10 @@ import type {
   UserRole,
 } from "./types";
 
-const normalizeRole = (value: unknown): UserRole => {
-  if (typeof value !== "string") return "cashier";
+type NormalizedRole = UserRole | "waiter";
+
+const normalizeRole = (value: unknown): NormalizedRole | null => {
+  if (typeof value !== "string") return null;
 
   const role = value.toLowerCase().trim();
   
@@ -47,11 +49,9 @@ const normalizeRole = (value: unknown): UserRole => {
     return "admin";
   }
   
-  if (role === "cashier") {
-    return "cashier";
-  }
-
-  return "cashier"; // Default to cashier for unknown roles
+  if (role === "cashier") return "cashier";
+  if (role === "waiter") return "waiter";
+  return null;
 };
 
 const getString = (obj: Record<string, unknown>, keys: string[], fallback = "") => {
@@ -252,14 +252,21 @@ export const parseAuthSession = (raw: unknown): AuthSession => {
   const name =
     getString(userObj, ["name", "username", "userName", "fullName"]) ||
     getString(root, ["name", "username", "userName", "fullName"]);
-  const role = normalizeRole(
+  const rawRole =
     userObj.role ??
-      root.role ??
-      userObj.userRole ??
-      root.userRole ??
-      userObj.type ??
-      jwtPayload.role
-  );
+    root.role ??
+    userObj.userRole ??
+    root.userRole ??
+    userObj.type ??
+    jwtPayload.role;
+
+  const role = normalizeRole(rawRole);
+  if (!role) {
+    throw new Error("Unsupported account role for this client. Please contact an administrator.");
+  }
+  if (role === "waiter") {
+    throw new Error("Waiter login is not available in this web dashboard. Please use a cashier account.");
+  }
   const register =
     getString(userObj, ["register", "registerName", "terminal"]) || registerId;
   const requiresRegisterSelection = getBoolean(root, [
@@ -698,13 +705,19 @@ export const createRestaurant = async (
   accessToken: string,
   payload: {
     id: string;
+    name: string;
     displayName: string;
     restaurantType: string;
-    address?: string;
+    addressLine1?: string;
+    addressLine2?: string;
+    city?: string;
+    province?: string;
+    postalCode?: string;
+    country?: string;
     mobileNumber: string;
     email?: string;
     website?: string;
-    brn?: string;
+    businessRegistrationNumber?: string;
     taxId?: string;
     isActive: boolean;
   },

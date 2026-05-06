@@ -15,7 +15,7 @@ import {
   fetchOrderSalesRows,
   fetchTodayPaymentSummary,
 } from "@/lib/sales/api";
-import { formatSaleStatusLabel } from "@/lib/sales/format";
+import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import { useRouter } from "next/navigation";
@@ -132,6 +132,8 @@ export default function SalesSummaryClient() {
         getField(row, ["invoiceId", "id"]),
         getField(row, ["invoiceDate", "createdAt"]),
         getField(row, ["type", "saleType"]),
+        formatSalesSummaryPaymentStatusCell(row),
+        formatPaymentStatusLabel(row),
         formatSaleStatusLabel(row),
         getField(row, ["remarks"]),
         String(toNumber(row.totalAmount)),
@@ -199,6 +201,12 @@ export default function SalesSummaryClient() {
         value: summaryValue(paymentSummary, "creditSales"),
         iconClassName: "bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400",
         icon: <PendingIcon className="size-4" />,
+      },
+      {
+        title: "Voided amount",
+        value: summaryValue(paymentSummary, "voidAmount"),
+        iconClassName: "bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400",
+        icon: <DocsIcon className="size-4" />,
       },
       {
         title: "Redeemed loyalty",
@@ -284,7 +292,7 @@ export default function SalesSummaryClient() {
             type="text"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Invoice ID, type, status, amounts, remarks..."
+            placeholder="Invoice ID, type, payment status, amounts, remarks..."
             className="mt-1.5 h-10! md:max-w-lg"
           />
         </div>
@@ -301,7 +309,7 @@ export default function SalesSummaryClient() {
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Total amount</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Discount</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Net amount</TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">Status</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">Payment status</TableCell>
                   <TableCell isHeader className="min-w-32 px-3 py-3">Remarks</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Actions</TableCell>
                 </TableRow>
@@ -328,10 +336,11 @@ export default function SalesSummaryClient() {
                 ) : (
                   paged.slice.map((row, idx) => {
                     const rowNum = (paged.safePage - 1) * pageSize + idx + 1;
-                    const id = getField(row, ["id", "invoiceId"], "");
+                    const rowId = getField(row, ["id"], "");
+                    const detailsRouteId = getField(row, ["invoiceId", "saleOrderId", "id"], "");
 
                     return (
-                      <TableRow key={`${id || "sale"}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
+                      <TableRow key={`${rowId || detailsRouteId || "sale"}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{rowNum}</TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-brand-600 dark:text-brand-400">
                           {formatInvoiceDisplay(getField(row, ["invoiceId", "id"]))}
@@ -352,8 +361,8 @@ export default function SalesSummaryClient() {
                           {formatMoney(row.netAmount)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-white/5 dark:text-gray-200">
-                            {formatSaleStatusLabel(row)}
+                          <span className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-white/5 dark:text-gray-200">
+                            {formatSalesSummaryPaymentStatusCell(row)}
                           </span>
                         </TableCell>
                         <TableCell className="max-w-xs truncate px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
@@ -383,9 +392,9 @@ export default function SalesSummaryClient() {
                               className={actionIconButtonClass}
                               aria-label="View invoice"
                               title="View invoice"
-                              disabled={!id}
+                              disabled={!detailsRouteId}
                               onClick={() => {
-                                if (id) router.push(`/manage-sales/${encodeURIComponent(id)}`);
+                                if (detailsRouteId) router.push(`/manage-sales/${encodeURIComponent(detailsRouteId)}`);
                               }}
                             >
                               <EyeIcon className="size-4" />

@@ -103,9 +103,6 @@ export default function SystemControlsClient() {
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">System Controls</h1>
-      <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-        Manage loyalty settings for your restaurant.
-      </p>
 
       <form className="mt-6 space-y-5" onSubmit={onSave}>
         <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-700">

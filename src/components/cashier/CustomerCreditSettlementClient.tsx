@@ -221,7 +221,6 @@ export default function CustomerCreditSettlementClient() {
             <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
               <th className="px-3 py-3">Customer</th>
               <th className="px-3 py-3">Mobile</th>
-              <th className="px-3 py-3">Address</th>
               <th className="px-3 py-3">Loyalty Points</th>
               <th className="px-3 py-3">Outstanding Invoices</th>
               <th className="px-3 py-3">Outstanding Amount</th>
@@ -231,13 +230,13 @@ export default function CustomerCreditSettlementClient() {
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {isLoadingCustomers || isLoadingSummary ? (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                <td colSpan={6} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                   Loading customer credits...
                 </td>
               </tr>
             ) : filteredSortedCustomers.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                <td colSpan={6} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                   No customers found.
                 </td>
               </tr>
@@ -258,9 +257,6 @@ export default function CustomerCreditSettlementClient() {
                     </td>
                     <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {getValue(row, ["mobileNumber", "phone", "contactNumber"]) || "-"}
-                    </td>
-                    <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {getValue(row, ["address", "deliveryAddress", "streetAddress", "location"]) || "-"}
                     </td>
                     <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {getValue(row, ["loyaltyPoints", "pointsBalance", "loyalty_points", "points"]) || "0"}

@@ -1454,10 +1454,10 @@ export default function InventoryManagementClient({
                                 {entry.description || "History entry"}
                               </TableCell>
                               <TableCell className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300 sm:px-5">
-                                {entry.qty || "-"}
+                                {entry.qty !== "" ? entry.qty : "-"}
                               </TableCell>
                               <TableCell className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300 sm:px-5">
-                                {entry.endingStock || "-"}
+                                {entry.endingStock !== "" ? entry.endingStock : "-"}
                               </TableCell>
                             </TableRow>
                           ))}

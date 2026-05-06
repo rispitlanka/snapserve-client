@@ -39,21 +39,38 @@ const emptyExpenseForm: ExpenseFormState = {
   refNo: "",
   payeeName: "",
   description: "",
-  category: "OTHER",
+  category: "DEFAULT",
   paymentMethod: "CASH",
   amount: "",
 };
 
 const EXPENSE_CATEGORIES = [
   "CLEANING",
-  "RENT",
-  "UTILITIES",
-  "SALARY",
-  "TRANSPORT",
-  "MAINTENANCE",
+  "DEFAULT",
+  "INSTALLMENTS",
+  "KITCHEN",
   "MARKETING",
-  "OTHER",
+  "STAFF_SALARY",
+  "STAFF_UTILITY",
+  "UTILITY",
 ] as const;
+
+const LEGACY_CATEGORY_MAP: Record<string, (typeof EXPENSE_CATEGORIES)[number]> = {
+  OTHER: "DEFAULT",
+  RENT: "INSTALLMENTS",
+  UTILITIES: "UTILITY",
+  SALARY: "STAFF_SALARY",
+  TRANSPORT: "DEFAULT",
+  MAINTENANCE: "DEFAULT",
+};
+
+const normalizeExpenseCategory = (raw: string): (typeof EXPENSE_CATEGORIES)[number] => {
+  const value = raw.trim().toUpperCase();
+  if ((EXPENSE_CATEGORIES as readonly string[]).includes(value)) {
+    return value as (typeof EXPENSE_CATEGORIES)[number];
+  }
+  return LEGACY_CATEGORY_MAP[value] ?? "DEFAULT";
+};
 
 const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "GCASH", "MAYA", "CHEQUE", "CREDIT"] as const;
 
@@ -233,7 +250,7 @@ export default function ExpensesClient() {
       refNo: getField(row, ["refNo", "ref_no", "reference"]),
       payeeName: getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]),
       description: getField(row, ["description", "notes", "note"]),
-      category: getField(row, ["category"]) || "OTHER",
+      category: normalizeExpenseCategory(getField(row, ["category"])),
       paymentMethod: getField(row, ["paymentMethod", "payment_method"]) || "CASH",
       amount: getField(row, ["amount"]),
     });
@@ -253,7 +270,7 @@ export default function ExpensesClient() {
     const refNo = expenseForm.refNo.trim();
     const payeeName = expenseForm.payeeName.trim();
     const description = expenseForm.description.trim();
-    const category = expenseForm.category.trim() || "OTHER";
+    const category = normalizeExpenseCategory(expenseForm.category);
     const paymentMethod = expenseForm.paymentMethod.trim() || "CASH";
     const amount = Number(expenseForm.amount);
 

@@ -3,6 +3,7 @@ import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant, OrderIte
 
 export type OrderType = "DINEIN" | "TAKEAWAY" | "DELIVERY";
 export type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "CREDIT";
+export type SplitPaymentLine = { method: PaymentMethod; amount: number };
 export type TableStatus = "AVAILABLE" | "OCCUPIED" | "INACTIVE";
 export type DiscountType = "PERCENT" | "AMOUNT";
 
@@ -11,6 +12,8 @@ export type WaiterOption = { id: string; name: string };
 
 export type ActiveDraftOrder = {
   id: string;
+  /** Server order id after KOT / pending bill create; finalize payment with PATCH on this id. */
+  backendOrderId?: string;
   idempotencyKey: string;
   label: string;
   orderType: OrderType;
@@ -80,14 +83,14 @@ export const createIdempotencyKey = () =>
 export const ORDER_TYPE_TO_API = {
   DINEIN: "DINEIN",
   TAKEAWAY: "TAKE_AWAY",
-  DELIVERY: "TAKE_AWAY",
+  DELIVERY: "DELIVERY",
 } as const satisfies Record<OrderType, string>;
 
 export const PAYMENT_METHOD_TO_API = {
   CASH: "CASH",
   CARD: "CARD",
   BANK_TRANSFER: "BANK",
-  CREDIT: "BANK",
+  CREDIT: "CREDIT",
 } as const satisfies Record<PaymentMethod, string>;
 
 export const orderTypeLabel: Record<OrderType, string> = {

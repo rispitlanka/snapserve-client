@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KOT - Kitchen Order Ticket</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    background: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 30px;
+  }
+
+  .kot {
+    width: 300px;
+    background: #fff;
+    padding: 16px 18px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 10px;
+  }
+
+  .new-order-label {
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .order-date {
+    font-size: 13px;
+    font-weight: normal;
+    margin-left: 6px;
+  }
+
+  .order-no {
+    font-size: 14px;
+    margin-top: 2px;
+  }
+
+  .order-type {
+    font-size: 26px;
+    font-weight: bold;
+    margin-top: 6px;
+    letter-spacing: 1px;
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px dashed #555;
+    margin: 10px 0;
+  }
+
+  table {
+    width: 100%;
+    font-size: 12px;
+    border-collapse: collapse;
+  }
+
+  thead tr th {
+    font-weight: bold;
+    padding: 4px 2px;
+    text-align: left;
+    border-bottom: 1px solid #000;
+  }
+
+  thead tr th.right {
+    text-align: right;
+  }
+
+  tbody tr td {
+    padding: 8px 2px;
+    font-size: 13px;
+    vertical-align: top;
+  }
+
+  tbody tr td.right {
+    text-align: right;
+  }
+
+  .item-name {
+    font-weight: bold;
+  }
+
+  .footer {
+    text-align: center;
+    font-size: 9px;
+    color: #888;
+    margin-top: 12px;
+    border-top: 1px dashed #ccc;
+    padding-top: 6px;
+  }
+
+  @media print {
+    body {
+      background: none;
+      padding: 0;
+    }
+    .kot {
+      box-shadow: none;
+      width: 80mm;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="kot">
+
+  <div class="header">
+    <div class="new-order-label">
+      NEW ORDER <span class="order-date" id="order-date">2026-04-30</span>
+    </div>
+    <div class="order-no">Order No: <strong id="order-no">56432</strong></div>
+    <div class="order-type" id="order-type">Take-Away</div>
+  </div>
+
+  <hr class="divider">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Item</th>
+        <th class="right">Qty</th>
+        <th class="right">Time</th>
+      </tr>
+    </thead>
+    <tbody id="kot-items">
+    </tbody>
+  </table>
+
+  <div class="footer">KOT — Kitchen Copy</div>
+
+</div>
+
+<script>
+  const kotData = {
+    orderDate: new Date().toISOString().split('T')[0],
+    orderNo: '56432',
+    orderType: 'Take-Away',
+    items: [
+      { name: 'Chicken Biriyani', qty: 1, time: '12:53' },
+    ]
+  };
+
+  document.getElementById('order-date').textContent = kotData.orderDate;
+  document.getElementById('order-no').textContent = kotData.orderNo;
+  document.getElementById('order-type').textContent = kotData.orderType;
+
+  const tbody = document.getElementById('kot-items');
+  tbody.innerHTML = '';
+
+  kotData.items.forEach(item => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="item-name">${item.name}</td>
+      <td class="right">${item.qty}</td>
+      <td class="right">${item.time}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+</script>
+
+</body>
+</html>
