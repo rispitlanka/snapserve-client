@@ -15,7 +15,7 @@ import {
   fetchOrderSalesRows,
   fetchTodayPaymentSummary,
 } from "@/lib/sales/api";
-import { formatSaleStatusLabel } from "@/lib/sales/format";
+import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import { useRouter } from "next/navigation";
@@ -132,6 +132,8 @@ export default function SalesSummaryClient() {
         getField(row, ["invoiceId", "id"]),
         getField(row, ["invoiceDate", "createdAt"]),
         getField(row, ["type", "saleType"]),
+        formatSalesSummaryPaymentStatusCell(row),
+        formatPaymentStatusLabel(row),
         formatSaleStatusLabel(row),
         getField(row, ["remarks"]),
         String(toNumber(row.totalAmount)),
@@ -284,7 +286,7 @@ export default function SalesSummaryClient() {
             type="text"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Invoice ID, type, status, amounts, remarks..."
+            placeholder="Invoice ID, type, payment status, amounts, remarks..."
             className="mt-1.5 h-10! md:max-w-lg"
           />
         </div>
@@ -301,7 +303,7 @@ export default function SalesSummaryClient() {
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Total amount</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Discount</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Net amount</TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">Status</TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">Payment status</TableCell>
                   <TableCell isHeader className="min-w-32 px-3 py-3">Remarks</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Actions</TableCell>
                 </TableRow>
@@ -353,8 +355,8 @@ export default function SalesSummaryClient() {
                           {formatMoney(row.netAmount)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-white/5 dark:text-gray-200">
-                            {formatSaleStatusLabel(row)}
+                          <span className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-white/5 dark:text-gray-200">
+                            {formatSalesSummaryPaymentStatusCell(row)}
                           </span>
                         </TableCell>
                         <TableCell className="max-w-xs truncate px-3 py-3 text-sm text-gray-600 dark:text-gray-300">

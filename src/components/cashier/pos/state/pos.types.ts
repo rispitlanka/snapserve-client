@@ -12,6 +12,8 @@ export type WaiterOption = { id: string; name: string };
 
 export type ActiveDraftOrder = {
   id: string;
+  /** Server order id after KOT / pending bill create; finalize payment with PATCH on this id. */
+  backendOrderId?: string;
   idempotencyKey: string;
   label: string;
   orderType: OrderType;
@@ -87,7 +89,7 @@ export const ORDER_TYPE_TO_API = {
 export const PAYMENT_METHOD_TO_API = {
   CASH: "CASH",
   CARD: "CARD",
-  BANK_TRANSFER: "BANK",
+  BANK_TRANSFER: "BANK_TRANSFER",
   CREDIT: "BANK",
 } as const satisfies Record<PaymentMethod, string>;
 

@@ -11,8 +11,8 @@ import { DEFAULT_PRINT_SETTINGS } from "@/lib/printing/defaults";
 import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
 import type { OrderType } from "@/lib/printing/types";
 import { listCustomers } from "@/lib/customers";
-import { closeOrderBill } from "@/lib/sales/api";
-import { formatPaymentMethodLabel } from "@/lib/sales/format";
+import { closeOrderBill, fetchOrderById } from "@/lib/sales/api";
+import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel } from "@/lib/sales/format";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -392,9 +392,14 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
         }
       };
 
+      const singleFromApi = await fetchOrderById(session.accessToken, decodedId);
+      if (singleFromApi) {
+        setOrderRow(await enrichWithCustomerFallback(singleFromApi));
+        return;
+      }
+
       const direct = await fetchFirstWorkingJson(session.accessToken, [
         `/sales/orders/${encodeURIComponent(decodedId)}`,
-        `/orders/${encodeURIComponent(decodedId)}`,
         `/reports/sales/${encodeURIComponent(decodedId)}`,
       ]);
       const directObj = getObject(direct);
@@ -809,11 +814,23 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
 
       <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
         <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">Invoice Header</h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
           <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
             <p className="text-xs text-gray-500 dark:text-gray-400">Created On</p>
             <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
               {formatDateTimeForDisplay(getField(orderRow ?? {}, ["createdAt", "invoiceDate", "date"], ""))}
+            </p>
+          </div>
+          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+            <p className="text-xs text-gray-500 dark:text-gray-400">Order Status</p>
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+              {orderRow ? formatOrderStatusLabel(orderRow) : "—"}
+            </p>
+          </div>
+          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+            <p className="text-xs text-gray-500 dark:text-gray-400">Payment Status</p>
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+              {orderRow ? formatPaymentStatusLabel(orderRow) : "—"}
             </p>
           </div>
           <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">

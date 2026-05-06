@@ -30,6 +30,10 @@ export const buildSalePayload = ({
 }: BuildPayloadArgs) => {
   const toMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const effectiveMethod: PaymentMethod = method ?? payments?.[0]?.method ?? "CASH";
+  const posMethods: PaymentMethod[] =
+    payments && payments.length > 0 ? payments.map((p) => p.method) : [effectiveMethod];
+  const hasCreditTender = posMethods.some((m) => m === "CREDIT");
+  const hasNonCreditTender = posMethods.some((m) => m !== "CREDIT");
   const normalizedPayments =
     payments && payments.length > 0
       ? payments.map((payment) => ({
@@ -42,8 +46,14 @@ export const buildSalePayload = ({
             amount: intent === "DRAFT" || effectiveMethod === "CREDIT" ? 0 : toMoney(derived.total),
           },
         ];
-  const hasOnlyCreditPayment = normalizedPayments.length === 1 && normalizedPayments[0].method === PAYMENT_METHOD_TO_API.CREDIT;
-  const paymentStatus = intent === "DRAFT" ? "PENDING" : hasOnlyCreditPayment ? "CREDIT" : "PAID";
+  const paymentStatus =
+    intent === "DRAFT"
+      ? "PENDING"
+      : hasCreditTender && hasNonCreditTender
+        ? "PARTIAL"
+        : hasCreditTender && !hasNonCreditTender
+          ? "CREDIT"
+          : "PAID";
   const normalizedDiscountAmount = toMoney(Math.max(derived.discountAmount, 0));
 
   const lineItems = state.orderItems.map((item) => {
@@ -77,7 +87,14 @@ export const buildSalePayload = ({
     totalAmount: toMoney(derived.total),
     saleType: ORDER_TYPE_TO_API[state.orderType],
     returnedAmount: 0,
-    remarks: derived.selectedTableName ? `Table: ${derived.selectedTableName}` : "",
+    // Avoid table hints on DRAFT — some backends infer table assignment from remarks/waiter and lock the table.
+    // On FINAL dine-in with `tableId`, omit duplicate "Table:" remarks so the server does not open a second table binding.
+    remarks:
+      intent === "FINAL" &&
+      derived.selectedTableName &&
+      !(state.orderType === "DINEIN" && state.selectedTable)
+        ? `Table: ${derived.selectedTableName}`
+        : "",
     payments: normalizedPayments,
     paymentStatus,
     loyaltyPointsUsed: 0,
@@ -97,8 +114,9 @@ export const buildSalePayload = ({
     };
   }
 
-  if (state.orderType === "DINEIN" && state.selectedTable) payload.tableId = state.selectedTable;
-  if (state.orderType === "DINEIN" && state.selectedWaiterId) payload.waiterUserId = state.selectedWaiterId;
+  // Only attach table / waiter on final checkout so KOT (DRAFT) does not open a table-bound bill.
+  if (state.orderType === "DINEIN" && state.selectedTable && intent === "FINAL") payload.tableId = state.selectedTable;
+  if (state.orderType === "DINEIN" && state.selectedWaiterId && intent === "FINAL") payload.waiterUserId = state.selectedWaiterId;
   if (actorId) {
     payload.placedByUserId = actorId;
     payload.receivedByUserId = actorId;
@@ -119,8 +137,7 @@ export const buildSalePayload = ({
   if (customerMobile) payload.customerMobile = customerMobile;
   if (deliveryAddress) payload.deliveryAddress = deliveryAddress;
 
-  // POS should only send payment-related status.
-  // Lifecycle/order statuses like CLOSED/VOID/WASTE must come from dedicated admin actions.
+  // Backend create-sale DTO forbids lifecycle fields (e.g. orderStatus); omit them here.
   delete payload.status;
   delete payload.orderStatus;
   delete payload.order_status;

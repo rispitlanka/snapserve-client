@@ -42,6 +42,20 @@ const getJson = async (accessToken: string, path: string): Promise<unknown> => {
   }
 };
 
+export type TopSellingItem = {
+  rank: number;
+  menuItemId: string;
+  menuItemName: string;
+  totalQuantitySold: number;
+  totalRevenue: number;
+};
+
+type FetchTopSellingItemsParams = {
+  startDate: string;
+  endDate: string;
+  limit?: number;
+};
+
 const resolveObject = (value: unknown): Record<string, unknown> | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
@@ -53,6 +67,43 @@ const getTrimmedString = (record: Record<string, unknown>, keys: string[]): stri
     if (typeof v === "string" && v.trim()) return v.trim();
   }
   return "";
+};
+
+const getOrderId = (order: Record<string, unknown>): string =>
+  getTrimmedString(order, ["id", "saleOrderId", "sale_order_id", "orderId", "order_id", "invoiceId", "invoice_id"]);
+
+const getTableId = (order: Record<string, unknown>): string => {
+  const nested = resolveObject(order.table);
+  return (
+    getTrimmedString(order, ["tableId", "table_id"]) ||
+    getTrimmedString(nested ?? {}, ["id", "tableId", "table_id"])
+  );
+};
+
+const getOrderTimestampMs = (order: Record<string, unknown>): number => {
+  const raw =
+    getTrimmedString(order, ["updatedAt", "updated_at", "createdAt", "created_at", "invoiceDate", "orderDate", "date"]) ||
+    "";
+  const ts = raw ? Date.parse(raw) : NaN;
+  return Number.isFinite(ts) ? ts : 0;
+};
+
+const isClosedLifecycleStatus = (statusUpper: string): boolean => {
+  if (!statusUpper) return false;
+  return (
+    statusUpper.includes("CLOSE") ||
+    statusUpper.includes("CLOSED") ||
+    statusUpper.includes("VOID") ||
+    statusUpper.includes("CANCEL") ||
+    statusUpper.includes("WASTE") ||
+    statusUpper.includes("REFUND")
+  );
+};
+
+const isOpenOrderRecord = (order: Record<string, unknown>): boolean => {
+  const lifecycle = getTrimmedString(order, ["status", "orderStatus", "order_status"]).toUpperCase();
+  if (isClosedLifecycleStatus(lifecycle)) return false;
+  return true;
 };
 
 /** Payment method label for a sale row (same field shapes as order details). */
@@ -109,7 +160,68 @@ const sameLocalCalendarDay = (aMs: number, bMs: number) => {
 
 const isLikelyVoided = (row: Record<string, unknown>) => {
   const s = String(row.status ?? row.orderStatus ?? "").toLowerCase();
-  return s.includes("void") || s.includes("cancel");
+  const nested = resolveObject(row.order);
+  const nestedStatus = nested ? String(nested.status ?? nested.orderStatus ?? "").toLowerCase() : "";
+  return s.includes("void") || s.includes("cancel") || nestedStatus.includes("void") || nestedStatus.includes("cancel");
+};
+
+const parseMoneyAmount = (value: unknown): number => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n;
+  }
+  return 0;
+};
+
+const getSalePaymentStatusUpper = (row: Record<string, unknown>): string => {
+  const nested = resolveObject(row.order);
+  if (nested) {
+    const s = getTrimmedString(nested, ["paymentStatus", "payment_status"]);
+    if (s) return s.toUpperCase();
+  }
+  return getTrimmedString(row, ["paymentStatus", "payment_status"]).toUpperCase();
+};
+
+type PaymentLine = { method: string; amount: number };
+
+const collectPaymentLines = (row: Record<string, unknown>): PaymentLine[] => {
+  const nested = resolveObject(row.order);
+  const roots: Record<string, unknown>[] = nested ? [nested, row] : [row];
+  for (const root of roots) {
+    const payments = root.payments;
+    if (!Array.isArray(payments)) continue;
+    const lines: PaymentLine[] = [];
+    for (const entry of payments) {
+      const o = resolveObject(entry);
+      if (!o) continue;
+      const method = getTrimmedString(o, ["method", "type", "paymentMethod", "payment_method"]);
+      const amount = parseMoneyAmount(o.amount ?? o.paymentAmount ?? o.payment_amount);
+      if (method && amount > 0) lines.push({ method, amount });
+    }
+    if (lines.length > 0) return lines;
+  }
+  return [];
+};
+
+const bucketForPaymentLine = (
+  methodUpper: string,
+  lineIndex: number,
+  allMethodsUpper: string[],
+  paymentStatusUpper: string
+): "cash" | "card" | "bank" | "credit" => {
+  const u = methodUpper.trim().toUpperCase();
+  if (u === "CASH") return "cash";
+  if (u === "CARD") return "card";
+  if (u === "BANK") {
+    if (paymentStatusUpper.includes("CREDIT") && !paymentStatusUpper.includes("PARTIAL")) return "credit";
+    if (paymentStatusUpper.includes("PARTIAL")) {
+      const hasCashOrCardSibling = allMethodsUpper.some((m, i) => i !== lineIndex && (m === "CASH" || m === "CARD"));
+      if (hasCashOrCardSibling) return "credit";
+    }
+    return "bank";
+  }
+  return "cash";
 };
 
 /**
@@ -134,6 +246,26 @@ export const derivePaymentSummaryFromSalesRows = (
 
   for (const row of scoped) {
     if (isLikelyVoided(row)) continue;
+
+    const lines = collectPaymentLines(row);
+    const ps = getSalePaymentStatusUpper(row);
+
+    if (lines.length > 0) {
+      const methodsUpper = lines.map((l) => l.method.toUpperCase());
+      let lineSum = 0;
+      for (let i = 0; i < lines.length; i++) {
+        const { amount } = lines[i];
+        lineSum += amount;
+        const bucket = bucketForPaymentLine(methodsUpper[i], i, methodsUpper, ps);
+        if (bucket === "cash") cashPayment += amount;
+        else if (bucket === "card") cardPayment += amount;
+        else if (bucket === "bank") bankTransfer += amount;
+        else creditSales += amount;
+      }
+      if (lineSum > 0) paymentReceived += lineSum;
+      continue;
+    }
+
     const amt = rowNetAmount(row);
     if (amt <= 0) continue;
 
@@ -200,6 +332,49 @@ export const fetchTodayPaymentSummary = async (
   return null;
 };
 
+const toNumericValue = (value: unknown): number => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
+};
+
+const normalizeTopSellingItem = (row: Record<string, unknown>, index: number): TopSellingItem => ({
+  rank: Math.max(1, Math.trunc(toNumericValue(row.rank)) || index + 1),
+  menuItemId: String(row.menuItemId ?? row.menu_item_id ?? row.itemId ?? row.item_id ?? "").trim(),
+  menuItemName: String(
+    row.menuItemName ?? row.menu_item_name ?? row.itemName ?? row.name ?? "Unknown Item"
+  ).trim(),
+  totalQuantitySold: Math.max(
+    0,
+    Math.trunc(toNumericValue(row.totalQuantitySold ?? row.total_qty_sold ?? row.qty ?? row.quantity))
+  ),
+  totalRevenue: Math.max(
+    0,
+    toNumericValue(row.totalRevenue ?? row.total_revenue ?? row.revenue ?? row.amount)
+  ),
+});
+
+/**
+ * GET `/orders/top-selling-items?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD&limit=n`
+ */
+export const fetchTopSellingItems = async (
+  accessToken: string,
+  params: FetchTopSellingItemsParams
+): Promise<TopSellingItem[]> => {
+  const query = new URLSearchParams({
+    startDate: params.startDate,
+    endDate: params.endDate,
+    limit: String(Math.max(1, Math.trunc(params.limit ?? 5))),
+  });
+
+  const raw = await getJson(accessToken, `/orders/top-selling-items?${query.toString()}`);
+  const rows = getListFromPayload(raw);
+  return rows.map((row, index) => normalizeTopSellingItem(row, index));
+};
+
 /** Prefer `/orders/sales`; falls back to `/orders` if needed. */
 export const fetchOrderSalesRows = async (accessToken: string): Promise<Array<Record<string, unknown>>> => {
   const fallbacks = ["/orders", "/orders?limit=500"];
@@ -222,6 +397,68 @@ export const fetchOrderSalesRows = async (accessToken: string): Promise<Array<Re
   }
 
   throw new Error(lastError);
+};
+
+const extractSingleOrderFromResponse = (raw: unknown): Record<string, unknown> | null => {
+  const unwrapped = unwrapPayload(raw);
+  if (!unwrapped || typeof unwrapped !== "object" || Array.isArray(unwrapped)) return null;
+  const body = unwrapped as Record<string, unknown>;
+  const nestedOrder = body.order;
+  if (nestedOrder && typeof nestedOrder === "object" && !Array.isArray(nestedOrder)) {
+    return { ...(nestedOrder as Record<string, unknown>), ...body };
+  }
+  return body;
+};
+
+/**
+ * Single order / sale detail: GET `/orders/{id}` (supports wrapped `{ data }` or nested `{ order }` bodies).
+ * Returns null when the route is missing or the response cannot be parsed as one order object.
+ */
+export const fetchOrderById = async (
+  accessToken: string,
+  orderId: string
+): Promise<Record<string, unknown> | null> => {
+  try {
+    const raw = await getJson(accessToken, `/orders/${encodeURIComponent(orderId)}`);
+    const row = extractSingleOrderFromResponse(raw);
+    if (!row || Object.keys(row).length === 0) return null;
+    return row;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Returns the latest OPEN order for a table, or null when none exists.
+ * "Open" is treated as any order not void/cancelled/waste/refunded/closed.
+ */
+export const getOpenOrderByTable = async (
+  accessToken: string,
+  tableId: string
+): Promise<Record<string, unknown> | null> => {
+  const normalizedTableId = tableId.trim();
+  if (!normalizedTableId) return null;
+
+  const query = encodeURIComponent(normalizedTableId);
+  const endpoints = [`/orders?tableId=${query}`, `/orders?table_id=${query}`, "/orders?limit=500", "/orders"];
+
+  for (const path of endpoints) {
+    try {
+      const raw = await getJson(accessToken, path);
+      const rows = getListFromPayload(raw);
+      const openForTable = rows
+        .filter((row) => getTableId(row) === normalizedTableId)
+        .filter((row) => Boolean(getOrderId(row)))
+        .filter((row) => isOpenOrderRecord(row))
+        .sort((a, b) => getOrderTimestampMs(b) - getOrderTimestampMs(a));
+
+      if (openForTable.length > 0) return openForTable[0];
+    } catch {
+      // Try next endpoint.
+    }
+  }
+
+  return null;
 };
 
 export const createSaleOrder = async (
@@ -271,6 +508,38 @@ export const createSaleOrder = async (
   }
 
   throw new Error(lastError);
+};
+
+/** Update an existing order (e.g. finalize payment on the bill created for KOT). */
+export const updateSaleOrder = async (
+  accessToken: string,
+  orderId: string,
+  payload: Record<string, unknown>
+): Promise<unknown> => {
+  const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}`, {
+    method: "PATCH",
+    credentials: "omit",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const text = (await response.text()).trim();
+  if (!response.ok) {
+    const message = text || `Request failed (${response.status})`;
+    const err = new Error(message) as Error & { status: number };
+    err.status = response.status;
+    throw err;
+  }
+
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
 };
 
 export const printOrderKOT = async (

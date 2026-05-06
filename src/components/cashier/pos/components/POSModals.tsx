@@ -254,13 +254,16 @@ export default function POSModals(props: POSModalsProps) {
 
   useEffect(() => {
     if (!isPaymentModalOpen) return;
-    setPaymentRows([
+    const initialRows = [
       {
         id: globalThis.crypto?.randomUUID?.() ?? `pay-${Date.now()}`,
         method: "CASH",
         amount: total > 0 ? total.toFixed(2) : "0",
       },
-    ]);
+    ];
+    // Defer setting state to avoid synchronous setState inside the effect
+    const handle = setTimeout(() => setPaymentRows(initialRows), 0);
+    return () => clearTimeout(handle);
   }, [isPaymentModalOpen, total]);
 
   const paymentSummary = useMemo(() => {
@@ -581,7 +584,7 @@ export default function POSModals(props: POSModalsProps) {
               <Input
                 type="number"
                 min="0"
-                step="0.01"
+                step={0.01}
                 value={row.amount}
                 onChange={(event) => {
                   const amount = event.target.value;
