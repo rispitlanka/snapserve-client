@@ -203,6 +203,12 @@ export default function SalesSummaryClient() {
         icon: <PendingIcon className="size-4" />,
       },
       {
+        title: "Voided amount",
+        value: summaryValue(paymentSummary, "voidAmount"),
+        iconClassName: "bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400",
+        icon: <DocsIcon className="size-4" />,
+      },
+      {
         title: "Redeemed loyalty",
         value: formatMoney(loyaltyRedeemedFromRows(salesRows)),
         iconClassName: "bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-500/10 dark:text-fuchsia-400",

@@ -254,10 +254,10 @@ export default function POSModals(props: POSModalsProps) {
 
   useEffect(() => {
     if (!isPaymentModalOpen) return;
-    const initialRows = [
+    const initialRows: Array<{ id: string; method: PaymentMethod; amount: string }> = [
       {
         id: globalThis.crypto?.randomUUID?.() ?? `pay-${Date.now()}`,
-        method: "CASH",
+        method: "CASH" as PaymentMethod,
         amount: total > 0 ? total.toFixed(2) : "0",
       },
     ];
@@ -274,10 +274,11 @@ export default function POSModals(props: POSModalsProps) {
         amountValue: Number.isFinite(amount) ? Math.max(0, amount) : 0,
       };
     });
-    const totalPaid = parsedRows.reduce((sum, row) => sum + row.amountValue, 0);
-    const balance = Math.max(0, total - totalPaid);
+    const collectedRows = parsedRows.filter((row) => row.method !== "CREDIT");
+    const totalPaid = collectedRows.reduce((sum, row) => sum + row.amountValue, 0);
+    const outstanding = Math.max(0, total - totalPaid);
     const overPaid = Math.max(0, totalPaid - total);
-    return { parsedRows, totalPaid, balance, overPaid };
+    return { parsedRows, collectedRows, totalPaid, outstanding, overPaid };
   }, [paymentRows, total]);
 
   return (
@@ -630,9 +631,14 @@ export default function POSModals(props: POSModalsProps) {
               <span className="font-medium text-gray-800 dark:text-gray-100">LKR {paymentSummary.totalPaid.toFixed(2)}</span>
             </div>
             <div className="mt-1 flex items-center justify-between">
-              <span className="text-gray-500 dark:text-gray-400">Balance</span>
-              <span className="font-medium text-gray-800 dark:text-gray-100">LKR {paymentSummary.balance.toFixed(2)}</span>
+              <span className="text-gray-500 dark:text-gray-400">Outstanding / Credit</span>
+              <span className="font-medium text-gray-800 dark:text-gray-100">LKR {paymentSummary.outstanding.toFixed(2)}</span>
             </div>
+            {paymentSummary.outstanding > 0 ? (
+              <p className="mt-2 text-xs text-amber-600 dark:text-amber-300">
+                The unpaid amount will be saved as a credit balance.
+              </p>
+            ) : null}
             {paymentSummary.overPaid > 0 ? (
               <p className="mt-2 text-xs text-error-500">Paid amount exceeds total by LKR {paymentSummary.overPaid.toFixed(2)}.</p>
             ) : null}
@@ -643,10 +649,10 @@ export default function POSModals(props: POSModalsProps) {
             </Button>
             <Button
               type="button"
-              onClick={() => onPay(paymentSummary.parsedRows.map((row) => ({ method: row.method, amount: row.amountValue })))}
-              disabled={isSubmitting || paymentSummary.balance > 0 || paymentSummary.overPaid > 0}
+              onClick={() => onPay(paymentSummary.collectedRows.map((row) => ({ method: row.method, amount: row.amountValue })))}
+              disabled={isSubmitting || paymentSummary.overPaid > 0}
             >
-              {isSubmitting ? "Saving..." : "Complete Sale"}
+              {isSubmitting ? "Saving..." : paymentSummary.outstanding > 0 ? "Complete Sale as Credit" : "Complete Sale"}
             </Button>
           </div>
         </div>

@@ -243,9 +243,14 @@ export const derivePaymentSummaryFromSalesRows = (
   let cardPayment = 0;
   let bankTransfer = 0;
   let creditSales = 0;
+  let voidAmount = 0;
 
   for (const row of scoped) {
-    if (isLikelyVoided(row)) continue;
+    if (isLikelyVoided(row)) {
+      // Accumulate voided row amounts separately
+      voidAmount += rowNetAmount(row);
+      continue;
+    }
 
     const lines = collectPaymentLines(row);
     const ps = getSalePaymentStatusUpper(row);
@@ -308,6 +313,7 @@ export const derivePaymentSummaryFromSalesRows = (
     cardPayment,
     bankTransfer,
     creditSales,
+    voidAmount,
   };
 };
 
@@ -572,7 +578,8 @@ export const closeOrderBill = async (
   orderId: string,
   force = false
 ): Promise<unknown> => {
-  const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}/close`, {
+  const forceQuery = force ? "?force=true" : "";
+  const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}/close${forceQuery}`, {
     method: "PATCH",
     credentials: "omit",
     headers: authHeaders(accessToken),

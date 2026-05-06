@@ -5,12 +5,12 @@ import AppLoader from "@/components/common/AppLoader";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
+import { listCustomers } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { getPrintTemplate } from "@/lib/printing/api";
 import { DEFAULT_PRINT_SETTINGS } from "@/lib/printing/defaults";
 import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
 import type { OrderType } from "@/lib/printing/types";
-import { listCustomers } from "@/lib/customers";
 import { closeOrderBill, fetchOrderById } from "@/lib/sales/api";
 import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel } from "@/lib/sales/format";
 import { useRouter } from "next/navigation";
@@ -27,6 +27,14 @@ type RefundDraftItem = {
   unitPrice: number;
   maxQty: number;
   returnQty: number;
+};
+
+type InvoiceAddon = {
+  id: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
 };
 
 const SALES_BREADCRUMB_EVENT = "app:sales-breadcrumb-label-updated";
@@ -126,6 +134,32 @@ const resolveItems = (order: Record<string, unknown>): Array<Record<string, unkn
     return resolveItems(nested);
   }
   return [];
+};
+
+const resolveItemAddons = (row: Record<string, unknown>): InvoiceAddon[] => {
+  const raw = row.addons ?? row.addOns ?? row.itemAddons ?? row.orderAddons ?? row.order_addons;
+  if (!Array.isArray(raw)) return [];
+
+  return raw
+    .filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null && !Array.isArray(entry))
+    .map((entry, index) => {
+      const addonObj =
+        entry.addon && typeof entry.addon === "object" && !Array.isArray(entry.addon)
+          ? (entry.addon as Record<string, unknown>)
+          : null;
+      const id =
+        getField(entry, ["addonId", "addonsId", "addon_id", "id"], "") ||
+        getField(addonObj ?? {}, ["id", "addonId", "addon_id"], "") ||
+        `addon-${index + 1}`;
+      const name =
+        getField(entry, ["name", "addonName", "title"], "") ||
+        getField(addonObj ?? {}, ["name", "addonName", "title"], "") ||
+        id;
+      const quantity = Math.max(1, toNumber(entry.quantity ?? entry.qty ?? entry.count ?? 1) || 1);
+      const unitPrice = toNumber(entry.price ?? entry.unitPrice ?? entry.unit_price ?? entry.addonsPrice ?? entry.addonPrice);
+      const totalPrice = toNumber(entry.totalPrice ?? entry.total_price ?? unitPrice * quantity);
+      return { id, name, quantity, unitPrice, totalPrice };
+    });
 };
 
 const resolveObject = (value: unknown): Record<string, unknown> | null => {
@@ -261,6 +295,24 @@ const isRefundedOrder = (order: Record<string, unknown> | null): boolean => {
   if (toNumber(source.returnedAmount ?? source.return_amount) > 0) return true;
   const lines = resolveItems(source);
   return lines.some((line) => toNumber(line.returnedAmount ?? line.returned_amount ?? line.returnQty ?? line.return_qty) > 0);
+};
+
+const isVoidedOrder = (order: Record<string, unknown> | null): boolean => {
+  if (!order) return false;
+  const nested = resolveObject(order.order);
+  const source = nested ?? order;
+  const status = getField(source, ["status", "paymentStatus", "payment_status"], "").toUpperCase();
+  if (status.includes("VOID") || status.includes("CANCEL")) return true;
+  return false;
+};
+
+const isWasteOrder = (order: Record<string, unknown> | null): boolean => {
+  if (!order) return false;
+  const nested = resolveObject(order.order);
+  const source = nested ?? order;
+  const status = getField(source, ["status", "orderStatus", "order_status"], "").toUpperCase();
+  if (status.includes("WASTE")) return true;
+  return false;
 };
 
 const resolveInvoiceLabel = (order: Record<string, unknown> | null): string => {
@@ -473,8 +525,16 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
       toast.error("Order ID is missing.");
       return;
     }
+    if (isVoidedOrder(orderRow)) {
+      toast.error("Order is already voided.");
+      return;
+    }
     if (isRefundedOrder(orderRow)) {
       toast.error("Refunded bills cannot be voided.");
+      return;
+    }
+    if (isWasteOrder(orderRow)) {
+      toast.error("Waste bills cannot be voided.");
       return;
     }
 
@@ -497,6 +557,14 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
       toast.error("Order ID is missing.");
       return;
     }
+    if (isVoidedOrder(orderRow)) {
+      toast.error("Voided bills cannot be marked as waste.");
+      return;
+    }
+    if (isRefundedOrder(orderRow)) {
+      toast.error("Refunded bills cannot be marked as waste.");
+      return;
+    }
     if (!wasteReasonInput.trim()) {
       toast.error("Waste reason is required.");
       return;
@@ -513,9 +581,18 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     } finally {
       setIsWasting(false);
     }
-  }, [callOrderPatch, getOrderId, loadOrder, wasteReasonInput]);
+  }, [callOrderPatch, getOrderId, loadOrder, wasteReasonInput, orderRow]);
 
   const itemRows = useMemo(() => (orderRow ? resolveItems(orderRow) : []), [orderRow]);
+
+  const itemRowsWithAddons = useMemo(
+    () =>
+      itemRows.map((row) => ({
+        row,
+        addons: resolveItemAddons(row),
+      })),
+    [itemRows]
+  );
 
   const buildRefundDraftItems = useCallback((): RefundDraftItem[] => {
     return itemRows
@@ -533,6 +610,14 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
 
   const openRefundModal = useCallback(() => {
     if (!orderRow) return;
+    if (isVoidedOrder(orderRow)) {
+      toast.error("Voided bills cannot be refunded.");
+      return;
+    }
+    if (isWasteOrder(orderRow)) {
+      toast.error("Waste bills cannot be refunded.");
+      return;
+    }
     setRefundItems(buildRefundDraftItems());
     setIsRefundModalOpen(true);
   }, [buildRefundDraftItems, orderRow]);
@@ -556,6 +641,15 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
       toast.error("Order ID is missing.");
       return;
     }
+    if (isVoidedOrder(orderRow)) {
+      toast.error("Voided bills cannot be refunded.");
+      return;
+    }
+    if (isWasteOrder(orderRow)) {
+      toast.error("Waste bills cannot be refunded.");
+      return;
+    }
+
     const selectedItems = refundItems.filter((item) => item.returnQty > 0);
     if (selectedItems.length === 0) {
       toast.error("Select at least one item quantity to refund.");
@@ -583,12 +677,24 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     } finally {
       setIsRefunding(false);
     }
-  }, [callOrderPatch, getOrderId, loadOrder, refundItems]);
+  }, [callOrderPatch, getOrderId, loadOrder, refundItems, orderRow]);
 
   const handleCloseBill = useCallback(async () => {
     const orderId = getOrderId();
     if (!orderId) {
       toast.error("Order ID is missing.");
+      return;
+    }
+    if (isVoidedOrder(orderRow)) {
+      toast.error("Voided bills cannot be closed.");
+      return;
+    }
+    if (isWasteOrder(orderRow)) {
+      toast.error("Waste bills cannot be closed.");
+      return;
+    }
+    if (isRefundedOrder(orderRow)) {
+      toast.error("Refunded bills cannot be closed.");
       return;
     }
     const session = getAuthSession();
@@ -612,7 +718,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     } finally {
       setIsClosing(false);
     }
-  }, [getOrderId, loadOrder, router]);
+  }, [getOrderId, loadOrder, router, orderRow]);
 
   const resolveOrderType = useCallback((): OrderType => {
     const raw = getField(orderRow ?? {}, ["orderType", "type"], "").toUpperCase();
@@ -672,7 +778,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
         tableName: getField(orderRow, ["tableName", "table"], "") || undefined,
         createdAt: getField(orderRow, ["createdAt", "invoiceDate", "date"], new Date().toISOString()),
         customerName: resolveCustomer(orderRow) !== "—" ? resolveCustomer(orderRow) : undefined,
-        items: itemRows.map((row, index) => ({
+        items: itemRowsWithAddons.map(({ row, addons }, index) => ({
           id: getField(row, ["orderLineId", "lineId", "id", "itemId"], `line-${index + 1}`),
           name: getField(row, ["menuItemName", "itemName", "name", "productName", "title"], `Item ${index + 1}`),
           quantity: Math.max(1, toNumber(row.qty ?? row.quantity ?? 1)),
@@ -684,6 +790,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
               row.amount ??
               toNumber(row.qty ?? row.quantity ?? 1) * toNumber(row.price ?? row.unitPrice ?? row.unit_price ?? row.sellingPrice)
           ),
+          addons,
         })),
         subtotal: fallbackSubtotal,
         discount: fallbackDiscount,
@@ -695,7 +802,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     } finally {
       setIsPrinting(false);
     }
-  }, [itemRows, openPrintWindow, orderRow, resolveOrderType, router]);
+  }, [itemRows, itemRowsWithAddons, openPrintWindow, orderRow, resolveOrderType, router]);
 
   const computedItemsNetTotal = useMemo(
     () =>
@@ -727,6 +834,8 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     return { billTotal, billDiscount, vatAmount, serviceCharge, extraCharges, totalAmount };
   }, [computedItemsNetTotal, orderRow]);
   const isRefundedBill = useMemo(() => isRefundedOrder(orderRow), [orderRow]);
+  const isVoidedBill = useMemo(() => isVoidedOrder(orderRow), [orderRow]);
+  const isWasteBill = useMemo(() => isWasteOrder(orderRow), [orderRow]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !orderRow) return;
@@ -759,8 +868,22 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isRefundedBill}
-            onClick={() => setIsVoidModalOpen(true)}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isRefundedBill || isVoidedBill || isWasteBill}
+            onClick={() => {
+              if (isRefundedBill) {
+                toast.error("Refunded bills cannot be voided.");
+                return;
+              }
+              if (isVoidedBill) {
+                toast.error("Order is already voided.");
+                return;
+              }
+              if (isWasteBill) {
+                toast.error("Waste bills cannot be voided.");
+                return;
+              }
+              setIsVoidModalOpen(true);
+            }}
           >
             {isVoiding ? "Voiding..." : "Void"}
           </Button>
@@ -768,8 +891,22 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing}
-            onClick={() => setIsWasteModalOpen(true)}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isRefundedBill || isWasteBill}
+            onClick={() => {
+              if (isVoidedBill) {
+                toast.error("Voided bills cannot be marked as waste.");
+                return;
+              }
+              if (isRefundedBill) {
+                toast.error("Refunded bills cannot be marked as waste.");
+                return;
+              }
+              if (isWasteBill) {
+                toast.error("Order is already marked as waste.");
+                return;
+              }
+              setIsWasteModalOpen(true);
+            }}
           >
             {isWasting ? "Saving..." : "Waste"}
           </Button>
@@ -777,8 +914,22 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing}
-            onClick={openRefundModal}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isWasteBill || isRefundedBill}
+            onClick={() => {
+              if (isVoidedBill) {
+                toast.error("Voided bills cannot be refunded.");
+                return;
+              }
+              if (isWasteBill) {
+                toast.error("Waste bills cannot be refunded.");
+                return;
+              }
+              if (isRefundedBill) {
+                toast.error("Order already refunded.");
+                return;
+              }
+              openRefundModal();
+            }}
           >
             {isRefunding ? "Refunding..." : "Refund"}
           </Button>
@@ -786,8 +937,22 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing}
-            onClick={handleCloseBill}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isWasteBill || isRefundedBill}
+            onClick={() => {
+              if (isVoidedBill) {
+                toast.error("Voided bills cannot be closed.");
+                return;
+              }
+              if (isWasteBill) {
+                toast.error("Waste bills cannot be closed.");
+                return;
+              }
+              if (isRefundedBill) {
+                toast.error("Refunded bills cannot be closed.");
+                return;
+              }
+              handleCloseBill();
+            }}
           >
             {isClosing ? "Closing..." : "Close Bill"}
           </Button>
@@ -886,7 +1051,20 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
                         {getField(row, ["menuItemId", "itemId", "id"])}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
-                        {getField(row, ["menuItemName", "itemName", "name", "productName", "title"])}
+                        <div className="font-medium">
+                          {getField(row, ["menuItemName", "itemName", "name", "productName", "title"])}
+                        </div>
+                        {resolveItemAddons(row).length > 0 ? (
+                          <div className="mt-1 space-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                            {resolveItemAddons(row).map((addon) => (
+                              <div key={addon.id}>
+                                + {addon.name}
+                                {addon.quantity > 1 ? ` x${addon.quantity}` : ""}
+                                {addon.totalPrice > 0 ? ` · LKR ${formatMoney(addon.totalPrice)}` : ""}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-right text-sm text-gray-600 dark:text-gray-300">
                         {formatMoney(row.price ?? row.unitPrice ?? row.unit_price ?? row.sellingPrice)}

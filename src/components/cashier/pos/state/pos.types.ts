@@ -83,14 +83,14 @@ export const createIdempotencyKey = () =>
 export const ORDER_TYPE_TO_API = {
   DINEIN: "DINEIN",
   TAKEAWAY: "TAKE_AWAY",
-  DELIVERY: "TAKE_AWAY",
+  DELIVERY: "DELIVERY",
 } as const satisfies Record<OrderType, string>;
 
 export const PAYMENT_METHOD_TO_API = {
   CASH: "CASH",
   CARD: "CARD",
-  BANK_TRANSFER: "BANK_TRANSFER",
-  CREDIT: "BANK",
+  BANK_TRANSFER: "BANK",
+  CREDIT: "CREDIT",
 } as const satisfies Record<PaymentMethod, string>;
 
 export const orderTypeLabel: Record<OrderType, string> = {

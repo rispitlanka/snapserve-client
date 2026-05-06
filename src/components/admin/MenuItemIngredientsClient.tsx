@@ -1,16 +1,16 @@
 "use client";
 
-import Input from "@/components/form/input/InputField";
 import AppLoader from "@/components/common/AppLoader";
+import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
 import {
-    createMenuAddonIngredient,
-    createMenuItemIngredient,
-    listMenuAddons,
-    listMenuItems,
+  createMenuAddonIngredient,
+  createMenuItemIngredient,
+  listMenuAddons,
+  listMenuItems,
 } from "@/lib/menu";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -101,6 +101,57 @@ const getSellingPrice = (row: Record<string, unknown>): number => {
 const formatMoney = (n: number) =>
   n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const resolveExistingIngredients = (
+  row: Record<string, unknown>,
+  addonRows: { id: string; name: string }[]
+): AddedIngredientRow[] => {
+  const mapIngredient = (
+    source: Record<string, unknown>,
+    targetType: "item" | "addon",
+    addonId?: string,
+    addonName?: string,
+    index = 0
+  ): AddedIngredientRow | null => {
+    const ingredientId = getValue(source, ["inventoryItemId", "ingredientId", "itemId", "id"]);
+    if (!ingredientId) return null;
+
+    const quantity = getNumber(source, ["quantity"]);
+    const unit = getValue(source, ["unit"]);
+    const ingredientName =
+      getValue(source.inventoryItem as Record<string, unknown>, ["name"]) ||
+      getValue(source, ["ingredientName", "name"]) ||
+      ingredientId;
+
+    return {
+      rowKey: `${targetType}-${addonId ?? "item"}-${ingredientId}-${index}`,
+      targetType,
+      addonId,
+      addonName,
+      ingredientId,
+      ingredientName,
+      quantity,
+      unit,
+    };
+  };
+
+  const itemIngredientsRaw = Array.isArray(row.ingredients) ? (row.ingredients as Record<string, unknown>[]) : [];
+  const itemIngredients = itemIngredientsRaw
+    .map((source, index) => mapIngredient(source, "item", undefined, undefined, index))
+    .filter((value): value is AddedIngredientRow => value !== null);
+
+  const addonIngredients = (Array.isArray(row.addons) ? (row.addons as Record<string, unknown>[]) : []).flatMap((addon, addonIndex) => {
+    const addonId = getValue(addon, ["addonId", "id"]);
+    const addonName =
+      getValue(addon, ["addon", "name", "addonName"]) || addonRows.find((entry) => entry.id === addonId)?.name || addonId;
+    const ingredients = Array.isArray(addon.ingredients) ? (addon.ingredients as Record<string, unknown>[]) : [];
+    return ingredients
+      .map((source, index) => mapIngredient(source, "addon", addonId, addonName, addonIndex * 100 + index))
+      .filter((value): value is AddedIngredientRow => value !== null);
+  });
+
+  return [...itemIngredients, ...addonIngredients];
+};
+
 export default function MenuItemIngredientsClient({ itemId }: Props) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
@@ -110,6 +161,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
   const [item, setItem] = useState<MenuItemInfo | null>(null);
   const [addons, setAddons] = useState<{ id: string; name: string }[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [existingIngredients, setExistingIngredients] = useState<AddedIngredientRow[]>([]);
 
   const [menuIngredientDraft, setMenuIngredientDraft] = useState<IngredientDraftState>(emptyIngredientDraft);
   const [selectedAddonId, setSelectedAddonId] = useState("");
@@ -164,8 +216,13 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
           })
           .filter((a): a is { id: string; name: string } => a !== null);
 
+        const foundRaw = (itemList as unknown[])
+          .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+          .find((row) => getValue(row, ["id", "menuItemId", "itemId"]) === itemId);
+
         setItem(found);
         setAddons(addonRows);
+        setExistingIngredients(foundRaw ? resolveExistingIngredients(foundRaw, addonRows) : []);
         setInventoryItems(invList);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to load ingredient page.");
@@ -319,6 +376,11 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
 
   const menuAddedIngredients = addedIngredients.filter((row) => row.targetType === "item");
   const addonRows = addedIngredients.filter(
+    (row): row is AddedIngredientRow & { addonId: string } => row.targetType === "addon" && Boolean(row.addonId)
+  );
+
+  const existingMenuIngredients = existingIngredients.filter((row) => row.targetType === "item");
+  const existingAddonIngredients = existingIngredients.filter(
     (row): row is AddedIngredientRow & { addonId: string } => row.targetType === "addon" && Boolean(row.addonId)
   );
 
@@ -559,6 +621,78 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
           </div>
 
           <div className="border-t border-gray-200 dark:border-gray-800" />
+
+          <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
+            <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Existing Ingredients</h4>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead>
+                  <tr className="text-gray-500 dark:text-gray-400">
+                    <th className="pb-2 pr-3 font-medium">Item Name</th>
+                    <th className="pb-2 pr-3 font-medium">Quantity</th>
+                    <th className="pb-2 pr-3 font-medium">Unit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {existingMenuIngredients.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-3 text-gray-500">No existing ingredients found</td>
+                    </tr>
+                  ) : (
+                    existingMenuIngredients.map((row) => (
+                      <tr key={row.rowKey}>
+                        <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
+                        <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
+                        <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
+            <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Existing Addon Ingredients</h4>
+            {addons.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">No add-ons found for this menu item.</p>
+            ) : existingAddonIngredients.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">No existing addon ingredients found.</p>
+            ) : (
+              <div className="space-y-3">
+                {addons.map((addon) => {
+                  const rows = existingAddonIngredients.filter((row) => row.addonId === addon.id);
+                  if (rows.length === 0) return null;
+
+                  return (
+                    <div key={addon.id} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                      <h5 className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">{addon.name}</h5>
+                      <div className="overflow-x-auto">
+                        <table className="min-w-full text-left text-sm">
+                          <thead>
+                            <tr className="text-gray-500 dark:text-gray-400">
+                              <th className="pb-2 pr-3 font-medium">Ingredient Name</th>
+                              <th className="pb-2 pr-3 font-medium">Quantity</th>
+                              <th className="pb-2 pr-3 font-medium">Unit</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                            {rows.map((row) => (
+                              <tr key={row.rowKey}>
+                                <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
+                                <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
+                                <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Added Ingredients</h4>

@@ -4,9 +4,9 @@ import {
     ORDER_TYPE_TO_API,
     PAYMENT_METHOD_TO_API,
     SERVICE_CHARGE_PERCENT,
-    type SplitPaymentLine,
     type PaymentMethod,
     type POSState,
+    type SplitPaymentLine,
 } from "../state/pos.types";
 
 type BuildPayloadArgs = {
@@ -30,30 +30,28 @@ export const buildSalePayload = ({
 }: BuildPayloadArgs) => {
   const toMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const effectiveMethod: PaymentMethod = method ?? payments?.[0]?.method ?? "CASH";
-  const posMethods: PaymentMethod[] =
-    payments && payments.length > 0 ? payments.map((p) => p.method) : [effectiveMethod];
-  const hasCreditTender = posMethods.some((m) => m === "CREDIT");
-  const hasNonCreditTender = posMethods.some((m) => m !== "CREDIT");
   const normalizedPayments =
-    payments && payments.length > 0
-      ? payments.map((payment) => ({
-          method: PAYMENT_METHOD_TO_API[payment.method],
-          amount: intent === "DRAFT" ? 0 : toMoney(Math.max(payment.amount, 0)),
-        }))
+    payments !== undefined
+      ? payments
+          .filter((payment) => payment.method !== "CREDIT")
+          .map((payment) => ({
+            method: PAYMENT_METHOD_TO_API[payment.method],
+            amount: intent === "DRAFT" ? 0 : toMoney(Math.max(payment.amount, 0)),
+          }))
+          .filter((payment) => payment.amount > 0)
       : [
           {
             method: PAYMENT_METHOD_TO_API[effectiveMethod],
             amount: intent === "DRAFT" || effectiveMethod === "CREDIT" ? 0 : toMoney(derived.total),
           },
         ];
+  const collectedAmount = normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0);
   const paymentStatus =
     intent === "DRAFT"
       ? "PENDING"
-      : hasCreditTender && hasNonCreditTender
-        ? "PARTIAL"
-        : hasCreditTender && !hasNonCreditTender
-          ? "CREDIT"
-          : "PAID";
+      : derived.total > 0 && collectedAmount + 0.01 < derived.total
+        ? "CREDIT"
+        : "PAID";
   const normalizedDiscountAmount = toMoney(Math.max(derived.discountAmount, 0));
 
   const lineItems = state.orderItems.map((item) => {

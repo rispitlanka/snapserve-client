@@ -1041,17 +1041,17 @@ export const usePOSController = () => {
       const session = getAuthSession();
       if (!session?.accessToken) return toast.error("Session expired. Please sign in again.");
       const normalizedPayments = payments
+        .filter((payment) => payment.method !== "CREDIT")
         .map((payment) => ({
           method: payment.method,
           amount: Number.isFinite(payment.amount) ? Math.max(payment.amount, 0) : 0,
         }))
         .filter((payment) => payment.amount > 0);
-      if (normalizedPayments.length === 0) return toast.error("Add at least one valid payment amount.");
       const totalPaid = normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0);
-      if (Math.abs(totalPaid - derived.total) > 0.01) {
-        return toast.error(`Total paid must equal LKR ${derived.total.toFixed(2)}.`);
+      if (totalPaid - derived.total > 0.01) {
+        return toast.error(`Total paid cannot exceed LKR ${derived.total.toFixed(2)}.`);
       }
-      const hasCreditPayment = normalizedPayments.some((payment) => payment.method === "CREDIT");
+      const hasOutstandingBalance = derived.total - totalPaid > 0.01;
 
       let customerForSale = state.selectedCustomer;
       if (state.orderType === "DELIVERY") {
@@ -1064,13 +1064,13 @@ export const usePOSController = () => {
         }
         if (!address) return toast.error("Delivery address is required for delivery orders.");
       }
-      if (hasCreditPayment && !customerForSale && !state.deliveryCustomerName.trim()) {
+      if (hasOutstandingBalance && !customerForSale && !state.deliveryCustomerName.trim()) {
         dispatch({ type: "PATCH", payload: { isCustomerModalOpen: true } });
         return toast.error("Select a customer for credit payment.");
       }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
 
-      if (hasCreditPayment && !customerForSale) {
+      if (hasOutstandingBalance && !customerForSale) {
         const customerName = state.deliveryCustomerName.trim();
         const customerMobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
         const matchedCustomer =
@@ -1142,6 +1142,7 @@ export const usePOSController = () => {
           });
         }
         const saleState = customerForSale ? { ...state, selectedCustomer: customerForSale } : state;
+        const isCreditSale = derived.total - totalPaid > 0.01;
         const payload = buildSalePayload({
           payments: normalizedPayments,
           method: normalizedPayments[0]?.method as PaymentMethod | undefined,
@@ -1190,7 +1191,7 @@ export const usePOSController = () => {
 
         if (resolvedOrderId) {
           try {
-            await closeOrderBill(orderAccessToken, resolvedOrderId, false);
+            await closeOrderBill(orderAccessToken, resolvedOrderId, isCreditSale);
           } catch (closeError) {
             if (!isOrderAlreadyClosedError(closeError)) {
               throw closeError;

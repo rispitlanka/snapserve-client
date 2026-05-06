@@ -18,14 +18,31 @@ export const generateReceiptHtml = (
   const fontSize = settings.fontSize === "small" ? "12px" : settings.fontSize === "medium" ? "14px" : "16px";
 
   const rows = data.items
-    .map(
-      (item) => `
+    .flatMap((item) => {
+      const itemRows = [
+        `
       <tr>
         <td>${escapeHtml(item.name)} x${item.quantity}</td>
         <td class="right">${currency} ${item.totalPrice.toFixed(2)}</td>
       </tr>
+    `,
+      ];
+
+      if ((item.addons?.length ?? 0) > 0) {
+        itemRows.push(
+          ...item.addons!.map(
+            (addon) => `
+      <tr>
+        <td class="muted">&nbsp;&nbsp;+ ${escapeHtml(addon.name)} x${addon.quantity}</td>
+        <td class="right muted">${currency} ${addon.totalPrice.toFixed(2)}</td>
+      </tr>
     `
-    )
+          )
+        );
+      }
+
+      return itemRows;
+    })
     .join("");
 
   const maybe = (enabled: boolean, html: string) => (enabled ? html : "");

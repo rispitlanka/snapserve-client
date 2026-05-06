@@ -188,20 +188,6 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
 
       if (!looksLikeCredit) continue;
 
-      const directAmount = toNumber(
-        row.settledAmount ??
-          row.settled_amount ??
-          row.paidAmount ??
-          row.paid_amount ??
-          row.paidTotal ??
-          row.paid_total ??
-          row.totalSettled ??
-          row.total_settled
-      );
-      if (directAmount > 0) {
-        rows.push(row);
-      }
-
       const nestedEntries = getList(row, [
         "settlements",
         "settlementHistory",
@@ -214,28 +200,44 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
         "transactions",
       ]);
 
-      for (const entry of nestedEntries) {
-        const amount = toNumber(
-          entry.settledAmount ??
-            entry.settled_amount ??
-            entry.paidAmount ??
-            entry.paid_amount ??
-            entry.amount ??
-            entry.paymentAmount ??
-            entry.payment_amount
+      if (nestedEntries.length > 0) {
+        for (const entry of nestedEntries) {
+          const amount = toNumber(
+            entry.settledAmount ??
+              entry.settled_amount ??
+              entry.paidAmount ??
+              entry.paid_amount ??
+              entry.amount ??
+              entry.paymentAmount ??
+              entry.payment_amount
+          );
+          if (amount <= 0) continue;
+          rows.push({
+            ...row,
+            ...entry,
+            settledAmount: amount,
+            settledAt:
+              entry.settledAt ??
+              entry.settled_at ??
+              entry.paymentDate ??
+              getValue(entry, ["createdAt", "updatedAt"], "") ??
+              getValue(row, settlementDateKeys, ""),
+          });
+        }
+      } else {
+        const directAmount = toNumber(
+          row.settledAmount ??
+            row.settled_amount ??
+            row.paidAmount ??
+            row.paid_amount ??
+            row.paidTotal ??
+            row.paid_total ??
+            row.totalSettled ??
+            row.total_settled
         );
-        if (amount <= 0) continue;
-        rows.push({
-          ...row,
-          ...entry,
-          settledAmount: amount,
-          settledAt:
-            entry.settledAt ??
-            entry.settled_at ??
-            entry.paymentDate ??
-            getValue(entry, ["createdAt", "updatedAt"], "") ??
-            getValue(row, settlementDateKeys, ""),
-        });
+        if (directAmount > 0) {
+          rows.push(row);
+        }
       }
     }
 
@@ -262,26 +264,6 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
       return tb - ta;
     });
   }, [creditRows, salesRows]);
-
-  const totalSettlementAmount = useMemo(
-    () =>
-      settledRows.reduce(
-        (sum, credit) =>
-          sum +
-          toNumber(
-            credit.settledAmount ??
-              credit.settled_amount ??
-              credit.paidAmount ??
-              credit.paid_amount ??
-              credit.paidTotal ??
-              credit.paid_total ??
-              credit.totalSettled ??
-              credit.total_settled
-          ),
-        0
-      ),
-    [settledRows]
-  );
 
   const totalCreditSettledAmount = useMemo(
     () =>
@@ -462,16 +444,10 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
       <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
         <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Credit Settlements</h2>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
             <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Outstanding Balance</p>
             <p className="mt-2 text-lg font-semibold text-gray-800 dark:text-gray-100">{formatMoney(totalOutstanding)}</p>
-          </div>
-          <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
-            <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Total Settlements Made</p>
-            <p className="mt-2 text-lg font-semibold text-success-700 dark:text-success-400">
-              {formatMoney(totalSettlementAmount)}
-            </p>
           </div>
           <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
             <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Credit Amount Settled</p>

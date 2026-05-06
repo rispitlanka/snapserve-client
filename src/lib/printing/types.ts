@@ -87,6 +87,15 @@ export interface ReceiptItem {
   quantity: number;
   unitPrice: number;
   totalPrice: number;
+  addons?: ReceiptItemAddon[];
+}
+
+export interface ReceiptItemAddon {
+  id: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
 }
 
 export interface ReceiptPreviewData {
