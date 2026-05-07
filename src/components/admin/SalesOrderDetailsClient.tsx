@@ -783,6 +783,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   const isRefundedBill = useMemo(() => isRefundedOrder(orderRow), [orderRow]);
   const isVoidedBill = useMemo(() => isVoidedOrder(orderRow), [orderRow]);
   const isWasteBill = useMemo(() => isWasteOrder(orderRow), [orderRow]);
+  const canShowCloseBillButton = getAuthSession()?.user.role !== "cashier";
   const returnedAmount = useMemo(() => {
     if (!isRefundedBill || !orderRow) return 0;
 
@@ -819,6 +820,11 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             {isRefundedBill ? (
               <span className="inline-flex items-center rounded-full border border-error-200 bg-error-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
                 Refunded
+              </span>
+            ) : null}
+            {isVoidedBill ? (
+              <span className="inline-flex items-center rounded-full border border-error-200 bg-error-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
+                VOIDED
               </span>
             ) : null}
           </div>
@@ -903,29 +909,31 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           >
             {isRefunding ? "Refunding..." : "Refund"}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isWasteBill || isRefundedBill}
-            onClick={() => {
-              if (isVoidedBill) {
-                toast.error("Voided bills cannot be closed.");
-                return;
-              }
-              if (isWasteBill) {
-                toast.error("Waste bills cannot be closed.");
-                return;
-              }
-              if (isRefundedBill) {
-                toast.error("Refunded bills cannot be closed.");
-                return;
-              }
-              handleCloseBill();
-            }}
-          >
-            {isClosing ? "Closing..." : "Close Bill"}
-          </Button>
+          {canShowCloseBillButton ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isWasteBill || isRefundedBill}
+              onClick={() => {
+                if (isVoidedBill) {
+                  toast.error("Voided bills cannot be closed.");
+                  return;
+                }
+                if (isWasteBill) {
+                  toast.error("Waste bills cannot be closed.");
+                  return;
+                }
+                if (isRefundedBill) {
+                  toast.error("Refunded bills cannot be closed.");
+                  return;
+                }
+                handleCloseBill();
+              }}
+            >
+              {isClosing ? "Closing..." : "Close Bill"}
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"

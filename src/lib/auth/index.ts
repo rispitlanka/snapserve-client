@@ -1,16 +1,12 @@
 export {
-    changePassword,
-    createRegister,
+    changePassword, closeAccount, createRegister,
     createRestaurant,
     createRestaurantAdmin,
     createStaff,
     createSupplier,
     createTable,
     deleteRestaurantAdmin,
-    deleteStaff,
-    getLoyaltySettings,
-    getRestaurantDetails,
-    listRegisters,
+    deleteStaff, getCurrentAccount, getLoyaltySettings, getRestaurantDetails, listRegisters,
     listRestaurantAdmins,
     listRestaurants,
     listStaff,
@@ -20,15 +16,13 @@ export {
     logout,
     parseAuthSession,
     refreshSession,
+    resolveSessionAfterRegisterSelection,
     selectRegister,
     updateLoyaltySettings,
     updateMyRestaurantProfile,
-    updateRegister,
-    updateRestaurantDetails,
-    updateRestaurant,
-    updateRestaurantAdmin,
-    updateStaff,
-    updateTable,
+    updateRegister, updateRestaurant,
+    updateRestaurantAdmin, updateRestaurantDetails, updateStaff,
+    updateTable
 } from "./api";
 export { AUTH_API_BASE_URL, AUTH_STORAGE_KEY, ROLE_DASHBOARD_ROUTE } from "./constants";
 export { clearAuthSession, getAuthSession, saveAuthSession } from "./session";
@@ -59,6 +53,6 @@ export type {
     UpdateRestaurantPayload,
     UpdateStaffPayload,
     UpdateTablePayload,
-    UserRole,
+    UserRole
 } from "./types";
 

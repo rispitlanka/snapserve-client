@@ -1,27 +1,27 @@
 import { AUTH_API_BASE_URL } from "./constants";
 import type {
-    ApiActionResult,
-    AuthSession,
-    ChangePasswordPayload,
-    ChangePasswordResult,
-    CreateRegisterPayload,
-    CreateRestaurantAdminPayload,
-    CreateStaffPayload,
-    CreateSupplierPayload,
-    CreateTablePayload,
-    LoyaltySettings,
-    Register,
-    RestaurantDetails,
-    RestaurantTable,
-    Staff,
-    Supplier,
-    UpdateLoyaltySettingsPayload,
-    UpdateRegisterPayload,
-    UpdateRestaurantAdminPayload,
-    UpdateRestaurantPayload,
-    UpdateStaffPayload,
-    UpdateTablePayload,
-    UserRole,
+  ApiActionResult,
+  AuthSession,
+  ChangePasswordPayload,
+  ChangePasswordResult,
+  CreateRegisterPayload,
+  CreateRestaurantAdminPayload,
+  CreateStaffPayload,
+  CreateSupplierPayload,
+  CreateTablePayload,
+  LoyaltySettings,
+  Register,
+  RestaurantDetails,
+  RestaurantTable,
+  Staff,
+  Supplier,
+  UpdateLoyaltySettingsPayload,
+  UpdateRegisterPayload,
+  UpdateRestaurantAdminPayload,
+  UpdateRestaurantPayload,
+  UpdateStaffPayload,
+  UpdateTablePayload,
+  UserRole,
 } from "./types";
 
 type NormalizedRole = UserRole | "waiter";
@@ -361,6 +361,69 @@ export const selectRegister = async (accessToken: string, register: string) => {
 
   if (!response.ok) {
     throw new Error(await parseApiError(response, "Register selection failed."));
+  }
+
+  return (await response.json()) as unknown;
+};
+
+export const resolveSessionAfterRegisterSelection = (
+  raw: unknown,
+  fallbackSession: AuthSession,
+  registerId: string,
+  registerName?: string
+): AuthSession => {
+  const root = (raw ?? {}) as Record<string, unknown>;
+  const dataObj = getObject(root, ["data"]);
+
+  const accessToken =
+    getString(root, ["accessToken", "access_token", "token"]) ||
+    getString(dataObj ?? {}, ["accessToken", "access_token", "token"]) ||
+    getNestedString(root, "tokens", ["accessToken", "access_token", "token"]);
+  const refreshToken =
+    getString(root, ["refreshToken", "refresh_token"]) ||
+    getString(dataObj ?? {}, ["refreshToken", "refresh_token"]) ||
+    getNestedString(root, "tokens", ["refreshToken", "refresh_token"]) ||
+    fallbackSession.refreshToken;
+
+  if (!accessToken) {
+    throw new Error("Register selection did not return an access token.");
+  }
+
+  return {
+    ...fallbackSession,
+    accessToken,
+    refreshToken,
+    registerId,
+    requiresRegisterSelection: false,
+    user: {
+      ...fallbackSession.user,
+      registerId,
+      register: registerName || fallbackSession.user.register || registerId,
+    },
+  };
+};
+
+export const getCurrentAccount = async (accessToken: string) => {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/registers/current-account`, {
+    method: "GET",
+    headers: getAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to load current account."));
+  }
+
+  return (await response.json()) as unknown;
+};
+
+export const closeAccount = async (accessToken: string) => {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/registers/close-account`, {
+    method: "POST",
+    headers: getAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to close current account."));
   }
 
   return (await response.json()) as unknown;

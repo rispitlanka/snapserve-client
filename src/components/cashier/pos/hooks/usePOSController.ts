@@ -1,5 +1,5 @@
 import { useSidebar } from "@/context/SidebarContext";
-import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
+import { getAuthSession, resolveSessionAfterRegisterSelection, saveAuthSession, selectRegister } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
 import { generateKOTPreviewHtml, generateReceiptHtml } from "@/lib/printing/receipt-generator";
 import { readPersistedPrintSettings } from "@/lib/printing/storage";
@@ -614,21 +614,14 @@ export const usePOSController = () => {
         const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
         let kotAccessToken = session.accessToken;
         try {
-          const parsed = parseAuthSession(selectRegisterResponse);
-          kotAccessToken = parsed.accessToken;
-          saveAuthSession({
-            ...parsed,
-            registerId: derived.resolvedRegisterId,
-            requiresRegisterSelection: false,
-            user: {
-              ...parsed.user,
-              registerId: derived.resolvedRegisterId,
-              register:
-                state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
-                parsed.user.register?.trim() ||
-                derived.resolvedRegisterId,
-            },
-          });
+          const updatedSession = resolveSessionAfterRegisterSelection(
+            selectRegisterResponse,
+            session,
+            derived.resolvedRegisterId,
+            state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim()
+          );
+          kotAccessToken = updatedSession.accessToken;
+          saveAuthSession(updatedSession);
         } catch {
           saveAuthSession({
             ...session,
@@ -1143,21 +1136,14 @@ export const usePOSController = () => {
         const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
         let orderAccessToken = session.accessToken;
         try {
-          const parsed = parseAuthSession(selectRegisterResponse);
-          orderAccessToken = parsed.accessToken;
-          saveAuthSession({
-            ...parsed,
-            registerId: derived.resolvedRegisterId,
-            requiresRegisterSelection: false,
-            user: {
-              ...parsed.user,
-              registerId: derived.resolvedRegisterId,
-              register:
-                state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
-                parsed.user.register?.trim() ||
-                derived.resolvedRegisterId,
-            },
-          });
+          const updatedSession = resolveSessionAfterRegisterSelection(
+            selectRegisterResponse,
+            session,
+            derived.resolvedRegisterId,
+            state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim()
+          );
+          orderAccessToken = updatedSession.accessToken;
+          saveAuthSession(updatedSession);
         } catch {
           saveAuthSession({
             ...session,

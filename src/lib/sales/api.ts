@@ -370,6 +370,14 @@ export const fetchTodayPaymentSummary = async (
   return null;
 };
 
+/** Current cashier account orders listing: GET `/registers/current-account/orders`. */
+export const fetchCurrentAccountOrders = async (
+  accessToken: string
+): Promise<Array<Record<string, unknown>>> => {
+  const raw = await getJson(accessToken, "/registers/current-account/orders");
+  return getListFromPayload(raw);
+};
+
 const toNumericValue = (value: unknown): number => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && value.trim()) {
