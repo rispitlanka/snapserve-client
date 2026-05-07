@@ -5,10 +5,10 @@ import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import {
-    getAuthSession,
-    getLoyaltySettings,
-    ROLE_DASHBOARD_ROUTE,
-    updateLoyaltySettings,
+  getAuthSession,
+  getLoyaltySettings,
+  ROLE_DASHBOARD_ROUTE,
+  updateLoyaltySettings,
 } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -78,9 +78,9 @@ export default function SystemControlsClient() {
     setSaving(true);
     try {
       const updated = await updateLoyaltySettings(session.accessToken, {
-        enabled,
-        margin: marginNum,
-        percentage: percentageNum,
+        loyaltyEnabled: enabled,
+        loyaltyMargin: marginNum,
+        loyaltyPercentage: percentageNum,
       });
       setEnabled(updated.enabled);
       setMargin(String(updated.margin));
@@ -104,56 +104,59 @@ export default function SystemControlsClient() {
     <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">System Controls</h1>
 
-      <form className="mt-6 space-y-5" onSubmit={onSave}>
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-700">
-          <span className="text-sm font-medium text-gray-800 dark:text-white/90">Enable Loyalty</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={enabled}
-            onClick={() => setEnabled((prev) => !prev)}
-            className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-150 focus:outline-hidden focus:ring-2 focus:ring-brand-500/40 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
-              enabled ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition duration-150 ${
-                enabled ? "translate-x-5" : "translate-x-0.5"
-              }`}
+      <form className="mt-6 space-y-5" onSubmit={onSave} noValidate>
+        <div className="grid grid-cols-1 items-end gap-5 md:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <Label>Enable Loyalty</Label>
+            <div className="flex h-[42px] items-center justify-between rounded-lg border border-gray-200 px-3 dark:border-gray-700">
+              <span className="text-sm font-medium text-gray-800 dark:text-white/90">Status</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                onClick={() => setEnabled((prev) => !prev)}
+                className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-150 focus:outline-hidden focus:ring-2 focus:ring-brand-500/40 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
+                  enabled ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition duration-150 ${
+                    enabled ? "translate-x-5" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Loyalty Margin</Label>
+            <Input
+              type="text"
+              inputMode="decimal"
+              value={margin}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (next === "" || DECIMAL_INPUT_RE.test(next)) setMargin(next);
+              }}
+              placeholder="0.00"
+              disabled={loading || saving}
             />
-          </button>
-        </div>
+          </div>
 
-        <div>
-          <Label>Loyalty Margin</Label>
-          <Input
-            type="text"
-            inputMode="decimal"
-            pattern="^\\d*\\.?\\d{0,2}$"
-            value={margin}
-            onChange={(e) => {
-              const next = e.target.value;
-              if (next === "" || DECIMAL_INPUT_RE.test(next)) setMargin(next);
-            }}
-            placeholder="0.00"
-            disabled={loading || saving}
-          />
-        </div>
-
-        <div>
-          <Label>Loyalty Percentage</Label>
-          <Input
-            type="text"
-            inputMode="decimal"
-            pattern="^\\d*\\.?\\d{0,2}$"
-            value={percentage}
-            onChange={(e) => {
-              const next = e.target.value;
-              if (next === "" || DECIMAL_INPUT_RE.test(next)) setPercentage(next);
-            }}
-            placeholder="0.00"
-            disabled={loading || saving}
-          />
+          <div className="flex flex-col gap-1.5">
+            <Label>Loyalty Percentage</Label>
+            <Input
+              type="text"
+              inputMode="decimal"
+              value={percentage}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (next === "" || DECIMAL_INPUT_RE.test(next)) setPercentage(next);
+              }}
+              placeholder="0.00"
+              disabled={loading || saving}
+            />
+          </div>
         </div>
 
         <div className="flex justify-end">

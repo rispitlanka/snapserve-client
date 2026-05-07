@@ -8,11 +8,11 @@ import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/a
 import { listCustomers } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { getPrintTemplate } from "@/lib/printing/api";
-import { DEFAULT_PRINT_SETTINGS } from "@/lib/printing/defaults";
 import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
+import { readPersistedPrintSettings } from "@/lib/printing/storage";
 import type { OrderType } from "@/lib/printing/types";
-import { closeOrderBill, fetchOrderById } from "@/lib/sales/api";
-import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel } from "@/lib/sales/format";
+import { closeOrderBill, fetchOrderByInvoiceId } from "@/lib/sales/api";
+import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel, getSalePaymentStatusUpper } from "@/lib/sales/format";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -61,53 +61,6 @@ const toNumber = (value: unknown): number => {
 
 const formatMoney = (value: unknown) =>
   toNumber(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-const getList = (raw: unknown): Array<Record<string, unknown>> => {
-  if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
-  if (!raw || typeof raw !== "object") return [];
-  const body = raw as Record<string, unknown>;
-  const candidates = [body.data, body.items, body.results, body.orders, body.sales];
-  for (const candidate of candidates) {
-    if (Array.isArray(candidate)) return candidate as Array<Record<string, unknown>>;
-  }
-  return [];
-};
-
-const getObject = (raw: unknown): Record<string, unknown> | null => {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const body = raw as Record<string, unknown>;
-  const nested = body.data;
-  if (nested && typeof nested === "object" && !Array.isArray(nested)) {
-    return nested as Record<string, unknown>;
-  }
-  if (Array.isArray(nested)) {
-    const first = nested[0];
-    if (first && typeof first === "object" && !Array.isArray(first)) {
-      return first as Record<string, unknown>;
-    }
-  }
-  return body;
-};
-
-const fetchFirstWorkingJson = async (token: string, paths: string[]): Promise<unknown | null> => {
-  for (const path of paths) {
-    try {
-      const response = await fetch(`${AUTH_API_BASE_URL}${path}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        credentials: "omit",
-      });
-      if (!response.ok) continue;
-      return (await response.json()) as unknown;
-    } catch {
-      // Try next endpoint.
-    }
-  }
-  return null;
-};
 
 const resolveItems = (order: Record<string, unknown>): Array<Record<string, unknown>> => {
   const nestedOrder = order.order;
@@ -444,42 +397,15 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
         }
       };
 
-      const singleFromApi = await fetchOrderById(session.accessToken, decodedId);
-      if (singleFromApi) {
-        setOrderRow(await enrichWithCustomerFallback(singleFromApi));
-        return;
-      }
-
-      const direct = await fetchFirstWorkingJson(session.accessToken, [
-        `/sales/orders/${encodeURIComponent(decodedId)}`,
-        `/reports/sales/${encodeURIComponent(decodedId)}`,
-      ]);
-      const directObj = getObject(direct);
-      if (directObj) {
-        setOrderRow(await enrichWithCustomerFallback(directObj));
-        return;
-      }
-
-      const payload = await fetchFirstWorkingJson(session.accessToken, [
-        "/sales/orders",
-        "/orders",
-        "/orders?limit=500",
-        "/reports/orders",
-        "/reports/sales",
-      ]);
-      const list = getList(payload);
-      const found =
-        list.find((row) =>
-          [getField(row, ["invoiceId"], ""), getField(row, ["saleOrderId"], ""), getField(row, ["id"], "")]
-            .filter(Boolean)
-            .includes(decodedId)
-        ) ?? null;
-      if (!found) {
+      // Load the order using invoiceId, which internally finds it by matching invoiceId and fetches full details
+      const order = await fetchOrderByInvoiceId(session.accessToken, decodedId);
+      if (!order) {
         setError("Sales order not found.");
         setOrderRow(null);
         return;
       }
-      setOrderRow(await enrichWithCustomerFallback(found));
+
+      setOrderRow(await enrichWithCustomerFallback(order));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Failed to load sales order details.");
     } finally {
@@ -551,6 +477,22 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     }
   }, [callOrderPatch, getOrderId, loadOrder, orderRow]);
 
+  const isPaidBill = useMemo(() => {
+    if (!orderRow) return false;
+
+    const paymentStatus = getSalePaymentStatusUpper(orderRow);
+    if (
+      paymentStatus.includes("PAID") ||
+      paymentStatus.includes("SETTLED") ||
+      paymentStatus.includes("COMPLETE") ||
+      paymentStatus.includes("SUCCESS")
+    ) {
+      return true;
+    }
+
+    return formatPaymentStatusLabel(orderRow) === "Payment Complete";
+  }, [orderRow]);
+
   const handleWaste = useCallback(async () => {
     const orderId = getOrderId();
     if (!orderId) {
@@ -563,6 +505,10 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     }
     if (isRefundedOrder(orderRow)) {
       toast.error("Refunded bills cannot be marked as waste.");
+      return;
+    }
+    if (isPaidBill) {
+      toast.error("Paid orders cannot be marked as waste. Void/refund it first.");
       return;
     }
     if (!wasteReasonInput.trim()) {
@@ -581,7 +527,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     } finally {
       setIsWasting(false);
     }
-  }, [callOrderPatch, getOrderId, loadOrder, wasteReasonInput, orderRow]);
+  }, [callOrderPatch, getOrderId, isPaidBill, loadOrder, wasteReasonInput, orderRow]);
 
   const itemRows = useMemo(() => (orderRow ? resolveItems(orderRow) : []), [orderRow]);
 
@@ -797,7 +743,8 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
         tax: fallbackTax,
         total: fallbackTotal,
       };
-      const html = generateReceiptHtml(DEFAULT_PRINT_SETTINGS.receipt, receiptData);
+      const printSettings = readPersistedPrintSettings();
+      const html = generateReceiptHtml(printSettings.receipt, receiptData);
       openPrintWindow(html);
     } finally {
       setIsPrinting(false);
@@ -836,7 +783,17 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   const isRefundedBill = useMemo(() => isRefundedOrder(orderRow), [orderRow]);
   const isVoidedBill = useMemo(() => isVoidedOrder(orderRow), [orderRow]);
   const isWasteBill = useMemo(() => isWasteOrder(orderRow), [orderRow]);
+  const returnedAmount = useMemo(() => {
+    if (!isRefundedBill || !orderRow) return 0;
 
+    const topLevelReturnedAmount = toNumber(orderRow.returnedAmount ?? orderRow.returned_amount);
+    if (topLevelReturnedAmount > 0) return topLevelReturnedAmount;
+
+    return resolveItems(orderRow).reduce(
+      (sum, line) => sum + toNumber(line.returnedAmount ?? line.returned_amount ?? line.returnQty ?? line.return_qty),
+      0
+    );
+  }, [isRefundedBill, orderRow]);
   useEffect(() => {
     if (typeof window === "undefined" || !orderRow) return;
     const routeSegment = decodeURIComponent(invoiceId).trim();
@@ -857,7 +814,14 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Invoice Details</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Invoice Details</h1>
+            {isRefundedBill ? (
+              <span className="inline-flex items-center rounded-full border border-error-200 bg-error-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
+                Refunded
+              </span>
+            ) : null}
+          </div>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             Invoice:{" "}
             {orderRow ? resolveInvoiceLabel(orderRow) || decodeURIComponent(invoiceId) : decodeURIComponent(invoiceId)}
@@ -887,11 +851,12 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           >
             {isVoiding ? "Voiding..." : "Void"}
           </Button>
+          {/*
           <Button
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isRefundedBill || isWasteBill}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isRefundedBill || isWasteBill || isPaidBill}
             onClick={() => {
               if (isVoidedBill) {
                 toast.error("Voided bills cannot be marked as waste.");
@@ -899,6 +864,10 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
               }
               if (isRefundedBill) {
                 toast.error("Refunded bills cannot be marked as waste.");
+                return;
+              }
+              if (isPaidBill) {
+                toast.error("Paid orders cannot be marked as waste. Void/refund it first.");
                 return;
               }
               if (isWasteBill) {
@@ -910,6 +879,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           >
             {isWasting ? "Saving..." : "Waste"}
           </Button>
+          */}
           <Button
             type="button"
             size="sm"
@@ -998,6 +968,12 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
               {orderRow ? formatPaymentStatusLabel(orderRow) : "—"}
             </p>
           </div>
+          {isRefundedBill ? (
+            <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+              <p className="text-xs text-gray-500 dark:text-gray-400">Returned Amount</p>
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">LKR {formatMoney(returnedAmount)}</p>
+            </div>
+          ) : null}
           <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
             <p className="text-xs text-gray-500 dark:text-gray-400">Order Placed By</p>
             <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{resolvePersonName(orderRow, "placedBy")}</p>

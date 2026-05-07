@@ -5,15 +5,15 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { CheckCircleIcon, InfoIcon, ReceiptIcon, TableIcon } from "@/icons";
 import {
-  AuthSession,
-  clearAuthSession,
-  getAuthSession,
-  listRegisters,
-  logout,
-  Register,
-  ROLE_DASHBOARD_ROUTE,
-  saveAuthSession,
-  selectRegister,
+    AuthSession,
+    clearAuthSession,
+    getAuthSession,
+    listRegisters,
+    logout,
+    Register,
+    ROLE_DASHBOARD_ROUTE,
+    saveAuthSession,
+    selectRegister,
 } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -37,6 +37,25 @@ const UNCLOSED_ACCOUNT_HIGHLIGHT_STATS: CashSummaryCard[] = [
   { label: "Current Balance", value: "0.00" },
   { label: "Balance (on hand)", value: "0.00" },
 ];
+
+const getOccupiedCashierName = (register: Register): string | null => {
+  if (!register.occupiedBySession || typeof register.occupiedBySession !== "object") {
+    return null;
+  }
+  const session = register.occupiedBySession as Record<string, unknown>;
+  const cashier = session.cashier as Record<string, unknown> | null;
+  const name = cashier?.name;
+  return typeof name === "string" ? name : null;
+};
+
+const isOwnedByCurrentCashier = (register: Register, currentCashierId: string | null | undefined): boolean => {
+  if (!currentCashierId || !register.occupiedBySessionId || !register.occupiedBySession) {
+    return false;
+  }
+  const session = register.occupiedBySession as Record<string, unknown>;
+  const occupiedCashierId = session.cashierUserId;
+  return typeof occupiedCashierId === "string" && occupiedCashierId === currentCashierId;
+};
 
 export default function CashierDashboardClient() {
   const router = useRouter();
@@ -142,9 +161,11 @@ export default function CashierDashboardClient() {
 
   const needsRegisterSelection =
     authSession.requiresRegisterSelection || !authSession.user.register;
-  const availableRegisters = registers.filter(
-    (register) => register.isActive && !register.occupiedBySessionId
-  );
+  const availableRegisters = registers.filter((register) => {
+    if (!register.isActive) return false;
+    if (!register.occupiedBySessionId) return true;
+    return isOwnedByCurrentCashier(register, authSession.user.id);
+  });
 
   return (
     <>
@@ -234,8 +255,12 @@ export default function CashierDashboardClient() {
             {!isLoadingRegisters && registers.length > 0 ? (
               <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {registers.map((register) => {
-                  const isDisabled = !register.isActive || Boolean(register.occupiedBySessionId);
+                  const occupiedByCurrentCashier = isOwnedByCurrentCashier(register, authSession.user.id);
+                  const isDisabled =
+                    !register.isActive ||
+                    (Boolean(register.occupiedBySessionId) && !occupiedByCurrentCashier);
                   const isSelected = selectedRegister === register.id;
+                  const occupiedCashierName = getOccupiedCashierName(register);
                   return (
                     <button
                       key={register.id}
@@ -265,8 +290,10 @@ export default function CashierDashboardClient() {
                           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                             {!register.isActive
                               ? "Inactive terminal"
-                              : register.occupiedBySessionId
-                              ? "Currently occupied"
+                              : register.occupiedBySessionId && !occupiedByCurrentCashier
+                              ? `In use by ${occupiedCashierName || "someone"}`
+                              : register.occupiedBySessionId && occupiedByCurrentCashier
+                              ? "Continue your session"
                               : "Available"}
                           </p>
                         </div>
