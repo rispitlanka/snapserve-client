@@ -249,6 +249,18 @@ export const parseAuthSession = (raw: unknown): AuthSession => {
     getString(root, ["registerId", "register_id"]) ||
     getString(userObj, ["registerId", "register_id"]) ||
     getString(jwtPayload, ["registerId", "register_id"]);
+  const userId =
+    getString(userObj, [
+      "id",
+      "userId",
+      "user_id",
+      "staffId",
+      "staff_id",
+      "cashierId",
+      "cashier_id",
+    ]) ||
+    getString(root, ["id", "userId", "user_id", "staffId", "staff_id"]) ||
+    getString(jwtPayload, ["sub", "id", "userId", "user_id", "staffId", "staff_id"]);
   const name =
     getString(userObj, ["name", "username", "userName", "fullName"]) ||
     getString(root, ["name", "username", "userName", "fullName"]);
@@ -285,6 +297,7 @@ export const parseAuthSession = (raw: unknown): AuthSession => {
     requiresRegisterSelection,
     registerId: registerId || null,
     user: {
+      id: userId || null,
       restaurantId,
       name: resolvedName,
       role,
@@ -372,7 +385,7 @@ const mapRegister = (raw: unknown): Register | null => {
       getString(obj, ["occupiedBySessionId", "occupied_by_session_id"]) || null,
     createdAt: getString(obj, ["createdAt", "created_at"]),
     updatedAt: getString(obj, ["updatedAt", "updated_at"]),
-    occupiedBySession: obj.occupiedBySession ?? null,
+    occupiedBySession: getObject(obj, ["occupiedBySession", "occupied_by_session"]) ?? null,
   };
 };
 
@@ -780,7 +793,7 @@ export const updateLoyaltySettings = async (
   payload: UpdateLoyaltySettingsPayload
 ): Promise<LoyaltySettings> => {
   const response = await makeRequest(`${AUTH_API_BASE_URL}/restaurants/me/loyalty-settings`, {
-    method: "POST",
+    method: "PATCH",
     headers: getAuthHeaders(accessToken),
     body: JSON.stringify(payload),
   });

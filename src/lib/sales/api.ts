@@ -244,6 +244,7 @@ export const derivePaymentSummaryFromSalesRows = (
   let bankTransfer = 0;
   let creditSales = 0;
   let voidAmount = 0;
+  let totalRefunds = 0;
 
   for (const row of scoped) {
     if (isLikelyVoided(row)) {
@@ -269,6 +270,36 @@ export const derivePaymentSummaryFromSalesRows = (
       }
       if (lineSum > 0) paymentReceived += lineSum;
       continue;
+    }
+    // Aggregate returned/refund amounts when present on the row or its nested order/lines
+    const returnedCandidates = [
+      row.returnedAmount,
+      row.returned_amount,
+      row.returnAmount,
+      row.return_amount,
+      (resolveObject(row.order) ?? {})?.returnedAmount,
+      (resolveObject(row.order) ?? {})?.returned_amount,
+      (resolveObject(row.order) ?? {})?.returnAmount,
+      (resolveObject(row.order) ?? {})?.return_amount,
+    ];
+
+    for (const cand of returnedCandidates) {
+      const r = parseMoneyAmount(cand);
+      if (r > 0) {
+        totalRefunds += r;
+        break;
+      }
+    }
+
+    // Also check per-line returned amounts (if any lines include monetary returnedAmount)
+    const maybeLines = Array.isArray(row.lines) ? row.lines : (Array.isArray((resolveObject(row.order) ?? {}).lines) ? (resolveObject(row.order) ?? {}).lines : null);
+    if (Array.isArray(maybeLines)) {
+      for (const l of maybeLines) {
+        const lineObj = resolveObject(l);
+        if (!lineObj) continue;
+        const lr = parseMoneyAmount(lineObj.returnedAmount ?? lineObj.returned_amount ?? lineObj.returnAmount ?? lineObj.return_amount);
+        if (lr > 0) totalRefunds += lr;
+      }
     }
 
     const amt = rowNetAmount(row);
@@ -314,6 +345,7 @@ export const derivePaymentSummaryFromSalesRows = (
     bankTransfer,
     creditSales,
     voidAmount,
+    totalRefunds,
   };
 };
 
@@ -429,6 +461,48 @@ export const fetchOrderById = async (
     const row = extractSingleOrderFromResponse(raw);
     if (!row || Object.keys(row).length === 0) return null;
     return row;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Fetch order by invoiceId (e.g., "INV-000046").
+ * Loads all orders from GET /orders and finds the one with matching invoiceId.
+ * Returns the full order object with its actual database order.id for detail fetches.
+ * Returns null when no matching order is found.
+ */
+export const fetchOrderByInvoiceId = async (
+  accessToken: string,
+  invoiceId: string
+): Promise<Record<string, unknown> | null> => {
+  const normalizedInvoiceId = invoiceId.trim();
+  if (!normalizedInvoiceId) return null;
+
+  try {
+    const raw = await getJson(accessToken, "/orders?limit=500");
+    const rows = getListFromPayload(raw);
+    
+    // Search for order matching the invoiceId
+    const found = rows.find((row) => {
+      const rowInvoiceId = getTrimmedString(row, ["invoiceId", "invoice_id"]);
+      const rowId = getTrimmedString(row, ["id"]);
+      const rowSaleOrderId = getTrimmedString(row, ["saleOrderId", "sale_order_id"]);
+      
+      return (
+        rowInvoiceId === normalizedInvoiceId ||
+        rowId === normalizedInvoiceId ||
+        rowSaleOrderId === normalizedInvoiceId
+      );
+    });
+
+    if (!found) return null;
+
+    // Fetch the full details using the order's actual database id
+    const orderId = getTrimmedString(found, ["id"]);
+    if (!orderId) return found; // Return the partial object if we can't get the id
+
+    return await fetchOrderById(accessToken, orderId) ?? found;
   } catch {
     return null;
   }

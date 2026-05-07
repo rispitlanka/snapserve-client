@@ -1,9 +1,9 @@
 import { useSidebar } from "@/context/SidebarContext";
 import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
-import { DEFAULT_PRINT_SETTINGS } from "@/lib/printing/defaults";
 import { generateKOTPreviewHtml, generateReceiptHtml } from "@/lib/printing/receipt-generator";
-import { closeOrderBill, createSaleOrder, getOpenOrderByTable, printOrderKOT, updateSaleOrder } from "@/lib/sales/api";
+import { readPersistedPrintSettings } from "@/lib/printing/storage";
+import { closeOrderBill, createSaleOrder, getOpenOrderByTable, updateSaleOrder } from "@/lib/sales/api";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { addItemToOrder, createFreshDraft, updateOrderItemDetails, updateOrderQty } from "../domain/pos.actions";
@@ -646,13 +646,13 @@ export const usePOSController = () => {
         }
 
         let orderId = derived.activeOrder?.backendOrderId?.trim() || currentOrderIdRef.current.trim() || "";
-        let orderLineIds = state.orderItems.map((item) => item.lineId).filter(Boolean);
 
         if (!orderId && state.orderType === "DINEIN" && state.selectedTable) {
           orderId = await restoreOpenOrderForTable(kotAccessToken, state.selectedTable, { quiet: true });
         }
 
         const displayOrderId = orderId || `DRAFT-${Date.now()}`;
+        const printSettings = readPersistedPrintSettings();
 
         // Generate KOT preview HTML and store in state
         const kotPreviewData = {
@@ -666,8 +666,7 @@ export const usePOSController = () => {
           })),
           createdAt: new Date().toISOString(),
         };
-
-        const kotPreviewHtml = generateKOTPreviewHtml(kotPreviewData);
+        const kotPreviewHtml = generateKOTPreviewHtml(kotPreviewData, printSettings.general.defaultPaperSize);
 
         const popup = window.open("", "_blank");
         if (!popup) {
@@ -693,6 +692,8 @@ export const usePOSController = () => {
         return;
       }
 
+      const printSettings = readPersistedPrintSettings();
+
       const receiptData = {
         invoiceNumber: derived.activeOrder?.id || `DRAFT-${Date.now()}`,
         cashierName: getSessionUserId() || "Cashier",
@@ -715,7 +716,7 @@ export const usePOSController = () => {
         total: derived.total,
       };
 
-      const html = generateReceiptHtml(DEFAULT_PRINT_SETTINGS.receipt, receiptData);
+      const html = generateReceiptHtml(printSettings.receipt, receiptData);
       const popup = window.open("", "_blank");
       if (!popup) {
         toast.error("Enable pop-ups to print bills.");
@@ -1252,7 +1253,8 @@ export const usePOSController = () => {
           total: derived.total,
         };
 
-        const html = generateReceiptHtml(DEFAULT_PRINT_SETTINGS.receipt, receiptData);
+        const printSettings = readPersistedPrintSettings();
+        const html = generateReceiptHtml(printSettings.receipt, receiptData);
         if (printPopup) {
           printPopup.document.open();
           printPopup.document.write(html);

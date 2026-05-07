@@ -30,23 +30,32 @@ export const computePosBillBreakdown = (args: {
 export const computeOrderItemDiscountAmount = (item: {
   price: number;
   quantity: number;
+  addons?: { price: number }[];
   itemDiscountType?: "PERCENT" | "AMOUNT";
   itemDiscountPercent?: number;
   itemDiscountAmount?: number;
 }) => {
-  const lineGross = Math.max(item.price, 0) * Math.max(item.quantity, 0);
-  if (lineGross <= 0) return 0;
+  const safeQty = Math.max(item.quantity, 0);
+  const addonsTotal = (item.addons ?? []).reduce((sum, addon) => sum + Math.max(addon.price, 0), 0);
+  // Base price is the unit price minus addon costs; discount applies only to the base portion
+  const baseUnitPrice = Math.max(Math.max(item.price, 0) - addonsTotal, 0);
+  const baseLineGross = baseUnitPrice * safeQty;
+  if (baseLineGross <= 0 && item.itemDiscountType !== "AMOUNT") return 0;
   if (item.itemDiscountType === "AMOUNT") {
     const fixed = Number.isFinite(item.itemDiscountAmount) ? Math.max(item.itemDiscountAmount ?? 0, 0) : 0;
-    return Math.min(fixed, lineGross);
+    // AMOUNT discount is capped at the full line gross (base + addons) to prevent over-discounting
+    const fullLineGross = Math.max(item.price, 0) * safeQty;
+    return Math.min(fixed, fullLineGross);
   }
   const pct = Number.isFinite(item.itemDiscountPercent) ? Math.min(Math.max(item.itemDiscountPercent ?? 0, 0), 100) : 0;
-  return (lineGross * pct) / 100;
+  // PERCENT discount applies only on the base line gross (without addons)
+  return (baseLineGross * pct) / 100;
 };
 
 export const computeOrderItemNetTotal = (item: {
   price: number;
   quantity: number;
+  addons?: { price: number }[];
   itemDiscountType?: "PERCENT" | "AMOUNT";
   itemDiscountPercent?: number;
   itemDiscountAmount?: number;
