@@ -225,10 +225,10 @@ export default function OrderPanel(props: OrderPanelProps) {
           <span>{discountLabel}</span>
           <span>-LKR {discountAmount.toFixed(2)}</span>
         </div>
-        <div className="mb-1 flex justify-between">
+        {/* <div className="mb-1 flex justify-between">
           <span className="text-gray-500 dark:text-gray-400">VAT (5%)</span>
           <span>LKR {vatAmount.toFixed(2)}</span>
-        </div>
+        </div> */}
         <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
           <span>Total</span>
           <span className="text-brand-600 dark:text-brand-400">LKR {total.toFixed(2)}</span>

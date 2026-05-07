@@ -2,7 +2,7 @@ import { useSidebar } from "@/context/SidebarContext";
 import { getAuthSession, parseAuthSession, saveAuthSession, selectRegister } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
 import { DEFAULT_PRINT_SETTINGS } from "@/lib/printing/defaults";
-import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
+import { generateKOTPreviewHtml, generateReceiptHtml } from "@/lib/printing/receipt-generator";
 import { closeOrderBill, createSaleOrder, getOpenOrderByTable, printOrderKOT, updateSaleOrder } from "@/lib/sales/api";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -652,36 +652,37 @@ export const usePOSController = () => {
           orderId = await restoreOpenOrderForTable(kotAccessToken, state.selectedTable, { quiet: true });
         }
 
-        // Drafts are local-only; create a pending backend order first so KOT can print without payment.
-        if (!orderId) {
-          const payload = buildSalePayload({
-            method: "CREDIT",
-            state,
-            derived,
-            actorId: getSessionUserId(),
-            intent: "DRAFT",
-          });
-          const createdOrder = await createSaleOrder(kotAccessToken, payload);
-          const extracted = extractKotOrderRef(createdOrder);
-          orderId = extracted.orderId;
-          orderLineIds = extracted.orderLineIds;
-          if (orderId) {
-            currentOrderIdRef.current = orderId;
-            dispatch({
-              type: "SET_ACTIVE_ORDERS",
-              payload: state.activeOrders.map((o) =>
-                o.id === state.activeOrderId ? { ...o, backendOrderId: orderId } : o
-              ),
-            });
-          }
-        }
+        const displayOrderId = orderId || `DRAFT-${Date.now()}`;
 
-        if (!orderId) throw new Error("Unable to resolve order for KOT printing.");
-        if (orderLineIds.length === 0) throw new Error("Unable to resolve order lines for KOT printing.");
-        await printOrderKOT(kotAccessToken, orderId, orderLineIds);
-        toast.success("KOT sent to printer.");
+        // Generate KOT preview HTML and store in state
+        const kotPreviewData = {
+          orderId: displayOrderId,
+          orderType: state.orderType.toLowerCase(),
+          tableName: derived.selectedTableName || undefined,
+          items: state.orderItems.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            addons: item.addons?.map((addon) => ({ name: addon.name, quantity: item.quantity })),
+          })),
+          createdAt: new Date().toISOString(),
+        };
+
+        const kotPreviewHtml = generateKOTPreviewHtml(kotPreviewData);
+
+        const popup = window.open("", "_blank");
+        if (!popup) {
+          toast.error("Enable pop-ups to print KOT.");
+          return;
+        }
+        popup.document.write(kotPreviewHtml);
+        popup.document.close();
+        popup.focus();
+        popup.onafterprint = () => popup.close();
+        popup.print();
+
+        toast.success("KOT printed.");
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to print KOT.");
+        toast.error(error instanceof Error ? error.message : "Failed to prepare KOT for printing.");
       } finally {
         setIsPrintingKot(false);
       }
@@ -723,6 +724,7 @@ export const usePOSController = () => {
       popup.document.write(html);
       popup.document.close();
       popup.focus();
+      popup.onafterprint = () => popup.close();
       popup.print();
     },
     clearOrder: () => {
@@ -1070,6 +1072,34 @@ export const usePOSController = () => {
       }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
 
+      const printPopup = window.open("", "_blank");
+      if (!printPopup) {
+        toast.error("Enable pop-ups to auto-print bills.");
+      } else {
+        printPopup.document.write(`
+          <!DOCTYPE html>
+          <html>
+            <head>
+              <title>Preparing Bill...</title>
+              <style>
+                body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: system-ui, -apple-system, sans-serif; background: #f9fafb; color: #4b5563; }
+                .loader { border: 3px solid #f3f3f3; border-radius: 50%; border-top: 3px solid #3b82f6; width: 24px; height: 24px; -webkit-animation: spin 1s linear infinite; animation: spin 1s linear infinite; margin-right: 12px; }
+                @-webkit-keyframes spin { 0% { -webkit-transform: rotate(0deg); } 100% { -webkit-transform: rotate(360deg); } }
+                @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+                .container { display: flex; align-items: center; background: white; padding: 20px 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+              </style>
+            </head>
+            <body>
+              <div class="container">
+                <div class="loader"></div>
+                <h2>Saving Order & Preparing Bill...</h2>
+              </div>
+            </body>
+          </html>
+        `);
+        printPopup.document.close();
+      }
+
       if (hasOutstandingBalance && !customerForSale) {
         const customerName = state.deliveryCustomerName.trim();
         const customerMobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
@@ -1102,6 +1132,7 @@ export const usePOSController = () => {
             });
           }
         } catch (error) {
+          printPopup?.close();
           return toast.error(error instanceof Error ? error.message : "Failed to create customer.");
         }
       }
@@ -1199,6 +1230,38 @@ export const usePOSController = () => {
           }
         }
 
+        const receiptData = {
+          invoiceNumber: resolvedOrderId || derived.activeOrder?.id || `DRAFT-${Date.now()}`,
+          cashierName: getSessionUserId() || "Cashier",
+          orderType: state.orderType.toLowerCase() as "dine-in" | "takeaway" | "delivery" | "online",
+          tableName: derived.selectedTableName || undefined,
+          tokenNumber: undefined,
+          createdAt: new Date().toISOString(),
+          customerName:
+            state.selectedCustomer?.name || state.deliveryCustomerName.trim() || undefined,
+          items: state.orderItems.map((item) => ({
+            id: item.lineId,
+            name: item.name,
+            quantity: item.quantity,
+            unitPrice: item.price,
+            totalPrice: item.price * item.quantity,
+          })),
+          subtotal: derived.subtotal,
+          discount: derived.discountAmount,
+          tax: derived.vatAmount,
+          total: derived.total,
+        };
+
+        const html = generateReceiptHtml(DEFAULT_PRINT_SETTINGS.receipt, receiptData);
+        if (printPopup) {
+          printPopup.document.open();
+          printPopup.document.write(html);
+          printPopup.document.close();
+          printPopup.focus();
+          printPopup.onafterprint = () => printPopup.close();
+          printPopup.print();
+        }
+
         toast.success("Order placed successfully.");
         if (orderResponse && typeof orderResponse === "object") {
           const responseBody = orderResponse as Record<string, unknown>;
@@ -1247,6 +1310,7 @@ export const usePOSController = () => {
           },
         });
       } catch (error) {
+        printPopup?.close();
         dispatch({ type: "PATCH", payload: { finalizeState: "FAILED" } });
         toast.error(error instanceof Error ? error.message : "Failed to create bill.");
       } finally {

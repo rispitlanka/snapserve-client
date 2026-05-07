@@ -105,8 +105,9 @@ export const tableStatusClass: Record<TableStatus, string> = {
   INACTIVE: "border-gray-500/60 bg-gray-500/10 text-gray-500",
 };
 
-export const SERVICE_CHARGE_PERCENT = 5;
-export const VAT_PERCENT = 5;
+export const SERVICE_CHARGE_PERCENT = 0; // Temporarily disabled until restaurant admin controls are added
+export const VAT_PERCENT = 0; // Temporarily disabled until restaurant admin controls are added
+
 
 export const createInitialDraft = (): ActiveDraftOrder => ({
   id: "draft-1",
