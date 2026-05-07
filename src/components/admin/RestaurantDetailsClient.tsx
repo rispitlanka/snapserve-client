@@ -11,6 +11,7 @@ import {
   updateMyRestaurantProfile,
   type RestaurantDetails,
 } from "@/lib/auth";
+import { PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -167,6 +168,22 @@ export default function RestaurantDetailsClient() {
       if (updated) {
         setForm(mapToForm(updated, form.id));
         if (updated.logoUrl) setLogoPreview(updated.logoUrl);
+        try {
+          const storedRaw = localStorage.getItem(PRINT_SETTINGS_STORAGE_KEY);
+          if (storedRaw) {
+            const storedSettings = JSON.parse(storedRaw) as Record<string, unknown>;
+            const nextSettings = {
+              ...storedSettings,
+              receipt:
+                updated.logoUrl && typeof storedSettings.receipt === "object" && storedSettings.receipt !== null
+                  ? { ...(storedSettings.receipt as Record<string, unknown>), logoUrl: updated.logoUrl }
+                  : storedSettings.receipt,
+            };
+            localStorage.setItem(PRINT_SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
+          }
+        } catch {
+          // Ignore localStorage sync errors; the saved restaurant profile is still authoritative.
+        }
       }
       toast.success("Restaurant details saved.");
     } catch (err) {

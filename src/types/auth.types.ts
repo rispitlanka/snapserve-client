@@ -1,6 +1,7 @@
 export type UserRole = "superadmin" | "admin" | "cashier";
 
 export type AuthUser = {
+  id?: string | null;
   restaurantId: string;
   name: string;
   role: UserRole;
@@ -46,6 +47,12 @@ export type RestaurantDetails = {
   updatedAt?: string;
 };
 
+export type OccupiedBySession = {
+  cashierUserId?: string | null;
+  cashier?: { name?: string | null } | null;
+  [key: string]: unknown;
+};
+
 export type Register = {
   id: string;
   restaurantId: string;
@@ -54,7 +61,7 @@ export type Register = {
   occupiedBySessionId: string | null;
   createdAt: string;
   updatedAt: string;
-  occupiedBySession?: unknown | null;
+  occupiedBySession?: OccupiedBySession | null;
 };
 
 export type DashboardSummary = {
@@ -202,7 +209,7 @@ export type LoyaltySettings = {
 };
 
 export type UpdateLoyaltySettingsPayload = {
-  enabled: boolean;
-  margin: number;
-  percentage: number;
+  loyaltyEnabled: boolean;
+  loyaltyMargin: number;
+  loyaltyPercentage: number;
 };

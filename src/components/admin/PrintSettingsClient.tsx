@@ -9,13 +9,12 @@ import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { getPrintSettings, uploadPrintTemplate } from "@/lib/printing/api";
 import { DEFAULT_PRINT_SETTINGS, SAMPLE_RECEIPT_DATA } from "@/lib/printing/defaults";
 import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
+import { PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
 import type { PrintTemplateType, RestaurantPrintSettings } from "@/lib/printing/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import toast from "react-hot-toast";
-
-const SETTINGS_STORAGE_KEY = "snapserve_print_settings";
 
 export default function PrintSettingsClient() {
   const router = useRouter();
@@ -41,7 +40,7 @@ export default function PrintSettingsClient() {
       setLoading(true);
       try {
         // Restore settings from localStorage first (for logo URL, sizes, etc.)
-        const storedRaw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+        const storedRaw = localStorage.getItem(PRINT_SETTINGS_STORAGE_KEY);
         const storedSettings: Partial<RestaurantPrintSettings> = storedRaw
           ? (JSON.parse(storedRaw) as Partial<RestaurantPrintSettings>)
           : {};
@@ -158,7 +157,7 @@ export default function PrintSettingsClient() {
     setSaving(true);
     try {
       // Persist settings locally (logo URL, sizes, header/footer text, etc.)
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      localStorage.setItem(PRINT_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
 
       // Upload BILL template to backend
       const billHtml = receiptPreviewHtml;
@@ -304,7 +303,7 @@ export default function PrintSettingsClient() {
                       }
                       className="w-full accent-brand-500"
                     />
-                    <span className="min-w-[48px] text-right text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <span className="min-w-12 text-right text-sm font-medium text-gray-700 dark:text-gray-300">
                       {settings.receipt.logoSize || 56}px
                     </span>
                   </div>

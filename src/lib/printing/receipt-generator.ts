@@ -47,7 +47,6 @@ export const generateReceiptHtml = (
     .join("");
 
   const maybe = (enabled: boolean, html: string) => (enabled ? html : "");
-  const logoUrl = settings.logoUrl?.trim() || "/images/logo/logo-icon.svg";
   const details: string[] = [];
 
   if (settings.displayOptions.showStoreInfo) {
@@ -78,9 +77,11 @@ export const generateReceiptHtml = (
       @page { size: ${paperSize} auto; margin: 0; }
       html, body { width: ${paperSize}; margin: 0; padding: 0; }
       body {
-        background: #f4f4f5;
-        font-family: "Courier New", monospace;
-        font-size: ${fontSize};
+          background: #f4f4f5;
+          font-family: "Courier New", monospace;
+          font-size: ${fontSize};
+          font-weight: 700;
+          color: #000;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
@@ -95,20 +96,19 @@ export const generateReceiptHtml = (
       table { width: 100%; border-collapse: collapse; }
       td { padding: 2px 0; vertical-align: top; }
       .totals td { font-weight: 700; }
+      .item-name { font-weight: 700; }
+      .muted { font-weight: 600; }
       @media print {
-        html, body { width: ${paperSize}; margin: 0; padding: 0; background: #fff; }
-        body { background: #fff; }
-        .receipt { border: none; width: 100%; padding: 0; }
+          html, body { width: ${paperSize}; margin: 0; padding: 0; background: #fff; }
+          body { background: #fff; font-weight: 700; color: #000; }
+          .receipt { border: none; width: 100%; padding: 0; }
       }
       ${settings.customCss}
     </style>
   </head>
   <body>
     <div class="receipt">
-      ${maybe(
-        settings.displayOptions.showLogo,
-        `<div class="logo-wrap"><img class="logo" src="${escapeHtml(logoUrl)}" alt="Restaurant logo" /></div>`
-      )}
+      <!-- Logo temporarily removed from printed bill -->
       ${maybe(
         settings.displayOptions.showStoreInfo && Boolean(settings.headerText),
         `<div class="${alignment}">${escapeHtml(settings.headerText)}</div>`
@@ -157,10 +157,11 @@ export interface KOTPreviewData {
   createdAt: string;
 }
 
-export const generateKOTPreviewHtml = (data: KOTPreviewData): string => {
+export const generateKOTPreviewHtml = (data: KOTPreviewData, paperSize: "58mm" | "80mm" = "80mm"): string => {
   const now = new Date(data.createdAt);
   const dateStr = now.toLocaleDateString();
   const timeStr = now.toLocaleTimeString();
+  const previewWidth = paperSize === "58mm" ? "220px" : "300px";
 
   const itemRows = data.items
     .map(
@@ -198,12 +199,12 @@ export const generateKOTPreviewHtml = (data: KOTPreviewData): string => {
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
   @page {
-    size: 80mm auto;
+    size: ${paperSize} auto;
     margin: 0;
   }
 
   html, body {
-    width: 80mm;
+    width: ${paperSize};
     margin: 0;
     padding: 0;
   }
@@ -218,7 +219,7 @@ export const generateKOTPreviewHtml = (data: KOTPreviewData): string => {
   }
 
   .kot {
-    width: 300px;
+    width: ${previewWidth};
     background: #fff;
     padding: 16px 18px;
     box-shadow: 0 2px 10px rgba(0,0,0,0.15);
@@ -306,8 +307,8 @@ export const generateKOTPreviewHtml = (data: KOTPreviewData): string => {
   }
 
   @media print {
-    html, body {
-      width: 80mm;
+      html, body {
+      width: ${paperSize};
       margin: 0;
       padding: 0;
       background: #fff;
@@ -316,9 +317,9 @@ export const generateKOTPreviewHtml = (data: KOTPreviewData): string => {
       background: none;
       padding: 0;
     }
-    .kot {
+      .kot {
       box-shadow: none;
-      width: 80mm;
+      width: ${paperSize};
     }
   }
 </style>
