@@ -34,6 +34,7 @@ export interface ReceiptPrintSettings {
   headerText: string;
   footerText: string;
   logoUrl?: string;
+  logoSize?: number;
   paperSize: PrintPaperSize;
   fontSize: "small" | "medium" | "large";
   alignment: PrintAlignment;

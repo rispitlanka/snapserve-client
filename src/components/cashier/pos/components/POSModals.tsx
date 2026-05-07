@@ -115,7 +115,7 @@ function PosDiscountModalBody(props: {
             <span>Discount (preview)</span>
             <span>-LKR {discountPreview.discountAmount.toFixed(2)}</span>
           </div>
-          <div className="flex justify-between">
+          {/* <div className="flex justify-between">
             <span className="text-gray-500 dark:text-gray-400">After discount (taxable)</span>
             <span>LKR {discountPreview.taxable.toFixed(2)}</span>
           </div>
@@ -126,7 +126,7 @@ function PosDiscountModalBody(props: {
           <div className="flex justify-between">
             <span className="text-gray-500 dark:text-gray-400">Service (5%)</span>
             <span>LKR {discountPreview.serviceChargeAmount.toFixed(2)}</span>
-          </div>
+          </div> */}
           <div className="mt-2 flex justify-between text-base font-bold text-brand-600 dark:text-brand-400">
             <span>Total after discount</span>
             <span>LKR {discountPreview.total.toFixed(2)}</span>
@@ -609,19 +609,25 @@ export default function POSModals(props: POSModalsProps) {
             type="button"
             variant="outline"
             onClick={() =>
-              setPaymentRows((prev) => [
-                ...prev,
-                {
-                  id: globalThis.crypto?.randomUUID?.() ?? `pay-${Date.now()}-${prev.length + 1}`,
-                  method: "CASH",
-                  amount: Math.max(0, total - prev.reduce((sum, row) => {
-                    const parsed = Number(row.amount);
-                    return sum + (Number.isFinite(parsed) ? Math.max(parsed, 0) : 0);
-                  }, 0)).toFixed(2),
-                },
-              ])
+              setPaymentRows((prev) => {
+                const usedMethods = prev.map((r) => r.method);
+                const order: PaymentMethod[] = ["CASH", "CARD", "BANK_TRANSFER", "CREDIT"];
+                const nextMethod = order.find((m) => !usedMethods.includes(m)) || "CASH";
+                
+                return [
+                  ...prev,
+                  {
+                    id: globalThis.crypto?.randomUUID?.() ?? `pay-${Date.now()}-${prev.length + 1}`,
+                    method: nextMethod,
+                    amount: Math.max(0, total - prev.reduce((sum, row) => {
+                      const parsed = Number(row.amount);
+                      return sum + (Number.isFinite(parsed) ? Math.max(parsed, 0) : 0);
+                    }, 0)).toFixed(2),
+                  },
+                ];
+              })
             }
-            disabled={isSubmitting}
+            disabled={isSubmitting || paymentRows.length >= 4}
           >
             + Add Payment Method
           </Button>

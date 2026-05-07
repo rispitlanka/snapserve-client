@@ -1,12 +1,12 @@
 import { computeOrderItemDiscountAmount, computeOrderItemNetTotal } from "../state/pos.selectors";
 import type { POSDerived } from "../state/pos.types";
 import {
-    ORDER_TYPE_TO_API,
-    PAYMENT_METHOD_TO_API,
-    SERVICE_CHARGE_PERCENT,
-    type PaymentMethod,
-    type POSState,
-    type SplitPaymentLine,
+  ORDER_TYPE_TO_API,
+  PAYMENT_METHOD_TO_API,
+  SERVICE_CHARGE_PERCENT,
+  type PaymentMethod,
+  type POSState,
+  type SplitPaymentLine,
 } from "../state/pos.types";
 
 type BuildPayloadArgs = {
@@ -30,28 +30,28 @@ export const buildSalePayload = ({
 }: BuildPayloadArgs) => {
   const toMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const effectiveMethod: PaymentMethod = method ?? payments?.[0]?.method ?? "CASH";
-  const normalizedPayments =
-    payments !== undefined
+  const includePaymentDetails = intent !== "DRAFT";
+  const normalizedPayments = includePaymentDetails
+    ? payments !== undefined
       ? payments
           .filter((payment) => payment.method !== "CREDIT")
           .map((payment) => ({
             method: PAYMENT_METHOD_TO_API[payment.method],
-            amount: intent === "DRAFT" ? 0 : toMoney(Math.max(payment.amount, 0)),
+            amount: toMoney(Math.max(payment.amount, 0)),
           }))
           .filter((payment) => payment.amount > 0)
       : [
           {
             method: PAYMENT_METHOD_TO_API[effectiveMethod],
-            amount: intent === "DRAFT" || effectiveMethod === "CREDIT" ? 0 : toMoney(derived.total),
+            amount: effectiveMethod === "CREDIT" ? 0 : toMoney(derived.total),
           },
-        ];
-  const collectedAmount = normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0);
-  const paymentStatus =
-    intent === "DRAFT"
-      ? "PENDING"
-      : derived.total > 0 && collectedAmount + 0.01 < derived.total
-        ? "CREDIT"
-        : "PAID";
+        ]
+    : [];
+  const paymentStatus = includePaymentDetails
+    ? derived.total > 0 && normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0) + 0.01 < derived.total
+      ? "CREDIT"
+      : "PAID"
+    : "PENDING";
   const normalizedDiscountAmount = toMoney(Math.max(derived.discountAmount, 0));
 
   const lineItems = state.orderItems.map((item) => {
@@ -93,14 +93,15 @@ export const buildSalePayload = ({
       !(state.orderType === "DINEIN" && state.selectedTable)
         ? `Table: ${derived.selectedTableName}`
         : "",
-    payments: normalizedPayments,
-    paymentStatus,
     loyaltyPointsUsed: 0,
     idempotencyKey:
       idempotencyKey ||
       state.activeOrders.find((order) => order.id === state.activeOrderId)?.idempotencyKey ||
       (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`),
   };
+
+  payload.payments = includePaymentDetails ? normalizedPayments : [];
+  payload.paymentStatus = paymentStatus;
 
   if (normalizedDiscountAmount > 0) {
     payload.billDiscount = {

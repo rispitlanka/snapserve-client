@@ -13,6 +13,7 @@ export const DEFAULT_PRINT_SETTINGS: RestaurantPrintSettings = {
     headerText: "Thank you for dining with us.",
     footerText: "Visit us again soon.",
     logoUrl: "/images/logo/logo-icon.svg",
+    logoSize: 56,
     paperSize: "80mm",
     fontSize: "small",
     alignment: "center",

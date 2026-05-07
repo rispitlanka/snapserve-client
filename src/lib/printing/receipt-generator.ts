@@ -15,6 +15,7 @@ export const generateReceiptHtml = (
 ): string => {
   const alignment = settings.alignment;
   const width = settings.paperSize === "58mm" ? "220px" : "300px";
+  const paperSize = settings.paperSize;
   const fontSize = settings.fontSize === "small" ? "12px" : settings.fontSize === "medium" ? "14px" : "16px";
 
   const rows = data.items
@@ -74,10 +75,18 @@ export const generateReceiptHtml = (
     <meta charset="utf-8" />
     <title>Receipt</title>
     <style>
-      body { margin: 0; padding: 12px; background: #f4f4f5; font-family: "Courier New", monospace; font-size: ${fontSize}; }
+      @page { size: ${paperSize} auto; margin: 0; }
+      html, body { width: ${paperSize}; margin: 0; padding: 0; }
+      body {
+        background: #f4f4f5;
+        font-family: "Courier New", monospace;
+        font-size: ${fontSize};
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
       .receipt { width: ${width}; margin: 0 auto; background: #fff; border: 1px solid #ddd; padding: 12px; }
-      .logo-wrap { text-align: center; margin-bottom: 8px; }
-      .logo { width: 56px; height: 56px; object-fit: contain; }
+      .logo-wrap { text-align: center; margin-bottom: 2px; }
+      .logo { width: ${settings.logoSize || 56}px; height: ${settings.logoSize || 56}px; object-fit: contain; display: block; margin: 0 auto; }
       .center { text-align: center; }
       .left { text-align: left; }
       .right { text-align: right; }
@@ -87,7 +96,8 @@ export const generateReceiptHtml = (
       td { padding: 2px 0; vertical-align: top; }
       .totals td { font-weight: 700; }
       @media print {
-        body { margin: 0; padding: 0; background: #fff; }
+        html, body { width: ${paperSize}; margin: 0; padding: 0; background: #fff; }
+        body { background: #fff; }
         .receipt { border: none; width: 100%; padding: 0; }
       }
       ${settings.customCss}
@@ -133,4 +143,219 @@ export const generateReceiptHtml = (
   </body>
 </html>
 `;
+};
+
+export interface KOTPreviewData {
+  orderId: string;
+  orderType: string;
+  tableName?: string;
+  items: Array<{
+    name: string;
+    quantity: number;
+    addons?: Array<{ name: string; quantity: number }>;
+  }>;
+  createdAt: string;
+}
+
+export const generateKOTPreviewHtml = (data: KOTPreviewData): string => {
+  const now = new Date(data.createdAt);
+  const dateStr = now.toLocaleDateString();
+  const timeStr = now.toLocaleTimeString();
+
+  const itemRows = data.items
+    .map(
+      (item) => `
+    <tr>
+      <td class="item-name">${escapeHtml(item.name)}</td>
+      <td class="right">${item.quantity}</td>
+      <td class="right">${timeStr}</td>
+    </tr>
+    ${
+      (item.addons?.length ?? 0) > 0
+        ? item.addons!.map(
+            (addon) => `
+    <tr>
+      <td class="addon-name">&nbsp;&nbsp;+ ${escapeHtml(addon.name)} x${addon.quantity}</td>
+      <td></td>
+      <td></td>
+    </tr>
+  `
+          ).join("")
+        : ""
+    }
+  `
+    )
+    .join("");
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KOT - Kitchen Order Ticket</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
+  html, body {
+    width: 80mm;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    background: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 30px;
+  }
+
+  .kot {
+    width: 300px;
+    background: #fff;
+    padding: 16px 18px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 10px;
+  }
+
+  .new-order-label {
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .order-date {
+    font-size: 13px;
+    font-weight: normal;
+    margin-left: 6px;
+  }
+
+  .order-no {
+    font-size: 14px;
+    margin-top: 2px;
+  }
+
+  .order-type {
+    font-size: 26px;
+    font-weight: bold;
+    margin-top: 6px;
+    letter-spacing: 1px;
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px dashed #555;
+    margin: 10px 0;
+  }
+
+  table {
+    width: 100%;
+    font-size: 12px;
+    border-collapse: collapse;
+  }
+
+  thead tr th {
+    font-weight: bold;
+    padding: 4px 2px;
+    text-align: left;
+    border-bottom: 1px solid #000;
+  }
+
+  thead tr th.right {
+    text-align: right;
+  }
+
+  tbody tr td {
+    padding: 8px 2px;
+    font-size: 13px;
+    vertical-align: top;
+  }
+
+  tbody tr td.right {
+    text-align: right;
+  }
+
+  .item-name {
+    font-weight: bold;
+  }
+
+  .addon-name {
+    font-size: 11px;
+    color: #666;
+  }
+
+  .footer {
+    text-align: center;
+    font-size: 9px;
+    color: #888;
+    margin-top: 12px;
+    border-top: 1px dashed #ccc;
+    padding-top: 6px;
+  }
+
+  @media print {
+    html, body {
+      width: 80mm;
+      margin: 0;
+      padding: 0;
+      background: #fff;
+    }
+    body {
+      background: none;
+      padding: 0;
+    }
+    .kot {
+      box-shadow: none;
+      width: 80mm;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="kot">
+  <div class="header">
+    <div class="new-order-label">
+      NEW ORDER <span class="order-date">${escapeHtml(dateStr)}</span>
+    </div>
+    <div class="order-no">Order No: <strong>${escapeHtml(data.orderId)}</strong></div>
+    <div class="order-type">${escapeHtml(data.orderType.toUpperCase())}</div>
+    ${data.tableName ? `<div style="font-size: 14px; margin-top: 4px;">Table: <strong>${escapeHtml(data.tableName)}</strong></div>` : ""}
+  </div>
+
+  <hr class="divider">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Item</th>
+        <th class="right">Qty</th>
+        <th class="right">Time</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${itemRows}
+    </tbody>
+  </table>
+
+  <hr class="divider">
+
+  <div class="footer">
+    Kitchen Order Ticket
+  </div>
+</div>
+</body>
+</html>
+  `;
 };

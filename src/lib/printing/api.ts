@@ -41,7 +41,8 @@ export const updatePrintSettings = async (
   });
 
   if (!response.ok) {
-    throw new Error("Failed to update print settings.");
+    const errorText = await response.text().catch(() => "");
+    throw new Error(errorText || "Failed to update print settings.");
   }
 
   const body = (await response.json()) as { data?: RestaurantPrintSettings };
