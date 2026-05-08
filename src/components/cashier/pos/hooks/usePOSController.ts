@@ -1,8 +1,15 @@
 import { useSidebar } from "@/context/SidebarContext";
-import { getAuthSession, resolveSessionAfterRegisterSelection, saveAuthSession, selectRegister } from "@/lib/auth";
+import {
+  getAuthSession,
+  resolveSessionAfterRegisterSelection,
+  saveAuthSession,
+  selectRegister,
+} from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
-import { generateKOTPreviewHtml, generateReceiptHtml } from "@/lib/printing/receipt-generator";
+import { loadPrintTemplate } from "@/lib/printing/api";
 import { readPersistedPrintSettings } from "@/lib/printing/storage";
+import { injectDataIntoTemplate } from "@/lib/printing/template-helpers";
+import { renderBillTemplatePreview, stripInjectedSnippetArtifacts } from "@/lib/printing/template-composer";
 import { closeOrderBill, createSaleOrder, getOpenOrderByTable, updateSaleOrder } from "@/lib/sales/api";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -247,6 +254,49 @@ const getErrorHttpStatus = (error: unknown): number | undefined => {
     if (typeof s === "number" && Number.isFinite(s)) return s;
   }
   return undefined;
+};
+
+const waitForPopupPrintAssets = async (popup: Window): Promise<void> => {
+  const documentReady = new Promise<void>((resolve) => {
+    if (popup.document.readyState === "complete") {
+      resolve();
+      return;
+    }
+
+    const timer = window.setTimeout(resolve, 1500);
+    popup.addEventListener(
+      "load",
+      () => {
+        window.clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
+  });
+
+  await documentReady;
+  await popup.document.fonts?.ready.catch(() => undefined);
+
+  const images = Array.from(popup.document.images);
+  if (images.length === 0) return;
+
+  await Promise.race([
+    Promise.all(
+      images.map(
+        (image) =>
+          new Promise<void>((resolve) => {
+            if (image.complete) {
+              resolve();
+              return;
+            }
+
+            image.addEventListener("load", () => resolve(), { once: true });
+            image.addEventListener("error", () => resolve(), { once: true });
+          })
+      )
+    ),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+  ]);
 };
 
 const extractKotOrderRef = (
@@ -534,6 +584,133 @@ export const usePOSController = () => {
     [state.activeOrderId, state.activeOrders, state.customers, state.tables]
   );
 
+  const addPrintCloseAction = useCallback(
+    (html: string): string => {
+      const closeMarkup = `
+<style>
+  @media print { .snapserve-print-close { display: none !important; } }
+  .snapserve-print-close {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    z-index: 2147483647;
+    border: 0;
+    border-radius: 8px;
+    background: #111827;
+    color: #fff;
+    padding: 8px 12px;
+    font: 600 12px Arial, sans-serif;
+    cursor: pointer;
+  }
+</style>
+<button class="snapserve-print-close" onclick="try { if (window.opener) window.opener.location.href = '/pos'; } catch (e) {} window.close();">Close</button>`;
+
+      if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${closeMarkup}</body>`);
+      return `${html}${closeMarkup}`;
+    },
+    []
+  );
+
+  const openCurrentBillPrintWindow = useCallback(
+    async (options?: { invoiceNumber?: string; popup?: Window | null }) => {
+      if (state.orderItems.length === 0) {
+        toast.error("Add items before printing bill.");
+        return;
+      }
+
+      const session = getAuthSession();
+      if (!session?.accessToken) {
+        toast.error("Session expired. Please sign in again.");
+        return;
+      }
+
+      const popup = options?.popup ?? window.open("", "_blank");
+      if (!popup) {
+        toast.error("Enable pop-ups to print bills.");
+        return;
+      }
+
+      popup.document.write("<!doctype html><html><body style='font-family:Arial,sans-serif;padding:16px;'>Preparing bill...</body></html>");
+      popup.document.close();
+      popup.focus();
+
+      try {
+        const nowIso = new Date().toISOString();
+        const persistedSettings = readPersistedPrintSettings();
+        const template = await loadPrintTemplate(session.accessToken, "BILL");
+        if (!template.templateHtml.trim()) {
+          throw new Error("No BILL template has been saved. Ask your admin to configure one in Print Settings.");
+        }
+
+        const orderItems = state.orderItems.map((item) => ({
+          id: item.lineId,
+          name: item.name,
+          quantity: item.quantity,
+          qty: item.quantity,
+          unitPrice: item.price,
+          price: item.price,
+          totalPrice: item.price * item.quantity,
+        }));
+
+        const sessionUserRecord = session.user as Record<string, unknown>;
+        const sessionUserName =
+          (typeof sessionUserRecord.name === "string" && sessionUserRecord.name.trim()) ||
+          (typeof sessionUserRecord.displayName === "string" && sessionUserRecord.displayName.trim()) ||
+          "";
+        const roleNames = ["cashier", "admin", "superadmin"];
+        const cashierName =
+          sessionUserName && !roleNames.includes(sessionUserName.toLowerCase()) ? sessionUserName : getSessionUserId() || "";
+        const printableInvoiceNumber =
+          options?.invoiceNumber || derived.activeOrder?.backendOrderId?.trim() || currentOrderIdRef.current.trim() || `INV-${Date.now()}`;
+
+        const receiptData = {
+          invoiceNumber: printableInvoiceNumber,
+          invoiceNo: printableInvoiceNumber,
+          cashierName,
+          orderType: state.orderType.toLowerCase() as "dine-in" | "takeaway" | "delivery" | "online",
+          tableName: derived.selectedTableName || undefined,
+          tokenNumber: undefined,
+          createdAt: nowIso,
+          invoiceDate: new Date(nowIso).toLocaleDateString(),
+          customerName: state.selectedCustomer?.name || state.deliveryCustomerName.trim() || undefined,
+          items: orderItems,
+          subtotal: derived.subtotal,
+          discount: derived.discountAmount,
+          tax: derived.vatAmount,
+          total: derived.total,
+          totalAmount: derived.total,
+          logoUrl: persistedSettings.receipt.logoUrl,
+        };
+
+        const receiptSettings = {
+          ...persistedSettings.receipt,
+          displayOptions: {
+            ...persistedSettings.receipt.displayOptions,
+            showLogo: Boolean(persistedSettings.receipt.logoUrl),
+          },
+        };
+        const html = addPrintCloseAction(renderBillTemplatePreview(template.templateHtml, receiptSettings, receiptData));
+        popup.document.open();
+        popup.document.write(html);
+        popup.document.close();
+        popup.focus();
+        popup.onafterprint = () => {
+          try {
+            window.location.href = "/pos";
+          } finally {
+            popup.close();
+          }
+        };
+        await waitForPopupPrintAssets(popup);
+        popup.print();
+      } catch (error) {
+        popup.close();
+        toast.error(error instanceof Error ? error.message : "Failed to load bill template.");
+      }
+    },
+    [addPrintCloseAction, derived, state.deliveryCustomerName, state.orderItems, state.orderType, state.selectedCustomer]
+  );
+
   const handlers = {
     setSelectedCategory: (selectedCategory: string) => dispatch({ type: "PATCH", payload: { selectedCategory } }),
     setOrderType: (orderType: typeof state.orderType) => dispatch({ type: "PATCH", payload: { orderType } }),
@@ -645,21 +822,25 @@ export const usePOSController = () => {
         }
 
         const displayOrderId = orderId || `DRAFT-${Date.now()}`;
-        const printSettings = readPersistedPrintSettings();
-
-        // Generate KOT preview HTML and store in state
         const kotPreviewData = {
-          orderId: displayOrderId,
+          orderDate: new Date().toISOString().split("T")[0],
+          orderNo: displayOrderId,
           orderType: state.orderType.toLowerCase(),
-          tableName: derived.selectedTableName || undefined,
           items: state.orderItems.map((item) => ({
             name: item.name,
-            quantity: item.quantity,
-            addons: item.addons?.map((addon) => ({ name: addon.name, quantity: item.quantity })),
+            qty: item.quantity,
+            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           })),
-          createdAt: new Date().toISOString(),
         };
-        const kotPreviewHtml = generateKOTPreviewHtml(kotPreviewData, printSettings.general.defaultPaperSize);
+
+        const kotTemplate = await loadPrintTemplate(kotAccessToken, "KOT");
+        if (!kotTemplate.templateHtml.trim()) {
+          throw new Error(
+            "No KOT template has been saved. Ask your admin to configure one in Print Settings."
+          );
+        }
+        const cleanKotTemplate = stripInjectedSnippetArtifacts(kotTemplate.templateHtml, "KOT");
+        const kotPreviewHtml = injectDataIntoTemplate(cleanKotTemplate, "KOT", kotPreviewData);
 
         const popup = window.open("", "_blank");
         if (!popup) {
@@ -680,46 +861,7 @@ export const usePOSController = () => {
       }
     },
     printBill: () => {
-      if (state.orderItems.length === 0) {
-        toast.error("Add items before printing bill.");
-        return;
-      }
-
-      const printSettings = readPersistedPrintSettings();
-
-      const receiptData = {
-        invoiceNumber: derived.activeOrder?.id || `DRAFT-${Date.now()}`,
-        cashierName: getSessionUserId() || "Cashier",
-        orderType: state.orderType.toLowerCase() as "dine-in" | "takeaway" | "delivery" | "online",
-        tableName: derived.selectedTableName || undefined,
-        tokenNumber: undefined,
-        createdAt: new Date().toISOString(),
-        customerName:
-          state.selectedCustomer?.name || state.deliveryCustomerName.trim() || undefined,
-        items: state.orderItems.map((item) => ({
-          id: item.lineId,
-          name: item.name,
-          quantity: item.quantity,
-          unitPrice: item.price,
-          totalPrice: item.price * item.quantity,
-        })),
-        subtotal: derived.subtotal,
-        discount: derived.discountAmount,
-        tax: derived.vatAmount,
-        total: derived.total,
-      };
-
-      const html = generateReceiptHtml(printSettings.receipt, receiptData);
-      const popup = window.open("", "_blank");
-      if (!popup) {
-        toast.error("Enable pop-ups to print bills.");
-        return;
-      }
-      popup.document.write(html);
-      popup.document.close();
-      popup.focus();
-      popup.onafterprint = () => popup.close();
-      popup.print();
+      void openCurrentBillPrintWindow();
     },
     clearOrder: () => {
       const session = getAuthSession();
@@ -1066,33 +1208,8 @@ export const usePOSController = () => {
       }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
 
-      const printPopup = window.open("", "_blank");
-      if (!printPopup) {
-        toast.error("Enable pop-ups to auto-print bills.");
-      } else {
-        printPopup.document.write(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <title>Preparing Bill...</title>
-              <style>
-                body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: system-ui, -apple-system, sans-serif; background: #f9fafb; color: #4b5563; }
-                .loader { border: 3px solid #f3f3f3; border-radius: 50%; border-top: 3px solid #3b82f6; width: 24px; height: 24px; -webkit-animation: spin 1s linear infinite; animation: spin 1s linear infinite; margin-right: 12px; }
-                @-webkit-keyframes spin { 0% { -webkit-transform: rotate(0deg); } 100% { -webkit-transform: rotate(360deg); } }
-                @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-                .container { display: flex; align-items: center; background: white; padding: 20px 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
-              </style>
-            </head>
-            <body>
-              <div class="container">
-                <div class="loader"></div>
-                <h2>Saving Order & Preparing Bill...</h2>
-              </div>
-            </body>
-          </html>
-        `);
-        printPopup.document.close();
-      }
+      const paymentPrintPopup = window.open("", "_blank");
+      void openCurrentBillPrintWindow({ popup: paymentPrintPopup });
 
       if (hasOutstandingBalance && !customerForSale) {
         const customerName = state.deliveryCustomerName.trim();
@@ -1126,7 +1243,6 @@ export const usePOSController = () => {
             });
           }
         } catch (error) {
-          printPopup?.close();
           return toast.error(error instanceof Error ? error.message : "Failed to create customer.");
         }
       }
@@ -1217,38 +1333,7 @@ export const usePOSController = () => {
           }
         }
 
-        const receiptData = {
-          invoiceNumber: resolvedOrderId || derived.activeOrder?.id || `DRAFT-${Date.now()}`,
-          cashierName: getSessionUserId() || "Cashier",
-          orderType: state.orderType.toLowerCase() as "dine-in" | "takeaway" | "delivery" | "online",
-          tableName: derived.selectedTableName || undefined,
-          tokenNumber: undefined,
-          createdAt: new Date().toISOString(),
-          customerName:
-            state.selectedCustomer?.name || state.deliveryCustomerName.trim() || undefined,
-          items: state.orderItems.map((item) => ({
-            id: item.lineId,
-            name: item.name,
-            quantity: item.quantity,
-            unitPrice: item.price,
-            totalPrice: item.price * item.quantity,
-          })),
-          subtotal: derived.subtotal,
-          discount: derived.discountAmount,
-          tax: derived.vatAmount,
-          total: derived.total,
-        };
-
-        const printSettings = readPersistedPrintSettings();
-        const html = generateReceiptHtml(printSettings.receipt, receiptData);
-        if (printPopup) {
-          printPopup.document.open();
-          printPopup.document.write(html);
-          printPopup.document.close();
-          printPopup.focus();
-          printPopup.onafterprint = () => printPopup.close();
-          printPopup.print();
-        }
+        // Bill printing is triggered by the cashier manually via the printBill handler.
 
         toast.success("Order placed successfully.");
         if (orderResponse && typeof orderResponse === "object") {
@@ -1298,7 +1383,6 @@ export const usePOSController = () => {
           },
         });
       } catch (error) {
-        printPopup?.close();
         dispatch({ type: "PATCH", payload: { finalizeState: "FAILED" } });
         toast.error(error instanceof Error ? error.message : "Failed to create bill.");
       } finally {

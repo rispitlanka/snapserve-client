@@ -7,8 +7,8 @@ import { Modal } from "@/components/ui/modal";
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { listCustomers } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
-import { getPrintTemplate } from "@/lib/printing/api";
-import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
+import { loadPrintTemplate } from "@/lib/printing/api";
+import { renderBillTemplatePreview } from "@/lib/printing/template-composer";
 import { readPersistedPrintSettings } from "@/lib/printing/storage";
 import type { OrderType } from "@/lib/printing/types";
 import { closeOrderBill, fetchOrderByInvoiceId } from "@/lib/sales/api";
@@ -697,26 +697,14 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
 
     setIsPrinting(true);
     try {
-      const template = await getPrintTemplate(session.accessToken, "BILL");
-      if (template.templateHtml.trim()) {
-        openPrintWindow(template.templateHtml);
-        return;
+      const template = await loadPrintTemplate(session.accessToken, "BILL");
+      if (!template.templateHtml.trim()) {
+        throw new Error(
+          "No BILL template has been saved yet. An admin must configure and save a print template in Print Settings before invoices can be printed."
+        );
       }
-      throw new Error("Empty bill template");
-    } catch {
+
       const invoiceNo = getField(orderRow, ["invoiceNo", "invoice_no", "invoiceId", "saleOrderId", "id"], "INVOICE");
-      const fallbackSubtotal = itemRows.reduce((sum, row) => {
-        const qty = Math.max(1, toNumber(row.qty ?? row.quantity ?? 1));
-        const unitPrice = toNumber(row.price ?? row.unitPrice ?? row.unit_price ?? row.sellingPrice);
-        return sum + qty * unitPrice;
-      }, 0);
-      const fallbackDiscount = toNumber(
-        orderRow.billDiscountValue ?? orderRow.discount ?? orderRow.billDiscount ?? orderRow.bill_discount
-      );
-      const fallbackTax = toNumber(orderRow.vatAmount ?? orderRow.vat);
-      const fallbackTotal = toNumber(
-        orderRow.totalAmount ?? orderRow.netAmount ?? fallbackSubtotal - fallbackDiscount + fallbackTax
-      );
       const receiptData = {
         invoiceNumber: invoiceNo,
         cashierName: resolvePersonName(orderRow, "receivedBy"),
@@ -738,18 +726,20 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           ),
           addons,
         })),
-        subtotal: fallbackSubtotal,
-        discount: fallbackDiscount,
-        tax: fallbackTax,
-        total: fallbackTotal,
+        subtotal: toNumber(orderRow.subtotal ?? orderRow.subTotal ?? orderRow.billSubtotal),
+        discount: toNumber(orderRow.billDiscountValue ?? orderRow.discount ?? orderRow.billDiscount ?? orderRow.bill_discount),
+        tax: toNumber(orderRow.vatAmount ?? orderRow.vat),
+        total: toNumber(orderRow.totalAmount ?? orderRow.netAmount),
       };
-      const printSettings = readPersistedPrintSettings();
-      const html = generateReceiptHtml(printSettings.receipt, receiptData);
+      const persistedSettings = readPersistedPrintSettings();
+      const html = renderBillTemplatePreview(template.templateHtml, persistedSettings.receipt, receiptData);
       openPrintWindow(html);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to load bill template.");
     } finally {
       setIsPrinting(false);
     }
-  }, [itemRows, itemRowsWithAddons, openPrintWindow, orderRow, resolveOrderType, router]);
+  }, [itemRowsWithAddons, openPrintWindow, orderRow, resolveOrderType, router]);
 
   const computedItemsNetTotal = useMemo(
     () =>

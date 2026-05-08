@@ -1,64 +1,47 @@
-import { AUTH_API_BASE_URL } from "@/lib/auth";
-import { DEFAULT_PRINT_SETTINGS } from "./defaults";
-import type { PrintTemplateResponse, PrintTemplateType, RestaurantPrintSettings } from "./types";
+import { cachePrintTemplate, getCachedPrintTemplate } from "./storage";
+import type { PrintTemplateResponse, PrintTemplateType } from "./types";
 
-const getAuthHeaders = (accessToken?: string): HeadersInit => {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  return headers;
-};
+const HTML_LIKE_PATTERN = /<(?:!doctype|html|head|body|div|section|table|style|script)\b/i;
 
-export const getPrintSettings = async (
-  accessToken: string,
-  restaurantId?: string
-): Promise<RestaurantPrintSettings> => {
-  const url = new URL(`${AUTH_API_BASE_URL}/settings/printing`);
-  if (restaurantId) url.searchParams.set("restaurantId", restaurantId);
-
-  const response = await fetch(url.toString(), {
-    method: "GET",
-    headers: getAuthHeaders(accessToken),
-    credentials: "omit",
-  });
-
-  if (!response.ok) {
-    return { ...DEFAULT_PRINT_SETTINGS, restaurantId: restaurantId || "" };
-  }
-
-  const body = (await response.json()) as { data?: RestaurantPrintSettings };
-  return body.data ?? { ...DEFAULT_PRINT_SETTINGS, restaurantId: restaurantId || "" };
-};
-
-export const updatePrintSettings = async (
-  accessToken: string,
-  payload: RestaurantPrintSettings
-): Promise<RestaurantPrintSettings> => {
-  const response = await fetch(`${AUTH_API_BASE_URL}/settings/printing`, {
-    method: "PUT",
-    headers: getAuthHeaders(accessToken),
-    body: JSON.stringify(payload),
-    credentials: "omit",
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => "");
-    throw new Error(errorText || "Failed to update print settings.");
-  }
-
-  const body = (await response.json()) as { data?: RestaurantPrintSettings };
-  return body.data ?? payload;
-};
+const isHtmlLike = (value: string): boolean => HTML_LIKE_PATTERN.test(value.trim());
 
 const extractTemplateHtml = (payload: unknown): string => {
-  if (typeof payload === "string") return payload;
-  if (!payload || typeof payload !== "object") return "";
-  const obj = payload as Record<string, unknown>;
-  const data = (obj.data && typeof obj.data === "object" ? obj.data : obj) as Record<string, unknown>;
-  const candidates = ["templateHtml", "template", "html", "content"];
-  for (const key of candidates) {
-    const value = data[key];
-    if (typeof value === "string") return value;
+  if (typeof payload === "string") {
+    return isHtmlLike(payload) ? payload : "";
   }
+
+  if (!payload || typeof payload !== "object") return "";
+
+  const obj = payload as Record<string, unknown>;
+  const directCandidates = ["templateHtml", "template", "html", "content", "data", "result", "payload"];
+
+  // 1) Direct keys on the top-level response.
+  for (const key of directCandidates) {
+    const value = obj[key];
+    if (typeof value === "string" && isHtmlLike(value)) return value;
+  }
+
+  // 2) Common nested wrappers (e.g. { data: { templateHtml: "..." } }).
+  for (const wrapperKey of ["data", "result", "payload"]) {
+    const nested = obj[wrapperKey];
+    if (!nested || typeof nested !== "object" || Array.isArray(nested)) continue;
+    const nestedObj = nested as Record<string, unknown>;
+    for (const key of ["templateHtml", "template", "html", "content", "body"]) {
+      const value = nestedObj[key];
+      if (typeof value === "string" && isHtmlLike(value)) return value;
+    }
+  }
+
+  // 3) Fallback: scan one level deep for any HTML-like string.
+  for (const value of Object.values(obj)) {
+    if (typeof value === "string" && isHtmlLike(value)) return value;
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      for (const nestedValue of Object.values(value as Record<string, unknown>)) {
+        if (typeof nestedValue === "string" && isHtmlLike(nestedValue)) return nestedValue;
+      }
+    }
+  }
+
   return "";
 };
 
@@ -66,30 +49,51 @@ export const getPrintTemplate = async (
   accessToken: string,
   type: PrintTemplateType
 ): Promise<PrintTemplateResponse> => {
-  const response = await fetch(`${AUTH_API_BASE_URL}/restaurants/me/templates/${encodeURIComponent(type)}`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-    credentials: "omit",
-  });
-
-  const rawText = await response.text();
-  if (!response.ok) {
-    throw new Error(rawText || "Failed to fetch print template.");
+  void accessToken;
+  // Endpoint calls are intentionally disabled for now.
+  // Templates are loaded from local cache first, then bundled defaults.
+  const cachedTemplateHtml = getCachedPrintTemplate(type);
+  if (cachedTemplateHtml.trim()) {
+    return { type, templateHtml: cachedTemplateHtml };
   }
 
-  let parsed: unknown = rawText;
+  const bundledTemplatePath = type === "BILL" ? "/print-templates/bill_invoice.html" : "/print-templates/kot_ticket.html";
+  let templateHtml = "";
   try {
-    parsed = rawText ? (JSON.parse(rawText) as unknown) : "";
+    const response = await fetch(bundledTemplatePath, { method: "GET", credentials: "omit" });
+    if (response.ok) {
+      const rawText = await response.text();
+      let parsed: unknown = rawText;
+      try {
+        parsed = rawText ? (JSON.parse(rawText) as unknown) : "";
+      } catch {
+        parsed = rawText;
+      }
+      templateHtml = extractTemplateHtml(parsed) || (isHtmlLike(rawText) ? rawText : "");
+    }
   } catch {
-    parsed = rawText;
+    templateHtml = "";
   }
 
+  if (templateHtml.trim()) {
+    cachePrintTemplate(type, templateHtml);
+  }
   return {
     type,
-    templateHtml: extractTemplateHtml(parsed),
+    templateHtml,
   };
+};
+
+export const loadPrintTemplate = async (
+  accessToken: string,
+  type: PrintTemplateType
+): Promise<PrintTemplateResponse> => {
+  const cachedTemplateHtml = getCachedPrintTemplate(type);
+  if (cachedTemplateHtml.trim()) {
+    return { type, templateHtml: cachedTemplateHtml };
+  }
+
+  return getPrintTemplate(accessToken, type);
 };
 
 export const uploadPrintTemplate = async (
@@ -97,21 +101,12 @@ export const uploadPrintTemplate = async (
   type: PrintTemplateType,
   templateFile: File
 ): Promise<void> => {
-  const formData = new FormData();
-  formData.append("type", type);
-  formData.append("template", templateFile);
+  void accessToken;
+  // Endpoint calls are intentionally disabled for now.
+  // Persist template locally so admin edits are immediately used for printing.
 
-  const response = await fetch(`${AUTH_API_BASE_URL}/restaurants/me/templates`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: formData,
-    credentials: "omit",
-  });
-
-  if (!response.ok) {
-    const text = (await response.text()).trim();
-    throw new Error(text || "Failed to upload print template.");
+  const templateHtml = await templateFile.text().catch(() => "");
+  if (templateHtml.trim()) {
+    cachePrintTemplate(type, templateHtml);
   }
 };

@@ -113,7 +113,7 @@ export default function RestaurantDetailsClient() {
       setLoading(true);
 
       try {
-        const details = await getRestaurantDetails(session.accessToken, restaurantId);
+        const details = await getRestaurantDetails(session.accessToken);
         setForm(mapToForm(details, restaurantId));
         if (details?.logoUrl) setLogoPreview(details.logoUrl);
       } catch {

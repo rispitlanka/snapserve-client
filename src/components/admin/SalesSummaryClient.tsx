@@ -7,14 +7,18 @@ import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { DocsIcon, DollarLineIcon, EyeIcon, PendingIcon, PlusIcon, ReceiptIcon, ShootingStarIcon } from "@/icons";
-import { AuthSession, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
+import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
+import { loadPrintTemplate } from "@/lib/printing/api";
+import { readPersistedPrintSettings } from "@/lib/printing/storage";
+import { renderBillTemplatePreview } from "@/lib/printing/template-composer";
+import type { OrderType } from "@/lib/printing/types";
 import {
   derivePaymentSummaryFromSalesRows,
   fetchCurrentAccountOrders,
+  fetchOrderByInvoiceId,
   fetchOrderSalesRows,
-  fetchTodayPaymentSummary,
 } from "@/lib/sales/api";
 import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
@@ -55,38 +59,78 @@ const toNumber = (value: unknown): number => {
   return 0;
 };
 
+const resolveObject = (value: unknown): Record<string, unknown> | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+};
+
+const resolveItems = (order: Record<string, unknown>): Array<Record<string, unknown>> => {
+  const nestedOrder = resolveObject(order.order);
+  if (nestedOrder) {
+    const nestedItems = resolveItems(nestedOrder);
+    if (nestedItems.length > 0) return nestedItems;
+  }
+
+  const candidates = [
+    order.items,
+    order.orderItems,
+    order.order_items,
+    order.invoiceItems,
+    order.invoice_items,
+    order.lines,
+    order.lineItems,
+    order.line_items,
+  ];
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) return candidate as Array<Record<string, unknown>>;
+  }
+
+  return [];
+};
+
+const resolvePersonName = (order: Record<string, unknown>, key: "placedBy" | "receivedBy"): string => {
+  const nested = resolveObject(order.order);
+  const source = nested ?? order;
+  const obj = resolveObject(source[key]);
+  if (!obj) return "";
+  return getField(obj, ["name"], "");
+};
+
+const resolveCustomer = (order: Record<string, unknown>): string => {
+  const nested = resolveObject(order.order);
+  const direct =
+    getField(order, ["customerName", "customer_name", "customerFullName", "customer_full_name"], "") ||
+    getField(nested ?? {}, ["customerName", "customer_name", "customerFullName", "customer_full_name"], "");
+  if (direct) return direct;
+
+  const customerObj = resolveObject(
+    nested?.customer ??
+      order.customer ??
+      nested?.customerDetails ??
+      order.customerDetails ??
+      nested?.customerInfo ??
+      order.customerInfo ??
+      nested?.selectedCustomer ??
+      order.selectedCustomer
+  );
+
+  return customerObj ? getField(customerObj, ["name", "customerName", "fullName", "displayName"], "") : "";
+};
+
+const resolveOrderType = (order: Record<string, unknown>): OrderType => {
+  const raw = getField(order, ["orderType", "type", "saleType"], "").toUpperCase();
+  if (raw === "DINEIN" || raw === "DINE-IN") return "dine-in";
+  if (raw === "DELIVERY") return "delivery";
+  if (raw === "ONLINE") return "online";
+  return "takeaway";
+};
+
 const formatMoney = (value: unknown) =>
   toNumber(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const summaryValue = (record: Record<string, unknown> | null, key: string): string =>
   record ? formatMoney(record[key]) : formatMoney(0);
-
-const loyaltyRedeemedFromRows = (rows: Array<Record<string, unknown>>) =>
-  rows.reduce((acc, row) => acc + toNumber(row.loyaltyPointsUsed ?? row.loyalty_points_used), 0);
-
-const getCurrentAccountOrderAmount = (order: Record<string, unknown>): number =>
-  toNumber(order.totalAmount ?? order.netAmount ?? order.billTotal ?? order.amount ?? order.grandTotal);
-
-const getCurrentAccountOrderDateMs = (order: Record<string, unknown>): number => {
-  const raw = getField(order, ["invoiceDate", "createdAt", "created_at", "date"], "");
-  if (!raw) return 0;
-  const parsed = Date.parse(raw);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const isCurrentAccountRefunded = (order: Record<string, unknown>): boolean => {
-  const status = getField(order, ["status", "paymentStatus", "payment_status"], "").toUpperCase();
-  if (status.includes("REFUND")) return true;
-  return toNumber(order.returnedAmount ?? order.returned_amount) > 0;
-};
-
-const isCurrentAccountVoided = (order: Record<string, unknown>): boolean => {
-  const status = getField(order, ["status", "paymentStatus", "payment_status", "orderStatus", "order_status"], "").toUpperCase();
-  return status.includes("VOID") || status.includes("CANCEL");
-};
-
-const getCurrentAccountOrderNo = (order: Record<string, unknown>): string =>
-  getField(order, ["invoiceId", "invoice_id", "saleOrderId", "sale_order_id", "id"], "-");
 
 const actionIconButtonClass =
   "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/10";
@@ -104,19 +148,17 @@ const formatInvoiceDisplay = (rawInvoiceId: string): string => {
 
 export default function SalesSummaryClient() {
   const router = useRouter();
-  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [activeRole, setActiveRole] = useState<(typeof SALES_ROLES)[number] | null>(null);
   const [salesRows, setSalesRows] = useState<Array<Record<string, unknown>>>([]);
   const [paymentSummary, setPaymentSummary] = useState<Record<string, unknown> | null>(null);
-  const [currentAccountOrders, setCurrentAccountOrders] = useState<Array<Record<string, unknown>>>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingCurrentAccountOrders, setIsLoadingCurrentAccountOrders] = useState(false);
   const [error, setError] = useState("");
-  const [currentAccountOrdersError, setCurrentAccountOrdersError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOption, setSortOption] = useState<SalesSortOption>("recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [printingOrderId, setPrintingOrderId] = useState("");
 
   useEffect(() => {
     const initialize = async () => {
@@ -125,26 +167,28 @@ export default function SalesSummaryClient() {
         router.replace("/signin");
         return;
       }
-      setAuthSession(session);
       if (!SALES_ROLES.includes(session.user.role as (typeof SALES_ROLES)[number])) {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
+      const role = session.user.role as (typeof SALES_ROLES)[number];
 
       setSessionReady(true);
+      setActiveRole(role);
       setIsLoading(true);
       setError("");
 
       try {
-        const [salesList, summaryFromApi] = await Promise.all([
-          fetchOrderSalesRows(session.accessToken),
-          fetchTodayPaymentSummary(session.accessToken),
-        ]);
+        const rows =
+          role === "cashier"
+            ? await fetchCurrentAccountOrders(session.accessToken)
+            : await fetchOrderSalesRows(session.accessToken);
 
-        setSalesRows(salesList);
-        setPaymentSummary(summaryFromApi ?? derivePaymentSummaryFromSalesRows(salesList));
+        setSalesRows(rows);
+        setPaymentSummary(derivePaymentSummaryFromSalesRows(rows));
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Failed to load sales.");
+        const fallbackMessage = role === "cashier" ? "Failed to load current account orders." : "Failed to load sales.";
+        setError(loadError instanceof Error ? loadError.message : fallbackMessage);
       } finally {
         setIsLoading(false);
       }
@@ -152,31 +196,6 @@ export default function SalesSummaryClient() {
 
     void initialize();
   }, [router]);
-
-  useEffect(() => {
-    const loadCurrentAccountOrders = async () => {
-      if (!authSession) {
-        setCurrentAccountOrders([]);
-        setCurrentAccountOrdersError("");
-        return;
-      }
-
-      setIsLoadingCurrentAccountOrders(true);
-      setCurrentAccountOrders([]);
-      setCurrentAccountOrdersError("");
-
-      try {
-        const orders = await fetchCurrentAccountOrders(authSession.accessToken);
-        setCurrentAccountOrders(orders);
-      } catch (loadError) {
-        setCurrentAccountOrdersError(loadError instanceof Error ? loadError.message : "Failed to load current account orders.");
-      } finally {
-        setIsLoadingCurrentAccountOrders(false);
-      }
-    };
-
-    void loadCurrentAccountOrders();
-  }, [authSession]);
 
   const filtered = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -224,10 +243,6 @@ export default function SalesSummaryClient() {
 
     return list;
   }, [filtered, sortOption]);
-
-  const sortedCurrentAccountOrders = useMemo(() => {
-    return [...currentAccountOrders].sort((a, b) => getCurrentAccountOrderDateMs(b) - getCurrentAccountOrderDateMs(a));
-  }, [currentAccountOrders]);
 
   const summaryCards = useMemo<CompactSummaryCard[]>(() => {
     return [
@@ -280,9 +295,82 @@ export default function SalesSummaryClient() {
       //   icon: <BoltIcon className="size-4" />,
       // },
     ];
-  }, [paymentSummary, salesRows]);
+  }, [paymentSummary]);
 
   const paged = useClientPagedSlice(sorted, page, pageSize);
+
+  const openPrintWindow = (html: string) => {
+    const popup = window.open("", "_blank");
+    if (!popup) {
+      setError("Enable pop-ups to print invoice.");
+      return;
+    }
+    popup.document.write(html);
+    popup.document.close();
+    popup.focus();
+    popup.print();
+  };
+
+  const handlePrintOrder = async (row: Record<string, unknown>) => {
+    const session = getAuthSession();
+    if (!session?.accessToken) {
+      router.replace("/signin");
+      return;
+    }
+
+    const invoiceId = getField(row, ["invoiceId", "invoice_id", "saleOrderId", "sale_order_id", "id"], "");
+    if (!invoiceId) {
+      setError("Invoice ID is missing for this order.");
+      return;
+    }
+
+    setPrintingOrderId(invoiceId);
+    setError("");
+    try {
+      const [template, fullOrder] = await Promise.all([
+        loadPrintTemplate(session.accessToken, "BILL"),
+        fetchOrderByInvoiceId(session.accessToken, invoiceId),
+      ]);
+
+      if (!template.templateHtml.trim()) {
+        throw new Error("No BILL template has been saved. Configure a BILL template in Print Settings before printing.");
+      }
+
+      const order = fullOrder ?? row;
+      const items = resolveItems(order);
+      const receiptData = {
+        invoiceNumber: getField(order, ["invoiceNo", "invoice_no", "invoiceId", "invoice_id", "saleOrderId", "sale_order_id", "id"], invoiceId),
+        invoiceNo: getField(order, ["invoiceNo", "invoice_no", "invoiceId", "invoice_id", "saleOrderId", "sale_order_id", "id"], invoiceId),
+        cashierName: resolvePersonName(order, "receivedBy"),
+        orderType: resolveOrderType(order),
+        tableName: getField(order, ["tableName", "table"], "") || undefined,
+        createdAt: getField(order, ["createdAt", "invoiceDate", "date"], new Date().toISOString()),
+        customerName: resolveCustomer(order) || undefined,
+        items: items.map((item, index) => {
+          const quantity = Math.max(1, toNumber(item.qty ?? item.quantity ?? 1));
+          const unitPrice = toNumber(item.price ?? item.unitPrice ?? item.unit_price ?? item.sellingPrice);
+          return {
+            id: getField(item, ["orderLineId", "lineId", "id", "itemId"], `line-${index + 1}`),
+            name: getField(item, ["menuItemName", "itemName", "name", "productName", "title"], `Item ${index + 1}`),
+            quantity,
+            unitPrice,
+            totalPrice: toNumber(item.netAmount ?? item.netTotal ?? item.total ?? item.amount ?? quantity * unitPrice),
+          };
+        }),
+        subtotal: toNumber(order.subtotal ?? order.subTotal ?? order.billSubtotal ?? order.billTotal),
+        discount: toNumber(order.billDiscountValue ?? order.discount ?? order.billDiscount ?? order.bill_discount),
+        tax: toNumber(order.vatAmount ?? order.vat),
+        total: toNumber(order.totalAmount ?? order.netAmount ?? order.grandTotal),
+      };
+
+      const persistedSettings = readPersistedPrintSettings();
+      openPrintWindow(renderBillTemplatePreview(template.templateHtml, persistedSettings.receipt, receiptData));
+    } catch (printError) {
+      setError(printError instanceof Error ? printError.message : "Failed to print selected order.");
+    } finally {
+      setPrintingOrderId("");
+    }
+  };
 
   useEffect(() => {
     if (paged.safePage !== page) setPage(paged.safePage);
@@ -348,81 +436,20 @@ export default function SalesSummaryClient() {
       </div>
 
       <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-        <div className="flex items-center justify-between gap-3 border-b border-gray-200 p-4 dark:border-gray-800">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Current Account Orders</h2>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Orders created under the active cashier register session.
-            </p>
-          </div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">{sortedCurrentAccountOrders.length} order(s)</p>
-        </div>
-
-        {isLoadingCurrentAccountOrders ? (
-          <div className="p-4 text-sm text-gray-500 dark:text-gray-400">Loading current account orders...</div>
-        ) : currentAccountOrdersError ? (
-          <div className="p-4 text-sm text-gray-500 dark:text-gray-400">{currentAccountOrdersError}</div>
-        ) : sortedCurrentAccountOrders.length === 0 ? (
-          <div className="p-4 text-sm text-gray-500 dark:text-gray-400">No current account orders found.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-[900px] divide-y divide-gray-200 dark:divide-gray-700">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <th className="px-4 py-3">Order No</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3">Payment Status</th>
-                  <th className="px-4 py-3">Invoice Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {sortedCurrentAccountOrders.map((order, index) => {
-                  const orderNo = getCurrentAccountOrderNo(order);
-                  const amount = getCurrentAccountOrderAmount(order);
-                  const refunded = isCurrentAccountRefunded(order);
-                  const voided = isCurrentAccountVoided(order);
-                  const statusLabel = formatSaleStatusLabel(order);
-                  const paymentStatus = formatPaymentStatusLabel(order);
-
-                  return (
-                    <tr key={`${orderNo}-${index}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
-                      <td className="px-4 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">{orderNo}</td>
-                      <td className="px-4 py-3 text-sm">
-                        {refunded ? (
-                          <span className="inline-flex items-center rounded-full border border-error-200 bg-error-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
-                            Refunded
-                          </span>
-                        ) : voided ? (
-                          <span className="inline-flex items-center rounded-full border border-error-200 bg-error-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
-                            VOIDED
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-700 dark:border-gray-700 dark:bg-white/5 dark:text-gray-300">
-                            {statusLabel}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
-                        {formatMoney(amount)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{paymentStatus}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {formatDateTimeForDisplay(getField(order, ["invoiceDate", "createdAt", "date"], ""))}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
         <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-          <Label htmlFor="sales-summary-search" className="text-xs font-medium text-gray-600 dark:text-gray-400">
-            Search sales
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Sales Orders</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {activeRole === "cashier"
+                  ? "Showing current account orders from your active register session."
+                  : "Showing all sales orders for restaurant administration."}
+              </p>
+            </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400">{sorted.length} order(s)</p>
+          </div>
+          <Label htmlFor="sales-summary-search" className="mt-3 block text-xs font-medium text-gray-600 dark:text-gray-400">
+            Search orders
           </Label>
           <Input
             id="sales-summary-search"
@@ -455,13 +482,13 @@ export default function SalesSummaryClient() {
                 {isLoading ? (
                   <TableRow>
                     <TableCell colSpan={10} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                      Loading sales...
+                      {activeRole === "cashier" ? "Loading current account orders..." : "Loading sales..."}
                     </TableCell>
                   </TableRow>
                 ) : salesRows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={10} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                      No sales found.
+                      {activeRole === "cashier" ? "No current account orders found." : "No sales found."}
                     </TableCell>
                   </TableRow>
                 ) : sorted.length === 0 ? (
@@ -475,6 +502,7 @@ export default function SalesSummaryClient() {
                     const rowNum = (paged.safePage - 1) * pageSize + idx + 1;
                     const rowId = getField(row, ["id"], "");
                     const detailsRouteId = getField(row, ["invoiceId", "saleOrderId", "id"], "");
+                    const printOrderId = getField(row, ["invoiceId", "invoice_id", "saleOrderId", "sale_order_id", "id"], "");
 
                     return (
                       <TableRow key={`${rowId || detailsRouteId || "sale"}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
@@ -519,8 +547,9 @@ export default function SalesSummaryClient() {
                               type="button"
                               className={actionIconButtonClass}
                               aria-label="Print invoice"
-                              title="Print invoice"
-                              disabled
+                              title={printingOrderId === printOrderId ? "Printing invoice..." : "Print invoice"}
+                              disabled={!printOrderId || printingOrderId === printOrderId}
+                              onClick={() => void handlePrintOrder(row)}
                             >
                               <PrintRoundedIcon className="size-4" />
                             </button>

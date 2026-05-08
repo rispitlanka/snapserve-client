@@ -6,15 +6,17 @@ import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
 import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import { getPrintSettings, uploadPrintTemplate } from "@/lib/printing/api";
+import { getPrintTemplate, uploadPrintTemplate } from "@/lib/printing/api";
 import { DEFAULT_PRINT_SETTINGS, SAMPLE_RECEIPT_DATA } from "@/lib/printing/defaults";
-import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
-import { PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
+import { renderBillTemplatePreview, renderKotTemplatePreview, stripInjectedSnippetArtifacts, validatePrintTemplate, type KOTPreviewData } from "@/lib/printing/template-composer";
+import { cachePrintTemplate, PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
 import type { PrintTemplateType, RestaurantPrintSettings } from "@/lib/printing/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import toast from "react-hot-toast";
+
+type TemplateInputMode = "CODE" | "FILE";
 
 export default function PrintSettingsClient() {
   const router = useRouter();
@@ -22,6 +24,11 @@ export default function PrintSettingsClient() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState<RestaurantPrintSettings>(DEFAULT_PRINT_SETTINGS);
+  const [templateHtmlByType, setTemplateHtmlByType] = useState<Record<PrintTemplateType, string>>({ BILL: "", KOT: "" });
+  const [templateInputModeByType, setTemplateInputModeByType] = useState<Record<PrintTemplateType, TemplateInputMode>>({
+    BILL: "CODE",
+    KOT: "CODE",
+  });
   const [selectedTemplateType, setSelectedTemplateType] = useState<PrintTemplateType>("BILL");
 
   useEffect(() => {
@@ -39,21 +46,43 @@ export default function PrintSettingsClient() {
       setReady(true);
       setLoading(true);
       try {
-        // Restore settings from localStorage first (for logo URL, sizes, etc.)
+        // Restore settings from localStorage first (for logo URL, sizes, etc.).
         const storedRaw = localStorage.getItem(PRINT_SETTINGS_STORAGE_KEY);
         const storedSettings: Partial<RestaurantPrintSettings> = storedRaw
           ? (JSON.parse(storedRaw) as Partial<RestaurantPrintSettings>)
           : {};
 
-        // Fetch any server-side fallback settings (GET /settings/printing)
-        const data = await getPrintSettings(session.accessToken, session.user.restaurantId).catch(() => null);
+        const nextGeneralSettings = {
+          ...DEFAULT_PRINT_SETTINGS.general,
+          ...(storedSettings.general ?? {}),
+        };
+        const nextReceiptSettings = {
+          ...DEFAULT_PRINT_SETTINGS.receipt,
+          ...(storedSettings.receipt ?? {}),
+          paperSize:
+            storedSettings.receipt?.paperSize || nextGeneralSettings.defaultPaperSize || DEFAULT_PRINT_SETTINGS.receipt.paperSize,
+        };
 
         setSettings({
           ...DEFAULT_PRINT_SETTINGS,
-          ...(data ?? {}),
           ...storedSettings,
-          restaurantId: storedSettings.restaurantId || data?.restaurantId || session.user.restaurantId || "",
+          general: nextGeneralSettings,
+          receipt: nextReceiptSettings,
+          restaurantId: storedSettings.restaurantId || session.user.restaurantId || "",
         });
+
+        const [billTemplate, kotTemplate] = await Promise.all([
+          getPrintTemplate(session.accessToken, "BILL").catch(() => null),
+          getPrintTemplate(session.accessToken, "KOT").catch(() => null),
+        ]);
+
+        const nextTemplates: Record<PrintTemplateType, string> = {
+          BILL: billTemplate?.templateHtml ?? "",
+          KOT: kotTemplate?.templateHtml ?? "",
+        };
+        setTemplateHtmlByType(nextTemplates);
+        cachePrintTemplate("BILL", nextTemplates.BILL);
+        cachePrintTemplate("KOT", nextTemplates.KOT);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to load print settings.");
       } finally {
@@ -64,10 +93,42 @@ export default function PrintSettingsClient() {
     void init();
   }, [router]);
 
-  const receiptPreviewHtml = useMemo(
-    () => generateReceiptHtml(settings.receipt, SAMPLE_RECEIPT_DATA),
-    [settings.receipt]
+  const kotPreviewData = useMemo<KOTPreviewData>(
+    () => ({
+      orderId: SAMPLE_RECEIPT_DATA.invoiceNumber,
+      orderType: SAMPLE_RECEIPT_DATA.orderType,
+      tableName: SAMPLE_RECEIPT_DATA.tableName,
+      createdAt: SAMPLE_RECEIPT_DATA.createdAt,
+      items: SAMPLE_RECEIPT_DATA.items.map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        time: "--:--",
+      })),
+    }),
+    []
   );
+
+  const receiptPreviewHtml = useMemo(() => {
+    const baseTemplateHtml = templateHtmlByType.BILL;
+    if (!baseTemplateHtml.trim()) {
+      return [
+        "<!doctype html><html><head><meta charset='utf-8'>",
+        "<style>body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;",
+        "font-family:'Courier New',monospace;background:#f9fafb;color:#374151;}",
+        ".msg{max-width:320px;text-align:center;padding:28px;border:1.5px dashed #d1d5db;",
+        "border-radius:14px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.06);}",
+        ".msg strong{display:block;font-size:14px;margin-bottom:8px;color:#111827;}",
+        ".msg span{font-size:12px;color:#6b7280;line-height:1.6;}</style></head><body>",
+        "<div class='msg'>",
+        "<strong>\uD83D\uDCCB No BILL template yet</strong>",
+        "<span>Paste your base HTML below, configure display options, then click <em>Save Template Changes</em>.</span>",
+        "</div></body></html>",
+      ].join("");
+    }
+    // Show the loaded/edited template with sample data injected directly.
+    // Snippets are applied on save — not here — to avoid double-applying on already-saved templates.
+    return renderBillTemplatePreview(baseTemplateHtml, settings.receipt, SAMPLE_RECEIPT_DATA);
+  }, [settings.receipt, templateHtmlByType.BILL]);
 
   const onLogoDrop = (acceptedFiles: File[]) => {
     void handleLogoUpload(acceptedFiles[0] ?? null);
@@ -86,66 +147,28 @@ export default function PrintSettingsClient() {
     });
 
   const kotPreviewHtml = useMemo(() => {
-    const data = SAMPLE_RECEIPT_DATA;
-    const paperSize = settings.general.defaultPaperSize;
-    const previewWidth = paperSize === "58mm" ? "220px" : "300px";
-    const rows = data.items
-      .map((item) => `<tr><td>${item.name}</td><td class="right">${item.quantity}</td><td class="right">--:--</td></tr>`)
-      .join("");
-    const maybe = (enabled: boolean, html: string) => (enabled ? html : "");
-
-    return `
-<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <title>KOT Preview</title>
-    <style>
-      @page { size: ${paperSize} auto; margin: 0; }
-      html, body { width: ${paperSize}; margin: 0; padding: 0; }
-      body {
-        background: #f4f4f5;
-        font-family: "Courier New", monospace;
-        font-size: 12px;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
-      .kot { width: ${previewWidth}; margin: 0 auto; background: #fff; border: 1px solid #ddd; padding: 12px; }
-      .center { text-align: center; }
-      .right { text-align: right; }
-      .line { border-bottom: 1px dashed #111; margin: 8px 0; }
-      .muted { color: #52525b; font-size: 11px; }
-      table { width: 100%; border-collapse: collapse; }
-      td, th { padding: 4px 0; }
-      @media print {
-        html, body { width: ${paperSize}; margin: 0; padding: 0; background: #fff; }
-        body { background: #fff; }
-        .kot { border: none; width: 100%; padding: 0; }
-      }
-    </style>
-  </head>
-  <body>
-    <div class="kot">
-      <div class="center">
-        <div><strong>NEW ORDER</strong></div>
-        ${maybe(settings.kot.includeOrderNotes, `<div class="muted">Order notes enabled</div>`)}
-      </div>
-      <div class="line"></div>
-      ${maybe(settings.kot.groupItemsByCategory, `<div class="muted">Grouped by category</div>`)}
-      <table>
-        <thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Time</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      ${maybe(settings.kot.includeModifierDetails, `<div class="line"></div><div class="muted">Modifier details enabled</div>`)}
-      <div class="line"></div>
-      <div class="muted">Copies: ${settings.kot.duplicateCopies}</div>
-    </div>
-  </body>
-</html>
-`;
-  }, [settings.general.defaultPaperSize, settings.kot]);
+    const baseTemplateHtml = templateHtmlByType.KOT;
+    if (!baseTemplateHtml.trim()) {
+      return [
+        "<!doctype html><html><head><meta charset='utf-8'>",
+        "<style>body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;",
+        "font-family:'Courier New',monospace;background:#f9fafb;color:#374151;}",
+        ".msg{max-width:320px;text-align:center;padding:28px;border:1.5px dashed #d1d5db;",
+        "border-radius:14px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.06);}",
+        ".msg strong{display:block;font-size:14px;margin-bottom:8px;color:#111827;}",
+        ".msg span{font-size:12px;color:#6b7280;line-height:1.6;}</style></head><body>",
+        "<div class='msg'>",
+        "<strong>\uD83D\uDCCB No KOT template yet</strong>",
+        "<span>Paste your base HTML below, configure display options, then click <em>Save Template Changes</em>.</span>",
+        "</div></body></html>",
+      ].join("");
+    }
+    // Show the loaded/edited template with sample data injected directly.
+    return renderKotTemplatePreview(baseTemplateHtml, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
+  }, [kotPreviewData, settings.general.defaultPaperSize, settings.kot, templateHtmlByType.KOT]);
 
   const templatePreviewHtml = selectedTemplateType === "BILL" ? receiptPreviewHtml : kotPreviewHtml;
+  const selectedTemplateInputMode = templateInputModeByType[selectedTemplateType];
 
   const onSave = async () => {
     const session = getAuthSession();
@@ -156,20 +179,57 @@ export default function PrintSettingsClient() {
 
     setSaving(true);
     try {
-      // Persist settings locally (logo URL, sizes, header/footer text, etc.)
+      // Persist settings locally (logo URL, sizes, header/footer text, etc.).
       localStorage.setItem(PRINT_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
 
-      // Upload BILL template to backend
-      const billHtml = receiptPreviewHtml;
+      const billBaseTemplate = templateHtmlByType.BILL.trim();
+      const kotBaseTemplate = templateHtmlByType.KOT.trim();
+      if (!billBaseTemplate || !kotBaseTemplate) {
+        throw new Error("Load or paste BILL and KOT templates before saving.");
+      }
+
+      if ((settings.receipt.logoUrl ?? "").startsWith("data:")) {
+        toast("Logo selected from local file is used for preview only; template upload skips embedded base64 logo to avoid size limits.", {
+          icon: "⚠️",
+        });
+      }
+
+      // Keep uploaded templates clean: remove any previously injected helper snippets/scripts.
+      const billHtml = stripInjectedSnippetArtifacts(billBaseTemplate, "BILL");
+      const kotHtml = stripInjectedSnippetArtifacts(kotBaseTemplate, "KOT");
+
+      // --- Phase 3: Validate before upload ---
+      const billValidation = validatePrintTemplate(billHtml, "BILL");
+      const kotValidation = validatePrintTemplate(kotHtml, "KOT");
+
+      const allErrors = [
+        ...billValidation.errors.map((e) => `BILL: ${e}`),
+        ...kotValidation.errors.map((e) => `KOT: ${e}`),
+      ];
+      if (allErrors.length > 0) {
+        throw new Error(allErrors.join(" | "));
+      }
+
+      // Log warnings (non-fatal) so the admin can see them in DevTools.
+      [...billValidation.warnings.map((w) => `BILL warning: ${w}`), ...kotValidation.warnings.map((w) => `KOT warning: ${w}`)].forEach(
+        (w) => console.warn("[PrintSettings]", w)
+      );
+
+      // Save both templates through local template storage (API disabled for now).
       const billBlob = new Blob([billHtml], { type: "text/html" });
       const billFile = new File([billBlob], "bill-template.html", { type: "text/html" });
       await uploadPrintTemplate(session.accessToken, "BILL", billFile);
 
-      // Upload KOT template to backend
-      const kotHtml = kotPreviewHtml;
       const kotBlob = new Blob([kotHtml], { type: "text/html" });
       const kotFile = new File([kotBlob], "kot-template.html", { type: "text/html" });
       await uploadPrintTemplate(session.accessToken, "KOT", kotFile);
+
+      // --- Phase 3: Refresh local state and cache with the saved HTML ---
+      // The saved HTML (with snippet + metadata embedded) becomes the new base
+      // so subsequent saves don't double-apply snippets.
+      setTemplateHtmlByType({ BILL: billHtml, KOT: kotHtml });
+      cachePrintTemplate("BILL", billHtml);
+      cachePrintTemplate("KOT", kotHtml);
 
       toast.success("Print templates saved successfully.");
     } catch (err) {
@@ -207,6 +267,29 @@ export default function PrintSettingsClient() {
     };
     reader.onerror = () => toast.error("Failed to read logo file.");
     reader.readAsDataURL(file);
+  };
+
+  const handleTemplateFileUpload = async (file: File | null) => {
+    if (!file) return;
+    const isHtmlFile = file.type === "text/html" || /\.html?$/i.test(file.name);
+    if (!isHtmlFile) {
+      toast.error("Please choose an HTML file.");
+      return;
+    }
+    try {
+      const html = await file.text();
+      if (!html.trim()) {
+        toast.error("Selected HTML file is empty.");
+        return;
+      }
+      setTemplateHtmlByType((prev) => ({
+        ...prev,
+        [selectedTemplateType]: html,
+      }));
+      toast.success(`${selectedTemplateType} template loaded from file.`);
+    } catch {
+      toast.error("Failed to read HTML file.");
+    }
   };
 
   if (!ready || loading) return <AppLoader message="Loading print settings..." />;
@@ -537,7 +620,84 @@ export default function PrintSettingsClient() {
                 </div>
               </div>
             )}
+
+            {/* ── Base HTML Template Input ─────────────────────────── */}
+            <div className="mt-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label>
+                  {selectedTemplateType === "BILL" ? "BILL" : "KOT"} Base HTML Template
+                </Label>
+                {templateHtmlByType[selectedTemplateType].trim() && (
+                  <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-400">
+                    ✓ Template loaded
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Paste your raw HTML document here. The system will overlay your display-option
+                snippets and inject live order data at print time.
+              </p>
+              <div>
+                <Label>Template Source</Label>
+                <select
+                  value={selectedTemplateInputMode}
+                  onChange={(e) =>
+                    setTemplateInputModeByType((prev) => ({
+                      ...prev,
+                      [selectedTemplateType]: e.target.value as TemplateInputMode,
+                    }))
+                  }
+                  className="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                >
+                  <option value="CODE">Paste/Edit Code</option>
+                  <option value="FILE">Upload HTML File</option>
+                </select>
+              </div>
+              {selectedTemplateInputMode === "CODE" ? (
+                <textarea
+                  id={`base-html-${selectedTemplateType}`}
+                  rows={10}
+                  spellCheck={false}
+                  placeholder={`<!DOCTYPE html>\n<html>\n  <head>\n    <meta charset="utf-8" />\n    <title>${selectedTemplateType} Template</title>\n  </head>\n  <body>\n    <!-- Your base layout here -->\n  </body>\n</html>`}
+                  value={templateHtmlByType[selectedTemplateType]}
+                  onChange={(e) =>
+                    setTemplateHtmlByType((prev) => ({
+                      ...prev,
+                      [selectedTemplateType]: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2.5 font-mono text-xs text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900/60 dark:text-gray-200 dark:placeholder:text-gray-600"
+                />
+              ) : (
+                <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 dark:border-gray-700 dark:bg-gray-900/60">
+                  <input
+                    type="file"
+                    accept=".html,text/html"
+                    onChange={(e) => void handleTemplateFileUpload(e.target.files?.[0] ?? null)}
+                    className="block w-full text-xs text-gray-700 file:mr-3 file:rounded-md file:border file:border-gray-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-50 dark:text-gray-300 dark:file:border-gray-600 dark:file:bg-gray-800 dark:file:text-gray-200"
+                  />
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    Select an HTML template file to replace the current {selectedTemplateType} base template.
+                  </p>
+                </div>
+              )}
+              {templateHtmlByType[selectedTemplateType].trim() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTemplateHtmlByType((prev) => ({
+                      ...prev,
+                      [selectedTemplateType]: "",
+                    }))
+                  }
+                  className="text-xs text-error-500 underline hover:text-error-700 dark:text-error-400"
+                >
+                  Clear template
+                </button>
+              )}
+            </div>
           </div>
+
 
           <div className="rounded-2xl border border-gray-200 bg-white/90 p-4 shadow-theme-sm backdrop-blur dark:border-gray-800 dark:bg-gray-900/60">
             <div className="mb-3 flex items-center justify-between">
@@ -563,6 +723,7 @@ export default function PrintSettingsClient() {
                 setSettings((prev) => ({
                   ...prev,
                   general: { ...prev.general, defaultPaperSize: e.target.value as "58mm" | "80mm" },
+                  receipt: { ...prev.receipt, paperSize: e.target.value as "58mm" | "80mm" },
                 }))
               }
               className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
@@ -591,7 +752,7 @@ export default function PrintSettingsClient() {
 
       <div className="mt-6 flex justify-end">
         <Button size="sm" onClick={onSave} disabled={saving}>
-          {saving ? "Saving..." : "Save Print Settings"}
+          {saving ? "Saving..." : "Save Template Changes"}
         </Button>
       </div>
     </div>

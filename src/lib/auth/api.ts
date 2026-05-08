@@ -743,38 +743,20 @@ export const listRestaurants = async (accessToken: string) => {
 };
 
 export const getRestaurantDetails = async (
-  accessToken: string,
-  restaurantId: string
+  accessToken: string
 ): Promise<RestaurantDetails | null> => {
-  const endpoints = [
-    `${AUTH_API_BASE_URL}/restaurants/me/profile`,
-    `${AUTH_API_BASE_URL}/restaurants/${encodeURIComponent(restaurantId)}`,
-  ];
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/restaurants/me`, {
+    method: "GET",
+    headers: getAuthHeaders(accessToken),
+  });
 
-  let lastErrorResponse: Response | null = null;
-
-  for (const endpoint of endpoints) {
-    const response = await fetch(endpoint, {
-      method: "GET",
-      headers: getAuthHeaders(accessToken),
-      credentials: "omit",
-    });
-
-    if (!response.ok) {
-      lastErrorResponse = response;
-      continue;
-    }
-
-    const body = (await response.json()) as unknown;
-    const candidate = (body as { data?: unknown })?.data ?? body;
-    return mapRestaurantDetails(candidate);
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to load restaurant details."));
   }
 
-  if (lastErrorResponse) {
-    throw new Error(await parseApiError(lastErrorResponse, "Failed to load restaurant details."));
-  }
-
-  throw new Error("Failed to load restaurant details.");
+  const body = (await response.json()) as unknown;
+  const candidate = (body as { data?: unknown })?.data ?? body;
+  return mapRestaurantDetails(candidate);
 };
 
 export const createRestaurant = async (

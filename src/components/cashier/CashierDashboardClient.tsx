@@ -18,6 +18,8 @@ import {
   saveAuthSession,
   selectRegister,
 } from "@/lib/auth";
+import { getPrintTemplate } from "@/lib/printing/api";
+import { cachePrintTemplates } from "@/lib/printing/storage";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
@@ -146,8 +148,15 @@ const normalizeCurrentAccount = (raw: unknown): CurrentAccountSummary | null => 
 
 export default function CashierDashboardClient() {
   const router = useRouter();
-  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
-  const [selectedRegister, setSelectedRegister] = useState("");
+
+  // Read session synchronously on first render so `needsRegisterSelection`
+  // is correct immediately — prevents the "Choose Terminal" modal from
+  // flashing every time the dashboard mounts or the page is refreshed.
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => getAuthSession());
+  const [selectedRegister, setSelectedRegister] = useState<string>(
+    () => getAuthSession()?.user?.registerId ?? ""
+  );
+
   const [registers, setRegisters] = useState<Register[]>([]);
   const [currentAccount, setCurrentAccount] = useState<CurrentAccountSummary | null>(null);
   const [isLoadingRegisters, setIsLoadingRegisters] = useState(false);
@@ -155,6 +164,9 @@ export default function CashierDashboardClient() {
   const [isLoadingCurrentAccount, setIsLoadingCurrentAccount] = useState(false);
   const [isClosingAccount, setIsClosingAccount] = useState(false);
   const [currentAccountError, setCurrentAccountError] = useState<string | null>(null);
+  // True while we haven't yet finished the initial session + registers load.
+  // The modal is suppressed during this window to avoid a flash.
+  const [isInitializing, setIsInitializing] = useState(true);
 
   const syncSelectedRegisterSession = useCallback(
     async (session: AuthSession, registerId: string) => {
@@ -169,6 +181,19 @@ export default function CashierDashboardClient() {
       );
       saveAuthSession(updatedSession);
       setAuthSession(updatedSession);
+
+      // Phase 4: Prefetch BILL and KOT templates in the background so the
+      // first print is served from cache without a blocking network call.
+      void Promise.all([
+        getPrintTemplate(updatedSession.accessToken, "BILL").catch(() => null),
+        getPrintTemplate(updatedSession.accessToken, "KOT").catch(() => null),
+      ]).then(([billTemplate, kotTemplate]) => {
+        cachePrintTemplates({
+          BILL: billTemplate?.templateHtml ?? "",
+          KOT: kotTemplate?.templateHtml ?? "",
+        });
+      });
+
       return updatedSession;
     },
     [registers]
@@ -187,7 +212,12 @@ export default function CashierDashboardClient() {
         return;
       }
 
+      // Sync state in case it drifted (e.g. session refreshed externally).
       setAuthSession(session);
+      if (session.user.registerId && !selectedRegister) {
+        setSelectedRegister(session.user.registerId);
+      }
+
       setIsLoadingRegisters(true);
       try {
         const availableRegisters = await listRegisters(
@@ -207,10 +237,13 @@ export default function CashierDashboardClient() {
         );
       } finally {
         setIsLoadingRegisters(false);
+        // Initialization is complete; modal can now open if truly needed.
+        setIsInitializing(false);
       }
     };
 
     void loadSessionAndRegisters();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   useEffect(() => {
@@ -325,7 +358,10 @@ export default function CashierDashboardClient() {
 
   if (!authSession) return null;
 
-  const needsRegisterSelection = authSession.requiresRegisterSelection || !selectedRegister;
+  // Only show the modal after we've finished loading registers so the user
+  // never sees it flash on a refresh when they already have a register saved.
+  const needsRegisterSelection =
+    !isInitializing && (authSession.requiresRegisterSelection || !selectedRegister);
   const availableRegisters = registers.filter((register) => {
     if (!register.isActive) return false;
     if (!register.occupiedBySessionId) return true;
