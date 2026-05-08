@@ -19,6 +19,7 @@ import {
   fetchCurrentAccountOrders,
   fetchOrderByInvoiceId,
   fetchOrderSalesRows,
+  fetchTodayPaymentSummary,
 } from "@/lib/sales/api";
 import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
@@ -129,8 +130,15 @@ const resolveOrderType = (order: Record<string, unknown>): OrderType => {
 const formatMoney = (value: unknown) =>
   toNumber(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const summaryValue = (record: Record<string, unknown> | null, key: string): string =>
-  record ? formatMoney(record[key]) : formatMoney(0);
+const summaryValue = (record: Record<string, unknown> | null, keys: string[]): string => {
+  if (!record) return formatMoney(0);
+  for (const key of keys) {
+    if (record[key] !== undefined && record[key] !== null) {
+      return formatMoney(record[key]);
+    }
+  }
+  return formatMoney(0);
+};
 
 const actionIconButtonClass =
   "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/10";
@@ -179,13 +187,15 @@ export default function SalesSummaryClient() {
       setError("");
 
       try {
-        const rows =
+        const [rows, summaryResponse] = await Promise.all([
           role === "cashier"
-            ? await fetchCurrentAccountOrders(session.accessToken)
-            : await fetchOrderSalesRows(session.accessToken);
+            ? fetchCurrentAccountOrders(session.accessToken)
+            : fetchOrderSalesRows(session.accessToken),
+          fetchTodayPaymentSummary(session.accessToken),
+        ]);
 
         setSalesRows(rows);
-        setPaymentSummary(derivePaymentSummaryFromSalesRows(rows));
+        setPaymentSummary(summaryResponse ?? derivePaymentSummaryFromSalesRows(rows));
       } catch (loadError) {
         const fallbackMessage = role === "cashier" ? "Failed to load current account orders." : "Failed to load sales.";
         setError(loadError instanceof Error ? loadError.message : fallbackMessage);
@@ -248,43 +258,43 @@ export default function SalesSummaryClient() {
     return [
       {
         title: "Payment received",
-        value: summaryValue(paymentSummary, "paymentReceived"),
+        value: summaryValue(paymentSummary, ["paymentReceived", "payment_received", "totalAmount", "total_amount"]),
         iconClassName: "bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400",
         icon: <DollarLineIcon className="size-4" />,
       },
       {
         title: "Cash payment",
-        value: summaryValue(paymentSummary, "cashPayment"),
+        value: summaryValue(paymentSummary, ["cashPayment", "cash_payment", "cash"]),
         iconClassName: "bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400",
         icon: <ShootingStarIcon className="size-4" />,
       },
       {
         title: "Card payment",
-        value: summaryValue(paymentSummary, "cardPayment"),
+        value: summaryValue(paymentSummary, ["cardPayment", "card_payment", "card"]),
         iconClassName: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400",
         icon: <ReceiptIcon className="size-4" />,
       },
       {
         title: "Bank transfer",
-        value: summaryValue(paymentSummary, "bankTransfer"),
+        value: summaryValue(paymentSummary, ["bankTransfer", "bank_transfer", "bank"]),
         iconClassName: "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
         icon: <DocsIcon className="size-4" />,
       },
       {
         title: "Credit sales",
-        value: summaryValue(paymentSummary, "creditSales"),
+        value: summaryValue(paymentSummary, ["creditSales", "credit_sales", "credit"]),
         iconClassName: "bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400",
         icon: <PendingIcon className="size-4" />,
       },
       {
         title: "Total voided",
-        value: summaryValue(paymentSummary, "totalVoided"),
+        value: summaryValue(paymentSummary, ["totalVoided", "total_voided", "voidAmount", "void_amount"]),
         iconClassName: "bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400",
         icon: <DocsIcon className="size-4" />,
       },
       {
         title: "Total refunds",
-        value: summaryValue(paymentSummary, "totalRefunds"),
+        value: summaryValue(paymentSummary, ["totalRefunds", "total_refunds", "refundAmount", "refund_amount"]),
         iconClassName: "bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400",
         icon: <DocsIcon className="size-4" />,
       },
