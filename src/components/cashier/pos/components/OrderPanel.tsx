@@ -51,7 +51,6 @@ export default function OrderPanel(props: OrderPanelProps) {
     discountPercent,
     discountFixedAmount,
     discountAmount,
-    vatAmount,
     total,
     isHydrated,
     isSubmitting,

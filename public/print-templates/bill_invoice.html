@@ -1,258 +1,267 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bill Invoice</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurant Receipt</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
-  @page {
-    size: 80mm auto;
-    margin: 0;
-  }
+    @page { size: 80mm auto; margin: 0; }
 
-  html, body {
-    width: 80mm;
-    margin: 0;
-    padding: 0;
-  }
-
-  body {
-    font-family: 'Courier New', Courier, monospace;
-    background: #f0f0f0;
-    font-weight: 700;
-    color: #000;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding: 30px;
-  }
-
-  .receipt {
-    width: 300px;
-    background: #fff;
-    padding: 20px 18px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.15);
-    position: relative;
-  }
-
-  .receipt::before {
-    content: '';
-    display: block;
-    height: 10px;
-    background: repeating-linear-gradient(
-      90deg,
-      #fff 0px, #fff 10px,
-      transparent 10px, transparent 14px
-    );
-    position: absolute;
-    top: -10px;
-    left: 0;
-    right: 0;
-  }
-
-  .header {
-    text-align: center;
-    font-size: 11px;
-    line-height: 1.6;
-    margin-bottom: 12px;
-  }
-
-  .header .shop-name {
-    font-size: 13px;
-    font-weight: bold;
-    letter-spacing: 0.5px;
-  }
-
-  .divider {
-    border: none;
-    border-top: 1px dashed #555;
-    margin: 8px 0;
-  }
-
-  .invoice-meta {
-    font-size: 11px;
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 6px;
-  }
-
-  .invoice-meta .invoice-no {
-    font-weight: bold;
-    font-size: 13px;
-  }
-
-  table {
-    width: 100%;
-    font-size: 11px;
-    border-collapse: collapse;
-    margin-top: 6px;
-  }
-
-  thead tr th {
-    font-weight: bold;
-    padding: 4px 2px;
-    text-align: left;
-    border-bottom: 1px solid #000;
-  }
-
-  thead tr th:nth-child(2),
-  thead tr th:nth-child(3),
-  thead tr th:nth-child(4) {
-    text-align: right;
-  }
-
-  tbody tr td {
-    padding: 6px 2px;
-    vertical-align: top;
-  }
-
-  tbody tr td:nth-child(2),
-  tbody tr td:nth-child(3),
-  tbody tr td:nth-child(4) {
-    text-align: right;
-  }
-
-  .total-row {
-    border-top: 1px solid #000;
-    margin-top: 4px;
-  }
-
-  .total-row td {
-    padding-top: 8px !important;
-    font-weight: 900;
-    font-size: 13px;
-  }
-
-  .footer {
-    text-align: center;
-    font-size: 10px;
-    margin-top: 14px;
-    line-height: 1.7;
-  }
-
-  .footer .thank-you {
-    font-weight: bold;
-    font-size: 12px;
-    margin-bottom: 6px;
-  }
-
-  .powered {
-    font-size: 9px;
-    color: #666;
-    margin-top: 8px;
-    border-top: 1px dashed #aaa;
-    padding-top: 6px;
-  }
-
-  @media print {
     html, body {
       width: 80mm;
       margin: 0;
       padding: 0;
-      background: #fff;
     }
+
     body {
-      background: none;
-      padding: 0;
+      background: #f2f2f2;
+      font-family: "Courier New", monospace;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
+
     .receipt {
-      box-shadow: none;
-      width: 80mm;
+      width: 320px;
+      background: #fff;
+      margin: 30px auto;
+      padding: 15px 18px;
+      color: #000;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.15);
+      border: 1px solid #ddd;
     }
-  }
-</style>
+
+    .center { text-align: center; }
+
+    .receipt-logo {
+      display: block;
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
+      margin: 0 auto 8px;
+    }
+
+    .dashed {
+      border-top: 1px dashed #000;
+      margin: 10px 0;
+    }
+
+    .info p {
+      margin: 2px 0;
+      font-size: 14px;
+      line-height: 1.25;
+    }
+
+    .items {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+
+    .items td {
+      padding: 4px 0;
+      font-size: 15px;
+      vertical-align: top;
+      font-weight: 700;
+    }
+
+    .items td:last-child {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .summary {
+      width: 100%;
+      margin-top: 10px;
+      border-collapse: collapse;
+    }
+
+    .summary td {
+      padding: 3px 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .summary td:last-child { text-align: right; }
+
+    .total td { font-weight: 900; }
+
+    .footer {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    @media print {
+      html, body {
+        width: 80mm;
+        margin: 0;
+        padding: 0;
+        background: #fff;
+      }
+      body { background: #fff; }
+      .receipt {
+        width: 100%;
+        margin: 0;
+        border: none;
+        box-shadow: none;
+        padding: 0;
+      }
+    }
+  </style>
 </head>
 <body>
-<div class="receipt">
+  <div class="receipt">
+    <div class="center">
+      <img class="receipt-logo" id="receipt-logo" alt="Restaurant logo" src="/images/logo/logo.svg" />
+      <strong id="header-text">Thank you for dining with us.</strong>
+    </div>
 
-  <div class="header">
-    <div class="shop-name" id="shop-name"></div>
-    <div id="shop-address-line-1"></div>
-    <div id="shop-address-line-2"></div>
-    <div id="shop-phone"></div>
-    <strong id="order-type"></strong>
-  </div>
+    <div class="dashed"></div>
 
-  <hr class="divider">
+    <div class="center info">
+      <p><strong id="invoice-no"></strong></p>
+      <p id="invoice-date"></p>
+      <p id="order-type-row"></p>
+      <p id="table-row"></p>
+      <p id="token-row"></p>
+      <p id="cashier-row"></p>
+      <p id="customer-row"></p>
+    </div>
 
-  <div class="invoice-meta">
-    <span>Invoice Date: <strong id="invoice-date"></strong></span>
-    <span class="invoice-no" id="invoice-no"></span>
-  </div>
+    <div class="dashed"></div>
 
-  <table>
-    <thead>
+    <table class="items">
+      <tbody id="items-body"></tbody>
+    </table>
+
+    <div class="dashed"></div>
+
+    <table class="summary">
       <tr>
-        <th>Item Name</th>
-        <th>Price</th>
-        <th>Qty</th>
-        <th>Amount</th>
+        <td>Subtotal</td>
+        <td id="subtotal-amount"></td>
       </tr>
-    </thead>
-    <tbody id="items-body"></tbody>
-    <tfoot>
-      <tr class="total-row">
-        <td colspan="3">Total</td>
+      <tr>
+        <td>Discount</td>
+        <td id="discount-amount"></td>
+      </tr>
+      <tr>
+        <td>Tax</td>
+        <td id="tax-amount"></td>
+      </tr>
+      <tr class="total">
+        <td>Total</td>
         <td id="total-amount"></td>
       </tr>
-    </tfoot>
-  </table>
+    </table>
 
-  <div class="footer">
-    <div class="thank-you">Thank you visit again.</div>
-    <div class="powered">
-      Powered by SnapServe<br>
+    <div class="dashed"></div>
+
+    <div class="footer" id="footer-text">
+      Visit us again soon.
     </div>
   </div>
 
-</div>
-
 <script>
   const resolveBillData = () => {
-    if (window.__SNAPSERVE_BILL_DATA__ && typeof window.__SNAPSERVE_BILL_DATA__ === 'object') {
+    if (window.__SNAPSERVE_BILL_DATA__ && typeof window.__SNAPSERVE_BILL_DATA__ === "object") {
       return window.__SNAPSERVE_BILL_DATA__;
     }
-    if (window.billData && typeof window.billData === 'object') {
+    if (window.billData && typeof window.billData === "object") {
       return window.billData;
     }
     return {};
   };
 
-  const billData = resolveBillData();
+  const safeText = (value, fallback = "") => (value == null ? fallback : String(value));
+  const asNumber = (value, fallback = 0) => {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : fallback;
+  };
+  const formatMoney = (value) => asNumber(value, 0).toFixed(2);
+  const setLine = (id, label, value, emptyFallback = "") => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    const content = safeText(value, emptyFallback);
+    element.textContent = content ? `${label}: ${content}` : "";
+  };
 
-  document.getElementById('shop-name').textContent = billData.shopName ?? '';
-  document.getElementById('shop-address-line-1').textContent = billData.shopAddressLine1 ?? '';
-  document.getElementById('shop-address-line-2').textContent = billData.shopAddressLine2 ?? '';
-  document.getElementById('shop-phone').textContent = billData.shopPhone ?? '';
-  document.getElementById('order-type').textContent = billData.orderType ?? '';
-  document.getElementById('invoice-date').textContent = billData.invoiceDate ?? '';
-  document.getElementById('invoice-no').textContent = billData.invoiceNo ?? '';
+  const billData = resolveBillData();
+  const currency = safeText(billData.currency, "LKR");
+  const formatCurrency = (value) => `${currency} ${formatMoney(value)}`;
+
+  const createdAt = billData.createdAt ?? billData.invoiceDate;
+  const invoiceDate = createdAt ? new Date(createdAt).toLocaleString() : "";
+  const invoiceNumber = safeText(billData.invoiceNumber ?? billData.invoiceNo, "");
+
+  // Hide placeholder header values like "draft-1" that come from template previews.
+  const rawHeader = safeText(billData.headerText, "").trim();
+  const isPlaceholderHeader = /^draft(-\d+)?$/i.test(rawHeader);
+  if (isPlaceholderHeader || !rawHeader) {
+    document.getElementById("header-text").textContent = "Thank you for dining with us.";
+  } else {
+    document.getElementById("header-text").textContent = rawHeader;
+  }
+  const logo = document.getElementById("receipt-logo");
+  const logoUrl = safeText(billData.logoUrl, "");
+  if (logoUrl) {
+    logo.src = logoUrl;
+  }
+  // Hide logo if it fails to load (keeps layout clean for printing)
+  logo.onerror = () => {
+    logo.style.display = "none";
+  };
+  document.getElementById("invoice-no").textContent = invoiceNumber;
+  document.getElementById("invoice-date").textContent = invoiceDate;
+  setLine("order-type-row", "Order Type", billData.orderType);
+  setLine("table-row", "Table", billData.tableName);
+  setLine("token-row", "Token", billData.tokenNumber);
+  // Prefer a human-friendly cashier name. Support several backward-compatible fields.
+  const resolvedCashierName =
+    safeText(billData.cashierName, "") ||
+    (billData.cashier && safeText(billData.cashier.name, "")) ||
+    safeText(billData.cashierDisplayName, "") ||
+    safeText(billData.createdByName, "");
+  // If the resolved value looks like an internal id, hide it to avoid printing raw ids.
+  const looksLikeId = /^[a-z0-9_-]{8,}$/i.test(resolvedCashierName);
+  setLine("cashier-row", "Cashier", looksLikeId ? "" : resolvedCashierName);
+  setLine("customer-row", "Customer", billData.customerName, "Walk-in Guest");
 
   let total = 0;
-  const tbody = document.getElementById('items-body');
-  tbody.innerHTML = '';
+  const tbody = document.getElementById("items-body");
+  tbody.innerHTML = "";
 
   (Array.isArray(billData.items) ? billData.items : []).forEach((item) => {
-    const price = Number(item.price ?? 0);
-    const qty = Number(item.qty ?? 0);
-    const name = item.name ?? '';
-    const amount = price * qty;
+    const unitPrice = asNumber(item.unitPrice ?? item.price, 0);
+    const quantity = asNumber(item.quantity ?? item.qty, 0);
+    const name = safeText(item.name, "");
+    const amount = asNumber(item.totalPrice, unitPrice * quantity);
     total += amount;
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td>${name}</td>
-      <td>${price.toFixed(2)}</td>
-      <td>${qty}</td>
-      <td>${amount.toFixed(2)}</td>
-    `;
+
+    const tr = document.createElement("tr");
+    const itemCell = document.createElement("td");
+    const amountCell = document.createElement("td");
+    itemCell.textContent = `${name} x${quantity}`;
+    amountCell.textContent = formatCurrency(amount);
+    tr.appendChild(itemCell);
+    tr.appendChild(amountCell);
     tbody.appendChild(tr);
   });
 
-  document.getElementById('total-amount').textContent = String(
-    billData.totalAmount != null ? Number(billData.totalAmount).toFixed(2) : total.toFixed(2)
-  );
+  const subtotal = billData.subtotal != null ? asNumber(billData.subtotal, total) : total;
+  const discount = asNumber(billData.discount, 0);
+  const tax = asNumber(billData.tax, 0);
+  const resolvedTotal = billData.total ?? billData.totalAmount;
+  const finalTotal = resolvedTotal != null ? asNumber(resolvedTotal, subtotal - discount + tax) : subtotal - discount + tax;
+
+  document.getElementById("subtotal-amount").textContent = formatCurrency(subtotal);
+  document.getElementById("discount-amount").textContent = `${discount > 0 ? "-" : ""}${formatCurrency(discount)}`;
+  document.getElementById("tax-amount").textContent = formatCurrency(tax);
+  document.getElementById("total-amount").textContent = formatCurrency(finalTotal);
+  document.getElementById("footer-text").textContent = safeText(billData.footerText, "Visit us again soon.");
 </script>
 
 </body>

@@ -5,38 +5,40 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { CheckCircleIcon, InfoIcon, ReceiptIcon, TableIcon } from "@/icons";
 import {
-    AuthSession,
-    clearAuthSession,
-    getAuthSession,
-    listRegisters,
-    logout,
-    Register,
-    ROLE_DASHBOARD_ROUTE,
-    saveAuthSession,
-    selectRegister,
+  AuthSession,
+  clearAuthSession,
+  closeAccount,
+  getAuthSession,
+  getCurrentAccount,
+  listRegisters,
+  logout,
+  Register,
+  resolveSessionAfterRegisterSelection,
+  ROLE_DASHBOARD_ROUTE,
+  saveAuthSession,
+  selectRegister,
 } from "@/lib/auth";
+import { getPrintTemplate } from "@/lib/printing/api";
+import { cachePrintTemplates } from "@/lib/printing/storage";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 
-type CashSummaryCard = {
-  label: string;
-  value: string;
+type CurrentAccountSummary = {
+  id: string;
+  registerId: string;
+  registerName: string;
+  openedByUserId: string;
+  closedByUserId: string | null;
+  openedByName: string;
+  openedAt: string;
+  closedAt: string | null;
+  closedByName: string | null;
+  totalOrders: number;
+  paidOrders: number;
+  totalSales: number;
+  totalRefunds: number;
 };
-
-const UNCLOSED_ACCOUNT_STATS: CashSummaryCard[] = [
-  { label: "Total Sales (cash)", value: "0.00" },
-  { label: "Credit Settlement (cash)", value: "0.00" },
-  { label: "Total Purchase (cash)", value: "(0.00)" },
-  { label: "Total Expenses (cash)", value: "(0.00)" },
-  { label: "Total Petty Cash (Reimbursement)", value: "(0.00)" },
-  { label: "Cash Out", value: "(0.00)" },
-];
-
-const UNCLOSED_ACCOUNT_HIGHLIGHT_STATS: CashSummaryCard[] = [
-  { label: "Current Balance", value: "0.00" },
-  { label: "Balance (on hand)", value: "0.00" },
-];
 
 const getOccupiedCashierName = (register: Register): string | null => {
   if (!register.occupiedBySession || typeof register.occupiedBySession !== "object") {
@@ -57,13 +59,145 @@ const isOwnedByCurrentCashier = (register: Register, currentCashierId: string | 
   return typeof occupiedCashierId === "string" && occupiedCashierId === currentCashierId;
 };
 
+const toRecord = (value: unknown): Record<string, unknown> | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+};
+
+const readString = (source: Record<string, unknown> | null, keys: string[]): string => {
+  if (!source) return "";
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return "";
+};
+
+const readNumber = (source: Record<string, unknown> | null, keys: string[]): number => {
+  if (!source) return 0;
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim()) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return 0;
+};
+
+const formatAmount = (value: number): string =>
+  `Rs. ${value.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const formatDateTime = (value: string): string => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+};
+
+const normalizeCurrentAccount = (raw: unknown): CurrentAccountSummary | null => {
+  const root = toRecord(raw);
+  if (!root) return null;
+
+  const data = toRecord(root.data) ?? toRecord(root.account) ?? toRecord(root.currentAccount) ?? root;
+  const register = toRecord(data.register);
+  const openedBy = toRecord(data.openedBy) ?? toRecord(data.opened_by);
+  const closedBy = toRecord(data.closedBy) ?? toRecord(data.closed_by);
+
+  const id = readString(data, ["id"]);
+  const registerId = readString(data, ["registerId", "register_id"]);
+  const registerName = readString(register ?? data, ["name", "registerName", "register_name", "terminal"]);
+  const openedByUserId = readString(data, ["openedByUserId", "opened_by_user_id"]);
+  const closedByUserId = readString(data, ["closedByUserId", "closed_by_user_id"]) || null;
+  const openedByName = readString(openedBy ?? data, ["name", "openedByName", "cashierName", "cashier_name"]);
+  const closedByName = readString(closedBy ?? data, ["name", "closedByName", "closed_by_name"]);
+  const openedAt = readString(data, ["openedAt", "opened_at", "createdAt", "created_at"]);
+  const closedAt = readString(data, ["closedAt", "closed_at"]) || null;
+  const totalOrders = readNumber(data, ["totalOrders", "total_orders"]);
+  const paidOrders = readNumber(data, ["paidOrders", "paid_orders"]);
+  const totalSales = readNumber(data, ["totalSales", "total_sales"]);
+  const totalRefunds = readNumber(data, ["totalRefunds", "total_refunds"]);
+
+  if (!registerName && !openedByName && !openedAt && totalOrders === 0 && paidOrders === 0 && totalSales === 0 && totalRefunds === 0) {
+    return null;
+  }
+
+  return {
+    id,
+    registerId,
+    registerName,
+    openedByUserId,
+    closedByUserId,
+    openedByName,
+    openedAt,
+    closedAt,
+    closedByName: closedByName || null,
+    totalOrders,
+    paidOrders,
+    totalSales,
+    totalRefunds,
+  };
+};
+
 export default function CashierDashboardClient() {
   const router = useRouter();
-  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
-  const [selectedRegister, setSelectedRegister] = useState("");
+
+  // Read session synchronously on first render so `needsRegisterSelection`
+  // is correct immediately — prevents the "Choose Terminal" modal from
+  // flashing every time the dashboard mounts or the page is refreshed.
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => getAuthSession());
+  const [selectedRegister, setSelectedRegister] = useState<string>(
+    () => getAuthSession()?.user?.registerId ?? ""
+  );
+
   const [registers, setRegisters] = useState<Register[]>([]);
+  const [currentAccount, setCurrentAccount] = useState<CurrentAccountSummary | null>(null);
   const [isLoadingRegisters, setIsLoadingRegisters] = useState(false);
   const [isSavingRegister, setIsSavingRegister] = useState(false);
+  const [isLoadingCurrentAccount, setIsLoadingCurrentAccount] = useState(false);
+  const [isClosingAccount, setIsClosingAccount] = useState(false);
+  const [currentAccountError, setCurrentAccountError] = useState<string | null>(null);
+  // True while we haven't yet finished the initial session + registers load.
+  // The modal is suppressed during this window to avoid a flash.
+  const [isInitializing, setIsInitializing] = useState(true);
+
+  const syncSelectedRegisterSession = useCallback(
+    async (session: AuthSession, registerId: string) => {
+      const selectedRegisterObj = registers.find((register) => register.id === registerId);
+      const selectionResponse = await selectRegister(session.accessToken, registerId);
+
+      const updatedSession = resolveSessionAfterRegisterSelection(
+        selectionResponse,
+        session,
+        registerId,
+        selectedRegisterObj?.name
+      );
+      saveAuthSession(updatedSession);
+      setAuthSession(updatedSession);
+
+      // Phase 4: Prefetch BILL and KOT templates in the background so the
+      // first print is served from cache without a blocking network call.
+      void Promise.all([
+        getPrintTemplate(updatedSession.accessToken, "BILL").catch(() => null),
+        getPrintTemplate(updatedSession.accessToken, "KOT").catch(() => null),
+      ]).then(([billTemplate, kotTemplate]) => {
+        cachePrintTemplates({
+          BILL: billTemplate?.templateHtml ?? "",
+          KOT: kotTemplate?.templateHtml ?? "",
+        });
+      });
+
+      return updatedSession;
+    },
+    [registers]
+  );
 
   useEffect(() => {
     const loadSessionAndRegisters = async () => {
@@ -78,7 +212,12 @@ export default function CashierDashboardClient() {
         return;
       }
 
+      // Sync state in case it drifted (e.g. session refreshed externally).
       setAuthSession(session);
+      if (session.user.registerId && !selectedRegister) {
+        setSelectedRegister(session.user.registerId);
+      }
+
       setIsLoadingRegisters(true);
       try {
         const availableRegisters = await listRegisters(
@@ -89,13 +228,6 @@ export default function CashierDashboardClient() {
 
         if (session.user.registerId) {
           setSelectedRegister(session.user.registerId);
-        } else if (session.user.register) {
-          const selectedByName = availableRegisters.find(
-            (item) => item.name === session.user.register
-          );
-          if (selectedByName) {
-            setSelectedRegister(selectedByName.id);
-          }
         }
       } catch (err) {
         toast.error(
@@ -105,33 +237,72 @@ export default function CashierDashboardClient() {
         );
       } finally {
         setIsLoadingRegisters(false);
+        // Initialization is complete; modal can now open if truly needed.
+        setIsInitializing(false);
       }
     };
 
     void loadSessionAndRegisters();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
+
+  useEffect(() => {
+    const loadCurrentAccount = async () => {
+      if (!authSession || !selectedRegister) {
+        setCurrentAccount(null);
+        setCurrentAccountError(null);
+        return;
+      }
+
+      setIsLoadingCurrentAccount(true);
+      setCurrentAccount(null);
+      setCurrentAccountError(null);
+
+      try {
+        const account = normalizeCurrentAccount(await getCurrentAccount(authSession.accessToken));
+        if (!account) {
+          setCurrentAccountError("No active cashier account");
+          return;
+        }
+        setCurrentAccount(account);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to load current account.";
+        if (message.toLowerCase().includes("cashier has not selected a register")) {
+          try {
+            const refreshedSession = await syncSelectedRegisterSession(authSession, selectedRegister);
+            const refreshedAccount = normalizeCurrentAccount(
+              await getCurrentAccount(refreshedSession.accessToken)
+            );
+            if (refreshedAccount) {
+              setCurrentAccount(refreshedAccount);
+              setCurrentAccountError(null);
+              return;
+            }
+          } catch {
+            // Fall through to the user-facing error below.
+          }
+          setCurrentAccountError("Cashier has not selected a register");
+        } else if (message.toLowerCase().includes("no open account on this register")) {
+          setCurrentAccountError("No active cashier account");
+        } else {
+          setCurrentAccountError(message);
+        }
+      } finally {
+        setIsLoadingCurrentAccount(false);
+      }
+    };
+
+    void loadCurrentAccount();
+  }, [authSession, selectedRegister, syncSelectedRegisterSession]);
 
   const handleSelectRegister = async () => {
     if (!authSession || !selectedRegister) return;
     setIsSavingRegister(true);
 
     try {
-      const selectedRegisterObj = registers.find(
-        (register) => register.id === selectedRegister
-      );
-      await selectRegister(authSession.accessToken, selectedRegister);
-      const updatedSession: AuthSession = {
-        ...authSession,
-        requiresRegisterSelection: false,
-        registerId: selectedRegister,
-        user: {
-          ...authSession.user,
-          register: selectedRegisterObj?.name || selectedRegister,
-          registerId: selectedRegister,
-        },
-      };
-      saveAuthSession(updatedSession);
-      setAuthSession(updatedSession);
+      await syncSelectedRegisterSession(authSession, selectedRegister);
+      setSelectedRegister(selectedRegister);
+      setCurrentAccountError(null);
       toast.success("Register selected successfully.");
     } catch (err) {
       const message =
@@ -157,10 +328,40 @@ export default function CashierDashboardClient() {
     }
   }, [authSession, router]);
 
+  const handleCloseAccount = useCallback(async () => {
+    if (!authSession) return;
+    if (!currentAccount || currentAccount.closedAt) {
+      toast.error("No open account is available to close.");
+      return;
+    }
+
+    try {
+      setIsClosingAccount(true);
+      const response = await closeAccount(authSession.accessToken);
+      const closedAccount = normalizeCurrentAccount(response);
+
+      if (closedAccount) {
+        setCurrentAccount(closedAccount);
+        setCurrentAccountError(null);
+      }
+
+      toast.success(
+        `Closed successfully${closedAccount?.closedByName ? ` by ${closedAccount.closedByName}` : ""}.`
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to close current account.";
+      toast.error(message);
+    } finally {
+      setIsClosingAccount(false);
+    }
+  }, [authSession, currentAccount]);
+
   if (!authSession) return null;
 
+  // Only show the modal after we've finished loading registers so the user
+  // never sees it flash on a refresh when they already have a register saved.
   const needsRegisterSelection =
-    authSession.requiresRegisterSelection || !authSession.user.register;
+    !isInitializing && (authSession.requiresRegisterSelection || !selectedRegister);
   const availableRegisters = registers.filter((register) => {
     if (!register.isActive) return false;
     if (!register.occupiedBySessionId) return true;
@@ -170,59 +371,123 @@ export default function CashierDashboardClient() {
   return (
     <>
       <div className="space-y-6">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
-            Cashier Dashboard
-          </h1>
-          <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-            {needsRegisterSelection
-              ? "Select a terminal in the dialog to start your session."
-              : `Active register: ${authSession.user.register}`}
-          </p>
-        </div>
-
         <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-          <div className="flex items-center gap-2">
-            <ReceiptIcon className="text-gray-500" fontSize="small" />
-            <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              Unclosed Account Details
-            </h2>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-center gap-2">
+              <ReceiptIcon className="text-gray-500" fontSize="small" />
+              <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+                Current Account Summary
+              </h2>
+            </div>
+            {currentAccount && !currentAccount.closedAt && !needsRegisterSelection ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-500/10"
+                onClick={handleCloseAccount}
+                disabled={isClosingAccount}
+              >
+                {isClosingAccount ? "Closing..." : "Close Shift"}
+              </Button>
+            ) : null}
           </div>
 
           <div className="mt-5 space-y-5">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {UNCLOSED_ACCOUNT_STATS.map((item) => (
-                <article
-                  key={item.label}
-                  className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
-                >
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{item.label}</p>
-                  <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{item.value}</p>
-                </article>
-              ))}
-            </div>
+            {needsRegisterSelection ? (
+              <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                <p className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
+                  <InfoIcon className="mt-0.5 shrink-0" fontSize="small" />
+                  <span>Select a terminal to view current account details.</span>
+                </p>
+              </div>
+            ) : isLoadingCurrentAccount ? (
+              <div className="rounded-xl border border-gray-200 p-4 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
+                Loading current account...
+              </div>
+            ) : currentAccountError ? (
+              <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                <p className="text-sm font-medium text-gray-800 dark:text-white/90">
+                  {currentAccountError}
+                </p>
+              </div>
+            ) : currentAccount ? (
+              <>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Register</p>
+                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                      {currentAccount.registerName || "-"}
+                    </p>
+                  </article>
+                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Cashier</p>
+                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                      {currentAccount.openedByName || "-"}
+                    </p>
+                  </article>
+                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Opened At</p>
+                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                      {formatDateTime(currentAccount.openedAt)}
+                    </p>
+                  </article>
+                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Total Sales</p>
+                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                      {formatAmount(currentAccount.totalSales)}
+                    </p>
+                  </article>
+                </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {UNCLOSED_ACCOUNT_HIGHLIGHT_STATS.map((item) => (
-                <article
-                  key={item.label}
-                  className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
-                >
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{item.label}</p>
-                  <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">{item.value}</p>
-                </article>
-              ))}
-            </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Total Orders</p>
+                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
+                      {currentAccount.totalOrders}
+                    </p>
+                  </article>
+                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Paid Orders</p>
+                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
+                      {currentAccount.paidOrders}
+                    </p>
+                  </article>
+                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Total Refunds</p>
+                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
+                      {formatAmount(currentAccount.totalRefunds)}
+                    </p>
+                  </article>
+                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Account Status</p>
+                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                      {currentAccount.closedAt ? `Closed` : `Open`}
+                    </p>
+                  </article>
+                </div>
 
-            <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-              <p className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
-                <InfoIcon className="mt-0.5 shrink-0" fontSize="small" />
-                <span>
-                  <span className="font-medium">Note:</span> This shows your current unclosed account since the
-                  last closing on Apr 08, 2026 by Geerthana
-                </span>
-              </p>
-            </div>
+                {currentAccount.closedAt ? (
+                  <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Closed At</p>
+                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                      {formatDateTime(currentAccount.closedAt)}
+                    </p>
+                    {currentAccount.closedByName ? (
+                      <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                        Closed By: {currentAccount.closedByName}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                <p className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
+                  <InfoIcon className="mt-0.5 shrink-0" fontSize="small" />
+                  <span>No active cashier account</span>
+                </p>
+              </div>
+            )}
           </div>
         </section>
 

@@ -1,3 +1,16 @@
+/**
+ * @deprecated Phase 5 — DEAD CODE, safe to delete.
+ *
+ * This module (`receipt-generator.ts`) contains `generateReceiptHtml` and
+ * `generateKOTPreviewHtml`, which were used to produce hard-coded HTML
+ * templates for printing. Per the print-workflow-plan.md, all production
+ * printing must now go through the backend-sourced template pipeline:
+ *
+ *   loadPrintTemplate → injectDataIntoTemplate → popup.print()
+ *
+ * As of Phase 5 there are NO imports of this file anywhere in the codebase.
+ * It is kept temporarily to ease review. Delete this file once confirmed.
+ */
 import type { ReceiptPreviewData, ReceiptPrintSettings } from "./types";
 
 const escapeHtml = (value: string): string =>

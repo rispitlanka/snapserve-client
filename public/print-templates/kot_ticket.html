@@ -135,10 +135,10 @@
 
   <div class="header">
     <div class="new-order-label">
-      NEW ORDER <span class="order-date" id="order-date">2026-04-30</span>
+      NEW ORDER <span class="order-date" id="order-date"></span>
     </div>
-    <div class="order-no">Order No: <strong id="order-no">56432</strong></div>
-    <div class="order-type" id="order-type">Take-Away</div>
+    <div class="order-no">Order No: <strong id="order-no"></strong></div>
+    <div class="order-type" id="order-type"></div>
   </div>
 
   <hr class="divider">
@@ -160,28 +160,43 @@
 </div>
 
 <script>
-  const kotData = {
-    orderDate: new Date().toISOString().split('T')[0],
-    orderNo: '56432',
-    orderType: 'Take-Away',
-    items: [
-      { name: 'Chicken Biriyani', qty: 1, time: '12:53' },
-    ]
+  const resolveKotData = () => {
+    if (window.__SNAPSERVE_KOT_DATA__ && typeof window.__SNAPSERVE_KOT_DATA__ === "object") {
+      return window.__SNAPSERVE_KOT_DATA__;
+    }
+    if (window.kotData && typeof window.kotData === "object") {
+      return window.kotData;
+    }
+    if (window.kotPreviewData && typeof window.kotPreviewData === "object") {
+      return window.kotPreviewData;
+    }
+    return {};
   };
 
-  document.getElementById('order-date').textContent = kotData.orderDate;
-  document.getElementById('order-no').textContent = kotData.orderNo;
-  document.getElementById('order-type').textContent = kotData.orderType;
+  const safeText = (value, fallback = "") => (value == null ? fallback : String(value));
+  const asNumber = (value, fallback = 0) => {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : fallback;
+  };
 
-  const tbody = document.getElementById('kot-items');
-  tbody.innerHTML = '';
+  const kotData = resolveKotData();
+  const createdAt = kotData.createdAt ?? kotData.orderDate;
+  const orderDate = createdAt ? new Date(createdAt).toLocaleDateString() : "";
+  const orderNo = safeText(kotData.orderNo ?? kotData.orderId, "");
 
-  kotData.items.forEach(item => {
-    const tr = document.createElement('tr');
+  document.getElementById("order-date").textContent = orderDate;
+  document.getElementById("order-no").textContent = orderNo;
+  document.getElementById("order-type").textContent = safeText(kotData.orderType, "");
+
+  const tbody = document.getElementById("kot-items");
+  tbody.innerHTML = "";
+
+  (Array.isArray(kotData.items) ? kotData.items : []).forEach((item) => {
+    const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td class="item-name">${item.name}</td>
-      <td class="right">${item.qty}</td>
-      <td class="right">${item.time}</td>
+      <td class="item-name">${safeText(item.name, "Item")}</td>
+      <td class="right">${asNumber(item.qty ?? item.quantity, 1)}</td>
+      <td class="right">${safeText(item.time, "--:--")}</td>
     `;
     tbody.appendChild(tr);
   });

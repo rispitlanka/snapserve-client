@@ -7,8 +7,8 @@ import { Modal } from "@/components/ui/modal";
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { listCustomers } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
-import { getPrintTemplate } from "@/lib/printing/api";
-import { generateReceiptHtml } from "@/lib/printing/receipt-generator";
+import { loadPrintTemplate } from "@/lib/printing/api";
+import { renderBillTemplatePreview } from "@/lib/printing/template-composer";
 import { readPersistedPrintSettings } from "@/lib/printing/storage";
 import type { OrderType } from "@/lib/printing/types";
 import { closeOrderBill, fetchOrderByInvoiceId } from "@/lib/sales/api";
@@ -697,26 +697,14 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
 
     setIsPrinting(true);
     try {
-      const template = await getPrintTemplate(session.accessToken, "BILL");
-      if (template.templateHtml.trim()) {
-        openPrintWindow(template.templateHtml);
-        return;
+      const template = await loadPrintTemplate(session.accessToken, "BILL");
+      if (!template.templateHtml.trim()) {
+        throw new Error(
+          "No BILL template has been saved yet. An admin must configure and save a print template in Print Settings before invoices can be printed."
+        );
       }
-      throw new Error("Empty bill template");
-    } catch {
+
       const invoiceNo = getField(orderRow, ["invoiceNo", "invoice_no", "invoiceId", "saleOrderId", "id"], "INVOICE");
-      const fallbackSubtotal = itemRows.reduce((sum, row) => {
-        const qty = Math.max(1, toNumber(row.qty ?? row.quantity ?? 1));
-        const unitPrice = toNumber(row.price ?? row.unitPrice ?? row.unit_price ?? row.sellingPrice);
-        return sum + qty * unitPrice;
-      }, 0);
-      const fallbackDiscount = toNumber(
-        orderRow.billDiscountValue ?? orderRow.discount ?? orderRow.billDiscount ?? orderRow.bill_discount
-      );
-      const fallbackTax = toNumber(orderRow.vatAmount ?? orderRow.vat);
-      const fallbackTotal = toNumber(
-        orderRow.totalAmount ?? orderRow.netAmount ?? fallbackSubtotal - fallbackDiscount + fallbackTax
-      );
       const receiptData = {
         invoiceNumber: invoiceNo,
         cashierName: resolvePersonName(orderRow, "receivedBy"),
@@ -738,18 +726,20 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           ),
           addons,
         })),
-        subtotal: fallbackSubtotal,
-        discount: fallbackDiscount,
-        tax: fallbackTax,
-        total: fallbackTotal,
+        subtotal: toNumber(orderRow.subtotal ?? orderRow.subTotal ?? orderRow.billSubtotal),
+        discount: toNumber(orderRow.billDiscountValue ?? orderRow.discount ?? orderRow.billDiscount ?? orderRow.bill_discount),
+        tax: toNumber(orderRow.vatAmount ?? orderRow.vat),
+        total: toNumber(orderRow.totalAmount ?? orderRow.netAmount),
       };
-      const printSettings = readPersistedPrintSettings();
-      const html = generateReceiptHtml(printSettings.receipt, receiptData);
+      const persistedSettings = readPersistedPrintSettings();
+      const html = renderBillTemplatePreview(template.templateHtml, persistedSettings.receipt, receiptData);
       openPrintWindow(html);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to load bill template.");
     } finally {
       setIsPrinting(false);
     }
-  }, [itemRows, itemRowsWithAddons, openPrintWindow, orderRow, resolveOrderType, router]);
+  }, [itemRowsWithAddons, openPrintWindow, orderRow, resolveOrderType, router]);
 
   const computedItemsNetTotal = useMemo(
     () =>
@@ -783,6 +773,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   const isRefundedBill = useMemo(() => isRefundedOrder(orderRow), [orderRow]);
   const isVoidedBill = useMemo(() => isVoidedOrder(orderRow), [orderRow]);
   const isWasteBill = useMemo(() => isWasteOrder(orderRow), [orderRow]);
+  const canShowCloseBillButton = getAuthSession()?.user.role !== "cashier";
   const returnedAmount = useMemo(() => {
     if (!isRefundedBill || !orderRow) return 0;
 
@@ -819,6 +810,11 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             {isRefundedBill ? (
               <span className="inline-flex items-center rounded-full border border-error-200 bg-error-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
                 Refunded
+              </span>
+            ) : null}
+            {isVoidedBill ? (
+              <span className="inline-flex items-center rounded-full border border-error-200 bg-error-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
+                VOIDED
               </span>
             ) : null}
           </div>
@@ -903,29 +899,31 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           >
             {isRefunding ? "Refunding..." : "Refund"}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isWasteBill || isRefundedBill}
-            onClick={() => {
-              if (isVoidedBill) {
-                toast.error("Voided bills cannot be closed.");
-                return;
-              }
-              if (isWasteBill) {
-                toast.error("Waste bills cannot be closed.");
-                return;
-              }
-              if (isRefundedBill) {
-                toast.error("Refunded bills cannot be closed.");
-                return;
-              }
-              handleCloseBill();
-            }}
-          >
-            {isClosing ? "Closing..." : "Close Bill"}
-          </Button>
+          {canShowCloseBillButton ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isWasteBill || isRefundedBill}
+              onClick={() => {
+                if (isVoidedBill) {
+                  toast.error("Voided bills cannot be closed.");
+                  return;
+                }
+                if (isWasteBill) {
+                  toast.error("Waste bills cannot be closed.");
+                  return;
+                }
+                if (isRefundedBill) {
+                  toast.error("Refunded bills cannot be closed.");
+                  return;
+                }
+                handleCloseBill();
+              }}
+            >
+              {isClosing ? "Closing..." : "Close Bill"}
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"
