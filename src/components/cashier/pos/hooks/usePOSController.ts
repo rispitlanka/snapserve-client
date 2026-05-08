@@ -603,7 +603,7 @@ export const usePOSController = () => {
     cursor: pointer;
   }
 </style>
-<button class="snapserve-print-close" onclick="try { if (window.opener) window.opener.location.href = '/pos'; } catch (e) {} window.close();">Close</button>`;
+<button class="snapserve-print-close" onclick="window.close();">Close</button>`;
 
       if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${closeMarkup}</body>`);
       return `${html}${closeMarkup}`;
@@ -626,7 +626,7 @@ export const usePOSController = () => {
 
       const popup = options?.popup ?? window.open("", "_blank");
       if (!popup) {
-        toast.error("Enable pop-ups to print bills.");
+        // toast.error("Enable pop-ups to print bills.");
         return;
       }
 
@@ -695,11 +695,7 @@ export const usePOSController = () => {
         popup.document.close();
         popup.focus();
         popup.onafterprint = () => {
-          try {
-            window.location.href = "/pos";
-          } finally {
-            popup.close();
-          }
+          popup.close();
         };
         await waitForPopupPrintAssets(popup);
         popup.print();
@@ -1208,8 +1204,7 @@ export const usePOSController = () => {
       }
       if (!derived.resolvedRegisterId) return toast.error("Cashier must select a register before creating orders.");
 
-      const paymentPrintPopup = window.open("", "_blank");
-      void openCurrentBillPrintWindow({ popup: paymentPrintPopup });
+
 
       if (hasOutstandingBalance && !customerForSale) {
         const customerName = state.deliveryCustomerName.trim();
@@ -1285,18 +1280,12 @@ export const usePOSController = () => {
           actorId: getSessionUserId(),
           idempotencyKey: derived.activeOrder?.idempotencyKey,
         });
-        const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId);
-        let currentOrderId = (activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim()) || "";
-        if (!currentOrderId && saleState.orderType === "DINEIN" && saleState.selectedTable) {
-          currentOrderId = await restoreOpenOrderForTable(orderAccessToken, saleState.selectedTable, { quiet: true });
-        }
-
         // Always call createSaleOrder (POST /orders) to finalize the sale as required by the backend
         let orderResponse = await createSaleOrder(orderAccessToken, payload);
 
         const resolvedOrderId = (() => {
           const extracted = extractKotOrderRef(orderResponse);
-          return extracted.orderId || currentOrderId;
+          return extracted.orderId || "";
         })();
 
         if (resolvedOrderId) {
@@ -1319,7 +1308,8 @@ export const usePOSController = () => {
           }
         }
 
-        // Bill printing is triggered by the cashier manually via the printBill handler.
+        const paymentPrintPopup = window.open("", "_blank");
+        void openCurrentBillPrintWindow({ invoiceNumber: resolvedOrderId, popup: paymentPrintPopup });
 
         toast.success("Order placed successfully.");
         if (orderResponse && typeof orderResponse === "object") {
