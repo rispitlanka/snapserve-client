@@ -1290,23 +1290,9 @@ export const usePOSController = () => {
         if (!currentOrderId && saleState.orderType === "DINEIN" && saleState.selectedTable) {
           currentOrderId = await restoreOpenOrderForTable(orderAccessToken, saleState.selectedTable, { quiet: true });
         }
-        let orderResponse: unknown;
-        if (currentOrderId) {
-          try {
-            orderResponse = await updateSaleOrder(orderAccessToken, currentOrderId, payload);
-          } catch (first) {
-            const st = getErrorHttpStatus(first);
-            // Do not fallback to POST on table/business validation errors.
-            if (st === 404 || st === 405) {
-              orderResponse = await createSaleOrder(orderAccessToken, payload);
-            } else {
-              throw first;
-            }
-          }
-        } else {
-          // Only create when there is no known current/open backend order for this table.
-          orderResponse = await createSaleOrder(orderAccessToken, payload);
-        }
+
+        // Always call createSaleOrder (POST /orders) to finalize the sale as required by the backend
+        let orderResponse = await createSaleOrder(orderAccessToken, payload);
 
         const resolvedOrderId = (() => {
           const extracted = extractKotOrderRef(orderResponse);
