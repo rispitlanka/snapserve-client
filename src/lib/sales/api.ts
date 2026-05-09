@@ -353,7 +353,7 @@ export const derivePaymentSummaryFromSalesRows = (
 export const fetchTodayPaymentSummary = async (
   accessToken: string
 ): Promise<Record<string, unknown> | null> => {
-  const paths = ["/orders/today-payment-summary", "/orders/today-payments-summary"];
+  const paths = ["/registers/current-account-today-payment-summary", "/orders/today-payments-summary"];
 
   for (const path of paths) {
     try {
