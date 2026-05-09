@@ -348,13 +348,15 @@ export default function CashierDashboardClient() {
       toast.success(
         `Closed successfully${closedAccount?.closedByName ? ` by ${closedAccount.closedByName}` : ""}.`
       );
+      
+      // Automatically log out after closing the shift
+      await handleLogout();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to close current account.";
       toast.error(message);
-    } finally {
       setIsClosingAccount(false);
     }
-  }, [authSession, currentAccount]);
+  }, [authSession, currentAccount, handleLogout]);
 
   if (!authSession) return null;
 
