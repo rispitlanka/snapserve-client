@@ -437,7 +437,6 @@ export default function SuperadminDashboardClient({
       if (!session) throw new Error("Session not found");
       await createRestaurant(session.accessToken, {
         id: trimmedId,
-        name: trimmedName,
         displayName: trimmedName,
         restaurantType: normalizeRestaurantType(restaurantType),
         addressLine1: restaurantAddress.trim(),
