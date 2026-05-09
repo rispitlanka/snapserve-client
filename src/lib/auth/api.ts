@@ -763,7 +763,6 @@ export const createRestaurant = async (
   accessToken: string,
   payload: {
     id: string;
-    name: string;
     displayName: string;
     restaurantType: string;
     addressLine1?: string;
