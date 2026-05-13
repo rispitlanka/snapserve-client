@@ -10,8 +10,19 @@ import POSModals from "./components/POSModals";
 import { usePOSController } from "./hooks/usePOSController";
 
 export default function POSNewBillClient() {
-  const { state, derived, handlers, sidebar, orderTypeLabel, tableStatusClass, isCreatingCustomer, isPrintingKot } =
-    usePOSController();
+  const {
+    state,
+    derived,
+    handlers,
+    sidebar,
+    orderTypeLabel,
+    tableStatusClass,
+    isCreatingCustomer,
+    isPrintingKot,
+    isReceiptPreviewOpen,
+    isPreparingReceiptPreview,
+    receiptPreviewHtml,
+  } = usePOSController();
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -78,7 +89,7 @@ export default function POSNewBillClient() {
             onDeliveryCustomerMobileChange={handlers.setDeliveryCustomerMobile}
             onDeliveryAddressChange={handlers.setDeliveryAddress}
             onUpdateQty={handlers.updateQty}
-            onUpdateItemDetails={handlers.updateItemDetails}
+            onItemEditClick={handlers.handleItemEditClick}
             onOpenDiscountModal={handlers.openDiscountModal}
             onPrintKOT={handlers.printKOT}
             onPrintBill={handlers.printBill}
@@ -96,6 +107,9 @@ export default function POSNewBillClient() {
         isDiscountModalOpen={state.isDiscountModalOpen}
         isItemOptionsModalOpen={state.isItemOptionsModalOpen}
         isPaymentModalOpen={state.isPaymentModalOpen}
+        isReceiptPreviewModalOpen={isReceiptPreviewOpen}
+        isPreparingReceiptPreview={isPreparingReceiptPreview}
+        receiptPreviewHtml={receiptPreviewHtml}
         customersError={state.customersError}
         isCustomersLoading={state.isCustomersLoading}
         filteredCustomers={derived.filteredCustomers}
@@ -119,6 +133,11 @@ export default function POSNewBillClient() {
         baseItemPrice={derived.baseItemPrice}
         selectedAddonsTotal={derived.selectedAddonsTotal}
         customizedItemPrice={derived.customizedItemPrice}
+        editingItemLineId={state.editingItemLineId}
+        editQuantity={state.editQuantity}
+        editDiscountType={state.editDiscountType}
+        editDiscountPercent={state.editDiscountPercent}
+        editDiscountAmount={state.editDiscountAmount}
         isSubmitting={state.isSubmitting}
         isCreatingCustomer={isCreatingCustomer}
         onCustomerSearchChange={handlers.setCustomerSearch}
@@ -136,7 +155,13 @@ export default function POSNewBillClient() {
         onSelectVariant={handlers.setSelectedVariantId}
         onToggleAddonSelection={handlers.toggleAddonSelection}
         onConfirmItemOptions={handlers.confirmItemOptions}
+        onConfirmItemEdit={handlers.confirmItemEdit}
+        onEditQuantityChange={handlers.setEditQuantity}
+        onEditDiscountTypeChange={handlers.setEditDiscountType}
+        onEditDiscountPercentChange={handlers.setEditDiscountPercent}
+        onEditDiscountAmountChange={handlers.setEditDiscountAmount}
         onClosePaymentModal={handlers.closePaymentModal}
+        onCloseReceiptPreviewModal={handlers.closeReceiptPreviewModal}
         onPay={handlers.pay}
       />
     </div>

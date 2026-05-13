@@ -66,6 +66,11 @@ const makeRequest = async (url: string, options: RequestInit): Promise<Response>
   try {
     return await fetch(url, {
       ...options,
+      // Ensure fetch does not use the browser HTTP cache so the
+      // browser does not send conditional headers (If-None-Match / If-Modified-Since)
+      // which can cause the server to return 304 Not Modified. Using
+      // `cache: "no-store"` forces a fresh request.
+      cache: "no-store",
       credentials: "omit",
     });
   } catch (error) {
