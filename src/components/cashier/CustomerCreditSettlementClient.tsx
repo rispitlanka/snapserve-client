@@ -1,15 +1,15 @@
 "use client";
 
-import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
+import { AdminTableFrame } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
-    listCustomerCredits,
-    listCustomers,
-    type Customer,
-    type CustomerCredit,
+  listCustomerCredits,
+  listCustomers,
+  type Customer,
+  type CustomerCredit,
 } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -30,7 +30,6 @@ export default function CustomerCreditSettlementClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [credits, setCredits] = useState<CustomerCredit[]>([]);
   const [customerCreditSummary, setCustomerCreditSummary] = useState<
     Record<string, { invoiceCount: number; outstandingTotal: number }>
@@ -42,6 +41,8 @@ export default function CustomerCreditSettlementClient() {
   const [sortBy, setSortBy] = useState<"recent" | "customer">("recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [viewingCustomer, setViewingCustomer] = useState<Customer | null>(null);
 
   useEffect(() => {
     const initialize = async () => {
@@ -77,7 +78,7 @@ export default function CustomerCreditSettlementClient() {
           let outstandingTotal = 0;
           for (const credit of rows) {
             const row = credit as Record<string, unknown>;
-            const rawOutstanding = getValue(row, ["outstanding", "remainingBalance", "balance"]) || "0";
+            const rawOutstanding = getValue(row, ["creditOutstanding", "outstanding", "remainingBalance", "balance"]) || "0";
             const outstanding = Number(rawOutstanding);
             if (Number.isFinite(outstanding)) outstandingTotal += outstanding;
           }
@@ -87,9 +88,6 @@ export default function CustomerCreditSettlementClient() {
           };
         }
         setCustomerCreditSummary(summary);
-        if (list[0]?.id) {
-          setSelectedCustomerId(list[0].id);
-        }
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to load customers.");
       } finally {
@@ -104,14 +102,14 @@ export default function CustomerCreditSettlementClient() {
   useEffect(() => {
     const loadCredits = async () => {
       const session = getAuthSession();
-      if (!session || !selectedCustomerId) {
+      if (!session || !viewingCustomer) {
         setCredits([]);
         return;
       }
 
       setIsLoadingCredits(true);
       try {
-        const rows = await listCustomerCredits(session.accessToken, selectedCustomerId);
+        const rows = await listCustomerCredits(session.accessToken, viewingCustomer.id);
         setCredits(rows);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to load customer credits.");
@@ -121,23 +119,7 @@ export default function CustomerCreditSettlementClient() {
     };
 
     void loadCredits();
-  }, [selectedCustomerId]);
-
-  const filteredCredits = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return credits;
-    return credits.filter((credit) => {
-      const row = credit as Record<string, unknown>;
-      const searchable = [
-        getValue(row, ["invoiceNo", "invoice", "refNo"]),
-        getValue(row, ["outstanding", "remainingBalance", "balance"]),
-        getValue(row, ["dueDate", "createdAt"]),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return searchable.includes(q);
-    });
-  }, [credits, searchQuery]);
+  }, [viewingCustomer]);
 
   const filteredSortedCustomers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -176,7 +158,6 @@ export default function CustomerCreditSettlementClient() {
   }, [customerCreditSummary, customers, searchQuery, sortBy]);
 
   const pagedCustomers = useClientPagedSlice(filteredSortedCustomers, page, pageSize);
-  const pagedCredits = useClientPagedSlice(filteredCredits, 1, 5);
 
   useEffect(() => {
     setPage(1);
@@ -225,18 +206,19 @@ export default function CustomerCreditSettlementClient() {
               <th className="px-3 py-3">Outstanding Invoices</th>
               <th className="px-3 py-3">Outstanding Amount</th>
               <th className="px-3 py-3">Updated</th>
+              <th className="px-3 py-3">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {isLoadingCustomers || isLoadingSummary ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                <td colSpan={7} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                   Loading customer credits...
                 </td>
               </tr>
             ) : filteredSortedCustomers.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                <td colSpan={7} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                   No customers found.
                 </td>
               </tr>
@@ -245,13 +227,7 @@ export default function CustomerCreditSettlementClient() {
                 const row = customer as Record<string, unknown>;
                 const summary = customerCreditSummary[customer.id] ?? { invoiceCount: 0, outstandingTotal: 0 };
                 return (
-                  <tr
-                    key={customer.id}
-                    onClick={() => setSelectedCustomerId(customer.id)}
-                    className={`cursor-pointer ${
-                      selectedCustomerId === customer.id ? "bg-brand-50/60 dark:bg-brand-500/10" : ""
-                    }`}
-                  >
+                  <tr key={customer.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                     <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
                       {getValue(row, ["name", "customerName"]) || "-"}
                     </td>
@@ -269,6 +245,17 @@ export default function CustomerCreditSettlementClient() {
                     </td>
                     <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {formatDateTimeForDisplay(getValue(row, ["updatedAt", "updated_at", "createdAt", "created_at"]))}
+                    </td>
+                    <td className="px-3 py-3 text-sm">
+                      <button
+                        onClick={() => {
+                          setViewingCustomer(customer);
+                          setIsViewModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-white hover:bg-brand-700 focus:outline-hidden focus:ring-2 focus:ring-brand-500/50 dark:bg-brand-500 dark:hover:bg-brand-600 transition-colors"
+                      >
+                        View
+                      </button>
                     </td>
                   </tr>
                 );
@@ -295,54 +282,91 @@ export default function CustomerCreditSettlementClient() {
         />
       ) : null}
 
-      {selectedCustomerId ? (
-        <AdminTableSection className="space-y-3">
-          <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">Selected customer credit invoices</h2>
-          <AdminTableFrame>
-            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <th className="px-3 py-3">Invoice</th>
-                  <th className="px-3 py-3">Outstanding</th>
-                  <th className="px-3 py-3">Due Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {isLoadingCredits ? (
-                  <tr>
-                    <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                      Loading selected customer invoices...
-                    </td>
-                  </tr>
-                ) : pagedCredits.slice.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                      No outstanding credit invoices.
-                    </td>
-                  </tr>
-                ) : (
-                  pagedCredits.slice.map((credit) => {
-                    const row = credit as Record<string, unknown>;
-                    return (
-                      <tr key={credit.id}>
-                        <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
-                          {getValue(row, ["invoiceNo", "invoice", "refNo"]) || "-"}
-                        </td>
-                        <td className="px-3 py-3 text-sm font-medium text-amber-700 dark:text-amber-300">
-                          {getValue(row, ["outstanding", "remainingBalance", "balance"]) || "0"}
-                        </td>
-                        <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {formatDateTimeForDisplay(getValue(row, ["dueDate", "createdAt", "created_at"]))}
+      {/* Modal for viewing customer credit invoices */}
+      {isViewModalOpen && viewingCustomer ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-3xl rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 shadow-2xl">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-800">
+              <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+                Credit Invoices - {getValue(viewingCustomer as Record<string, unknown>, ["name", "customerName"]) || "-"}
+              </h2>
+              <button
+                onClick={() => {
+                  setIsViewModalOpen(false);
+                  setViewingCustomer(null);
+                  setCredits([]);
+                }}
+                className="inline-flex items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+              >
+                ×
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="max-h-[60vh] overflow-y-auto p-6">
+              <AdminTableFrame>
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <thead>
+                    <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      <th className="px-3 py-3">Invoice</th>
+                      <th className="px-3 py-3">Outstanding</th>
+                      <th className="px-3 py-3">Last Settlement</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {isLoadingCredits ? (
+                      <tr>
+                        <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                          Loading invoices...
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </AdminTableFrame>
-        </AdminTableSection>
+                    ) : credits.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                          No outstanding credit invoices.
+                        </td>
+                      </tr>
+                    ) : (
+                      credits.map((credit) => {
+                        const row = credit as Record<string, unknown>;
+                        return (
+                          <tr key={credit.id}>
+                            <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
+                              {getValue(row, ["invoiceId", "invoiceNo", "invoice", "refNo"]) || "-"}
+                            </td>
+                            <td className="px-3 py-3 text-sm font-medium text-amber-700 dark:text-amber-300">
+                              {getValue(row, ["creditOutstanding", "outstanding", "remainingBalance", "balance"]) || "0"}
+                            </td>
+                            <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                              {formatDateTimeForDisplay(getValue(row, ["lastSettlementAt", "dueDate", "createdAt", "created_at"]))}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </AdminTableFrame>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex justify-end border-t border-gray-200 px-6 py-4 dark:border-gray-800">
+              <button
+                onClick={() => {
+                  setIsViewModalOpen(false);
+                  setViewingCustomer(null);
+                  setCredits([]);
+                }}
+                className="rounded-lg bg-gray-200 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );
 }
+

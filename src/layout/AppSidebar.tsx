@@ -6,12 +6,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    useSyncExternalStore,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { useSidebar } from "../context/SidebarContext";
@@ -144,14 +144,26 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     <ul className="flex flex-col gap-4">
       {navItems.map((nav, index) => {
         const NavIcon = nav.icon;
+        const navHasActiveSubItem =
+          Boolean(nav.subItems) &&
+          nav.subItems!.some((subItem) => isActive(subItem.path));
+
         const isPrimaryRouteMatch =
           Boolean(nav.path) && firstPathIndex[nav.path as string] === index;
 
-        const navIsActive = Boolean(nav.path) && isPrimaryRouteMatch && isActive(nav.path as string);
+        // Parent (main) nav is considered active only when its own path matches
+        // and none of its sub-items are active. This prevents both parent and
+        // child being highlighted when a sub-item is selected while sidebar is
+        // expanded. If the nav has no subItems, navIsActive behaves normally.
+        const navIsActive = Boolean(nav.path) && isPrimaryRouteMatch && isActive(nav.path as string) && !navHasActiveSubItem;
 
-        const subMenuActive =
-          Boolean(nav.subItems) &&
-          nav.subItems!.some((subItem) => isActive(subItem.path));
+        const subMenuActive = navHasActiveSubItem;
+
+        const parentActiveClass =
+          navIsActive ||
+          (resolvedOpenSubmenu?.type === menuType &&
+            resolvedOpenSubmenu?.index === index &&
+            !navHasActiveSubItem);
         return (
         <li key={nav.name}>
           {nav.subItems ? (
@@ -189,10 +201,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
               type="button"
               onClick={() => handleSubmenuToggle(index, menuType)}
               className={`menu-item group  ${
-                resolvedOpenSubmenu?.type === menuType &&
-                resolvedOpenSubmenu?.index === index
-                  ? "menu-item-active"
-                  : "menu-item-inactive"
+                parentActiveClass ? "menu-item-active" : "menu-item-inactive"
               } cursor-pointer ${
                 !isExpanded && !isMobileOpen
                   ? "lg:justify-center"
@@ -206,10 +215,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
             >
               <span
                 className={` ${
-                  resolvedOpenSubmenu?.type === menuType &&
-                  resolvedOpenSubmenu?.index === index
-                    ? "menu-item-icon-active"
-                    : "menu-item-icon-inactive"
+                  parentActiveClass ? "menu-item-icon-active" : "menu-item-icon-inactive"
                 }`}
               >
                 <NavIcon />

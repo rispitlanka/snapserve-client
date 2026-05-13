@@ -8,7 +8,11 @@ export const addItemToOrder = (
   prev: OrderItem[],
   item: MenuItem,
   variant: MenuItemVariant | null,
-  addons: MenuItemAddon[]
+  addons: MenuItemAddon[],
+  quantity: number = 1,
+  itemDiscountType: "PERCENT" | "AMOUNT" = "PERCENT",
+  itemDiscountPercent: number = 0,
+  itemDiscountAmount: number = 0
 ): OrderItem[] => {
   const variantId = variant?.id || "";
   const sortedAddonIds = addons.map((addon) => addon.id).sort();
@@ -19,7 +23,7 @@ export const addItemToOrder = (
   const unitPrice = (variant?.price ?? item.price) + addons.reduce((sum, addon) => sum + addon.price, 0);
 
   return existing
-    ? prev.map((row) => (row.lineId === existing.lineId ? { ...row, quantity: row.quantity + 1 } : row))
+    ? prev.map((row) => (row.lineId === existing.lineId ? { ...row, quantity: row.quantity + quantity } : row))
     : [
         ...prev,
         {
@@ -30,10 +34,10 @@ export const addItemToOrder = (
           variantName: variant?.name,
           addons,
           price: unitPrice,
-          quantity: 1,
-          itemDiscountType: "PERCENT",
-          itemDiscountPercent: 0,
-          itemDiscountAmount: 0,
+          quantity,
+          itemDiscountType,
+          itemDiscountPercent,
+          itemDiscountAmount,
         },
       ];
 };

@@ -58,6 +58,11 @@ export type POSState = {
   selectedMenuItem: MenuItem | null;
   selectedVariantId: string;
   selectedAddonIds: string[];
+  editingItemLineId: string;
+  editQuantity: number;
+  editDiscountType: DiscountType;
+  editDiscountPercent: number;
+  editDiscountAmount: number;
   isSubmitting: boolean;
   isItemsLoading: boolean;
   itemsError: string;
@@ -155,6 +160,11 @@ export const initialPOSState: POSState = {
   selectedMenuItem: null,
   selectedVariantId: "",
   selectedAddonIds: [],
+  editingItemLineId: "",
+  editQuantity: 1,
+  editDiscountType: "PERCENT",
+  editDiscountPercent: 0,
+  editDiscountAmount: 0,
   isSubmitting: false,
   isItemsLoading: false,
   itemsError: "",
