@@ -121,7 +121,7 @@ export default function ChangePasswordCard() {
         </button>
       </div>
 
-      <Modal isOpen={isOpen} onClose={handleClose} className="max-w-[560px] m-4 p-4 sm:p-6">
+      <Modal isOpen={isOpen} onClose={handleClose} className="max-w-130 m-4 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h4 className="text-2xl font-semibold text-gray-800 dark:text-white/90">

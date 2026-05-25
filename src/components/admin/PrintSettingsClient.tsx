@@ -8,8 +8,16 @@ import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { getPrintTemplate, uploadPrintTemplate } from "@/lib/printing/api";
 import { DEFAULT_PRINT_SETTINGS, SAMPLE_RECEIPT_DATA } from "@/lib/printing/defaults";
-import { renderBillTemplatePreview, renderKotTemplatePreview, stripInjectedSnippetArtifacts, validatePrintTemplate, type KOTPreviewData } from "@/lib/printing/template-composer";
 import { cachePrintTemplate, PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
+import {
+  applyBillTemplateSnippets,
+  applyKotTemplateSnippets,
+  renderBillTemplatePreview,
+  renderKotTemplatePreview,
+  validatePrintTemplate,
+  type KOTPreviewData
+} from "@/lib/printing/template-composer";
+import { injectDataIntoTemplate } from "@/lib/printing/template-helpers";
 import type { PrintTemplateType, RestaurantPrintSettings } from "@/lib/printing/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -125,10 +133,15 @@ export default function PrintSettingsClient() {
         "</div></body></html>",
       ].join("");
     }
-    // Show the loaded/edited template with sample data injected directly.
-    // Snippets are applied on save — not here — to avoid double-applying on already-saved templates.
-    return renderBillTemplatePreview(baseTemplateHtml, settings.receipt, SAMPLE_RECEIPT_DATA);
-  }, [settings.receipt, templateHtmlByType.BILL]);
+    // Build the preview by applying the admin's settings snippets to the base template,
+    // then inject sample receipt data so the preview matches the saved output.
+    try {
+      const withSnippets = applyBillTemplateSnippets(baseTemplateHtml, settings.receipt, settings.general.defaultPaperSize);
+      return injectDataIntoTemplate(withSnippets, "BILL", SAMPLE_RECEIPT_DATA);
+    } catch {
+      return renderBillTemplatePreview(baseTemplateHtml, settings.receipt, SAMPLE_RECEIPT_DATA);
+    }
+  }, [settings.receipt, settings.general.defaultPaperSize, templateHtmlByType.BILL]);
 
   const onLogoDrop = (acceptedFiles: File[]) => {
     void handleLogoUpload(acceptedFiles[0] ?? null);
@@ -163,8 +176,14 @@ export default function PrintSettingsClient() {
         "</div></body></html>",
       ].join("");
     }
-    // Show the loaded/edited template with sample data injected directly.
-    return renderKotTemplatePreview(baseTemplateHtml, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
+    try {
+      const withSnippets = applyKotTemplateSnippets(baseTemplateHtml, settings.kot, settings.general.defaultPaperSize);
+      // Map KOT preview data to the window-inject shape is handled by renderKotTemplatePreview,
+      // but for a snippet-applied preview we can use the same transform via renderKotTemplatePreview on the snippet-applied HTML.
+      return renderKotTemplatePreview(withSnippets, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
+    } catch {
+      return renderKotTemplatePreview(baseTemplateHtml, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
+    }
   }, [kotPreviewData, settings.general.defaultPaperSize, settings.kot, templateHtmlByType.KOT]);
 
   const templatePreviewHtml = selectedTemplateType === "BILL" ? receiptPreviewHtml : kotPreviewHtml;
@@ -194,9 +213,9 @@ export default function PrintSettingsClient() {
         });
       }
 
-      // Keep uploaded templates clean: remove any previously injected helper snippets/scripts.
-      const billHtml = stripInjectedSnippetArtifacts(billBaseTemplate, "BILL");
-      const kotHtml = stripInjectedSnippetArtifacts(kotBaseTemplate, "KOT");
+      // Build final templates by applying the configured snippets and embedding settings metadata.
+      const billHtml = applyBillTemplateSnippets(billBaseTemplate, settings.receipt, settings.general.defaultPaperSize);
+      const kotHtml = applyKotTemplateSnippets(kotBaseTemplate, settings.kot, settings.general.defaultPaperSize);
 
       // --- Phase 3: Validate before upload ---
       const billValidation = validatePrintTemplate(billHtml, "BILL");
@@ -709,7 +728,7 @@ export default function PrintSettingsClient() {
             <iframe
               title={`${selectedTemplateType} Preview`}
               srcDoc={templatePreviewHtml}
-              className="h-[620px] w-full rounded-lg border"
+              className="h-155 w-full rounded-lg border"
             />
           </div>
         </section>

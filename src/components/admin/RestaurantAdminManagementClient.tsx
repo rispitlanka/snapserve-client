@@ -1,19 +1,19 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { TrashBinIcon } from "@/icons";
 import type { Staff, Supplier } from "@/lib/auth";
 import {
-    createStaff,
-    createSupplier,
-    deleteStaff,
-    getAuthSession,
-    listStaff,
-    listSuppliers,
-    ROLE_DASHBOARD_ROUTE,
-    updateStaff,
+  createStaff,
+  createSupplier,
+  deleteStaff,
+  getAuthSession,
+  listStaff,
+  listSuppliers,
+  ROLE_DASHBOARD_ROUTE,
+  updateStaff,
 } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
@@ -260,36 +260,13 @@ export default function RestaurantAdminManagementClient({
     return list;
   }, [supplierFiltered, supplierSort]);
 
-  const staffPaged = useClientPagedSlice(staffSorted, staffPage, staffPageSize);
-  const supplierPaged = useClientPagedSlice(supplierSorted, supplierPage, supplierPageSize);
+  const staffTotalPages = Math.max(1, Math.ceil(staffSorted.length / staffPageSize));
+  const effectiveStaffPage = Math.min(Math.max(1, staffPage), staffTotalPages);
+  const staffPaged = useClientPagedSlice(staffSorted, effectiveStaffPage, staffPageSize);
 
-  useEffect(() => {
-    setStaffPage(1);
-  }, [staffSearch]);
-
-  useEffect(() => {
-    setStaffPage(1);
-  }, [staffSort]);
-
-  useEffect(() => {
-    setSupplierPage(1);
-  }, [supplierSearch]);
-
-  useEffect(() => {
-    setSupplierPage(1);
-  }, [supplierSort]);
-
-  useEffect(() => {
-    if (staffPaged.safePage !== staffPage) {
-      setStaffPage(staffPaged.safePage);
-    }
-  }, [staffPaged.safePage, staffPage]);
-
-  useEffect(() => {
-    if (supplierPaged.safePage !== supplierPage) {
-      setSupplierPage(supplierPaged.safePage);
-    }
-  }, [supplierPaged.safePage, supplierPage]);
+  const supplierTotalPages = Math.max(1, Math.ceil(supplierSorted.length / supplierPageSize));
+  const effectiveSupplierPage = Math.min(Math.max(1, supplierPage), supplierTotalPages);
+  const supplierPaged = useClientPagedSlice(supplierSorted, effectiveSupplierPage, supplierPageSize);
 
   const handleStaffSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -513,7 +490,10 @@ export default function RestaurantAdminManagementClient({
               <select
                 id="staff-sort"
                 value={staffSort}
-                onChange={(event) => setStaffSort(event.target.value as StaffSortOption)}
+                onChange={(event) => {
+                  setStaffSort(event.target.value as StaffSortOption);
+                  setStaffPage(1);
+                }}
                 className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
               >
                 <option value="name">Name (A–Z)</option>
@@ -593,7 +573,10 @@ export default function RestaurantAdminManagementClient({
             <input
               type="text"
               value={staffSearch}
-              onChange={(event) => setStaffSearch(event.target.value)}
+              onChange={(event) => {
+                setStaffSearch(event.target.value);
+                setStaffPage(1);
+              }}
               placeholder="Search staff by name, email, or phone"
               className="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 md:max-w-sm"
             />
@@ -789,7 +772,7 @@ export default function RestaurantAdminManagementClient({
         </section>
       ) : null}
 
-      <Modal isOpen={isStaffModalOpen} onClose={closeStaffModal} className="max-w-[600px] p-4 sm:p-6">
+      <Modal isOpen={isStaffModalOpen} onClose={closeStaffModal} className="max-w-150 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
@@ -853,7 +836,7 @@ export default function RestaurantAdminManagementClient({
         </div>
       </Modal>
 
-      <Modal isOpen={isSupplierModalOpen} onClose={closeSupplierModal} className="max-w-[560px] p-4 sm:p-6">
+      <Modal isOpen={isSupplierModalOpen} onClose={closeSupplierModal} className="max-w-130 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
@@ -912,7 +895,7 @@ export default function RestaurantAdminManagementClient({
         </div>
       </Modal>
 
-      <Modal isOpen={isDeleteModalOpen} onClose={closeDeleteModal} className="max-w-[520px] p-4 sm:p-6">
+      <Modal isOpen={isDeleteModalOpen} onClose={closeDeleteModal} className="max-w-130 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">

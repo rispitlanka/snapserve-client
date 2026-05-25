@@ -1,6 +1,5 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import {
   AdminTableFrame,
   AdminTableSection,
@@ -11,6 +10,7 @@ import {
   TableRow,
 } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import MetricCard from "@/components/common/MetricCard";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
@@ -38,8 +38,8 @@ import {
   listInventorySubCategories,
   updateInventoryItemCurrentStock,
 } from "@/lib/inventory";
-import { listPurchases, type Purchase } from "@/lib/purchases";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
+import { listPurchases, type Purchase } from "@/lib/purchases";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -512,67 +512,25 @@ export default function InventoryManagementClient({
     return list;
   }, [filteredItems, itemSort, purchaseUnitPriceLookup]);
 
-  const categoryPaged = useClientPagedSlice(sortedCategories, categoryPage, categoryPageSize);
-  const subCategoryPaged = useClientPagedSlice(sortedSubCategories, subCategoryPage, subCategoryPageSize);
-  const brandPaged = useClientPagedSlice(sortedBrands, brandPage, brandPageSize);
-  const itemPaged = useClientPagedSlice(sortedFilteredItems, itemPage, itemPageSize);
-  const historyPaged = useClientPagedSlice(itemHistory, historyPage, historyPageSize);
+  const categoryTotalPages = Math.max(1, Math.ceil(sortedCategories.length / categoryPageSize));
+  const effectiveCategoryPage = Math.min(Math.max(1, categoryPage), categoryTotalPages);
+  const categoryPaged = useClientPagedSlice(sortedCategories, effectiveCategoryPage, categoryPageSize);
 
-  useEffect(() => {
-    if (categoryPaged.safePage !== categoryPage) setCategoryPage(categoryPaged.safePage);
-  }, [categoryPaged.safePage, categoryPage]);
+  const subCategoryTotalPages = Math.max(1, Math.ceil(sortedSubCategories.length / subCategoryPageSize));
+  const effectiveSubCategoryPage = Math.min(Math.max(1, subCategoryPage), subCategoryTotalPages);
+  const subCategoryPaged = useClientPagedSlice(sortedSubCategories, effectiveSubCategoryPage, subCategoryPageSize);
 
-  useEffect(() => {
-    if (subCategoryPaged.safePage !== subCategoryPage) setSubCategoryPage(subCategoryPaged.safePage);
-  }, [subCategoryPaged.safePage, subCategoryPage]);
+  const brandTotalPages = Math.max(1, Math.ceil(sortedBrands.length / brandPageSize));
+  const effectiveBrandPage = Math.min(Math.max(1, brandPage), brandTotalPages);
+  const brandPaged = useClientPagedSlice(sortedBrands, effectiveBrandPage, brandPageSize);
 
-  useEffect(() => {
-    if (brandPaged.safePage !== brandPage) setBrandPage(brandPaged.safePage);
-  }, [brandPaged.safePage, brandPage]);
+  const itemTotalPages = Math.max(1, Math.ceil(sortedFilteredItems.length / itemPageSize));
+  const effectiveItemPage = Math.min(Math.max(1, itemPage), itemTotalPages);
+  const itemPaged = useClientPagedSlice(sortedFilteredItems, effectiveItemPage, itemPageSize);
 
-  useEffect(() => {
-    if (itemPaged.safePage !== itemPage) setItemPage(itemPaged.safePage);
-  }, [itemPaged.safePage, itemPage]);
-
-  useEffect(() => {
-    if (historyPaged.safePage !== historyPage) setHistoryPage(historyPaged.safePage);
-  }, [historyPaged.safePage, historyPage]);
-
-  useEffect(() => {
-    setHistoryPage(1);
-  }, [selectedItemId]);
-
-  useEffect(() => {
-    setItemPage(1);
-  }, [itemSearchQuery]);
-
-  useEffect(() => {
-    setItemPage(1);
-  }, [itemSort]);
-
-  useEffect(() => {
-    setCategoryPage(1);
-  }, [categorySort]);
-
-  useEffect(() => {
-    setCategoryPage(1);
-  }, [categorySearchQuery]);
-
-  useEffect(() => {
-    setBrandPage(1);
-  }, [brandSort]);
-
-  useEffect(() => {
-    setBrandPage(1);
-  }, [brandSearchQuery]);
-
-  useEffect(() => {
-    setSubCategoryPage(1);
-  }, [subCategorySort]);
-
-  useEffect(() => {
-    setSubCategoryPage(1);
-  }, [subCategorySearchQuery]);
+  const historyTotalPages = Math.max(1, Math.ceil(itemHistory.length / historyPageSize));
+  const effectiveHistoryPage = Math.min(Math.max(1, historyPage), historyTotalPages);
+  const historyPaged = useClientPagedSlice(itemHistory, effectiveHistoryPage, historyPageSize);
 
   const renderEmptyState = (message: string) => (
     <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
@@ -624,6 +582,7 @@ export default function InventoryManagementClient({
     const idToUse = itemId ?? selectedItemId;
     if (!idToUse) return;
     setSelectedItemId(idToUse);
+    setHistoryPage(1);
     setIsItemDetailModalOpen(true);
   };
 
@@ -849,7 +808,10 @@ export default function InventoryManagementClient({
               <select
                 id="inventory-category-sort"
                 value={categorySort}
-                onChange={(event) => setCategorySort(event.target.value as NameRecentSort)}
+                onChange={(event) => {
+                  setCategorySort(event.target.value as NameRecentSort);
+                  setCategoryPage(1);
+                }}
                 className={headerSortClass}
               >
                 <option value="name">Name (A–Z)</option>
@@ -864,7 +826,10 @@ export default function InventoryManagementClient({
               <select
                 id="inventory-subcategory-sort"
                 value={subCategorySort}
-                onChange={(event) => setSubCategorySort(event.target.value as SubCategorySortOption)}
+                onChange={(event) => {
+                  setSubCategorySort(event.target.value as SubCategorySortOption);
+                  setSubCategoryPage(1);
+                }}
                 className={`${headerSortClass} sm:max-w-[min(100%,22rem)]`}
               >
                 <option value="category">Category, then name</option>
@@ -880,7 +845,10 @@ export default function InventoryManagementClient({
               <select
                 id="inventory-brand-sort"
                 value={brandSort}
-                onChange={(event) => setBrandSort(event.target.value as NameRecentSort)}
+                onChange={(event) => {
+                  setBrandSort(event.target.value as NameRecentSort);
+                  setBrandPage(1);
+                }}
                 className={headerSortClass}
               >
                 <option value="name">Name (A–Z)</option>
@@ -896,9 +864,11 @@ export default function InventoryManagementClient({
                 <select
                   id="inventory-items-sort"
                   value={itemSort}
-                  onChange={(event) => setItemSort(event.target.value as ItemSortOption)}
-                  className={`${headerSortClass} h-10 min-w-48 py-2`}
-                >
+                  onChange={(event) => {
+                    setItemSort(event.target.value as ItemSortOption);
+                    setItemPage(1);
+                  }}
+                  className={`${headerSortClass} h-10 min-w-48 py-2`}>
                   <option value="name">Name (A-Z)</option>
                   <option value="category">Category (A-Z)</option>
                   <option value="stock">Stock (high to low)</option>
@@ -985,7 +955,10 @@ export default function InventoryManagementClient({
                 id="inventory-categories-search"
                 type="text"
                 value={categorySearchQuery}
-                onChange={(event) => setCategorySearchQuery(event.target.value)}
+                onChange={(event) => {
+                  setCategorySearchQuery(event.target.value);
+                  setCategoryPage(1);
+                }}
                 placeholder="Search by name..."
                 className="h-10! md:max-w-sm"
               />
@@ -1046,7 +1019,10 @@ export default function InventoryManagementClient({
                 id="inventory-subcategories-search"
                 type="text"
                 value={subCategorySearchQuery}
-                onChange={(event) => setSubCategorySearchQuery(event.target.value)}
+                onChange={(event) => {
+                  setSubCategorySearchQuery(event.target.value);
+                  setSubCategoryPage(1);
+                }}
                 placeholder="Search by name or category..."
                 className="h-10! md:max-w-sm"
               />
@@ -1111,7 +1087,10 @@ export default function InventoryManagementClient({
                 id="inventory-brands-search"
                 type="text"
                 value={brandSearchQuery}
-                onChange={(event) => setBrandSearchQuery(event.target.value)}
+                onChange={(event) => {
+                  setBrandSearchQuery(event.target.value);
+                  setBrandPage(1);
+                }}
                 placeholder="Search by name..."
                 className="h-10! md:max-w-sm"
               />
@@ -1174,7 +1153,10 @@ export default function InventoryManagementClient({
                 id="inventory-items-search"
                 type="text"
                 value={itemSearchQuery}
-                onChange={(event) => setItemSearchQuery(event.target.value)}
+                onChange={(event) => {
+                  setItemSearchQuery(event.target.value);
+                  setItemPage(1);
+                }}
                 placeholder="Search name, category, stock, current price…"
                 className="h-10! md:max-w-sm"
               />
@@ -1221,7 +1203,7 @@ export default function InventoryManagementClient({
         </AdminTableSection>
       ) : null}
 
-      <Modal isOpen={isCategoryModalOpen} onClose={closeCategoryModal} className="max-w-[520px] p-4 sm:p-6">
+      <Modal isOpen={isCategoryModalOpen} onClose={closeCategoryModal} className="max-w-130 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Category</h3>
@@ -1248,7 +1230,7 @@ export default function InventoryManagementClient({
         </div>
       </Modal>
 
-      <Modal isOpen={isSubCategoryModalOpen} onClose={closeSubCategoryModal} className="max-w-[520px] p-4 sm:p-6">
+      <Modal isOpen={isSubCategoryModalOpen} onClose={closeSubCategoryModal} className="max-w-130 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Sub-category</h3>
@@ -1290,7 +1272,7 @@ export default function InventoryManagementClient({
         </div>
       </Modal>
 
-      <Modal isOpen={isBrandModalOpen} onClose={closeBrandModal} className="max-w-[520px] p-4 sm:p-6">
+      <Modal isOpen={isBrandModalOpen} onClose={closeBrandModal} className="max-w-130 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Brand</h3>
@@ -1321,7 +1303,7 @@ export default function InventoryManagementClient({
         isOpen={isItemDetailModalOpen}
         onClose={closeItemDetailModal}
         showCloseButton={false}
-        className="m-4 w-[min(100%,760px)] max-w-[760px] p-5 shadow-theme-lg sm:m-6 sm:p-6 md:p-8"
+        className="m-4 w-[min(100%,760px)] max-w-190 p-5 shadow-theme-lg sm:m-6 sm:p-6 md:p-8"
       >
         <div className="min-w-0 space-y-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">

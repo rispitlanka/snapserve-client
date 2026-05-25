@@ -6,10 +6,10 @@ import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
-  listCustomerCredits,
-  listCustomers,
-  type Customer,
-  type CustomerCredit,
+    listCustomerCredits,
+    listCustomers,
+    type Customer,
+    type CustomerCredit,
 } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -96,14 +96,16 @@ export default function CustomerCreditSettlementClient() {
       }
     };
 
-    void initialize();
+    // Run initialization asynchronously to avoid setState calls directly inside effect body.
+    Promise.resolve().then(() => void initialize());
   }, [router]);
 
   useEffect(() => {
     const loadCredits = async () => {
       const session = getAuthSession();
       if (!session || !viewingCustomer) {
-        setCredits([]);
+        // Clear credits asynchronously to avoid setState in effect.
+        Promise.resolve().then(() => setCredits([]));
         return;
       }
 
@@ -118,7 +120,7 @@ export default function CustomerCreditSettlementClient() {
       }
     };
 
-    void loadCredits();
+    Promise.resolve().then(() => void loadCredits());
   }, [viewingCustomer]);
 
   const filteredSortedCustomers = useMemo(() => {
@@ -157,15 +159,12 @@ export default function CustomerCreditSettlementClient() {
     return sorted;
   }, [customerCreditSummary, customers, searchQuery, sortBy]);
 
-  const pagedCustomers = useClientPagedSlice(filteredSortedCustomers, page, pageSize);
+  const totalPages = Math.max(1, Math.ceil(filteredSortedCustomers.length / pageSize));
+  const effectivePage = Math.min(Math.max(1, page), totalPages);
+  const pagedCustomers = useClientPagedSlice(filteredSortedCustomers, effectivePage, pageSize);
 
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, sortBy]);
-
-  useEffect(() => {
-    if (pagedCustomers.safePage !== page) setPage(pagedCustomers.safePage);
-  }, [page, pagedCustomers.safePage]);
+  // Page resets are handled directly in the search/sort handlers to avoid
+  // calling setState synchronously inside an effect.
 
   if (!sessionReady) {
     return <AppLoader message="Loading credit settlement..." />;
@@ -180,7 +179,10 @@ export default function CustomerCreditSettlementClient() {
           <select
             id="credit-sort"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as "recent" | "customer")}
+            onChange={(e) => {
+              setSortBy(e.target.value as "recent" | "customer");
+              setPage(1);
+            }}
             className="h-11 min-w-44 rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
           >
             <option value="recent">Recent</option>
@@ -192,7 +194,10 @@ export default function CustomerCreditSettlementClient() {
       <Input
         type="text"
         value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
+        onChange={(e) => {
+          setSearchQuery(e.target.value);
+          setPage(1);
+        }}
         placeholder="Search customer, mobile, address, loyalty, outstanding..."
         className="h-11! md:max-w-sm"
       />

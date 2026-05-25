@@ -1,18 +1,18 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
-import { PencilIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { PencilIcon } from "@/icons";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
-  createMenuCategory,
-  listMenuCategories,
-  updateMenuCategory,
+    createMenuCategory,
+    listMenuCategories,
+    updateMenuCategory,
 } from "@/lib/menu";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
@@ -160,17 +160,10 @@ export default function MenuCategoriesClient() {
     return list;
   }, [filtered, sortBy]);
 
-  const paged = useClientPagedSlice(sorted, page, pageSize);
-
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, sortBy]);
-
-  useEffect(() => {
-    if (paged.safePage !== page) {
-      setPage(paged.safePage);
-    }
-  }, [page, paged.safePage]);
+  // Derive an effective page that is clamped to the available total pages
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const effectivePage = Math.min(Math.max(1, page), totalPages);
+  const paged = useClientPagedSlice(sorted, effectivePage, pageSize);
 
   const openAdd = () => {
     setModalMode("add");
@@ -271,7 +264,10 @@ export default function MenuCategoriesClient() {
             <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              onChange={(e) => {
+                setSortBy(e.target.value as SortOption);
+                setPage(1);
+              }}
               className={sortSelectClass}
             >
               <option value="status">Status (active first)</option>
@@ -290,7 +286,10 @@ export default function MenuCategoriesClient() {
           <Input
             type="text"
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setPage(1);
+            }}
             placeholder="Search by name"
             className="h-10! md:max-w-sm"
           />
@@ -384,7 +383,7 @@ export default function MenuCategoriesClient() {
         ) : null}
       </AdminTableSection>
 
-      <Modal isOpen={isModalOpen} onClose={closeModal} className="max-w-[560px] p-4 sm:p-6">
+      <Modal isOpen={isModalOpen} onClose={closeModal} className="max-w-140 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">

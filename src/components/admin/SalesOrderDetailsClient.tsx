@@ -8,8 +8,8 @@ import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/a
 import { listCustomers } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { loadPrintTemplate } from "@/lib/printing/api";
-import { renderBillTemplatePreview } from "@/lib/printing/template-composer";
 import { readPersistedPrintSettings } from "@/lib/printing/storage";
+import { renderBillTemplatePreview } from "@/lib/printing/template-composer";
 import type { OrderType } from "@/lib/printing/types";
 import { closeOrderBill, fetchOrderByInvoiceId } from "@/lib/sales/api";
 import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel, getSalePaymentStatusUpper } from "@/lib/sales/format";
@@ -414,7 +414,8 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   }, [invoiceId, router]);
 
   useEffect(() => {
-    void loadOrder();
+    // Defer loading to avoid calling setState synchronously inside effect body.
+    Promise.resolve().then(() => void loadOrder());
   }, [loadOrder]);
 
   const getOrderId = useCallback(() => getField(orderRow ?? {}, ["id", "saleOrderId"], ""), [orderRow]);

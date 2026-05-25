@@ -1,12 +1,12 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
-import { PencilIcon, PlusIcon, TrashBinIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { PencilIcon, PlusIcon, TrashBinIcon } from "@/icons";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
 import {
@@ -327,15 +327,9 @@ export default function MenuListClient() {
     return list;
   }, [filtered, sortBy]);
 
-  const paged = useClientPagedSlice(sorted, page, pageSize);
-
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, sortBy]);
-
-  useEffect(() => {
-    if (paged.safePage !== page) setPage(paged.safePage);
-  }, [page, paged.safePage]);
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const effectivePage = Math.min(Math.max(1, page), totalPages);
+  const paged = useClientPagedSlice(sorted, effectivePage, pageSize);
 
   const openEditDetails = (row: MenuItemRow) => {
     setDetailsItemId(row.id);
@@ -699,7 +693,10 @@ export default function MenuListClient() {
             <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
             <select
               value={sortBy}
-              onChange={(ev) => setSortBy(ev.target.value as SortOption)}
+              onChange={(ev) => {
+                setSortBy(ev.target.value as SortOption);
+                setPage(1);
+              }}
               className={sortSelectClass}
             >
               <option value="category">Category (A–Z)</option>
@@ -719,14 +716,17 @@ export default function MenuListClient() {
           <Input
             type="text"
             value={searchQuery}
-            onChange={(ev) => setSearchQuery(ev.target.value)}
+            onChange={(ev) => {
+              setSearchQuery(ev.target.value);
+              setPage(1);
+            }}
             placeholder="Search by name or category"
             className="h-10! md:max-w-sm"
           />
         </div>
 
         <div className="overflow-x-auto">
-          <table className="min-w-[960px] w-full divide-y divide-gray-200 dark:divide-gray-700">
+          <table className="min-w-240 w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                 <th className="px-2 py-3">Image</th>
@@ -894,7 +894,7 @@ export default function MenuListClient() {
                     <img
                       src={detailsImagePreview}
                       alt="Menu preview"
-                      className="h-[90px] w-[90px] rounded-lg border border-gray-200 object-cover dark:border-gray-700"
+                      className="h-22.5 w-22.5 rounded-lg border border-gray-200 object-cover dark:border-gray-700"
                     />
                   ) : (
                     <p className="text-sm text-gray-500 dark:text-gray-400">No image uploaded</p>

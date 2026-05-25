@@ -5,9 +5,9 @@ import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
-import { PencilIcon, TrashBinIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { PencilIcon, TrashBinIcon } from "@/icons";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import {
     createExpense,
@@ -219,17 +219,9 @@ export default function ExpensesClient() {
     return list;
   }, [filteredExpenses, sortOption]);
 
-  const pagedExpenses = useClientPagedSlice(sortedExpenses, expensePage, expensePageSize);
-
-  useEffect(() => {
-    setExpensePage(1);
-  }, [searchQuery, sortOption]);
-
-  useEffect(() => {
-    if (pagedExpenses.safePage !== expensePage) {
-      setExpensePage(pagedExpenses.safePage);
-    }
-  }, [expensePage, pagedExpenses.safePage]);
+  const expenseTotalPages = Math.max(1, Math.ceil(sortedExpenses.length / expensePageSize));
+  const effectiveExpensePage = Math.min(Math.max(1, expensePage), expenseTotalPages);
+  const pagedExpenses = useClientPagedSlice(sortedExpenses, effectiveExpensePage, expensePageSize);
 
   const openAddExpenseModal = () => {
     setEditingExpenseId(null);
@@ -375,7 +367,10 @@ export default function ExpensesClient() {
               <select
                 id="expenses-sort"
                 value={sortOption}
-                onChange={(event) => setSortOption(event.target.value as ExpenseSortOption)}
+                onChange={(event) => {
+                  setSortOption(event.target.value as ExpenseSortOption);
+                  setExpensePage(1);
+                }}
                 className="h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
               >
                 <option value="recent">Date (newest first)</option>
@@ -397,7 +392,10 @@ export default function ExpensesClient() {
           id="expenses-search"
           type="text"
           value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
+          onChange={(event) => {
+            setSearchQuery(event.target.value);
+            setExpensePage(1);
+          }}
           placeholder="Search date, ref, payee, description, category, payment, amount..."
           className="h-10! md:max-w-sm"
         />

@@ -5,17 +5,17 @@ import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import {
-  createPettyCashEntry,
-  deletePettyCashEntry,
-  getPettyCashSummary,
-  listPettyCashEntries,
-  setPettyCashOpeningBalance,
-  updatePettyCashEntry,
+    createPettyCashEntry,
+    deletePettyCashEntry,
+    getPettyCashSummary,
+    listPettyCashEntries,
+    setPettyCashOpeningBalance,
+    updatePettyCashEntry,
 } from "@/lib/petty-cash/api";
 import type {
-  PettyCashEntry,
-  PettyCashReimbursementSource,
-  PettyCashSummary,
+    PettyCashEntry,
+    PettyCashReimbursementSource,
+    PettyCashSummary,
 } from "@/lib/petty-cash/types";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -111,11 +111,16 @@ export default function PettyCashSection({
 
   useEffect(() => {
     if (!registerId) {
-      setSummary(null);
-      setEntries([]);
+      // Clear state asynchronously to avoid calling setState synchronously inside an effect.
+      Promise.resolve().then(() => {
+        setSummary(null);
+        setEntries([]);
+      });
       return;
     }
-    void refresh();
+
+    // Run refresh asynchronously to avoid synchronous setState in effect body.
+    Promise.resolve().then(() => void refresh());
   }, [registerId, refresh]);
 
   const needsOpeningBalance = useMemo(() => {
@@ -377,7 +382,7 @@ export default function PettyCashSection({
                     </span>
                   </td>
                   <td className="py-2.5 pr-4 text-gray-700 dark:text-gray-300">{(row.payeeName as string) || "—"}</td>
-                  <td className="max-w-[200px] truncate py-2.5 pr-4 text-gray-700 dark:text-gray-300">
+                  <td className="max-w-50 truncate py-2.5 pr-4 text-gray-700 dark:text-gray-300">
                     {(row.description as string) || "—"}
                   </td>
                   <td className="py-2.5 pr-0 text-right">

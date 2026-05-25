@@ -165,21 +165,9 @@ export default function ManageCustomersClient() {
     return list;
   }, [filteredCustomers, customerSort]);
 
-  const pagedCustomers = useClientPagedSlice(sortedCustomers, customerPage, customerPageSize);
-
-  useEffect(() => {
-    setCustomerPage(1);
-  }, [searchQuery]);
-
-  useEffect(() => {
-    setCustomerPage(1);
-  }, [customerSort]);
-
-  useEffect(() => {
-    if (pagedCustomers.safePage !== customerPage) {
-      setCustomerPage(pagedCustomers.safePage);
-    }
-  }, [customerPage, pagedCustomers.safePage]);
+  const customerTotalPages = Math.max(1, Math.ceil(sortedCustomers.length / customerPageSize));
+  const effectiveCustomerPage = Math.min(Math.max(1, customerPage), customerTotalPages);
+  const pagedCustomers = useClientPagedSlice(sortedCustomers, effectiveCustomerPage, customerPageSize);
 
   const openCustomerModal = () => {
     setCustomerForm(emptyCustomerForm);
@@ -256,7 +244,10 @@ export default function ManageCustomersClient() {
               <select
                 id="manage-customers-sort"
                 value={customerSort}
-                onChange={(event) => setCustomerSort(event.target.value as CustomerSortOption)}
+                onChange={(event) => {
+                  setCustomerSort(event.target.value as CustomerSortOption);
+                  setCustomerPage(1);
+                }}
                 className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
               >
                 <option value="name">Name (A–Z)</option>
@@ -277,7 +268,10 @@ export default function ManageCustomersClient() {
         <Input
           type="text"
           value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
+          onChange={(event) => {
+            setSearchQuery(event.target.value);
+            setCustomerPage(1);
+          }}
           placeholder="Search by name, mobile number, address, or loyalty points"
           className="h-10! md:max-w-sm"
         />
@@ -363,7 +357,7 @@ export default function ManageCustomersClient() {
       <Modal
         isOpen={isCustomerModalOpen && userRole === "cashier"}
         onClose={closeCustomerModal}
-        className="max-w-[560px] p-4 sm:p-6"
+        className="max-w-130 p-4 sm:p-6"
       >
         <div className="space-y-5">
           <div>

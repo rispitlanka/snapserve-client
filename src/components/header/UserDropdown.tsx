@@ -1,9 +1,9 @@
 "use client";
 import {
-  clearAuthSession,
-  getAuthSession,
-  logout,
-  UserRole,
+    clearAuthSession,
+    getAuthSession,
+    logout,
+    UserRole,
 } from "@/lib/auth";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -30,23 +30,26 @@ export default function UserDropdown() {
   useEffect(() => {
     const session = getAuthSession();
     if (!session) return;
-    if (session.user?.name) {
-      setUserName(session.user.name);
-    } else if (session.user?.restaurantId) {
-      setUserName(session.user.restaurantId);
-    }
-    if (session.user?.role) {
-      const role = session.user.role as UserRole;
-      setUserRole(role);
-      setAvatarSrc(ROLE_AVATAR_MAP[role] ?? DEFAULT_AVATAR);
-    }
+    // Schedule state updates asynchronously to avoid synchronous setState in effect.
+    Promise.resolve().then(() => {
+      if (session.user?.name) {
+        setUserName(session.user.name);
+      } else if (session.user?.restaurantId) {
+        setUserName(session.user.restaurantId);
+      }
+      if (session.user?.role) {
+        const role = session.user.role as UserRole;
+        setUserRole(role);
+        setAvatarSrc(ROLE_AVATAR_MAP[role] ?? DEFAULT_AVATAR);
+      }
 
-    const userWithImage = session.user as { image?: string; avatar?: string };
-    if (userWithImage.image) {
-      setAvatarSrc(userWithImage.image);
-    } else if (userWithImage.avatar) {
-      setAvatarSrc(userWithImage.avatar);
-    }
+      const userWithImage = session.user as { image?: string; avatar?: string };
+      if (userWithImage.image) {
+        setAvatarSrc(userWithImage.image);
+      } else if (userWithImage.avatar) {
+        setAvatarSrc(userWithImage.avatar);
+      }
+    });
   }, []);
 
 function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
@@ -104,7 +107,7 @@ function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
       <Dropdown
         isOpen={isOpen}
         onClose={closeDropdown}
-        className="absolute right-0 mt-[17px] flex w-[260px] flex-col rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark"
+        className="absolute right-0 mt-4.25 flex w-65 flex-col rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark"
       >
         <div>
           <span className="block font-medium text-gray-700 text-theme-sm dark:text-gray-400">

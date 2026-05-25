@@ -1,13 +1,13 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
-import { PencilIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { PencilIcon } from "@/icons";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
   createMenuAddon,
@@ -125,21 +125,9 @@ export default function MenuAddonsClient() {
     return list;
   }, [filteredAddons, addonSort]);
 
-  const pagedAddons = useClientPagedSlice(sortedAddons, addonPage, addonPageSize);
-
-  useEffect(() => {
-    setAddonPage(1);
-  }, [searchQuery]);
-
-  useEffect(() => {
-    setAddonPage(1);
-  }, [addonSort]);
-
-  useEffect(() => {
-    if (pagedAddons.safePage !== addonPage) {
-      setAddonPage(pagedAddons.safePage);
-    }
-  }, [addonPage, pagedAddons.safePage]);
+  const addonTotalPages = Math.max(1, Math.ceil(sortedAddons.length / addonPageSize));
+  const effectiveAddonPage = Math.min(Math.max(1, addonPage), addonTotalPages);
+  const pagedAddons = useClientPagedSlice(sortedAddons, effectiveAddonPage, addonPageSize);
 
   const openAddModal = () => {
     setEditingAddonId(null);
@@ -216,7 +204,10 @@ export default function MenuAddonsClient() {
               <select
                 id="menu-addon-sort"
                 value={addonSort}
-                onChange={(event) => setAddonSort(event.target.value as AddonSortOption)}
+                onChange={(event) => {
+                  setAddonSort(event.target.value as AddonSortOption);
+                  setAddonPage(1);
+                }}
                 className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
               >
                 <option value="name">Name (A–Z)</option>
@@ -234,7 +225,10 @@ export default function MenuAddonsClient() {
         <Input
           type="text"
           value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
+          onChange={(event) => {
+            setSearchQuery(event.target.value);
+            setAddonPage(1);
+          }}
           placeholder="Search by name"
           className="h-10! md:max-w-sm"
         />
@@ -300,7 +294,7 @@ export default function MenuAddonsClient() {
         ) : null}
       </AdminTableSection>
 
-      <Modal isOpen={isAddonModalOpen} onClose={closeAddonModal} className="max-w-[560px] p-4 sm:p-6">
+      <Modal isOpen={isAddonModalOpen} onClose={closeAddonModal} className="max-w-140 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">

@@ -9,7 +9,7 @@ import axios, { AxiosError } from "axios";
 
 // ✅ Create instance with proper CORS config
 const apiClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || "https://snapserve-backend-production-8944.up.railway.app",
+  baseURL: process.env.NEXT_PUBLIC_API_URL || "snapserve-backend-production-2d5b.up.railway.app",
   timeout: 10000,
   withCredentials: true, // ✅ Send cookies for CORS
   headers: {
