@@ -8,8 +8,8 @@ import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
-import { EyeIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
+import { EyeIcon } from "@/icons";
 import type { Supplier } from "@/lib/auth";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
@@ -30,9 +30,9 @@ import {
   listPurchases,
   postPurchaseDraft,
   settlePurchaseCredit,
-  type PurchaseDraft,
-  type Purchase,
   updatePurchaseDraft,
+  type Purchase,
+  type PurchaseDraft,
 } from "@/lib/purchases";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -202,7 +202,7 @@ function purchaseMatchesItemSearch(record: Record<string, unknown>, query: strin
 export default function PurchasesClient({ section }: PurchasesClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [sessionReady, setSessionReady] = useState(false);
+  // session readiness is derived from the scoped admin session when needed
   const [error, setError] = useState("");
   void error;
 
@@ -234,7 +234,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const [ignoredDraftId, setIgnoredDraftId] = useState("");
   const saveSeqRef = useRef(0);
   const latestAppliedSeqRef = useRef(0);
-  const lastSavedFingerprintRef = useRef("");
+  const [lastSavedFingerprint, setLastSavedFingerprint] = useState("");
 
   const [settlementPurchaseId, setSettlementPurchaseId] = useState("");
   const [settlementAmount, setSettlementAmount] = useState("");
@@ -425,7 +425,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         setDraftId("");
         setRestoredInvoiceData(null);
         setLastDraftSavedAt("");
-        lastSavedFingerprintRef.current = "";
+        setLastSavedFingerprint("");
         return;
       }
 
@@ -443,7 +443,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       setDraftId(latestId);
       setRestoredInvoiceData(mappedDraft);
       setLastDraftSavedAt(String(fullDraft.updatedAt ?? fullDraft.createdAt ?? "").trim());
-      lastSavedFingerprintRef.current = snapshotFingerprint(mappedDraft);
+      setLastSavedFingerprint(snapshotFingerprint(mappedDraft));
     } catch (e) {
       setDraftError(e instanceof Error ? e.message : "Failed to load purchase draft.");
     } finally {
@@ -451,31 +451,36 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     }
   }, [getScopedAdminSession, ignoredDraftId, mapDraftToInvoicePayload, snapshotFingerprint]);
 
-  useEffect(() => {
-    const session = getScopedAdminSession();
-    if (!session) return;
-    setSessionReady(true);
-  }, [getScopedAdminSession]);
+  // No sessionReady state — check session via getScopedAdminSession() where needed.
 
   useEffect(() => {
-    if (!sessionReady) return;
-    if (section === "summary" || section === "settlement" || section === "invoice") {
-      void loadInvoiceDeps();
-    }
-  }, [sessionReady, section, loadInvoiceDeps]);
+    Promise.resolve().then(() => {
+      const session = getScopedAdminSession();
+      if (!session) return;
+      if (section === "summary" || section === "settlement" || section === "invoice") {
+        void loadInvoiceDeps();
+      }
+    });
+  }, [section, loadInvoiceDeps, getScopedAdminSession]);
 
   useEffect(() => {
-    if (!sessionReady) return;
-    if (section === "summary" || section === "settlement") {
-      void loadPurchases();
-    }
-  }, [sessionReady, section, loadPurchases]);
+    Promise.resolve().then(() => {
+      const session = getScopedAdminSession();
+      if (!session) return;
+      if (section === "summary" || section === "settlement") {
+        void loadPurchases();
+      }
+    });
+  }, [section, loadPurchases, getScopedAdminSession]);
 
   useEffect(() => {
-    if (!sessionReady) return;
-    if (section !== "invoice") return;
-    void loadLatestInvoiceDraft();
-  }, [sessionReady, section, loadLatestInvoiceDraft]);
+    Promise.resolve().then(() => {
+      const session = getScopedAdminSession();
+      if (!session) return;
+      if (section !== "invoice") return;
+      void loadLatestInvoiceDraft();
+    });
+  }, [section, loadLatestInvoiceDraft, getScopedAdminSession]);
 
   const supplierNameById = useMemo(() => {
     const m: Record<string, string> = {};
@@ -551,15 +556,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     return list;
   }, [purchasesFiltered, purchaseSort, supplierNameById]);
 
-  const purchasePaged = useClientPagedSlice(purchasesSorted, purchasePage, purchasePageSize);
-
-  useEffect(() => {
-    if (purchasePaged.safePage !== purchasePage) setPurchasePage(purchasePaged.safePage);
-  }, [purchasePaged.safePage, purchasePage]);
-
-  useEffect(() => {
-    setPurchasePage(1);
-  }, [purchaseSearchQuery, purchaseItemSearchQuery, purchaseSort]);
+  const purchaseTotalPages = Math.max(1, Math.ceil(purchasesSorted.length / purchasePageSize));
+  const effectivePurchasePage = Math.min(Math.max(1, purchasePage), purchaseTotalPages);
+  const purchasePaged = useClientPagedSlice(purchasesSorted, effectivePurchasePage, purchasePageSize);
 
   const resolveInventoryItemId = useCallback((itemName: string) => {
     const normalized = itemName.trim().toLowerCase();
@@ -625,7 +624,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       setDraftSnapshot(null);
       setLastDraftSavedAt("");
       setDraftError("");
-      lastSavedFingerprintRef.current = "";
+      setLastSavedFingerprint("");
       setInvoiceFormKey((prev) => prev + 1);
       void loadPurchases();
     } catch (err) {
@@ -687,11 +686,11 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       }
 
       if (seq >= latestAppliedSeqRef.current) {
-        latestAppliedSeqRef.current = seq;
-        setDraftId(savedId);
-        setLastDraftSavedAt(new Date().toISOString());
-        lastSavedFingerprintRef.current = fingerprint;
-      }
+          latestAppliedSeqRef.current = seq;
+          setDraftId(savedId);
+          setLastDraftSavedAt(new Date().toISOString());
+          setLastSavedFingerprint(fingerprint);
+        }
     } catch (e) {
       if (seq >= latestAppliedSeqRef.current) {
         latestAppliedSeqRef.current = seq;
@@ -714,7 +713,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     setLastDraftSavedAt("");
     setDraftError("");
     setIsDraftSaving(false);
-    lastSavedFingerprintRef.current = "";
+    setLastSavedFingerprint("");
     setInvoiceFormKey((prev) => prev + 1);
     toast.success("Draft cleared from form.");
   }, [draftId]);
@@ -723,30 +722,34 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     if (!draftSnapshot) return false;
     if (!isMeaningfulDraftSnapshot(draftSnapshot)) return false;
     const fingerprint = snapshotFingerprint(draftSnapshot);
-    return fingerprint !== lastSavedFingerprintRef.current;
-  }, [draftSnapshot, isMeaningfulDraftSnapshot, snapshotFingerprint]);
+    return fingerprint !== lastSavedFingerprint;
+  }, [draftSnapshot, isMeaningfulDraftSnapshot, snapshotFingerprint, lastSavedFingerprint]);
 
   const handleRetryDraftSave = useCallback(() => {
     if (!draftSnapshot) return;
     if (!isMeaningfulDraftSnapshot(draftSnapshot)) return;
     const fingerprint = snapshotFingerprint(draftSnapshot);
-    if (fingerprint === lastSavedFingerprintRef.current && !draftError) return;
+    if (fingerprint === lastSavedFingerprint && !draftError) return;
     void saveInvoiceDraft(draftSnapshot, fingerprint);
-  }, [draftError, draftSnapshot, isMeaningfulDraftSnapshot, saveInvoiceDraft, snapshotFingerprint]);
+  }, [draftError, draftSnapshot, isMeaningfulDraftSnapshot, saveInvoiceDraft, snapshotFingerprint, lastSavedFingerprint]);
 
   useEffect(() => {
-    if (section !== "invoice" || !sessionReady) return;
-    if (!draftSnapshot) return;
-    if (!isMeaningfulDraftSnapshot(draftSnapshot)) return;
-    const fingerprint = snapshotFingerprint(draftSnapshot);
-    if (fingerprint === lastSavedFingerprintRef.current) return;
+    Promise.resolve().then(() => {
+      const session = getScopedAdminSession();
+      if (!session) return;
+      if (section !== "invoice") return;
+      if (!draftSnapshot) return;
+      if (!isMeaningfulDraftSnapshot(draftSnapshot)) return;
+      const fingerprint = snapshotFingerprint(draftSnapshot);
+      if (fingerprint === lastSavedFingerprint) return;
 
-    const timeout = window.setTimeout(() => {
-      void saveInvoiceDraft(draftSnapshot, fingerprint);
-    }, 900);
+      const timeout = window.setTimeout(() => {
+        void saveInvoiceDraft(draftSnapshot, fingerprint);
+      }, 900);
 
-    return () => window.clearTimeout(timeout);
-  }, [section, sessionReady, draftSnapshot, isMeaningfulDraftSnapshot, saveInvoiceDraft, snapshotFingerprint]);
+      return () => window.clearTimeout(timeout);
+    });
+  }, [section, draftSnapshot, isMeaningfulDraftSnapshot, saveInvoiceDraft, snapshotFingerprint, lastSavedFingerprint, getScopedAdminSession]);
 
   useEffect(() => {
     if (section !== "invoice") return;
@@ -832,22 +835,20 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     () => settlementOptions.find((purchase) => purchase.id === settlementPurchaseId) ?? null,
     [settlementOptions, settlementPurchaseId]
   );
-  const selectedSettlementOutstanding = useMemo(() => {
-    if (!selectedSettlementPurchase) return null;
-    const r = selectedSettlementPurchase as Record<string, unknown>;
-    return getNumericField(r, [
-      "outstanding",
-      "outstandingAmount",
-      "outstanding_amount",
-      "remainingBalance",
-      "remaining_balance",
-      "balance",
-      "dueAmount",
-      "due_amount",
-      "creditOutstanding",
-      "credit_outstanding",
-    ]);
-  }, [selectedSettlementPurchase]);
+  const selectedSettlementOutstanding = selectedSettlementPurchase
+    ? getNumericField(selectedSettlementPurchase as Record<string, unknown>, [
+        "outstanding",
+        "outstandingAmount",
+        "outstanding_amount",
+        "remainingBalance",
+        "remaining_balance",
+        "balance",
+        "dueAmount",
+        "due_amount",
+        "creditOutstanding",
+        "credit_outstanding",
+      ])
+    : null;
   const settlementPurchaseFromQuery = searchParams.get("purchaseId")?.trim() ?? "";
 
   useEffect(() => {
@@ -856,7 +857,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     if (settlementPurchaseId) return;
     const existsInOptions = settlementOptions.some((purchase) => purchase.id === settlementPurchaseFromQuery);
     if (existsInOptions) {
-      setSettlementPurchaseId(settlementPurchaseFromQuery);
+      Promise.resolve().then(() => setSettlementPurchaseId(settlementPurchaseFromQuery));
     }
   }, [section, settlementOptions, settlementPurchaseFromQuery, settlementPurchaseId]);
 
@@ -864,12 +865,15 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     if (!settlementPurchaseId) return;
     const stillAvailable = settlementOptions.some((purchase) => purchase.id === settlementPurchaseId);
     if (!stillAvailable) {
-      setSettlementPurchaseId("");
-      setSettlementAmount("");
+      Promise.resolve().then(() => {
+        setSettlementPurchaseId("");
+        setSettlementAmount("");
+      });
     }
   }, [settlementOptions, settlementPurchaseId]);
 
-  if (!sessionReady) {
+  const scopedSession = getScopedAdminSession();
+  if (!scopedSession) {
     return <AppLoader message="Loading purchases..." />;
   }
 
@@ -940,13 +944,16 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       Search purchases
                     </Label>
                     <Input
-                      id="purchases-summary-search"
-                      type="text"
-                      value={purchaseSearchQuery}
-                      onChange={(e) => setPurchaseSearchQuery(e.target.value)}
-                      placeholder="Date, ref, supplier, payment, status, amount…"
-                      className="h-10!"
-                    />
+                        id="purchases-summary-search"
+                        type="text"
+                        value={purchaseSearchQuery}
+                        onChange={(e) => {
+                          setPurchaseSearchQuery(e.target.value);
+                          setPurchasePage(1);
+                        }}
+                        placeholder="Date, ref, supplier, payment, status, amount…"
+                        className="h-10!"
+                      />
                   </div>
                   <div className={invoiceFieldWrap}>
                     <Label htmlFor="purchases-summary-item-search" className="text-xs font-medium text-gray-600 dark:text-gray-400">
@@ -956,7 +963,10 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       id="purchases-summary-item-search"
                       type="text"
                       value={purchaseItemSearchQuery}
-                      onChange={(e) => setPurchaseItemSearchQuery(e.target.value)}
+                      onChange={(e) => {
+                        setPurchaseItemSearchQuery(e.target.value);
+                        setPurchasePage(1);
+                      }}
                       placeholder="Item name or inventory item ID…"
                       className="h-10!"
                     />

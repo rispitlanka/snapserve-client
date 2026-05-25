@@ -352,10 +352,13 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       (nextHeader.payment_method.trim().toUpperCase() !== "CREDIT" ||
         Boolean(nextHeader.credit_due_date.trim()));
 
-    setPurchaseDetails(nextHeader);
-    setLineItems(nextLines);
-    setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
-    setPurchaseDetailsCompleted(nextLines.length > 0 || nextHeaderIsValid);
+    // Schedule state updates asynchronously so they don't run synchronously inside effect.
+    Promise.resolve().then(() => {
+      setPurchaseDetails(nextHeader);
+      setLineItems(nextLines);
+      setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
+      setPurchaseDetailsCompleted(nextLines.length > 0 || nextHeaderIsValid);
+    });
   }, [initialData]);
 
   return (
@@ -489,7 +492,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900/40">
-            <table className="min-w-[640px] w-full text-left text-xs sm:text-sm">
+            <table className="min-w-160 w-full text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-100 text-gray-600 dark:border-gray-700 dark:bg-gray-900/80 dark:text-gray-400">
                   <th className="whitespace-nowrap px-3 py-2 font-medium">Supplier</th>

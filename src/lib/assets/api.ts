@@ -3,6 +3,7 @@ import type {
     AssetItem,
     AssetLocation,
     AssetTransaction,
+    AssetTransactionReason,
     CreateAssetCategoryPayload,
     CreateAssetItemPayload,
     CreateAssetLocationPayload,
@@ -135,7 +136,12 @@ const mapAssetTransaction = (raw: unknown): AssetTransaction | null => {
     assetItemId,
     type,
     quantityChanged: getNumber(obj, ["quantityChanged", "quantity_changed", "amount"]),
-    reason: getString(obj, ["reason"]),
+    // Normalize reason: only accept the known enum values, otherwise undefined
+    reason: (() => {
+      const raw = getString(obj, ["reason"]);
+      const allowed = ["BROKEN", "LOST", "PURCHASED", "RETURNED"];
+      return raw && allowed.includes(raw) ? (raw as AssetTransactionReason) : undefined;
+    })(),
     date: getString(obj, ["date", "transactionDate", "transaction_date"]),
     handledBy: getString(obj, ["handledBy", "handled_by"]),
     notes: getString(obj, ["notes"]),

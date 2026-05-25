@@ -576,8 +576,11 @@ export default function SuperadminDashboardClient({
   };
 
   useEffect(() => {
-    loadRestaurants();
-    loadRestaurantAdmins();
+    // Run loaders asynchronously to avoid synchronous setState in the effect body.
+    Promise.resolve().then(() => {
+      void loadRestaurants();
+      void loadRestaurantAdmins();
+    });
   }, []);
 
   const getRestaurantNameById = useCallback((restaurantId: string) => {
@@ -606,33 +609,17 @@ export default function SuperadminDashboardClient({
     });
   }, [createdAdmins, adminSearch, getRestaurantNameById]);
 
+  const restaurantTotalPages = Math.max(1, Math.ceil(filteredRestaurants.length / restaurantPageSize));
+  const effectiveRestaurantPage = Math.min(Math.max(1, restaurantPage), restaurantTotalPages);
   const restaurantPaged = useClientPagedSlice(
     filteredRestaurants,
-    restaurantPage,
+    effectiveRestaurantPage,
     restaurantPageSize
   );
 
-  const adminPaged = useClientPagedSlice(filteredAdmins, adminPage, adminPageSize);
-
-  useEffect(() => {
-    setRestaurantPage(1);
-  }, [restaurantSearch]);
-
-  useEffect(() => {
-    setAdminPage(1);
-  }, [adminSearch]);
-
-  useEffect(() => {
-    if (restaurantPaged.safePage !== restaurantPage) {
-      setRestaurantPage(restaurantPaged.safePage);
-    }
-  }, [restaurantPaged.safePage, restaurantPage]);
-
-  useEffect(() => {
-    if (adminPaged.safePage !== adminPage) {
-      setAdminPage(adminPaged.safePage);
-    }
-  }, [adminPaged.safePage, adminPage]);
+  const adminTotalPages = Math.max(1, Math.ceil(filteredAdmins.length / adminPageSize));
+  const effectiveAdminPage = Math.min(Math.max(1, adminPage), adminTotalPages);
+  const adminPaged = useClientPagedSlice(filteredAdmins, effectiveAdminPage, adminPageSize);
 
   const pageTitle = activeTab === "admins" ? "Manage Restaurent Admin" : "Manage Restaurent";
   const headerActionLabel = activeTab === "admins"
@@ -684,9 +671,12 @@ export default function SuperadminDashboardClient({
           <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <div className="mb-4">
               <input
-                type="text"
-                value={restaurantSearch}
-                onChange={(e) => setRestaurantSearch(e.target.value)}
+                  type="text"
+                  value={restaurantSearch}
+                  onChange={(e) => {
+                    setRestaurantSearch(e.target.value);
+                    setRestaurantPage(1);
+                  }}
                 placeholder="Search by restaurant name or ID"
                 className="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 md:max-w-sm"
               />
@@ -808,7 +798,10 @@ export default function SuperadminDashboardClient({
               <input
                 type="text"
                 value={adminSearch}
-                onChange={(e) => setAdminSearch(e.target.value)}
+                onChange={(e) => {
+                  setAdminSearch(e.target.value);
+                  setAdminPage(1);
+                }}
                 placeholder="Search by admin name, restaurant, or ID"
                 className="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 md:max-w-sm"
               />
@@ -896,7 +889,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={showAddRestaurantForm}
         onClose={closeRestaurantModal}
-        className="max-w-[560px] p-4 sm:p-6"
+        className="max-w-130 p-4 sm:p-6"
       >
         <div className="space-y-5">
           <div>
@@ -1099,7 +1092,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={Boolean(editingRestaurant)}
         onClose={closeEditRestaurantModal}
-        className="max-w-[720px] p-4 sm:p-6"
+        className="max-w-180 p-4 sm:p-6"
       >
         <div className="space-y-5">
           <div>
@@ -1360,7 +1353,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={showAddAdminForm}
         onClose={closeAdminModal}
-        className="max-w-[560px] p-4 sm:p-6"
+        className="max-w-130 p-4 sm:p-6"
       >
         <div className="space-y-5">
           <div>
@@ -1445,7 +1438,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={Boolean(editingAdmin)}
         onClose={closeEditAdminModal}
-        className="max-w-[560px] p-4 sm:p-6"
+        className="max-w-130 p-4 sm:p-6"
       >
         <div className="space-y-5">
           <div>
@@ -1507,7 +1500,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={Boolean(deletingAdmin)}
         onClose={closeDeleteAdminModal}
-        className="max-w-[520px] p-4 sm:p-6"
+        className="max-w-130 p-4 sm:p-6"
       >
         <div className="space-y-5">
           <div>

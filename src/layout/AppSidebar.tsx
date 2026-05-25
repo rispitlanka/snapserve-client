@@ -6,12 +6,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { useSidebar } from "../context/SidebarContext";
@@ -362,19 +362,11 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     return { type: "main" as const, index };
   }, [pathname, visibleNavItems]);
 
-  const resolvedOpenSubmenu = openSubmenu;
+  const resolvedOpenSubmenu = openSubmenu ?? activeSubmenu;
 
-  useEffect(() => {
-    // Keep current route's submenu open on navigation,
-    // while still allowing manual collapse/expand on click.
-    setOpenSubmenu(activeSubmenu);
-  }, [activeSubmenu]);
-
-  useEffect(() => {
-    if (!isCollapsedDesktop) {
-      setFlyoutMenu(null);
-    }
-  }, [isCollapsedDesktop]);
+  // Note: flyoutMenu is only rendered when `isCollapsedDesktop` is true
+  // so clearing it imperatively is unnecessary; keep the state and
+  // rely on conditional rendering instead of calling setState in an effect.
 
   useEffect(() => {
     return () => clearFlyoutCloseTimeout();

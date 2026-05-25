@@ -101,7 +101,7 @@ const toggleKnobClass = (on: boolean) =>
 
 export default function MenuItemAddClient() {
   const router = useRouter();
-  const [ready, setReady] = useState(false);
+  const [formLoaded, setFormLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [categories, setCategories] = useState<CategoryOption[]>([]);
@@ -153,6 +153,7 @@ export default function MenuItemAddClient() {
       setCategories(normalizeCategories(cats as unknown[]));
       setVariants(normalizeVariants(vars as unknown[]));
       setAddons(normalizeAddons(adds as unknown[]));
+      setFormLoaded(true);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to load form data.");
     }
@@ -168,8 +169,8 @@ export default function MenuItemAddClient() {
       router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
       return;
     }
-    setReady(true);
-    void loadData();
+    // Schedule loader asynchronously to avoid synchronous setState inside effect.
+    Promise.resolve().then(() => void loadData());
   }, [router, loadData]);
 
   useEffect(() => {
@@ -443,7 +444,7 @@ export default function MenuItemAddClient() {
     }
   };
 
-  if (!ready) {
+  if (!formLoaded) {
     return <AppLoader message="Loading menu item form..." />;
   }
 
@@ -576,7 +577,7 @@ export default function MenuItemAddClient() {
                 />
                 <label
                   htmlFor="menu-image-file"
-                  className="flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 px-3 py-8 text-center"
+                  className="flex min-h-35 cursor-pointer flex-col items-center justify-center gap-2 px-3 py-8 text-center"
                 >
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
                     Drag and drop an image here

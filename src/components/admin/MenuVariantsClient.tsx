@@ -1,18 +1,18 @@
 "use client";
 
-import ClientTablePagination from "@/components/common/ClientTablePagination";
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
+import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
-import { PencilIcon } from "@/icons";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { PencilIcon } from "@/icons";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
-  createMenuVariant,
-  listMenuVariants,
-  updateMenuVariant,
+    createMenuVariant,
+    listMenuVariants,
+    updateMenuVariant,
 } from "@/lib/menu";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
@@ -136,21 +136,9 @@ export default function MenuVariantsClient() {
     return list;
   }, [filteredVariants, variantSort]);
 
-  const pagedVariants = useClientPagedSlice(sortedVariants, variantPage, variantPageSize);
-
-  useEffect(() => {
-    setVariantPage(1);
-  }, [searchQuery]);
-
-  useEffect(() => {
-    setVariantPage(1);
-  }, [variantSort]);
-
-  useEffect(() => {
-    if (pagedVariants.safePage !== variantPage) {
-      setVariantPage(pagedVariants.safePage);
-    }
-  }, [variantPage, pagedVariants.safePage]);
+  const variantTotalPages = Math.max(1, Math.ceil(sortedVariants.length / variantPageSize));
+  const effectiveVariantPage = Math.min(Math.max(1, variantPage), variantTotalPages);
+  const pagedVariants = useClientPagedSlice(sortedVariants, effectiveVariantPage, variantPageSize);
 
   const openAddModal = () => {
     setEditingVariantId(null);
@@ -234,7 +222,10 @@ export default function MenuVariantsClient() {
               <select
                 id="menu-variant-sort"
                 value={variantSort}
-                onChange={(event) => setVariantSort(event.target.value as VariantSortOption)}
+                onChange={(event) => {
+                  setVariantSort(event.target.value as VariantSortOption);
+                  setVariantPage(1);
+                }}
                 className="h-10 min-w-44 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
               >
                 <option value="name">Name (A–Z)</option>
@@ -318,7 +309,7 @@ export default function MenuVariantsClient() {
         ) : null}
       </AdminTableSection>
 
-      <Modal isOpen={isVariantModalOpen} onClose={closeVariantModal} className="max-w-[560px] p-4 sm:p-6">
+      <Modal isOpen={isVariantModalOpen} onClose={closeVariantModal} className="max-w-130 p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">

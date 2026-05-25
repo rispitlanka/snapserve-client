@@ -15,11 +15,11 @@ import { readPersistedPrintSettings } from "@/lib/printing/storage";
 import { renderBillTemplatePreview } from "@/lib/printing/template-composer";
 import type { OrderType } from "@/lib/printing/types";
 import {
-  derivePaymentSummaryFromSalesRows,
-  fetchCurrentAccountOrders,
-  fetchOrderByInvoiceId,
-  fetchOrderSalesRows,
-  fetchTodayPaymentSummary,
+    derivePaymentSummaryFromSalesRows,
+    fetchCurrentAccountOrders,
+    fetchOrderByInvoiceId,
+    fetchOrderSalesRows,
+    fetchTodayPaymentSummary,
 } from "@/lib/sales/api";
 import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
@@ -307,7 +307,9 @@ export default function SalesSummaryClient() {
     ];
   }, [paymentSummary]);
 
-  const paged = useClientPagedSlice(sorted, page, pageSize);
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const effectivePage = Math.min(Math.max(1, page), totalPages);
+  const paged = useClientPagedSlice(sorted, effectivePage, pageSize);
 
   const openPrintWindow = (html: string) => {
     const popup = window.open("", "_blank");
@@ -382,13 +384,7 @@ export default function SalesSummaryClient() {
     }
   };
 
-  useEffect(() => {
-    if (paged.safePage !== page) setPage(paged.safePage);
-  }, [paged.safePage, page]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, sortOption]);
+  // Page is clamped via effectivePage; reset on user interactions instead of inside effects.
 
   if (!sessionReady) return <AppLoader message="Loading sales..." />;
   if (isLoading && salesRows.length === 0) return <AppLoader message="Loading sales..." />;
@@ -400,12 +396,15 @@ export default function SalesSummaryClient() {
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-4 lg:min-w-0 lg:flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
-            <select
-              id="sales-summary-sort"
-              value={sortOption}
-              onChange={(event) => setSortOption(event.target.value as SalesSortOption)}
-              className={summaryHeaderSortClass}
-            >
+              <select
+                id="sales-summary-sort"
+                value={sortOption}
+                onChange={(event) => {
+                  setSortOption(event.target.value as SalesSortOption);
+                  setPage(1);
+                }}
+                className={summaryHeaderSortClass}
+              >
               <option value="recent">Invoice date (newest)</option>
               <option value="oldest">Invoice date (oldest)</option>
               <option value="invoice">Invoice ID (A-Z)</option>
@@ -465,7 +464,10 @@ export default function SalesSummaryClient() {
             id="sales-summary-search"
             type="text"
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setPage(1);
+            }}
             placeholder="Invoice ID, type, payment status, amounts, remarks..."
             className="mt-1.5 h-10! md:max-w-lg"
           />
@@ -473,7 +475,7 @@ export default function SalesSummaryClient() {
 
         <div className="p-4">
           <AdminTableFrame>
-            <Table className="min-w-[1200px] divide-y divide-gray-200 dark:divide-gray-700">
+            <Table className="min-w-300 divide-y divide-gray-200 dark:divide-gray-700">
               <TableHeader>
                 <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3">#</TableCell>

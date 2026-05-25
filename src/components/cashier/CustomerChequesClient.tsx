@@ -132,15 +132,12 @@ export default function CustomerChequesClient() {
     return sorted;
   }, [chequeRows, searchQuery, sortBy]);
 
-  const paged = useClientPagedSlice(filteredSorted, page, pageSize);
+  const totalPages = Math.max(1, Math.ceil(filteredSorted.length / pageSize));
+  const effectivePage = Math.min(Math.max(1, page), totalPages);
+  const paged = useClientPagedSlice(filteredSorted, effectivePage, pageSize);
 
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, sortBy]);
-
-  useEffect(() => {
-    if (paged.safePage !== page) setPage(paged.safePage);
-  }, [page, paged.safePage]);
+  // Page resets are handled directly in the search/sort handlers to avoid
+  // calling setState synchronously inside an effect.
 
   if (!sessionReady) {
     return <AppLoader message="Loading cheques..." />;
@@ -155,7 +152,10 @@ export default function CustomerChequesClient() {
           <select
             id="cheque-sort"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as "recent" | "customer")}
+            onChange={(e) => {
+              setSortBy(e.target.value as "recent" | "customer");
+              setPage(1);
+            }}
             className="h-11 min-w-44 rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
           >
             <option value="recent">Recent</option>
@@ -169,7 +169,10 @@ export default function CustomerChequesClient() {
           <Input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search customer, cheque no, invoice..."
             className="h-11! md:max-w-sm"
           />

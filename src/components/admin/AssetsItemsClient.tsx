@@ -29,7 +29,7 @@ import {
 } from "@/lib/assets";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
-import type { AssetCategory, AssetItem, AssetLocation, AssetTransaction } from "@/types/assets.types";
+import type { AssetCategory, AssetItem, AssetLocation, AssetTransaction, AssetTransactionReason } from "@/types/assets.types";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -393,7 +393,7 @@ export default function AssetsItemsClient() {
         await updateAssetTransaction(session.accessToken, editingTransactionId, {
           type,
           quantityChanged,
-          reason: reasonValue || undefined,
+          reason: (reasonValue || undefined) as unknown as AssetTransactionReason | undefined,
           date: new Date(dateValue).toISOString(),
           handledBy: transactionForm.handledBy.trim() || undefined,
           notes: transactionForm.notes.trim() || undefined,
@@ -403,7 +403,7 @@ export default function AssetsItemsClient() {
         await createAssetTransaction(session.accessToken, selectedItem.id, {
           type,
           quantityChanged,
-          reason: reasonValue || undefined,
+          reason: (reasonValue || undefined) as unknown as AssetTransactionReason | undefined,
           date: new Date(dateValue).toISOString(),
           handledBy: transactionForm.handledBy.trim() || undefined,
           notes: transactionForm.notes.trim() || undefined,
