@@ -5,9 +5,10 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
 import Button from "@/components/ui/button/Button";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import { getPrintTemplate, uploadPrintTemplate } from "@/lib/printing/api";
+import { getAuthSession, getRestaurantDetails, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { uploadPrintTemplate } from "@/lib/printing/api";
 import { DEFAULT_PRINT_SETTINGS, SAMPLE_RECEIPT_DATA } from "@/lib/printing/defaults";
+import { getRestaurantTemplate } from "@/lib/printing/restaurant-template-api";
 import { cachePrintTemplate, PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
 import {
   applyBillTemplateSnippets,
@@ -17,7 +18,7 @@ import {
   validatePrintTemplate,
   type KOTPreviewData
 } from "@/lib/printing/template-composer";
-import { injectDataIntoTemplate } from "@/lib/printing/template-helpers";
+import { detectTemplateFields, type RestaurantIdentity, type TemplateFieldDefinition } from "@/lib/printing/template-field-parser";
 import type { PrintTemplateType, RestaurantPrintSettings } from "@/lib/printing/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -33,6 +34,13 @@ export default function PrintSettingsClient() {
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState<RestaurantPrintSettings>(DEFAULT_PRINT_SETTINGS);
   const [templateHtmlByType, setTemplateHtmlByType] = useState<Record<PrintTemplateType, string>>({ BILL: "", KOT: "" });
+  const [restaurantDetails, setRestaurantDetails] = useState<RestaurantIdentity | null>(null);
+  const [templateFieldsByType, setTemplateFieldsByType] = useState<Record<PrintTemplateType, TemplateFieldDefinition[]>>({
+    BILL: [],
+    KOT: [],
+  });
+  const [hiddenFieldsByType, setHiddenFieldsByType] = useState<Record<PrintTemplateType, string[]>>({ BILL: [], KOT: [] });
+  const [newCustomFieldByType, setNewCustomFieldByType] = useState<Record<PrintTemplateType, string>>({ BILL: "", KOT: "" });
   const [templateInputModeByType, setTemplateInputModeByType] = useState<Record<PrintTemplateType, TemplateInputMode>>({
     BILL: "CODE",
     KOT: "CODE",
@@ -79,16 +87,32 @@ export default function PrintSettingsClient() {
           restaurantId: storedSettings.restaurantId || session.user.restaurantId || "",
         });
 
-        const [billTemplate, kotTemplate] = await Promise.all([
-          getPrintTemplate(session.accessToken, "BILL").catch(() => null),
-          getPrintTemplate(session.accessToken, "KOT").catch(() => null),
+        const [restaurant, billTemplate, kotTemplate] = await Promise.all([
+          getRestaurantDetails(session.accessToken).catch(() => null),
+          getRestaurantTemplate(session.accessToken, "BILL").catch(() => null),
+          getRestaurantTemplate(session.accessToken, "KOT").catch(() => null),
         ]);
 
+        const restaurantIdentity: RestaurantIdentity | null = restaurant
+          ? {
+              id: restaurant.id,
+              displayName: restaurant.displayName,
+              logoUrl: restaurant.logoUrl,
+              addressLine1: restaurant.addressLine1,
+              city: restaurant.city,
+            }
+          : null;
+        setRestaurantDetails(restaurantIdentity);
+
         const nextTemplates: Record<PrintTemplateType, string> = {
-          BILL: billTemplate?.templateHtml ?? "",
-          KOT: kotTemplate?.templateHtml ?? "",
+          BILL: billTemplate ?? "",
+          KOT: kotTemplate ?? "",
         };
         setTemplateHtmlByType(nextTemplates);
+        setTemplateFieldsByType({
+          BILL: detectTemplateFields(nextTemplates.BILL, "BILL"),
+          KOT: detectTemplateFields(nextTemplates.KOT, "KOT"),
+        });
         cachePrintTemplate("BILL", nextTemplates.BILL);
         cachePrintTemplate("KOT", nextTemplates.KOT);
       } catch (err) {
@@ -133,15 +157,10 @@ export default function PrintSettingsClient() {
         "</div></body></html>",
       ].join("");
     }
-    // Build the preview by applying the admin's settings snippets to the base template,
-    // then inject sample receipt data so the preview matches the saved output.
-    try {
-      const withSnippets = applyBillTemplateSnippets(baseTemplateHtml, settings.receipt, settings.general.defaultPaperSize);
-      return injectDataIntoTemplate(withSnippets, "BILL", SAMPLE_RECEIPT_DATA);
-    } catch {
-      return renderBillTemplatePreview(baseTemplateHtml, settings.receipt, SAMPLE_RECEIPT_DATA);
-    }
-  }, [settings.receipt, settings.general.defaultPaperSize, templateHtmlByType.BILL]);
+    // Show only the fetched HTML with sample data injected — no snippet overlay injection
+    // so the preview renders a single clean receipt exactly as the template defines it.
+    return renderBillTemplatePreview(baseTemplateHtml, settings.receipt, SAMPLE_RECEIPT_DATA);
+  }, [settings.receipt, templateHtmlByType.BILL]);
 
   const onLogoDrop = (acceptedFiles: File[]) => {
     void handleLogoUpload(acceptedFiles[0] ?? null);
@@ -176,18 +195,142 @@ export default function PrintSettingsClient() {
         "</div></body></html>",
       ].join("");
     }
-    try {
-      const withSnippets = applyKotTemplateSnippets(baseTemplateHtml, settings.kot, settings.general.defaultPaperSize);
-      // Map KOT preview data to the window-inject shape is handled by renderKotTemplatePreview,
-      // but for a snippet-applied preview we can use the same transform via renderKotTemplatePreview on the snippet-applied HTML.
-      return renderKotTemplatePreview(withSnippets, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
-    } catch {
-      return renderKotTemplatePreview(baseTemplateHtml, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
-    }
+    // Show only the fetched HTML with sample data injected — no snippet overlay injection
+    // so the preview renders a single clean KOT exactly as the template defines it.
+    return renderKotTemplatePreview(baseTemplateHtml, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
   }, [kotPreviewData, settings.general.defaultPaperSize, settings.kot, templateHtmlByType.KOT]);
 
   const templatePreviewHtml = selectedTemplateType === "BILL" ? receiptPreviewHtml : kotPreviewHtml;
   const selectedTemplateInputMode = templateInputModeByType[selectedTemplateType];
+  const selectedTemplateFields = templateFieldsByType[selectedTemplateType].filter(
+    (field) => !hiddenFieldsByType[selectedTemplateType].includes(field.key)
+  );
+
+  const toggleTemplateField = (fieldKey: string) => {
+    setHiddenFieldsByType((prev) => {
+      const currentHidden = prev[selectedTemplateType];
+      const nextHidden = currentHidden.includes(fieldKey)
+        ? currentHidden.filter((key) => key !== fieldKey)
+        : [...currentHidden, fieldKey];
+
+      return { ...prev, [selectedTemplateType]: nextHidden };
+    });
+  };
+
+  const getBooleanFieldValue = (fieldKey: string): boolean => {
+    switch (fieldKey) {
+      case "showLogo":
+        return settings.receipt.displayOptions.showLogo;
+      case "showStoreInfo":
+        return settings.receipt.displayOptions.showStoreInfo;
+      case "showCustomerInfo":
+        return settings.receipt.displayOptions.showCustomerInfo;
+      case "showItemDetails":
+        return settings.receipt.displayOptions.showItemDetails;
+      case "showTaxBreakdown":
+        return settings.receipt.displayOptions.showTaxBreakdown;
+      case "showTimestamp":
+        return settings.receipt.displayOptions.showTimestamp;
+      case "showCashierName":
+        return settings.receipt.displayOptions.showCashierName;
+      case "showTableDetails":
+        return settings.receipt.displayOptions.showTableDetails;
+      case "showTokenNumber":
+        return settings.receipt.displayOptions.showTokenNumber;
+      case "includeBarcode":
+        return settings.receipt.displayOptions.includeBarcode;
+      case "includeQRCode":
+        return settings.receipt.displayOptions.includeQRCode;
+      case "autoPrintOnOrderCreate":
+        return settings.kot.autoPrintOnOrderCreate;
+      case "autoPrintOnOrderUpdate":
+        return settings.kot.autoPrintOnOrderUpdate;
+      case "mergeSameItems":
+        return settings.kot.mergeSameItems;
+      case "includeModifierDetails":
+        return settings.kot.includeModifierDetails;
+      case "includeOrderNotes":
+        return settings.kot.includeOrderNotes;
+      case "groupItemsByCategory":
+        return settings.kot.groupItemsByCategory;
+      default:
+        return false;
+    }
+  };
+
+  const setBooleanFieldValue = (fieldKey: string, checked: boolean) => {
+    setSettings((prev) => {
+      if (
+        fieldKey === "showLogo" ||
+        fieldKey === "showStoreInfo" ||
+        fieldKey === "showCustomerInfo" ||
+        fieldKey === "showItemDetails" ||
+        fieldKey === "showTaxBreakdown" ||
+        fieldKey === "showTimestamp" ||
+        fieldKey === "showCashierName" ||
+        fieldKey === "showTableDetails" ||
+        fieldKey === "showTokenNumber" ||
+        fieldKey === "includeBarcode" ||
+        fieldKey === "includeQRCode"
+      ) {
+        return {
+          ...prev,
+          receipt: {
+            ...prev.receipt,
+            displayOptions: {
+              ...prev.receipt.displayOptions,
+              [fieldKey]: checked,
+            },
+          },
+        };
+      }
+
+      return {
+        ...prev,
+        kot: {
+          ...prev.kot,
+          [fieldKey]: checked,
+        },
+      };
+    });
+  };
+
+  const moveTemplateField = (fieldKey: string, direction: -1 | 1) => {
+    setTemplateFieldsByType((prev) => {
+      const current = [...prev[selectedTemplateType]];
+      const index = current.findIndex((field) => field.key === fieldKey);
+      const nextIndex = index + direction;
+      if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return prev;
+      const next = [...current];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      return { ...prev, [selectedTemplateType]: next };
+    });
+  };
+
+  const addCustomTemplateField = () => {
+    const rawKey = newCustomFieldByType[selectedTemplateType].trim();
+    if (!rawKey) return;
+
+    const key = rawKey.replace(/\s+/g, "").replace(/[^A-Za-z0-9_.-]/g, "");
+    if (!key) {
+      toast.error("Enter a valid field name.");
+      return;
+    }
+
+    setTemplateFieldsByType((prev) => {
+      const existing = prev[selectedTemplateType];
+      if (existing.some((field) => field.key === key)) return prev;
+      return {
+        ...prev,
+        [selectedTemplateType]: [
+          ...existing,
+          { key, label: key, category: "Custom", kind: "text", source: "mustache" },
+        ],
+      };
+    });
+
+    setNewCustomFieldByType((prev) => ({ ...prev, [selectedTemplateType]: "" }));
+  };
 
   const onSave = async () => {
     const session = getAuthSession();
@@ -339,6 +482,232 @@ export default function PrintSettingsClient() {
 
             {selectedTemplateType === "BILL" ? (
               <div className="space-y-4">
+                <div className="rounded-2xl border border-gray-200 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-950/40">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <Label>Detected Template Fields</Label>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Parsed from the loaded HTML and mapped to the active restaurant settings.
+                      </p>
+                    </div>
+                    <div className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-gray-600 shadow-theme-xs dark:bg-gray-900 dark:text-gray-300">
+                      {selectedTemplateFields.length} fields
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex gap-2">
+                    <Input
+                      value={newCustomFieldByType[selectedTemplateType]}
+                      onChange={(e) =>
+                        setNewCustomFieldByType((prev) => ({ ...prev, [selectedTemplateType]: e.target.value }))
+                      }
+                      placeholder="Add custom field key"
+                    />
+                    <Button type="button" variant="outline" onClick={addCustomTemplateField}>
+                      Add
+                    </Button>
+                  </div>
+
+                  <div className="mt-3 space-y-2">
+                    {selectedTemplateFields.length === 0 ? (
+                      <p className="text-sm text-gray-500 dark:text-gray-400">No placeholders found in this template yet.</p>
+                    ) : (
+                      selectedTemplateFields.map((field) => {
+                        const isHidden = hiddenFieldsByType[selectedTemplateType].includes(field.key);
+                        const isStaticField = [
+                          "logoUrl",
+                          "logoSize",
+                          "restaurantName",
+                          "branchName",
+                          "headerText",
+                          "footerText",
+                          "showLogo",
+                          "showStoreInfo",
+                          "showCustomerInfo",
+                          "showItemDetails",
+                          "showTaxBreakdown",
+                          "showTimestamp",
+                          "showCashierName",
+                          "showTableDetails",
+                          "showTokenNumber",
+                          "includeBarcode",
+                          "includeQRCode",
+                          "autoPrintOnOrderCreate",
+                          "autoPrintOnOrderUpdate",
+                          "mergeSameItems",
+                          "includeModifierDetails",
+                          "includeOrderNotes",
+                          "groupItemsByCategory",
+                          "duplicateCopies",
+                        ].includes(field.key);
+                        const previewValue = (() => {
+                          switch (field.key) {
+                            case "customerName":
+                              return SAMPLE_RECEIPT_DATA.customerName;
+                            case "tableName":
+                              return SAMPLE_RECEIPT_DATA.tableName;
+                            case "tokenNumber":
+                              return SAMPLE_RECEIPT_DATA.tokenNumber;
+                            case "invoiceNumber":
+                            case "orderNumber":
+                              return SAMPLE_RECEIPT_DATA.invoiceNumber;
+                            case "cashierName":
+                              return SAMPLE_RECEIPT_DATA.cashierName;
+                            case "subtotal":
+                              return SAMPLE_RECEIPT_DATA.subtotal.toFixed(2);
+                            case "discount":
+                              return SAMPLE_RECEIPT_DATA.discount.toFixed(2);
+                            case "tax":
+                              return SAMPLE_RECEIPT_DATA.tax.toFixed(2);
+                            case "total":
+                              return SAMPLE_RECEIPT_DATA.total.toFixed(2);
+                            case "restaurantName":
+                              return restaurantDetails?.displayName ?? settings.restaurantId;
+                            case "branchName":
+                              return restaurantDetails?.addressLine1 ?? restaurantDetails?.city ?? "";
+                            default:
+                              return "Dynamic field preview";
+                          }
+                        })();
+
+                        return (
+                          <div
+                            key={field.key}
+                            className={`rounded-xl border px-3 py-3 ${isHidden ? "border-dashed border-gray-300 bg-white/50 opacity-70 dark:border-gray-700 dark:bg-gray-900/30" : "border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900/60"}`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-sm font-semibold text-gray-900 dark:text-white/95">{field.label}</p>
+                                  <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+                                    {field.category}
+                                  </span>
+                                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                    {field.source}
+                                  </span>
+                                </div>
+                                <p className="mt-1 break-all text-xs text-gray-500 dark:text-gray-400">{field.key}</p>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  className="rounded-md border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                  onClick={() => moveTemplateField(field.key, -1)}
+                                  aria-label={`Move ${field.label} up`}
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rounded-md border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                  onClick={() => moveTemplateField(field.key, 1)}
+                                  aria-label={`Move ${field.label} down`}
+                                >
+                                  ↓
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rounded-md border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                  onClick={() => toggleTemplateField(field.key)}
+                                >
+                                  {isHidden ? "Restore" : "Remove"}
+                                </button>
+                              </div>
+                            </div>
+
+                            {!isHidden && (
+                              <div className="mt-3">
+                                {isStaticField ? (
+                                  field.kind === "boolean" ? (
+                                    <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                                      <input
+                                        type="checkbox"
+                                        checked={getBooleanFieldValue(field.key)}
+                                        onChange={(e) => setBooleanFieldValue(field.key, e.target.checked)}
+                                      />
+                                      <span>{field.label}</span>
+                                    </label>
+                                  ) : (
+                                    <div className="space-y-2">
+                                      {field.key === "logoUrl" ? (
+                                        <Input
+                                          type="url"
+                                          value={settings.receipt.logoUrl?.startsWith("data:") ? "" : (settings.receipt.logoUrl ?? "")}
+                                          onChange={(e) =>
+                                            setSettings((prev) => ({
+                                              ...prev,
+                                              receipt: { ...prev.receipt, logoUrl: e.target.value },
+                                            }))
+                                          }
+                                        />
+                                      ) : field.key === "logoSize" ? (
+                                        <Input
+                                          type="number"
+                                          min="20"
+                                          max="150"
+                                          value={settings.receipt.logoSize ?? 56}
+                                          onChange={(e) =>
+                                            setSettings((prev) => ({
+                                              ...prev,
+                                              receipt: { ...prev.receipt, logoSize: Math.max(20, Number(e.target.value)) },
+                                            }))
+                                          }
+                                        />
+                                      ) : field.key === "footerText" ? (
+                                        <TextArea
+                                          value={settings.receipt.footerText}
+                                          onChange={(value) =>
+                                            setSettings((prev) => ({ ...prev, receipt: { ...prev.receipt, footerText: value } }))
+                                          }
+                                        />
+                                      ) : field.key === "headerText" ? (
+                                        <TextArea
+                                          value={settings.receipt.headerText}
+                                          onChange={(value) =>
+                                            setSettings((prev) => ({ ...prev, receipt: { ...prev.receipt, headerText: value } }))
+                                          }
+                                        />
+                                      ) : field.key === "duplicateCopies" ? (
+                                        <Input
+                                          type="number"
+                                          min="1"
+                                          value={settings.kot.duplicateCopies}
+                                          onChange={(e) =>
+                                            setSettings((prev) => ({
+                                              ...prev,
+                                              kot: { ...prev.kot, duplicateCopies: Math.max(1, Number(e.target.value)) },
+                                            }))
+                                          }
+                                        />
+                                      ) : (
+                                        <Input value={field.key} disabled />
+                                      )}
+                                    </div>
+                                  )
+                                ) : field.kind === "boolean" ? (
+                                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                                    <input type="checkbox" checked={false} disabled />
+                                    <span>Dynamic field preview only</span>
+                                  </label>
+                                ) : field.kind === "list" ? (
+                                  <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-950/50 dark:text-gray-300">
+                                    {field.key === "items" ? "Item rows are rendered from live order data." : "List section detected in template."}
+                                  </div>
+                                ) : (
+                                  <div className="rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-950/50 dark:text-gray-300">
+                                    {previewValue}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
                 <div>
                     <Label>Restaurant Logo</Label>
                     <div
@@ -653,8 +1022,7 @@ export default function PrintSettingsClient() {
                 )}
               </div>
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                Paste your raw HTML document here. The system will overlay your display-option
-                snippets and inject live order data at print time.
+                The template is loaded from the restaurant template library, then rendered with restaurant settings and sample order data.
               </p>
               <div>
                 <Label>Template Source</Label>
@@ -718,17 +1086,43 @@ export default function PrintSettingsClient() {
           </div>
 
 
-          <div className="rounded-2xl border border-gray-200 bg-white/90 p-4 shadow-theme-sm backdrop-blur dark:border-gray-800 dark:bg-gray-900/60">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-gray-900 dark:text-white/95">Live Preview</h2>
+          {/* ── Live Preview Panel ─────────────────────────────────── */}
+          <div className="flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white/90 shadow-theme-sm backdrop-blur dark:border-gray-800 dark:bg-gray-900/60">
+            {/* Header bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-500/15 text-[13px]">
+                  🖨️
+                </span>
+                <h2 className="text-sm font-semibold text-gray-900 dark:text-white/95">Live Preview</h2>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                    selectedTemplateType === "BILL"
+                      ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
+                      : "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                  }`}
+                >
+                  {selectedTemplateType}
+                </span>
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                  {settings.general.defaultPaperSize}
+                </span>
+                <span className="hidden text-[11px] text-gray-400 sm:inline dark:text-gray-500">
+                  · Sample data
+                </span>
+              </div>
               <Button size="sm" variant="outline" onClick={printPreview}>
-                Print Test
+                🖨 Print Test
               </Button>
             </div>
+
+            {/* Full-panel iframe */}
             <iframe
               title={`${selectedTemplateType} Preview`}
               srcDoc={templatePreviewHtml}
-              className="h-155 w-full rounded-lg border"
+              sandbox="allow-scripts"
+              className="w-full flex-1 border-0"
+              style={{ height: "680px", display: "block" }}
             />
           </div>
         </section>
