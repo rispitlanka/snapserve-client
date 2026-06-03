@@ -16,7 +16,6 @@ type OrderPanelProps = {
   total: number;
   isHydrated: boolean;
   isSubmitting: boolean;
-  isPrintingKot: boolean;
   orderType: OrderType;
   resolvedRegisterId: string;
   selectedCustomer: CustomerChoice | null;
@@ -30,8 +29,6 @@ type OrderPanelProps = {
   onUpdateQty: (lineId: string, delta: number) => void;
   onItemEditClick: (item: OrderItem) => void;
   onOpenDiscountModal: () => void;
-  onPrintKOT: () => void;
-  onPrintBill: () => void;
   onSaveDraft: () => void;
   onClearOrder: () => void;
   onOpenPaymentModal: () => void;
@@ -49,7 +46,6 @@ export default function OrderPanel(props: OrderPanelProps) {
     total,
     isHydrated,
     isSubmitting,
-    isPrintingKot,
     orderType,
     resolvedRegisterId,
     selectedCustomer,
@@ -63,8 +59,6 @@ export default function OrderPanel(props: OrderPanelProps) {
     onUpdateQty,
     onItemEditClick,
     onOpenDiscountModal,
-    onPrintKOT,
-    onPrintBill,
     onSaveDraft,
     onClearOrder,
     onOpenPaymentModal,
@@ -196,7 +190,7 @@ export default function OrderPanel(props: OrderPanelProps) {
         </div>
       ) : null}
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-1 gap-2">
         <Button
           size="sm"
           variant="outline"
@@ -204,24 +198,6 @@ export default function OrderPanel(props: OrderPanelProps) {
           onClick={onOpenDiscountModal}
         >
           Discount
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-          onClick={onPrintKOT}
-          disabled={!isHydrated || orderItems.length === 0 || isSubmitting || isPrintingKot}
-        >
-          {isPrintingKot ? "Printing..." : "KOT"}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-          onClick={onPrintBill}
-          disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
-        >
-          Print
         </Button>
       </div>
 

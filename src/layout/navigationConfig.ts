@@ -153,7 +153,9 @@ export const navItems: NavItem[] = [
   {
     icon: PlugInIcon,
     name: "Settings",
-    subItems: [{ name: "Print Config", path: "/super-admin/settings/print-config", icon: ReceiptIcon }],
+    subItems: [
+      { name: "Print Config", path: "/super-admin/settings/print-config", icon: DocsIcon },
+    ],
     roles: ["superadmin"],
   },
   {
@@ -162,9 +164,9 @@ export const navItems: NavItem[] = [
     subItems: [
       { name: "Restaurant Details", path: "/settings/restaurant-details", icon: BoxCubeIcon },
       { name: "System Controls", path: "/settings/system-controls", icon: PlugInIcon },
-      { name: "Printing", path: "/settings/printing", icon: ReceiptIcon },
       { name: "Registers", path: "/settings/registers", icon: TaskIcon },
       { name: "Tables", path: "/settings/tables", icon: TableIcon },
+      { name: "Print Config", path: "/settings/printing", icon: DocsIcon },
     ],
     roles: ["admin"],
   },

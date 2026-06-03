@@ -7,10 +7,6 @@ import { Modal } from "@/components/ui/modal";
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { listCustomers } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
-import { loadPrintTemplate } from "@/lib/printing/api";
-import { readPersistedPrintSettings } from "@/lib/printing/storage";
-import { renderBillTemplatePreview } from "@/lib/printing/template-composer";
-import type { OrderType } from "@/lib/printing/types";
 import { closeOrderBill, fetchOrderByInvoiceId } from "@/lib/sales/api";
 import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel, getSalePaymentStatusUpper } from "@/lib/sales/format";
 import { useRouter } from "next/navigation";
@@ -314,7 +310,6 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   const [isWasting, setIsWasting] = useState(false);
   const [isRefunding, setIsRefunding] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
-  const [isPrinting, setIsPrinting] = useState(false);
   const [isVoidModalOpen, setIsVoidModalOpen] = useState(false);
   const [isWasteModalOpen, setIsWasteModalOpen] = useState(false);
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
@@ -532,15 +527,6 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
 
   const itemRows = useMemo(() => (orderRow ? resolveItems(orderRow) : []), [orderRow]);
 
-  const itemRowsWithAddons = useMemo(
-    () =>
-      itemRows.map((row) => ({
-        row,
-        addons: resolveItemAddons(row),
-      })),
-    [itemRows]
-  );
-
   const buildRefundDraftItems = useCallback((): RefundDraftItem[] => {
     return itemRows
       .map((row, index) => {
@@ -666,81 +652,6 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
       setIsClosing(false);
     }
   }, [getOrderId, loadOrder, router, orderRow]);
-
-  const resolveOrderType = useCallback((): OrderType => {
-    const raw = getField(orderRow ?? {}, ["orderType", "type"], "").toUpperCase();
-    if (raw === "DINEIN" || raw === "DINE-IN") return "dine-in";
-    if (raw === "DELIVERY") return "delivery";
-    if (raw === "ONLINE") return "online";
-    return "takeaway";
-  }, [orderRow]);
-
-  const openPrintWindow = useCallback((html: string) => {
-    const popup = window.open("", "_blank");
-    if (!popup) {
-      toast.error("Enable pop-ups to print invoice.");
-      return;
-    }
-    popup.document.write(html);
-    popup.document.close();
-    popup.focus();
-    popup.print();
-  }, []);
-
-  const handlePrintInvoice = useCallback(async () => {
-    if (!orderRow) return;
-    const session = getAuthSession();
-    if (!session?.accessToken) {
-      router.replace("/signin");
-      toast.error("Session expired. Please sign in again.");
-      return;
-    }
-
-    setIsPrinting(true);
-    try {
-      const template = await loadPrintTemplate(session.accessToken, "BILL");
-      if (!template.templateHtml.trim()) {
-        throw new Error(
-          "No BILL template has been saved yet. An admin must configure and save a print template in Print Settings before invoices can be printed."
-        );
-      }
-
-      const invoiceNo = getField(orderRow, ["invoiceNo", "invoice_no", "invoiceId", "saleOrderId", "id"], "INVOICE");
-      const receiptData = {
-        invoiceNumber: invoiceNo,
-        cashierName: resolvePersonName(orderRow, "receivedBy"),
-        orderType: resolveOrderType(),
-        tableName: getField(orderRow, ["tableName", "table"], "") || undefined,
-        createdAt: getField(orderRow, ["createdAt", "invoiceDate", "date"], new Date().toISOString()),
-        customerName: resolveCustomer(orderRow) !== "—" ? resolveCustomer(orderRow) : undefined,
-        items: itemRowsWithAddons.map(({ row, addons }, index) => ({
-          id: getField(row, ["orderLineId", "lineId", "id", "itemId"], `line-${index + 1}`),
-          name: getField(row, ["menuItemName", "itemName", "name", "productName", "title"], `Item ${index + 1}`),
-          quantity: Math.max(1, toNumber(row.qty ?? row.quantity ?? 1)),
-          unitPrice: toNumber(row.price ?? row.unitPrice ?? row.unit_price ?? row.sellingPrice),
-          totalPrice: toNumber(
-            row.netAmount ??
-              row.netTotal ??
-              row.total ??
-              row.amount ??
-              toNumber(row.qty ?? row.quantity ?? 1) * toNumber(row.price ?? row.unitPrice ?? row.unit_price ?? row.sellingPrice)
-          ),
-          addons,
-        })),
-        subtotal: toNumber(orderRow.subtotal ?? orderRow.subTotal ?? orderRow.billSubtotal),
-        discount: toNumber(orderRow.billDiscountValue ?? orderRow.discount ?? orderRow.billDiscount ?? orderRow.bill_discount),
-        tax: toNumber(orderRow.vatAmount ?? orderRow.vat),
-        total: toNumber(orderRow.totalAmount ?? orderRow.netAmount),
-      };
-      const persistedSettings = readPersistedPrintSettings();
-      const html = renderBillTemplatePreview(template.templateHtml, persistedSettings.receipt, receiptData);
-      openPrintWindow(html);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load bill template.");
-    } finally {
-      setIsPrinting(false);
-    }
-  }, [itemRowsWithAddons, openPrintWindow, orderRow, resolveOrderType, router]);
 
   const computedItemsNetTotal = useMemo(
     () =>
@@ -925,15 +836,6 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
               {isClosing ? "Closing..." : "Close Bill"}
             </Button>
           ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isPrinting}
-            onClick={() => void handlePrintInvoice()}
-          >
-            {isPrinting ? "Printing..." : "Print"}
-          </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => router.push("/manage-sales")}>
             Back to Orders
           </Button>

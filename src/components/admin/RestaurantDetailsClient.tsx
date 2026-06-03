@@ -11,7 +11,6 @@ import {
   updateMyRestaurantProfile,
   type RestaurantDetails,
 } from "@/lib/auth";
-import { PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -169,7 +168,7 @@ export default function RestaurantDetailsClient() {
         setForm(mapToForm(updated, form.id));
         if (updated.logoUrl) setLogoPreview(updated.logoUrl);
         try {
-          const storedRaw = localStorage.getItem(PRINT_SETTINGS_STORAGE_KEY);
+          const storedRaw = localStorage.getItem("snapserve:printSettings");
           if (storedRaw) {
             const storedSettings = JSON.parse(storedRaw) as Record<string, unknown>;
             const nextSettings = {
@@ -179,7 +178,7 @@ export default function RestaurantDetailsClient() {
                   ? { ...(storedSettings.receipt as Record<string, unknown>), logoUrl: updated.logoUrl }
                   : storedSettings.receipt,
             };
-            localStorage.setItem(PRINT_SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
+            localStorage.setItem("snapserve:printSettings", JSON.stringify(nextSettings));
           }
         } catch {
           // Ignore localStorage sync errors; the saved restaurant profile is still authoritative.

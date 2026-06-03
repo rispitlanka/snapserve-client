@@ -6,10 +6,6 @@ import {
   selectRegister,
 } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
-import { loadPrintTemplate } from "@/lib/printing/api";
-import { readPersistedPrintSettings } from "@/lib/printing/storage";
-import { renderBillTemplatePreview, stripInjectedSnippetArtifacts } from "@/lib/printing/template-composer";
-import { injectDataIntoTemplate } from "@/lib/printing/template-helpers";
 import { closeOrderBill, createSaleOrder, getOpenOrderByTable } from "@/lib/sales/api";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -248,137 +244,13 @@ const normalizeOrderLabels = (orders: ActiveDraftOrder[]): ActiveDraftOrder[] =>
   });
 };
 
-type KotPrintedItemSnapshot = {
-  signature: string;
-  quantity: number;
-};
-
-type KotPrintedOrderSnapshot = Record<string, KotPrintedItemSnapshot>;
-
-const buildKotItemSignature = (item: OrderItem): string => {
-  const addonSignature = (item.addons ?? [])
-    .map((addon) => `${addon.id}:${addon.name}:${addon.price}`)
-    .sort()
-    .join("|");
-
-  return [item.menuItemId || item.id, item.variantId || "", addonSignature].join("::");
-};
-
-const buildKotItemDisplayName = (item: OrderItem): string => {
-  const parts: string[] = [];
-  const variant = item.variantName?.trim() || "";
-  if (variant) parts.push(variant);
-  const addonNames = (item.addons ?? []).map((addon) => addon.name.trim()).filter(Boolean);
-  if (addonNames.length > 0) parts.push(`+ ${addonNames.join(", ")}`);
-  if (parts.length === 0) return item.name;
-  return `${item.name} (${parts.join(" | ")})`;
-};
-
-const buildKotPrintedOrderSnapshot = (orderItems: OrderItem[]): KotPrintedOrderSnapshot => {
-  return orderItems.reduce<KotPrintedOrderSnapshot>((acc, item) => {
-    const safeQty = Math.max(0, Math.floor(item.quantity));
-    if (safeQty <= 0) return acc;
-    acc[item.lineId] = {
-      signature: buildKotItemSignature(item),
-      quantity: safeQty,
-    };
-    return acc;
-  }, {});
-};
-
-const buildKotDeltaItems = (
-  orderItems: OrderItem[],
-  previousSnapshot: KotPrintedOrderSnapshot | undefined,
-  printedAtTime: string
-) => {
-  return orderItems.flatMap((item) => {
-    const currentQty = Math.max(0, Math.floor(item.quantity));
-    if (currentQty <= 0) return [];
-
-    const currentSignature = buildKotItemSignature(item);
-    const previous = previousSnapshot?.[item.lineId];
-    let nextQtyToPrint = 0;
-
-    if (!previous) {
-      // First time this line appears in KOT snapshot.
-      nextQtyToPrint = currentQty;
-    } else if (previous.signature !== currentSignature) {
-      // Variant/add-on/customization changed, re-send current line details.
-      nextQtyToPrint = currentQty;
-    } else if (currentQty > previous.quantity) {
-      // Existing line quantity increased, send only the increment.
-      nextQtyToPrint = currentQty - previous.quantity;
-    }
-
-    if (nextQtyToPrint <= 0) return [];
-    return [
-      {
-        name: buildKotItemDisplayName(item),
-        qty: nextQtyToPrint,
-        time: printedAtTime,
-      },
-    ];
-  });
-};
-
-const extractKotOrderRef = (
-  response: unknown
-): {
-  orderId: string;
-  orderLineIds: string[];
-} => {
-  const root = asRecord(response);
-  const data = asRecord(root?.data);
-  const order = asRecord(data?.order) ?? asRecord(root?.order);
-  const nodes = [root, data, order].filter((node): node is Record<string, unknown> => Boolean(node));
-
-  /** Match admin `getOrderId` / order APIs — POST bodies often use `saleOrderId` without a top-level `id`. */
-  const orderIdKeys = ["id", "saleOrderId", "sale_order_id", "orderId", "order_id", "invoiceId", "invoice_id"];
-  let orderId = "";
-  for (const node of nodes) {
-    orderId = getStringFromKeys(node, orderIdKeys);
-    if (orderId) break;
-  }
-
-  const lineIds: string[] = [];
-  const seen = new Set<string>();
-  const lineKeySets = [
-    ["orderLines", "lines", "orderLineItems", "lineItems", "items"],
-    ["orderLines", "lines", "orderLineItems", "lineItems", "items"],
-    ["orderLines", "lines", "orderLineItems", "lineItems", "items"],
-  ];
-
-  nodes.forEach((node, index) => {
-    for (const key of lineKeySets[index] ?? []) {
-      const candidate = node[key];
-      if (!Array.isArray(candidate)) continue;
-      for (const row of candidate) {
-        const rowRecord = asRecord(row);
-        if (!rowRecord) continue;
-        const id = getStringFromKeys(rowRecord, ["orderLineId", "order_line_id", "lineId", "line_id", "id"]);
-        if (id && !seen.has(id)) {
-          seen.add(id);
-          lineIds.push(id);
-        }
-      }
-    }
-  });
-
-  return { orderId, orderLineIds: lineIds };
-};
-
 export const usePOSController = () => {
   const sidebar = useSidebar();
   const { closeMobileSidebar, toggleMobileSidebar } = sidebar;
   const [state, dispatch] = useReducer(posReducer, initialPOSState);
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
-  const [isPrintingKot, setIsPrintingKot] = useState(false);
-  const [isReceiptPreviewOpen, setIsReceiptPreviewOpen] = useState(false);
-  const [isPreparingReceiptPreview, setIsPreparingReceiptPreview] = useState(false);
-  const [receiptPreviewHtml, setReceiptPreviewHtml] = useState("");
-  const kotPrintedSnapshotsRef = useRef<Record<string, KotPrintedOrderSnapshot>>({});
   const didAttemptDraftRestoreRef = useRef(false);
-  /** Set synchronously when KOT creates a server bill so pay() cannot miss `backendOrderId` before React re-renders. */
+  /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef("");
   usePOSBootstrapData(dispatch);
 
@@ -610,100 +482,6 @@ export const usePOSController = () => {
     [state.activeOrderId, state.activeOrders, state.customers, state.tables]
   );
 
-  const buildCurrentBillPreviewHtml = useCallback(
-    async (options?: { invoiceNumber?: string }): Promise<string | null> => {
-      if (state.orderItems.length === 0) {
-        toast.error("Add items before printing bill.");
-        return null;
-      }
-
-      const session = getAuthSession();
-      if (!session?.accessToken) {
-        toast.error("Session expired. Please sign in again.");
-        return null;
-      }
-
-      try {
-        const nowIso = new Date().toISOString();
-        const persistedSettings = readPersistedPrintSettings();
-        const template = await loadPrintTemplate(session.accessToken, "BILL");
-        if (!template.templateHtml.trim()) {
-          throw new Error("No BILL template has been saved. Ask your admin to configure one in Print Settings.");
-        }
-
-        const orderItems = state.orderItems.map((item) => ({
-          id: item.lineId,
-          name: item.name,
-          quantity: item.quantity,
-          qty: item.quantity,
-          unitPrice: item.price,
-          price: item.price,
-          totalPrice: item.price * item.quantity,
-        }));
-
-        const sessionUserRecord = session.user as Record<string, unknown>;
-        const sessionUserName =
-          (typeof sessionUserRecord.name === "string" && sessionUserRecord.name.trim()) ||
-          (typeof sessionUserRecord.displayName === "string" && sessionUserRecord.displayName.trim()) ||
-          "";
-        const roleNames = ["cashier", "admin", "superadmin"];
-        const cashierName =
-          sessionUserName && !roleNames.includes(sessionUserName.toLowerCase()) ? sessionUserName : getSessionUserId() || "";
-        const printableInvoiceNumber =
-          options?.invoiceNumber || derived.activeOrder?.backendOrderId?.trim() || currentOrderIdRef.current.trim() || `INV-${Date.now()}`;
-
-        const receiptData = {
-          invoiceNumber: printableInvoiceNumber,
-          invoiceNo: printableInvoiceNumber,
-          cashierName,
-          orderType: state.orderType.toLowerCase() as "dine-in" | "takeaway" | "delivery" | "online",
-          tableName: derived.selectedTableName || undefined,
-          tokenNumber: undefined,
-          createdAt: nowIso,
-          invoiceDate: new Date(nowIso).toLocaleDateString(),
-          customerName: state.selectedCustomer?.name || state.deliveryCustomerName.trim() || undefined,
-          items: orderItems,
-          subtotal: derived.subtotal,
-          discount: derived.discountAmount,
-          tax: derived.vatAmount,
-          total: derived.total,
-          totalAmount: derived.total,
-          logoUrl: persistedSettings.receipt.logoUrl,
-        };
-
-        const receiptSettings = {
-          ...persistedSettings.receipt,
-          displayOptions: {
-            ...persistedSettings.receipt.displayOptions,
-            showLogo: Boolean(persistedSettings.receipt.logoUrl),
-          },
-        };
-
-        return renderBillTemplatePreview(template.templateHtml, receiptSettings, receiptData);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to load bill template.");
-        return null;
-      }
-    },
-    [derived, state.deliveryCustomerName, state.orderItems, state.orderType, state.selectedCustomer]
-  );
-
-  const openReceiptPreview = useCallback(
-    async (options?: { invoiceNumber?: string }) => {
-      setIsPreparingReceiptPreview(true);
-      const html = await buildCurrentBillPreviewHtml(options);
-      setIsPreparingReceiptPreview(false);
-      if (!html) return;
-      setReceiptPreviewHtml(html);
-      setIsReceiptPreviewOpen(true);
-    },
-    [buildCurrentBillPreviewHtml]
-  );
-
-  const closeReceiptPreview = useCallback(() => {
-    setIsReceiptPreviewOpen(false);
-  }, []);
-
   const handlers = {
     setSelectedCategory: (selectedCategory: string) => dispatch({ type: "PATCH", payload: { selectedCategory } }),
     setOrderType: (orderType: typeof state.orderType) => dispatch({ type: "PATCH", payload: { orderType } }),
@@ -776,99 +554,12 @@ export const usePOSController = () => {
     openPaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: true } }),
     closePaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: false } }),
     printKOT: async () => {
-      if (state.orderItems.length === 0) return toast.error("Add items before printing KOT.");
-      const session = getAuthSession();
-      if (!session?.accessToken) return toast.error("Session expired. Please sign in again.");
-      if (!derived.resolvedRegisterId) {
-        return toast.error("Cashier must select a register before printing KOT.");
-      }
-
-      setIsPrintingKot(true);
-      try {
-        const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
-        let kotAccessToken = session.accessToken;
-        try {
-          const updatedSession = resolveSessionAfterRegisterSelection(
-            selectRegisterResponse,
-            session,
-            derived.resolvedRegisterId,
-            state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim()
-          );
-          kotAccessToken = updatedSession.accessToken;
-          saveAuthSession(updatedSession);
-        } catch {
-          saveAuthSession({
-            ...session,
-            registerId: derived.resolvedRegisterId,
-            requiresRegisterSelection: false,
-            user: {
-              ...session.user,
-              registerId: derived.resolvedRegisterId,
-              register:
-                state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
-                session.user.register?.trim() ||
-                derived.resolvedRegisterId,
-            },
-          });
-        }
-
-        let orderId = derived.activeOrder?.backendOrderId?.trim() || currentOrderIdRef.current.trim() || "";
-
-        if (!orderId && state.orderType === "DINEIN" && state.selectedTable) {
-          orderId = await restoreOpenOrderForTable(kotAccessToken, state.selectedTable, { quiet: true });
-        }
-
-        const displayOrderId = orderId || `DRAFT-${Date.now()}`;
-        const activeOrderSnapshotKey = state.activeOrderId || displayOrderId;
-        const previousKotSnapshot = kotPrintedSnapshotsRef.current[activeOrderSnapshotKey];
-        const kotItemPrintTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        const kotDeltaItems = buildKotDeltaItems(state.orderItems, previousKotSnapshot, kotItemPrintTime);
-
-        if (kotDeltaItems.length === 0) {
-          toast("No new KOT changes to print.", { icon: "i" });
-          return;
-        }
-
-        const kotPreviewData = {
-          orderDate: new Date().toISOString().split("T")[0],
-          orderNo: displayOrderId,
-          orderType: state.orderType.toLowerCase(),
-          items: kotDeltaItems,
-        };
-
-        const kotTemplate = await loadPrintTemplate(kotAccessToken, "KOT");
-        if (!kotTemplate.templateHtml.trim()) {
-          throw new Error(
-            "No KOT template has been saved. Ask your admin to configure one in Print Settings."
-          );
-        }
-        const cleanKotTemplate = stripInjectedSnippetArtifacts(kotTemplate.templateHtml, "KOT");
-        const kotPreviewHtml = injectDataIntoTemplate(cleanKotTemplate, "KOT", kotPreviewData);
-
-        const popup = window.open("", "_blank");
-        if (!popup) {
-          toast.error("Enable pop-ups to print KOT.");
-          return;
-        }
-        popup.document.write(kotPreviewHtml);
-        popup.document.close();
-        popup.focus();
-        popup.onafterprint = () => popup.close();
-        popup.print();
-
-        kotPrintedSnapshotsRef.current[activeOrderSnapshotKey] = buildKotPrintedOrderSnapshot(state.orderItems);
-
-        toast.success("KOT printed.");
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to prepare KOT for printing.");
-      } finally {
-        setIsPrintingKot(false);
-      }
+      toast.error("KOT printing is not available in this build.");
     },
     printBill: () => {
-      void openReceiptPreview();
+      toast.error("Bill printing is not available in this build.");
     },
-    closeReceiptPreviewModal: closeReceiptPreview,
+    closeReceiptPreviewModal: () => {},
     clearOrder: () => {
       const session = getAuthSession();
       const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
@@ -886,8 +577,6 @@ export const usePOSController = () => {
         }
 
         currentOrderIdRef.current = "";
-        delete kotPrintedSnapshotsRef.current[state.activeOrderId];
-
         const updatedOrders = state.activeOrders.filter((o) => o.id !== state.activeOrderId);
         const nextDraft = updatedOrders[0] ?? null;
         const hasHeldBill = updatedOrders.some((order) => order.orderItems.length > 0);
@@ -1378,8 +1067,16 @@ export const usePOSController = () => {
         const orderResponse = await createSaleOrder(orderAccessToken, payload);
 
         const resolvedOrderId = (() => {
-          const extracted = extractKotOrderRef(orderResponse);
-          return extracted.orderId || "";
+          const root = asRecord(orderResponse);
+          const data = asRecord(root?.data);
+          const order = asRecord(data?.order) ?? asRecord(root?.order);
+          const nodes = [root, data, order].filter((node): node is Record<string, unknown> => Boolean(node));
+          const idKeys = ["id", "saleOrderId", "sale_order_id", "orderId", "order_id", "invoiceId", "invoice_id"];
+          for (const node of nodes) {
+            const id = getStringFromKeys(node, idKeys);
+            if (id) return id;
+          }
+          return "";
         })();
 
         if (resolvedOrderId) {
@@ -1402,7 +1099,6 @@ export const usePOSController = () => {
           }
         }
 
-        void openReceiptPreview({ invoiceNumber: resolvedOrderId });
 
         toast.success("Order placed successfully.");
         if (orderResponse && typeof orderResponse === "object") {
@@ -1419,7 +1115,6 @@ export const usePOSController = () => {
         const updatedSession = getAuthSession();
         const persistedId = updatedSession?.user?.registerId?.trim() || updatedSession?.registerId?.trim() || derived.resolvedRegisterId;
         currentOrderIdRef.current = "";
-        delete kotPrintedSnapshotsRef.current[state.activeOrderId];
         const remainingDrafts = state.activeOrders.filter((order) => order.id !== state.activeOrderId);
         const fallbackDraft = createFreshDraft("Order 1");
         const nextDraft = remainingDrafts[0] ?? fallbackDraft;
@@ -1469,9 +1164,5 @@ export const usePOSController = () => {
     orderTypeLabel,
     tableStatusClass,
     isCreatingCustomer,
-    isPrintingKot,
-    isReceiptPreviewOpen,
-    isPreparingReceiptPreview,
-    receiptPreviewHtml,
   };
 };
