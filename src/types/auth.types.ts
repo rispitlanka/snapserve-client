@@ -180,11 +180,11 @@ export type UpdateRestaurantPayload = {
   country?: string;
   mobileNumber?: string;
   email?: string;
-  website?: string;
+  website?: string | null;
   brn?: string;
   businessRegistrationNumber?: string;
   taxId?: string;
-  logoUrl?: string;
+  logoUrl?: string | null;
   isActive?: boolean;
 };
 

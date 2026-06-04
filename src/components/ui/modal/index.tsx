@@ -58,7 +58,7 @@ export const Modal: React.FC<ModalProps> = ({
     : "relative w-full rounded-3xl bg-white  dark:bg-gray-900";
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center overflow-y-auto modal z-99999">
+    <div className="modal fixed inset-0 z-99999 overflow-y-auto p-4 sm:p-6">
       {!isFullscreen && (
         <div
           className="fixed inset-0 h-full w-full bg-gray-400/50 backdrop-blur-[32px]"
@@ -66,11 +66,14 @@ export const Modal: React.FC<ModalProps> = ({
           aria-hidden="true"
         />
       )}
-      <div
-        ref={modalRef}
-        className={`${contentClasses}  ${className}`}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="flex min-h-full items-start justify-center sm:items-center">
+        <div
+          ref={modalRef}
+          className={`${contentClasses} my-auto max-h-[calc(100dvh-2rem)] w-full overflow-y-auto overscroll-contain ${className ?? ""}`}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+        >
         {showCloseButton && (
           <button
             onClick={onClose}
@@ -92,7 +95,8 @@ export const Modal: React.FC<ModalProps> = ({
             </svg>
           </button>
         )}
-        <div>{children}</div>
+          <div>{children}</div>
+        </div>
       </div>
     </div>
   );

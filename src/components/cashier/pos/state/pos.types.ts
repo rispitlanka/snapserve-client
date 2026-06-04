@@ -210,4 +210,5 @@ export type POSDerived = {
   baseItemPrice: number;
   selectedAddonsTotal: number;
   customizedItemPrice: number;
+  canPrintKOT: boolean;
 };

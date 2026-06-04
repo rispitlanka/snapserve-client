@@ -2,8 +2,6 @@ import { useEffect } from "react";
 import { getAuthSession, listRegisters, listStaff, listTables } from "@/lib/auth";
 import { listCustomers } from "@/lib/customers";
 import { listMenuItems } from "@/lib/menu";
-import { getPrintTemplate } from "@/lib/printing/api";
-import { cachePrintTemplates } from "@/lib/printing/storage";
 import { normalizePosCustomers, normalizePosMenuItems, normalizePosWaiters, mapRestaurantTables } from "../domain/pos.normalizers";
 import type { POSDispatch } from "../state/pos.reducer";
 
@@ -101,19 +99,6 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
         });
       }
 
-      // Phase 4: Prefetch print templates at boot-up if a register is already
-      // selected in the session, so the first print is served from cache.
-      if (session.user.registerId || session.registerId) {
-        void Promise.all([
-          getPrintTemplate(session.accessToken, "BILL").catch(() => null),
-          getPrintTemplate(session.accessToken, "KOT").catch(() => null),
-        ]).then(([billTemplate, kotTemplate]) => {
-          cachePrintTemplates({
-            BILL: billTemplate?.templateHtml ?? "",
-            KOT: kotTemplate?.templateHtml ?? "",
-          });
-        });
-      }
     };
 
     void loadItems();

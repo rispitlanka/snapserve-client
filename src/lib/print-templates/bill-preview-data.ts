@@ -1,0 +1,70 @@
+import type { BillPrintSettings } from "@/lib/print";
+
+/** Sample order payload for admin preview only (POS supplies real data when printing). */
+export const SAMPLE_BILL_PREVIEW_DATA = {
+  invoiceNumber: "INV-20260430-001",
+  cashierName: "Cashier 01",
+  orderType: "dine-in",
+  tableName: "T-04",
+  tokenNumber: "A16",
+  createdAt: new Date().toISOString(),
+  customerName: "Walk-in Guest",
+  items: [
+    {
+      id: "1",
+      name: "Chicken Kottu",
+      quantity: 1,
+      unitPrice: 1250,
+      totalPrice: 1250,
+      variantName: "",
+      addons: [] as Array<{ name: string; quantity: number }>,
+    },
+    {
+      id: "2",
+      name: "Lime Juice",
+      quantity: 2,
+      unitPrice: 450,
+      totalPrice: 900,
+      variantName: "",
+      addons: [] as Array<{ name: string; quantity: number }>,
+    },
+  ],
+  subtotal: 2150,
+  discount: 100,
+  tax: 205,
+  total: 2255,
+  currency: "LKR",
+  payments: [{ method: "CASH", amount: 2255 }],
+} as const;
+
+export type BillPreviewTransactionData = typeof SAMPLE_BILL_PREVIEW_DATA;
+
+export const PREVIEW_LOGO_URL = "/images/logo/logo-icon.svg";
+
+export type BillPreviewStoreInfo = {
+  displayName?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  mobileNumber?: string;
+  email?: string;
+};
+
+export const buildBillPreviewContext = (
+  settings: BillPrintSettings,
+  data: BillPreviewTransactionData,
+  options?: { logoUrl?: string; store?: BillPreviewStoreInfo }
+): Record<string, unknown> => {
+  const logoUrl = options?.logoUrl ?? PREVIEW_LOGO_URL;
+  const store = options?.store ?? {};
+  return {
+    ...settings,
+    ...data,
+    ...store,
+    storeName: store.displayName ?? "Sample Restaurant",
+    logoUrl,
+    headerText: settings.billHeaderText,
+    footerText: settings.billFooterText,
+    showTax: settings.showTaxBreakdown,
+  };
+};

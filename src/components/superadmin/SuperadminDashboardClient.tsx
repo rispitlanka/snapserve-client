@@ -13,6 +13,15 @@ import {
   updateRestaurantAdmin,
 } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
+import {
+  LOGO_URL_VALIDATION_MESSAGE,
+  RESTAURANT_TYPE_OPTIONS,
+  WEBSITE_VALIDATION_MESSAGE,
+  isValidOptionalWebsite,
+  normalizeRestaurantType,
+  optionalUrlForPatch,
+  resolveOptionalUrlForSave,
+} from "@/lib/restaurant-types";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -67,26 +76,6 @@ type SuperadminDashboardClientProps = {
   defaultActiveTab?: ManagementTab;
   showTabSwitcher?: boolean;
   pageType?: "Users" | "admins";
-};
-
-const RESTAURANT_TYPE_OPTIONS = [
-  { value: "FOOD_STALL", label: "Food Stall" },
-  { value: "CASUAL_DINING", label: "Casual Dining" },
-  { value: "FINE_DINING", label: "Fine Dining" },
-  { value: "CAFE", label: "Cafe" },
-] as const;
-
-const normalizeRestaurantType = (value: string) => {
-  const raw = value.trim().toUpperCase();
-  if (!raw) return "FOOD_STALL";
-  const directMatch = RESTAURANT_TYPE_OPTIONS.find((option) => option.value === raw);
-  if (directMatch) return directMatch.value;
-
-  if (raw === "FOOD STALL") return "FOOD_STALL";
-  if (raw === "CASUAL DINING") return "CASUAL_DINING";
-  if (raw === "FINE DINING") return "FINE_DINING";
-
-  return "FOOD_STALL";
 };
 
 export default function SuperadminDashboardClient({
@@ -260,8 +249,8 @@ export default function SuperadminDashboardClient({
         Array.isArray(rawData)
           ? rawData
           : Array.isArray((rawData as { data?: unknown[] })?.data)
-          ? (rawData as { data: unknown[] }).data
-          : []
+            ? (rawData as { data: unknown[] }).data
+            : []
       ) as Array<Record<string, unknown>>;
 
       const mapped = list.map((item, index) => ({
@@ -314,17 +303,17 @@ export default function SuperadminDashboardClient({
         Array.isArray(rawData)
           ? rawData
           : Array.isArray((rawData as { data?: unknown[] })?.data)
-          ? (rawData as { data: unknown[] }).data
-          : []
+            ? (rawData as { data: unknown[] }).data
+            : []
       ) as Array<Record<string, unknown>>;
 
       const mapped = list.map((item, index) => ({
         id: String(
           item.id ??
-            item._id ??
-            item.userId ??
-            item.user_id ??
-            `${String(item.restaurantId ?? item.restaurant_id ?? "")}-${String(item.name ?? item.username ?? "")}-${index}`
+          item._id ??
+          item.userId ??
+          item.user_id ??
+          `${String(item.restaurantId ?? item.restaurant_id ?? "")}-${String(item.name ?? item.username ?? "")}-${index}`
         ),
         name: String(item.name ?? item.username ?? item.userName ?? "").trim(),
         restaurantId: String(item.restaurantId ?? item.restaurant_id ?? item.businessId ?? item.business_id ?? "").trim(),
@@ -347,6 +336,9 @@ export default function SuperadminDashboardClient({
       const session = getAuthSession();
       if (!session) throw new Error("Session not found");
 
+      const website = optionalUrlForPatch(restaurant.website);
+      const logoUrl = optionalUrlForPatch(restaurant.logoUrl);
+
       await updateRestaurant(session.accessToken, restaurant.restaurantId, {
         displayName: restaurant.displayName,
         restaurantType: normalizeRestaurantType(restaurant.restaurantType),
@@ -358,11 +350,11 @@ export default function SuperadminDashboardClient({
         country: restaurant.country,
         mobileNumber: restaurant.mobileNumber || "",
         email: restaurant.email,
-        website: restaurant.website,
         businessRegistrationNumber: restaurant.brn,
         taxId: restaurant.taxId,
-        logoUrl: restaurant.logoUrl ?? "",
         isActive: nextActive,
+        ...(website ? { website } : {}),
+        ...(logoUrl ? { logoUrl } : {}),
       });
 
       setRestaurants((prev) =>
@@ -387,8 +379,20 @@ export default function SuperadminDashboardClient({
     const trimmedDisplayName = restaurantEditForm.displayName.trim();
     const trimmedRestaurantType = restaurantEditForm.restaurantType.trim();
     const trimmedMobile = restaurantEditForm.mobileNumber.trim();
+    const trimmedWebsite = restaurantEditForm.website.trim();
+    const trimmedLogoUrl = restaurantEditForm.logoUrl.trim();
     if (!trimmedDisplayName || !trimmedMobile) {
       toast.error("Display name and mobile number are required.");
+      return;
+    }
+
+    if (!isValidOptionalWebsite(trimmedWebsite)) {
+      toast.error(WEBSITE_VALIDATION_MESSAGE);
+      return;
+    }
+
+    if (!isValidOptionalWebsite(trimmedLogoUrl)) {
+      toast.error(LOGO_URL_VALIDATION_MESSAGE);
       return;
     }
 
@@ -400,7 +404,7 @@ export default function SuperadminDashboardClient({
       await updateRestaurant(session.accessToken, editingRestaurant.restaurantId, {
         displayName: trimmedDisplayName,
         restaurantType: normalizeRestaurantType(trimmedRestaurantType),
-        logoUrl: restaurantEditForm.logoUrl.trim(),
+        logoUrl: resolveOptionalUrlForSave(trimmedLogoUrl),
         addressLine1: restaurantEditForm.addressLine1.trim(),
         addressLine2: restaurantEditForm.addressLine2.trim(),
         city: restaurantEditForm.city.trim(),
@@ -409,7 +413,7 @@ export default function SuperadminDashboardClient({
         country: restaurantEditForm.country.trim(),
         mobileNumber: trimmedMobile,
         email: restaurantEditForm.email.trim(),
-        website: restaurantEditForm.website.trim(),
+        website: resolveOptionalUrlForSave(trimmedWebsite),
         businessRegistrationNumber: restaurantEditForm.businessRegistrationNumber.trim(),
         taxId: restaurantEditForm.taxId.trim(),
         isActive: restaurantEditForm.isActive,
@@ -430,7 +434,14 @@ export default function SuperadminDashboardClient({
     const trimmedId = restaurantIdInput.trim();
     const trimmedName = displayName.trim();
     const trimmedMobile = restaurantMobile.trim();
+    const trimmedWebsite = restaurantWebsite.trim();
     if (!trimmedId || !trimmedName || !trimmedMobile) return;
+
+    if (!isValidOptionalWebsite(trimmedWebsite)) {
+      toast.error(WEBSITE_VALIDATION_MESSAGE);
+      return;
+    }
+
     setError("");
     try {
       const session = getAuthSession();
@@ -442,7 +453,7 @@ export default function SuperadminDashboardClient({
         addressLine1: restaurantAddress.trim(),
         mobileNumber: trimmedMobile,
         email: restaurantEmail.trim(),
-        website: restaurantWebsite.trim(),
+        ...(trimmedWebsite ? { website: trimmedWebsite } : {}),
         businessRegistrationNumber: restaurantBrn.trim(),
         taxId: restaurantTaxId.trim(),
         isActive,
@@ -644,22 +655,20 @@ export default function SuperadminDashboardClient({
           <button
             type="button"
             onClick={() => setActiveTab("restaurants")}
-            className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === "restaurants"
+            className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${activeTab === "restaurants"
                 ? "bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white"
                 : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-            }`}
+              }`}
           >
             Manage Restaurants
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("admins")}
-            className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === "admins"
+            className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${activeTab === "admins"
                 ? "bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white"
                 : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-            }`}
+              }`}
           >
             Manage Restaurant Admins
           </button>
@@ -671,12 +680,12 @@ export default function SuperadminDashboardClient({
           <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <div className="mb-4">
               <input
-                  type="text"
-                  value={restaurantSearch}
-                  onChange={(e) => {
-                    setRestaurantSearch(e.target.value);
-                    setRestaurantPage(1);
-                  }}
+                type="text"
+                value={restaurantSearch}
+                onChange={(e) => {
+                  setRestaurantSearch(e.target.value);
+                  setRestaurantPage(1);
+                }}
                 placeholder="Search by restaurant name or ID"
                 className="h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 md:max-w-sm"
               />
@@ -716,11 +725,10 @@ export default function SuperadminDashboardClient({
                         <td className="px-3 py-3 text-sm">
                           <div className="flex flex-wrap items-center gap-3">
                             <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                restaurant.isActive
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${restaurant.isActive
                                   ? "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400"
                                   : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
-                              }`}
+                                }`}
                             >
                               {restaurant.isActive ? "Active" : "Inactive"}
                             </span>
@@ -737,16 +745,14 @@ export default function SuperadminDashboardClient({
                                 }
                               />
                               <span
-                                className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 peer-disabled:opacity-50 ${
-                                  restaurant.isActive
+                                className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 peer-disabled:opacity-50 ${restaurant.isActive
                                     ? "bg-brand-500"
                                     : "bg-gray-200 dark:bg-white/15"
-                                }`}
+                                  }`}
                               >
                                 <span
-                                  className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${
-                                    restaurant.isActive ? "translate-x-5" : "translate-x-0"
-                                  }`}
+                                  className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${restaurant.isActive ? "translate-x-5" : "translate-x-0"
+                                    }`}
                                 />
                               </span>
                               <span className="text-xs text-gray-600 dark:text-gray-400">
@@ -889,84 +895,77 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={showAddRestaurantForm}
         onClose={closeRestaurantModal}
-        className="max-w-130 p-4 sm:p-6"
+        className="max-w-2xl p-5 sm:p-7 max-sm:p-4"
       >
         <div className="space-y-5">
-          <div>
+          {/* Header */}
+          <div className="border-b border-gray-100 pb-4 dark:border-gray-800">
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               Add Restaurant
             </h3>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Restaurant ID <span className="text-error-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={restaurantIdInput}
-              onChange={(e) => setRestaurantIdInput(e.target.value)}
-              placeholder="e.g. rispit-downtown-01"
-              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-            />
+          {/* Row 1 — Restaurant ID + Name */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Restaurant ID <span className="text-error-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={restaurantIdInput}
+                onChange={(e) => setRestaurantIdInput(e.target.value)}
+                placeholder="e.g. rispit-downtown-01"
+                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Display Name <span className="text-error-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Restaurant name"
+                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Name <span className="text-error-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Restaurant name"
-              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-            />
+          {/* Row 2 — Type + Mobile */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Restaurant Type
+              </label>
+              <select
+                value={restaurantType}
+                onChange={(e) => setRestaurantType(e.target.value)}
+                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+              >
+                {RESTAURANT_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Mobile Number <span className="text-error-500">*</span>
+              </label>
+              <input
+                type="tel"
+                value={restaurantMobile}
+                onChange={(e) => setRestaurantMobile(e.target.value)}
+                placeholder="9876543210"
+                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Restaurant Type
-            </label>
-            <select
-              value={restaurantType}
-              onChange={(e) => setRestaurantType(e.target.value)}
-              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-            >
-              {RESTAURANT_TYPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Address
-            </label>
-            <textarea
-              value={restaurantAddress}
-              onChange={(e) => setRestaurantAddress(e.target.value)}
-              rows={2}
-              placeholder="Restaurant address"
-              className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Mobile number <span className="text-error-500">*</span>
-            </label>
-            <input
-              type="tel"
-              value={restaurantMobile}
-              onChange={(e) => setRestaurantMobile(e.target.value)}
-              placeholder="9876543210"
-              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-            />
-          </div>
-
+          {/* Row 3 — Email + Website */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -982,16 +981,25 @@ export default function SuperadminDashboardClient({
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Website
+                Website <span className="font-normal text-gray-500 dark:text-gray-400">(optional)</span>
               </label>
               <input
                 type="text"
+                inputMode="url"
+                autoComplete="url"
                 value={restaurantWebsite}
                 onChange={(e) => setRestaurantWebsite(e.target.value)}
                 placeholder="https://example.com"
                 className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
               />
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Leave blank if not available. Enter a full URL when provided.
+              </p>
             </div>
+          </div>
+
+          {/* Row 4 — BRN + Tax ID */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                 BRN
@@ -1018,58 +1026,75 @@ export default function SuperadminDashboardClient({
             </div>
           </div>
 
+          {/* Row 5 — Address (full width) */}
           <div>
             <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Logo
+              Address
             </label>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => {
-                const next = e.target.files?.[0] ?? null;
-                setRestaurantLogoFile(next);
-                setRestaurantLogoPreview(next ? URL.createObjectURL(next) : null);
-              }}
-              className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-brand-500 file:px-3 file:py-1.5 file:text-white dark:border-gray-700 dark:text-gray-200"
+            <textarea
+              value={restaurantAddress}
+              onChange={(e) => setRestaurantAddress(e.target.value)}
+              rows={2}
+              placeholder="Restaurant address"
+              className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
             />
-            {restaurantLogoPreview ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={restaurantLogoPreview}
-                alt="Restaurant logo preview"
-                className="mt-2 h-16 w-16 rounded-lg border border-gray-200 object-cover dark:border-gray-700"
-              />
-            ) : null}
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
-            <label htmlFor="isActive" className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Is Active
-            </label>
-            <label htmlFor="isActive" className="inline-flex cursor-pointer items-center gap-2">
+          {/* Row 6 — Logo + Is Active side-by-side */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Logo
+              </label>
               <input
-                id="isActive"
-                type="checkbox"
-                className="peer sr-only"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const next = e.target.files?.[0] ?? null;
+                  setRestaurantLogoFile(next);
+                  setRestaurantLogoPreview(next ? URL.createObjectURL(next) : null);
+                }}
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-brand-500 file:px-3 file:py-1.5 file:text-white dark:border-gray-700 dark:text-gray-200"
               />
-              <span
-                className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 ${
-                  isActive ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-                }`}
-              >
-                <span
-                  className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${
-                    isActive ? "translate-x-5" : "translate-x-0"
-                  }`}
+              {restaurantLogoPreview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={restaurantLogoPreview}
+                  alt="Restaurant logo preview"
+                  className="mt-2 h-14 w-14 rounded-lg border border-gray-200 object-cover dark:border-gray-700"
                 />
-              </span>
-              <span className="text-xs text-gray-600 dark:text-gray-400">{isActive ? "On" : "Off"}</span>
-            </label>
+              ) : null}
+            </div>
+            <div className="flex flex-col justify-end">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-800">
+                <label htmlFor="isActive" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Is Active
+                </label>
+                <label htmlFor="isActive" className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    id="isActive"
+                    type="checkbox"
+                    className="peer sr-only"
+                    checked={isActive}
+                    onChange={(e) => setIsActive(e.target.checked)}
+                  />
+                  <span
+                    className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 ${isActive ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
+                      }`}
+                  >
+                    <span
+                      className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${isActive ? "translate-x-5" : "translate-x-0"
+                        }`}
+                    />
+                  </span>
+                  <span className="text-xs text-gray-600 dark:text-gray-400">{isActive ? "On" : "Off"}</span>
+                </label>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3">
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
             <button
               type="button"
               onClick={closeRestaurantModal}
@@ -1092,7 +1117,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={Boolean(editingRestaurant)}
         onClose={closeEditRestaurantModal}
-        className="max-w-180 p-4 sm:p-6"
+        className="max-w-180 p-4 sm:p-6 max-sm:p-4"
       >
         <div className="space-y-5">
           <div>
@@ -1252,14 +1277,17 @@ export default function SuperadminDashboardClient({
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Website
+                Website <span className="font-normal text-gray-500 dark:text-gray-400">(optional)</span>
               </label>
               <input
                 type="text"
+                inputMode="url"
+                autoComplete="url"
                 value={restaurantEditForm.website}
                 onChange={(e) =>
                   setRestaurantEditForm((prev) => ({ ...prev, website: e.target.value }))
                 }
+                placeholder="https://example.com"
                 className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
               />
             </div>
@@ -1309,14 +1337,12 @@ export default function SuperadminDashboardClient({
                 }
               />
               <span
-                className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 ${
-                  restaurantEditForm.isActive ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-                }`}
+                className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 ${restaurantEditForm.isActive ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
+                  }`}
               >
                 <span
-                  className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${
-                    restaurantEditForm.isActive ? "translate-x-5" : "translate-x-0"
-                  }`}
+                  className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${restaurantEditForm.isActive ? "translate-x-5" : "translate-x-0"
+                    }`}
                 />
               </span>
               <span className="text-xs text-gray-600 dark:text-gray-400">

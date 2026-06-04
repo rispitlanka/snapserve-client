@@ -1,6 +1,16 @@
 export {
+  PURCHASE_DRAFT_MAX_AGE_HOURS,
+  PURCHASE_DRAFT_MAX_AGE_MS,
+  formatPurchaseDraftRemainingLabel,
+  getPurchaseDraftActivityMs,
+  getPurchaseDraftRemainingMs,
+  isPurchaseDraftExpired,
+} from "./draft-expiry";
+
+export {
   createPurchase,
   createPurchaseDraft,
+  deletePurchaseDraft,
   getPurchaseDraftById,
   listPurchaseDrafts,
   listPurchases,

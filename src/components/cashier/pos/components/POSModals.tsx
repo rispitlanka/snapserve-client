@@ -1,7 +1,7 @@
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { computeOrderItemNetTotal, computePosBillBreakdown } from "../state/pos.selectors";
 import type { ActiveDraftOrder, DiscountType, PaymentMethod, PosTable, SplitPaymentLine, TableStatus } from "../state/pos.types";
 import type { CustomerChoice, MenuItem, MenuItemAddon } from "../types";
@@ -152,9 +152,6 @@ type POSModalsProps = {
   isDiscountModalOpen: boolean;
   isItemOptionsModalOpen: boolean;
   isPaymentModalOpen: boolean;
-  isReceiptPreviewModalOpen: boolean;
-  isPreparingReceiptPreview: boolean;
-  receiptPreviewHtml: string;
   customersError: string;
   isCustomersLoading: boolean;
   filteredCustomers: CustomerChoice[];
@@ -206,7 +203,6 @@ type POSModalsProps = {
   onEditDiscountPercentChange: (percent: number) => void;
   onEditDiscountAmountChange: (amount: number) => void;
   onClosePaymentModal: () => void;
-  onCloseReceiptPreviewModal: () => void;
   onPay: (payments: SplitPaymentLine[]) => void;
 };
 
@@ -218,9 +214,6 @@ export default function POSModals(props: POSModalsProps) {
     isDiscountModalOpen,
     isItemOptionsModalOpen,
     isPaymentModalOpen,
-    isReceiptPreviewModalOpen,
-    isPreparingReceiptPreview,
-    receiptPreviewHtml,
     customersError,
     isCustomersLoading,
     filteredCustomers,
@@ -272,14 +265,12 @@ export default function POSModals(props: POSModalsProps) {
     onEditDiscountPercentChange,
     onEditDiscountAmountChange,
     onClosePaymentModal,
-    onCloseReceiptPreviewModal,
     onPay,
   } = props;
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerMobile, setNewCustomerMobile] = useState("");
   const [newCustomerAddress, setNewCustomerAddress] = useState("");
   const [addonSearch, setAddonSearch] = useState("");
-  const receiptPreviewFrameRef = useRef<HTMLIFrameElement | null>(null);
   const [paymentRows, setPaymentRows] = useState<Array<{ id: string; method: PaymentMethod; amount: string }>>([]);
 
   useEffect(() => {
@@ -314,13 +305,6 @@ export default function POSModals(props: POSModalsProps) {
   const handleCloseItemOptionsModal = () => {
     setAddonSearch("");
     onCloseItemOptionsModal();
-  };
-
-  const handlePrintReceiptPreview = () => {
-    const printWindow = receiptPreviewFrameRef.current?.contentWindow;
-    if (!printWindow) return;
-    printWindow.focus();
-    printWindow.print();
   };
 
   const groupedAddons = useMemo(() => {
@@ -888,38 +872,6 @@ export default function POSModals(props: POSModalsProps) {
         </div>
       </Modal>
 
-      <Modal isOpen={isReceiptPreviewModalOpen} onClose={onCloseReceiptPreviewModal} className="mx-4 max-w-5xl p-5 dark:bg-gray-900">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Receipt Print Preview</h3>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Review the receipt and print without leaving the POS screen.</p>
-
-        <div className="mt-4 h-[65vh] overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
-          {isPreparingReceiptPreview ? (
-            <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400">Preparing receipt preview...</div>
-          ) : receiptPreviewHtml.trim() ? (
-            <iframe
-              ref={receiptPreviewFrameRef}
-              title="Receipt print preview"
-              srcDoc={receiptPreviewHtml}
-              className="h-full w-full"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400">Receipt preview is not available.</div>
-          )}
-        </div>
-
-        <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onCloseReceiptPreviewModal}>
-            Close
-          </Button>
-          <Button
-            type="button"
-            onClick={handlePrintReceiptPreview}
-            disabled={isPreparingReceiptPreview || !receiptPreviewHtml.trim()}
-          >
-            Print
-          </Button>
-        </div>
-      </Modal>
     </>
   );
 }

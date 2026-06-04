@@ -18,10 +18,6 @@ export default function POSNewBillClient() {
     orderTypeLabel,
     tableStatusClass,
     isCreatingCustomer,
-    isPrintingKot,
-    isReceiptPreviewOpen,
-    isPreparingReceiptPreview,
-    receiptPreviewHtml,
   } = usePOSController();
 
   return (
@@ -77,7 +73,6 @@ export default function POSNewBillClient() {
             total={derived.total}
             isHydrated={state.isHydrated}
             isSubmitting={state.isSubmitting}
-            isPrintingKot={isPrintingKot}
             orderType={state.orderType}
             resolvedRegisterId={derived.resolvedRegisterId}
             selectedCustomer={state.selectedCustomer}
@@ -91,9 +86,10 @@ export default function POSNewBillClient() {
             onUpdateQty={handlers.updateQty}
             onItemEditClick={handlers.handleItemEditClick}
             onOpenDiscountModal={handlers.openDiscountModal}
+            onSaveDraft={handlers.saveCurrentAsDraftAndClear}
             onPrintKOT={handlers.printKOT}
             onPrintBill={handlers.printBill}
-            onSaveDraft={handlers.saveCurrentAsDraftAndClear}
+            canPrintKOT={derived.canPrintKOT}
             onClearOrder={handlers.clearOrder}
             onOpenPaymentModal={handlers.openPaymentModal}
           />
@@ -107,9 +103,6 @@ export default function POSNewBillClient() {
         isDiscountModalOpen={state.isDiscountModalOpen}
         isItemOptionsModalOpen={state.isItemOptionsModalOpen}
         isPaymentModalOpen={state.isPaymentModalOpen}
-        isReceiptPreviewModalOpen={isReceiptPreviewOpen}
-        isPreparingReceiptPreview={isPreparingReceiptPreview}
-        receiptPreviewHtml={receiptPreviewHtml}
         customersError={state.customersError}
         isCustomersLoading={state.isCustomersLoading}
         filteredCustomers={derived.filteredCustomers}
@@ -161,7 +154,6 @@ export default function POSNewBillClient() {
         onEditDiscountPercentChange={handlers.setEditDiscountPercent}
         onEditDiscountAmountChange={handlers.setEditDiscountAmount}
         onClosePaymentModal={handlers.closePaymentModal}
-        onCloseReceiptPreviewModal={handlers.closeReceiptPreviewModal}
         onPay={handlers.pay}
       />
     </div>

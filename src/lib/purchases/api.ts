@@ -292,6 +292,28 @@ export const updatePurchaseDraft = async (
   throw new Error("Unexpected purchase draft response.");
 };
 
+/** DELETE /purchases/drafts/{id} — remove draft (no-op if route missing). */
+export const deletePurchaseDraft = async (
+  accessToken: string,
+  draftId: string
+): Promise<void> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/purchases/drafts/${encodeURIComponent(draftId)}`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(accessToken),
+    }
+  );
+
+  if (response.status === 404 || response.status === 405 || response.status === 204) {
+    return;
+  }
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to delete purchase draft."));
+  }
+};
+
 /** PATCH /purchases/drafts/{id}/post — post a draft and create purchase. */
 export const postPurchaseDraft = async (
   accessToken: string,

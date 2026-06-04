@@ -1,0 +1,101 @@
+import Handlebars from "handlebars";
+import type { BillPrintSettings, KotPrintSettings } from "@/lib/print";
+
+const templateCache = new Map<string, HandlebarsTemplateDelegate>();
+
+let helpersRegistered = false;
+
+const registerPrintHelpers = (): void => {
+  if (helpersRegistered) return;
+  helpersRegistered = true;
+
+  Handlebars.registerHelper("formatMoney", (value: unknown, currency?: unknown) => {
+    const amount = typeof value === "number" ? value : Number(value);
+    const code = typeof currency === "string" && currency.trim() ? currency : "LKR";
+    if (!Number.isFinite(amount)) return `0.00 ${code}`;
+    return `${amount.toFixed(2)} ${code}`;
+  });
+
+  Handlebars.registerHelper("formatDate", (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString();
+  });
+
+  Handlebars.registerHelper("eq", (a: unknown, b: unknown) => a === b);
+};
+
+const cacheKey = (source: string): string => {
+  let hash = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    hash = (hash << 5) - hash + source.charCodeAt(i);
+    hash |= 0;
+  }
+  return `tpl-${hash}-${source.length}`;
+};
+
+export const compilePrintTemplate = (
+  templateHtml: string
+): HandlebarsTemplateDelegate => {
+  registerPrintHelpers();
+  const trimmed = templateHtml.trim();
+  if (!trimmed) {
+    return () => "";
+  }
+
+  const key = cacheKey(trimmed);
+  const cached = templateCache.get(key);
+  if (cached) return cached;
+
+  const compiled = Handlebars.compile(trimmed, {
+    strict: false,
+    noEscape: false,
+  });
+  templateCache.set(key, compiled);
+  return compiled;
+};
+
+/** Shallow merge for Handlebars context (settings + transaction data). */
+export const mergePrintContext = (
+  ...parts: Array<Record<string, unknown> | null | undefined>
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const part of parts) {
+    if (!part) continue;
+    Object.assign(out, part);
+  }
+  return out;
+};
+
+export const renderPrintTemplate = (
+  templateHtml: string,
+  context: Record<string, unknown>
+): string => {
+  const compile = compilePrintTemplate(templateHtml);
+  return compile(context);
+};
+
+export const billSettingsToContext = (
+  settings: BillPrintSettings
+): Record<string, unknown> => ({
+  ...settings,
+  headerText: settings.billHeaderText,
+  footerText: settings.billFooterText,
+  showTax: settings.showTaxBreakdown,
+});
+
+export const kotSettingsToContext = (
+  settings: KotPrintSettings
+): Record<string, unknown> => ({
+  ...settings,
+  showTableName: settings.showTableName ?? true,
+  showOrderType: settings.showOrderType ?? true,
+  showToken: settings.showToken ?? true,
+  showTimestamp: settings.showTimestamp ?? true,
+  copies: settings.copies ?? 1,
+});
+
+export const clearPrintTemplateCache = (): void => {
+  templateCache.clear();
+};

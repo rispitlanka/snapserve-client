@@ -34,6 +34,35 @@ const getString = (obj: Record<string, unknown>, keys: string[], fallback = "") 
   return fallback;
 };
 
+const parseBooleanField = (value: unknown): boolean | null => {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return value !== 0;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true" || normalized === "1" || normalized === "yes") return true;
+    if (normalized === "false" || normalized === "0" || normalized === "no") return false;
+  }
+  return null;
+};
+
+const getCurrentStockString = (obj: Record<string, unknown>): string => {
+  const raw =
+    obj.currentStock ??
+    obj.current_stock ??
+    obj.stock ??
+    obj.stockQty ??
+    obj.stock_qty ??
+    obj.quantity ??
+    obj.quantityOnHand ??
+    obj.quantity_on_hand ??
+    obj.onHand ??
+    obj.on_hand;
+
+  if (typeof raw === "number" && Number.isFinite(raw)) return String(raw);
+  if (typeof raw === "string" && raw.trim()) return raw.trim();
+  return "0";
+};
+
 const getListData = (body: unknown): unknown[] => {
   if (Array.isArray(body)) return body;
   if (!body || typeof body !== "object") return [];
@@ -244,16 +273,15 @@ const mapInventoryItem = (raw: unknown): InventoryItem | null => {
   const subCategoryId = getString(obj, ["subCategoryId", "sub_category_id"]);
   const brandId = getString(obj, ["brandId", "brand_id"]);
   const unit = getString(obj, ["unit"]);
-  const currentStock = getString(obj, ["currentStock", "current_stock"], "0");
-  const minStockRaw = obj.minStock ?? obj.min_stock;
+  const currentStock = getCurrentStockString(obj);
+  const minStockRaw = obj.minStock ?? obj.min_stock ?? obj.minimumStock ?? obj.minimum_stock;
   const minStock =
     typeof minStockRaw === "number"
       ? minStockRaw
       : typeof minStockRaw === "string" && minStockRaw.trim()
-        ? Number.parseFloat(minStockRaw)
+        ? Number.parseFloat(minStockRaw.replace(/,/g, ""))
         : null;
-  const alertEnabledRaw = obj.alertEnabled ?? obj.alert_enabled;
-  const alertEnabled = typeof alertEnabledRaw === "boolean" ? alertEnabledRaw : null;
+  const alertEnabled = parseBooleanField(obj.alertEnabled ?? obj.alert_enabled);
   const lastPurchasePrice = extractLastPurchasePrice(obj);
   const expiryDate = getString(obj, ["expiryDate", "expiry_date"]);
 

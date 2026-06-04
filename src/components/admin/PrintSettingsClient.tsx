@@ -1,43 +1,142 @@
 "use client";
 
 import AppLoader from "@/components/common/AppLoader";
-import Label from "@/components/form/Label";
-import Input from "@/components/form/input/InputField";
 import TextArea from "@/components/form/input/TextArea";
+import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import { getPrintTemplate, uploadPrintTemplate } from "@/lib/printing/api";
-import { DEFAULT_PRINT_SETTINGS, SAMPLE_RECEIPT_DATA } from "@/lib/printing/defaults";
-import { cachePrintTemplate, PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
+import { Modal } from "@/components/ui/modal";
+import { getAuthSession, getRestaurantDetails, ROLE_DASHBOARD_ROUTE, type RestaurantDetails } from "@/lib/auth";
 import {
-  applyBillTemplateSnippets,
-  applyKotTemplateSnippets,
-  renderBillTemplatePreview,
-  renderKotTemplatePreview,
-  validatePrintTemplate,
-  type KOTPreviewData
-} from "@/lib/printing/template-composer";
-import { injectDataIntoTemplate } from "@/lib/printing/template-helpers";
-import type { PrintTemplateType, RestaurantPrintSettings } from "@/lib/printing/types";
+  PREVIEW_LOGO_URL,
+  type BillPreviewStoreInfo,
+} from "@/lib/print-templates/bill-preview-data";
+import {
+  BILL_LOGO_SIZE_MAX,
+  BILL_LOGO_SIZE_MIN,
+  DEFAULT_BILL_CONFIG,
+  type BillPrintConfiguration,
+} from "@/lib/print-templates/bill-config";
+import { billSettingsEqual } from "@/lib/print-templates/bill-print-storage";
+import { buildBillPreviewHtml } from "@/lib/print-templates/bill-preview";
+import {
+  RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE,
+  RESTAURANT_LEGACY_IMPORT_HINT,
+  RESTAURANT_PRINT_LOCAL_ONLY_HINT,
+  RESTAURANT_SETTINGS_LOCAL_MESSAGE,
+  RESTAURANT_SETTINGS_SUCCESS_MESSAGE,
+} from "@/lib/print-templates/constants";
+import {
+  loadBillPrintConfig,
+  type LoadedBillPrintConfig,
+} from "@/lib/print-templates/load-bill-print-config";
+import { fetchRestaurantPrintPreview } from "@/lib/print-templates/print-preview-api";
+import { saveBillPrintConfig } from "@/lib/print-templates/save-bill-print-config";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { useDropzone } from "react-dropzone";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
-type TemplateInputMode = "CODE" | "FILE";
+const restaurantToPreviewStore = (
+  restaurant: RestaurantDetails | null
+): BillPreviewStoreInfo | undefined => {
+  if (!restaurant) return undefined;
+  return {
+    displayName: restaurant.displayName?.trim() || undefined,
+    addressLine1: restaurant.addressLine1?.trim() || undefined,
+    addressLine2: restaurant.addressLine2?.trim() || undefined,
+    city: restaurant.city?.trim() || undefined,
+    mobileNumber: restaurant.mobileNumber?.trim() || undefined,
+    email: restaurant.email?.trim() || undefined,
+  };
+};
+
+const PanelSkeleton = () => (
+  <div className="animate-pulse space-y-3" aria-hidden="true">
+    <div className="h-64 rounded-2xl bg-gray-100 dark:bg-gray-800/80" />
+  </div>
+);
 
 export default function PrintSettingsClient() {
   const router = useRouter();
+
   const [ready, setReady] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [settings, setSettings] = useState<RestaurantPrintSettings>(DEFAULT_PRINT_SETTINGS);
-  const [templateHtmlByType, setTemplateHtmlByType] = useState<Record<PrintTemplateType, string>>({ BILL: "", KOT: "" });
-  const [templateInputModeByType, setTemplateInputModeByType] = useState<Record<PrintTemplateType, TemplateInputMode>>({
-    BILL: "CODE",
-    KOT: "CODE",
-  });
-  const [selectedTemplateType, setSelectedTemplateType] = useState<PrintTemplateType>("BILL");
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [baseTemplate, setBaseTemplate] = useState("");
+  const [config, setConfig] = useState<BillPrintConfiguration>(DEFAULT_BILL_CONFIG);
+  const [savedConfig, setSavedConfig] = useState<BillPrintConfiguration>(DEFAULT_BILL_CONFIG);
+  const [loaded, setLoaded] = useState(false);
+  const [previewKey, setPreviewKey] = useState(0);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [confirmRefreshOpen, setConfirmRefreshOpen] = useState(false);
+  const [serverPreviewHtml, setServerPreviewHtml] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState(PREVIEW_LOGO_URL);
+  const [previewStore, setPreviewStore] = useState<BillPreviewStoreInfo | undefined>();
+  const [loadMeta, setLoadMeta] = useState<Pick<
+    LoadedBillPrintConfig,
+    "settingsSource" | "templateSource"
+  > | null>(null);
+  const [settingsPersistedOnServer, setSettingsPersistedOnServer] = useState(true);
+
+  const previewHtml = useMemo(() => {
+    if (!baseTemplate.trim()) return "";
+    return buildBillPreviewHtml(baseTemplate, config, { logoUrl, store: previewStore });
+  }, [baseTemplate, config, logoUrl, previewStore]);
+
+  const displayPreviewHtml = serverPreviewHtml?.trim() || previewHtml;
+
+  const hasUnsavedChanges = !billSettingsEqual(config, savedConfig);
+
+  const showEmptyPreview = loaded && !displayPreviewHtml.trim();
+
+  const loadConfiguration = useCallback(async (options?: { force?: boolean }) => {
+    const session = getAuthSession();
+    if (!session) {
+      toast.error("Session not found.");
+      router.replace("/signin");
+      return;
+    }
+
+    setIsLoading(true);
+    setServerPreviewHtml(null);
+    try {
+      const loadedConfig = await loadBillPrintConfig(session.accessToken);
+      setBaseTemplate(loadedConfig.baseTemplate);
+      setLoadMeta({
+        settingsSource: loadedConfig.settingsSource,
+        templateSource: loadedConfig.templateSource,
+      });
+      setSettingsPersistedOnServer(loadedConfig.settingsSource === "api");
+      setLoaded(true);
+
+      try {
+        const restaurant = await getRestaurantDetails(session.accessToken);
+        setPreviewStore(restaurantToPreviewStore(restaurant));
+        if (restaurant?.logoUrl?.trim()) {
+          setLogoUrl(restaurant.logoUrl.trim());
+        } else {
+          setLogoUrl(PREVIEW_LOGO_URL);
+        }
+      } catch {
+        setPreviewStore(undefined);
+        setLogoUrl(PREVIEW_LOGO_URL);
+      }
+
+      if (options?.force || !loaded) {
+        setConfig(loadedConfig.settings);
+        setSavedConfig(loadedConfig.settings);
+      }
+
+      const serverHtml = await fetchRestaurantPrintPreview(session.accessToken, "BILL");
+      if (serverHtml) setServerPreviewHtml(serverHtml);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to load BILL print configuration."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [router, loaded]);
 
   useEffect(() => {
     const init = async () => {
@@ -52,728 +151,337 @@ export default function PrintSettingsClient() {
       }
 
       setReady(true);
-      setLoading(true);
-      try {
-        // Restore settings from localStorage first (for logo URL, sizes, etc.).
-        const storedRaw = localStorage.getItem(PRINT_SETTINGS_STORAGE_KEY);
-        const storedSettings: Partial<RestaurantPrintSettings> = storedRaw
-          ? (JSON.parse(storedRaw) as Partial<RestaurantPrintSettings>)
-          : {};
-
-        const nextGeneralSettings = {
-          ...DEFAULT_PRINT_SETTINGS.general,
-          ...(storedSettings.general ?? {}),
-        };
-        const nextReceiptSettings = {
-          ...DEFAULT_PRINT_SETTINGS.receipt,
-          ...(storedSettings.receipt ?? {}),
-          paperSize:
-            storedSettings.receipt?.paperSize || nextGeneralSettings.defaultPaperSize || DEFAULT_PRINT_SETTINGS.receipt.paperSize,
-        };
-
-        setSettings({
-          ...DEFAULT_PRINT_SETTINGS,
-          ...storedSettings,
-          general: nextGeneralSettings,
-          receipt: nextReceiptSettings,
-          restaurantId: storedSettings.restaurantId || session.user.restaurantId || "",
-        });
-
-        const [billTemplate, kotTemplate] = await Promise.all([
-          getPrintTemplate(session.accessToken, "BILL").catch(() => null),
-          getPrintTemplate(session.accessToken, "KOT").catch(() => null),
-        ]);
-
-        const nextTemplates: Record<PrintTemplateType, string> = {
-          BILL: billTemplate?.templateHtml ?? "",
-          KOT: kotTemplate?.templateHtml ?? "",
-        };
-        setTemplateHtmlByType(nextTemplates);
-        cachePrintTemplate("BILL", nextTemplates.BILL);
-        cachePrintTemplate("KOT", nextTemplates.KOT);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to load print settings.");
-      } finally {
-        setLoading(false);
-      }
+      await loadConfiguration({ force: true });
     };
 
     void init();
-  }, [router]);
+  }, [loadConfiguration, router]);
 
-  const kotPreviewData = useMemo<KOTPreviewData>(
-    () => ({
-      orderId: SAMPLE_RECEIPT_DATA.invoiceNumber,
-      orderType: SAMPLE_RECEIPT_DATA.orderType,
-      tableName: SAMPLE_RECEIPT_DATA.tableName,
-      createdAt: SAMPLE_RECEIPT_DATA.createdAt,
-      items: SAMPLE_RECEIPT_DATA.items.map((item) => ({
-        name: item.name,
-        quantity: item.quantity,
-        time: "--:--",
-      })),
-    }),
-    []
-  );
-
-  const receiptPreviewHtml = useMemo(() => {
-    const baseTemplateHtml = templateHtmlByType.BILL;
-    if (!baseTemplateHtml.trim()) {
-      return [
-        "<!doctype html><html><head><meta charset='utf-8'>",
-        "<style>body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;",
-        "font-family:'Courier New',monospace;background:#f9fafb;color:#374151;}",
-        ".msg{max-width:320px;text-align:center;padding:28px;border:1.5px dashed #d1d5db;",
-        "border-radius:14px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.06);}",
-        ".msg strong{display:block;font-size:14px;margin-bottom:8px;color:#111827;}",
-        ".msg span{font-size:12px;color:#6b7280;line-height:1.6;}</style></head><body>",
-        "<div class='msg'>",
-        "<strong>\uD83D\uDCCB No BILL template yet</strong>",
-        "<span>Paste your base HTML below, configure display options, then click <em>Save Template Changes</em>.</span>",
-        "</div></body></html>",
-      ].join("");
-    }
-    // Build the preview by applying the admin's settings snippets to the base template,
-    // then inject sample receipt data so the preview matches the saved output.
-    try {
-      const withSnippets = applyBillTemplateSnippets(baseTemplateHtml, settings.receipt, settings.general.defaultPaperSize);
-      return injectDataIntoTemplate(withSnippets, "BILL", SAMPLE_RECEIPT_DATA);
-    } catch {
-      return renderBillTemplatePreview(baseTemplateHtml, settings.receipt, SAMPLE_RECEIPT_DATA);
-    }
-  }, [settings.receipt, settings.general.defaultPaperSize, templateHtmlByType.BILL]);
-
-  const onLogoDrop = (acceptedFiles: File[]) => {
-    void handleLogoUpload(acceptedFiles[0] ?? null);
-  };
-
-  const { getRootProps: getLogoRootProps, getInputProps: getLogoInputProps, isDragActive: isLogoDragActive } =
-    useDropzone({
-      onDrop: onLogoDrop,
-      accept: {
-        "image/png": [],
-        "image/jpeg": [],
-        "image/webp": [],
-        "image/svg+xml": [],
-      },
-      multiple: false,
-    });
-
-  const kotPreviewHtml = useMemo(() => {
-    const baseTemplateHtml = templateHtmlByType.KOT;
-    if (!baseTemplateHtml.trim()) {
-      return [
-        "<!doctype html><html><head><meta charset='utf-8'>",
-        "<style>body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;",
-        "font-family:'Courier New',monospace;background:#f9fafb;color:#374151;}",
-        ".msg{max-width:320px;text-align:center;padding:28px;border:1.5px dashed #d1d5db;",
-        "border-radius:14px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.06);}",
-        ".msg strong{display:block;font-size:14px;margin-bottom:8px;color:#111827;}",
-        ".msg span{font-size:12px;color:#6b7280;line-height:1.6;}</style></head><body>",
-        "<div class='msg'>",
-        "<strong>\uD83D\uDCCB No KOT template yet</strong>",
-        "<span>Paste your base HTML below, configure display options, then click <em>Save Template Changes</em>.</span>",
-        "</div></body></html>",
-      ].join("");
-    }
-    try {
-      const withSnippets = applyKotTemplateSnippets(baseTemplateHtml, settings.kot, settings.general.defaultPaperSize);
-      // Map KOT preview data to the window-inject shape is handled by renderKotTemplatePreview,
-      // but for a snippet-applied preview we can use the same transform via renderKotTemplatePreview on the snippet-applied HTML.
-      return renderKotTemplatePreview(withSnippets, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
-    } catch {
-      return renderKotTemplatePreview(baseTemplateHtml, settings.kot, kotPreviewData, settings.general.defaultPaperSize);
-    }
-  }, [kotPreviewData, settings.general.defaultPaperSize, settings.kot, templateHtmlByType.KOT]);
-
-  const templatePreviewHtml = selectedTemplateType === "BILL" ? receiptPreviewHtml : kotPreviewHtml;
-  const selectedTemplateInputMode = templateInputModeByType[selectedTemplateType];
-
-  const onSave = async () => {
+  const performSave = async () => {
     const session = getAuthSession();
     if (!session) {
       toast.error("Session not found.");
       return;
     }
 
-    setSaving(true);
+    if (!baseTemplate.trim()) {
+      toast.error("No BILL template is available. Ask your platform admin to configure the global template.");
+      return;
+    }
+
+    setIsSaving(true);
     try {
-      // Persist settings locally (logo URL, sizes, header/footer text, etc.).
-      localStorage.setItem(PRINT_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      const result = await saveBillPrintConfig(session.accessToken, config);
 
-      const billBaseTemplate = templateHtmlByType.BILL.trim();
-      const kotBaseTemplate = templateHtmlByType.KOT.trim();
-      if (!billBaseTemplate || !kotBaseTemplate) {
-        throw new Error("Load or paste BILL and KOT templates before saving.");
+      setSavedConfig({ ...config });
+      setPreviewKey((k) => k + 1);
+      setServerPreviewHtml(null);
+
+      if (result.mode === "settings-api") {
+        setSettingsPersistedOnServer(true);
+        setLoadMeta((prev) =>
+          prev ? { ...prev, settingsSource: "api" } : { settingsSource: "api", templateSource: "print-template-api" }
+        );
+        toast.success(RESTAURANT_SETTINGS_SUCCESS_MESSAGE);
+        const serverHtml = await fetchRestaurantPrintPreview(session.accessToken, "BILL");
+        if (serverHtml) setServerPreviewHtml(serverHtml);
+      } else {
+        setSettingsPersistedOnServer(false);
+        toast.success(result.message || RESTAURANT_SETTINGS_LOCAL_MESSAGE);
       }
-
-      if ((settings.receipt.logoUrl ?? "").startsWith("data:")) {
-        toast("Logo selected from local file is used for preview only; template upload skips embedded base64 logo to avoid size limits.", {
-          icon: "⚠️",
-        });
-      }
-
-      // Build final templates by applying the configured snippets and embedding settings metadata.
-      const billHtml = applyBillTemplateSnippets(billBaseTemplate, settings.receipt, settings.general.defaultPaperSize);
-      const kotHtml = applyKotTemplateSnippets(kotBaseTemplate, settings.kot, settings.general.defaultPaperSize);
-
-      // --- Phase 3: Validate before upload ---
-      const billValidation = validatePrintTemplate(billHtml, "BILL");
-      const kotValidation = validatePrintTemplate(kotHtml, "KOT");
-
-      const allErrors = [
-        ...billValidation.errors.map((e) => `BILL: ${e}`),
-        ...kotValidation.errors.map((e) => `KOT: ${e}`),
-      ];
-      if (allErrors.length > 0) {
-        throw new Error(allErrors.join(" | "));
-      }
-
-      // Log warnings (non-fatal) so the admin can see them in DevTools.
-      [...billValidation.warnings.map((w) => `BILL warning: ${w}`), ...kotValidation.warnings.map((w) => `KOT warning: ${w}`)].forEach(
-        (w) => console.warn("[PrintSettings]", w)
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to save print settings."
       );
-
-      // Save both templates through local template storage (API disabled for now).
-      const billBlob = new Blob([billHtml], { type: "text/html" });
-      const billFile = new File([billBlob], "bill-template.html", { type: "text/html" });
-      await uploadPrintTemplate(session.accessToken, "BILL", billFile);
-
-      const kotBlob = new Blob([kotHtml], { type: "text/html" });
-      const kotFile = new File([kotBlob], "kot-template.html", { type: "text/html" });
-      await uploadPrintTemplate(session.accessToken, "KOT", kotFile);
-
-      // --- Phase 3: Refresh local state and cache with the saved HTML ---
-      // The saved HTML (with snippet + metadata embedded) becomes the new base
-      // so subsequent saves don't double-apply snippets.
-      setTemplateHtmlByType({ BILL: billHtml, KOT: kotHtml });
-      cachePrintTemplate("BILL", billHtml);
-      cachePrintTemplate("KOT", kotHtml);
-
-      toast.success("Print templates saved successfully.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save print templates.");
     } finally {
-      setSaving(false);
+      setIsSaving(false);
+      setConfirmSaveOpen(false);
     }
   };
 
-  const printPreview = () => {
-    const popup = window.open("", "_blank");
-    if (!popup) return;
-    popup.document.write(templatePreviewHtml);
-    popup.document.close();
-    popup.focus();
-    popup.print();
-  };
-
-  const handleLogoUpload = async (file: File | null) => {
-    if (!file) return;
-    const isImage = file.type.startsWith("image/");
-    if (!isImage) {
-      toast.error("Please choose an image file for logo.");
+  const handleSaveClick = () => {
+    if (!baseTemplate.trim()) {
+      toast.error("No template available to configure.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      if (!result) {
-        toast.error("Failed to read logo file.");
-        return;
-      }
-      setSettings((prev) => ({ ...prev, receipt: { ...prev.receipt, logoUrl: result } }));
-      toast.success("Logo selected for print template.");
-    };
-    reader.onerror = () => toast.error("Failed to read logo file.");
-    reader.readAsDataURL(file);
-  };
-
-  const handleTemplateFileUpload = async (file: File | null) => {
-    if (!file) return;
-    const isHtmlFile = file.type === "text/html" || /\.html?$/i.test(file.name);
-    if (!isHtmlFile) {
-      toast.error("Please choose an HTML file.");
+    if (hasUnsavedChanges) {
+      setConfirmSaveOpen(true);
       return;
     }
-    try {
-      const html = await file.text();
-      if (!html.trim()) {
-        toast.error("Selected HTML file is empty.");
-        return;
-      }
-      setTemplateHtmlByType((prev) => ({
-        ...prev,
-        [selectedTemplateType]: html,
-      }));
-      toast.success(`${selectedTemplateType} template loaded from file.`);
-    } catch {
-      toast.error("Failed to read HTML file.");
-    }
+    void performSave();
   };
 
-  if (!ready || loading) return <AppLoader message="Loading print settings..." />;
+  const handleRefreshClick = () => {
+    if (hasUnsavedChanges) {
+      setConfirmRefreshOpen(true);
+      return;
+    }
+    void loadConfiguration({ force: true });
+  };
+
+  const updateConfig = <K extends keyof BillPrintConfiguration>(
+    key: K,
+    value: BillPrintConfiguration[K]
+  ) => {
+    setConfig((prev) => ({ ...prev, [key]: value }));
+    setServerPreviewHtml(null);
+  };
+
+  if (!ready) {
+    return <AppLoader message="Loading print configuration..." />;
+  }
+
+  const showLegacyImportHint =
+    loadMeta?.settingsSource === "legacy-html" ||
+    loadMeta?.templateSource === "legacy-restaurant-html";
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-brand-100 bg-linear-to-br from-white via-gray-50 to-brand-50/40 p-5 shadow-theme-xl sm:p-6 dark:border-gray-800 dark:from-gray-900 dark:via-gray-900 dark:to-brand-950/20 dark:bg-gray-900/60">
-      <div className="pointer-events-none absolute right-0 top-0 h-36 w-36 rounded-full bg-brand-500/10 blur-3xl" />
-      <div className="pointer-events-none absolute -left-10 bottom-0 h-40 w-40 rounded-full bg-blue-light-500/10 blur-3xl" />
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+            Bill Print Settings
+          </h1>
+          <p className="max-w-2xl text-xs text-gray-500 dark:text-gray-500">
+            Receipt logo comes from{" "}
+            <Link
+              href="/settings/restaurant-details"
+              className="font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-400"
+            >
+              Restaurant Details
+            </Link>
+            . Preview uses sample order data.
+          </p>
+        </div>
 
-      <div className="relative">
-        <h1 className="mt-3 text-2xl font-semibold text-gray-900 dark:text-white/95">Printing Configuration</h1>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleRefreshClick}
+            disabled={isLoading || isSaving}
+          >
+            Refresh
+          </Button>
+          <Button
+            type="button"
+            onClick={handleSaveClick}
+            disabled={isLoading || isSaving || !baseTemplate.trim()}
+          >
+            {isSaving ? "Saving…" : "Save Print Settings"}
+          </Button>
+        </div>
       </div>
 
-      <div className="relative mt-6 space-y-5">
-        <section className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-4 rounded-2xl border border-gray-200 bg-white/90 p-4 shadow-theme-sm backdrop-blur dark:border-gray-800 dark:bg-gray-900/60">
-            <div>
-              <Label>Template Type</Label>
-              <select
-                value={selectedTemplateType}
-                onChange={(e) => setSelectedTemplateType(e.target.value as PrintTemplateType)}
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              >
-                <option value="BILL">BILL Template</option>
-                <option value="KOT">KOT Template</option>
-              </select>
-            </div>
+      {showLegacyImportHint ? (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          {RESTAURANT_LEGACY_IMPORT_HINT}
+        </div>
+      ) : null}
 
-            {selectedTemplateType === "BILL" ? (
+      {!settingsPersistedOnServer ? (
+        <div
+          role="status"
+          className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-100"
+        >
+          {RESTAURANT_PRINT_LOCAL_ONLY_HINT}
+        </div>
+      ) : null}
+
+      <div className="grid gap-5 lg:grid-cols-[2fr_3fr] lg:items-stretch">
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-sm dark:border-gray-800 dark:bg-white/3">
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+            {isLoading ? (
+              <PanelSkeleton />
+            ) : (
               <div className="space-y-4">
                 <div>
-                    <Label>Restaurant Logo</Label>
-                    <div
-                      {...getLogoRootProps()}
-                      className={`rounded-2xl border border-dashed px-2 py-2 transition ${
-                        isLogoDragActive
-                          ? "border-brand-400 bg-brand-50/70 dark:bg-brand-500/10"
-                          : "border-gray-300 bg-gray-50/80 dark:border-gray-700 dark:bg-gray-900/40"
-                      }`}
-                    >
-                      <input {...getLogoInputProps()} />
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-700 dark:bg-gray-900">
-                          {settings.receipt.logoUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={settings.receipt.logoUrl}
-                              alt="Restaurant logo preview"
-                              className="h-full w-full object-contain"
-                            />
-                          ) : (
-                            <span className="text-sm font-semibold text-gray-400 dark:text-gray-500">Logo</span>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-gray-800 dark:text-white/90">
-                            {isLogoDragActive ? "Drop the logo image here" : "Drag and drop a logo image here, or click to browse"}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            PNG, JPG, WebP, or SVG. The selected image will be embedded as the receipt logo.
-                          </p>
-                          <p className="mt-2 break-all text-xs text-brand-600 dark:text-brand-300">
-                            {settings.receipt.logoUrl ? "Logo selected" : "No logo selected"}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2">
-                      <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">Or enter image URL</p>
-                      <Input
-                        type="url"
-                        placeholder="https://example.com/logo.png"
-                        value={settings.receipt.logoUrl?.startsWith("data:") ? "" : (settings.receipt.logoUrl ?? "")}
-                        onChange={(e) =>
-                          setSettings((prev) => ({ ...prev, receipt: { ...prev.receipt, logoUrl: e.target.value } }))
-                        }
-                      />
-                    </div>
-                  </div>
-                
-                <div>
                   <Label>Logo Size</Label>
-                  <div className="flex items-center gap-4 mt-1">
+                  <div className="mt-1 flex items-center gap-4">
                     <input
                       type="range"
-                      min="20"
-                      max="150"
-                      value={settings.receipt.logoSize || 56}
+                      min={BILL_LOGO_SIZE_MIN}
+                      max={BILL_LOGO_SIZE_MAX}
+                      value={config.logoSize}
                       onChange={(e) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          receipt: { ...prev.receipt, logoSize: parseInt(e.target.value, 10) },
-                        }))
+                        updateConfig("logoSize", parseInt(e.target.value, 10))
                       }
                       className="w-full accent-brand-500"
+                      aria-label="Logo size"
+                      disabled={!config.showLogo}
                     />
-                    <span className="min-w-12 text-right text-sm font-medium text-gray-700 dark:text-gray-300">
-                      {settings.receipt.logoSize || 56}px
+                    <span className="min-w-14 text-right text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {config.logoSize}px
                     </span>
                   </div>
                 </div>
+
                 <div>
                   <Label>Bill Header Text</Label>
                   <TextArea
-                    value={settings.receipt.headerText}
-                    onChange={(value) =>
-                      setSettings((prev) => ({ ...prev, receipt: { ...prev.receipt, headerText: value } }))
-                    }
+                    value={config.billHeaderText}
+                    onChange={(value) => updateConfig("billHeaderText", value)}
                   />
                 </div>
+
                 <div>
                   <Label>Bill Footer Text</Label>
                   <TextArea
-                    value={settings.receipt.footerText}
-                    onChange={(value) =>
-                      setSettings((prev) => ({ ...prev, receipt: { ...prev.receipt, footerText: value } }))
-                    }
+                    value={config.billFooterText}
+                    onChange={(value) => updateConfig("billFooterText", value)}
                   />
                 </div>
+
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="checkbox"
-                      checked={settings.receipt.displayOptions.showLogo}
-                      onChange={(e) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          receipt: {
-                            ...prev.receipt,
-                            displayOptions: { ...prev.receipt.displayOptions, showLogo: e.target.checked },
-                          },
-                        }))
-                      }
-                    />
-                    Show Logo
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="checkbox"
-                      checked={settings.receipt.displayOptions.showStoreInfo}
-                      onChange={(e) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          receipt: {
-                            ...prev.receipt,
-                            displayOptions: { ...prev.receipt.displayOptions, showStoreInfo: e.target.checked },
-                          },
-                        }))
-                      }
-                    />
-                    Show Store Info
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="checkbox"
-                      checked={settings.receipt.displayOptions.showCustomerInfo}
-                      onChange={(e) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          receipt: {
-                            ...prev.receipt,
-                            displayOptions: { ...prev.receipt.displayOptions, showCustomerInfo: e.target.checked },
-                          },
-                        }))
-                      }
-                    />
-                    Show Customer Info
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="checkbox"
-                      checked={settings.receipt.displayOptions.showItemDetails}
-                      onChange={(e) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          receipt: {
-                            ...prev.receipt,
-                            displayOptions: { ...prev.receipt.displayOptions, showItemDetails: e.target.checked },
-                          },
-                        }))
-                      }
-                    />
-                    Show Item Details
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="checkbox"
-                      checked={settings.receipt.displayOptions.showTaxBreakdown}
-                      onChange={(e) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          receipt: {
-                            ...prev.receipt,
-                            displayOptions: { ...prev.receipt.displayOptions, showTaxBreakdown: e.target.checked },
-                          },
-                        }))
-                      }
-                    />
-                    Show Tax Breakdown
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="checkbox"
-                      checked={settings.receipt.displayOptions.showTimestamp}
-                      onChange={(e) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          receipt: {
-                            ...prev.receipt,
-                            displayOptions: { ...prev.receipt.displayOptions, showTimestamp: e.target.checked },
-                          },
-                        }))
-                      }
-                    />
-                    Show Timestamp
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="checkbox"
-                      checked={settings.receipt.displayOptions.showCashierName}
-                      onChange={(e) =>
-                        setSettings((prev) => ({
-                          ...prev,
-                          receipt: {
-                            ...prev.receipt,
-                            displayOptions: { ...prev.receipt.displayOptions, showCashierName: e.target.checked },
-                          },
-                        }))
-                      }
-                    />
-                    Show Cashier Name
-                  </label>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <label className="flex items-center justify-between gap-3 text-sm text-gray-700 dark:text-gray-300">
-                  Auto print on create
-                  <input
-                    type="checkbox"
-                    checked={settings.kot.autoPrintOnOrderCreate}
-                    onChange={(e) =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        kot: { ...prev.kot, autoPrintOnOrderCreate: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm text-gray-700 dark:text-gray-300">
-                  Auto print on update
-                  <input
-                    type="checkbox"
-                    checked={settings.kot.autoPrintOnOrderUpdate}
-                    onChange={(e) =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        kot: { ...prev.kot, autoPrintOnOrderUpdate: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm text-gray-700 dark:text-gray-300">
-                  Merge same items
-                  <input
-                    type="checkbox"
-                    checked={settings.kot.mergeSameItems}
-                    onChange={(e) =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        kot: { ...prev.kot, mergeSameItems: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm text-gray-700 dark:text-gray-300">
-                  Include modifier details
-                  <input
-                    type="checkbox"
-                    checked={settings.kot.includeModifierDetails}
-                    onChange={(e) =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        kot: { ...prev.kot, includeModifierDetails: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm text-gray-700 dark:text-gray-300">
-                  Include order notes
-                  <input
-                    type="checkbox"
-                    checked={settings.kot.includeOrderNotes}
-                    onChange={(e) =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        kot: { ...prev.kot, includeOrderNotes: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm text-gray-700 dark:text-gray-300">
-                  Group by category
-                  <input
-                    type="checkbox"
-                    checked={settings.kot.groupItemsByCategory}
-                    onChange={(e) =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        kot: { ...prev.kot, groupItemsByCategory: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-                <div>
-                  <Label>Duplicate Copies</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={settings.kot.duplicateCopies}
-                    onChange={(e) =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        kot: { ...prev.kot, duplicateCopies: Math.max(1, Number(e.target.value)) },
-                      }))
-                    }
-                  />
+                  {(
+                    [
+                      ["showLogo", "Show Logo", "{{#if showLogo}}"],
+                      ["showStoreInfo", "Show Store Info", "{{#if showStoreInfo}}"],
+                      ["showCustomerInfo", "Show Customer Info", "{{#if showCustomerInfo}}"],
+                      ["showItemDetails", "Show Item Details", "{{#each items}}"],
+                      ["showTaxBreakdown", "Show Tax Breakdown", "{{#if showTaxBreakdown}}"],
+                      ["showTimestamp", "Show Timestamp", "{{#if showTimestamp}}"],
+                      ["showCashierName", "Show Cashier Name", "{{#if showCashierName}}"],
+                    ] as const
+                  ).map(([key, label, variable]) => (
+                    <label
+                      key={key}
+                      className="flex flex-col gap-0.5 text-sm text-gray-700 dark:text-gray-300"
+                    >
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={config[key]}
+                          onChange={(e) => updateConfig(key, e.target.checked)}
+                        />
+                        {label}
+                      </span>
+                      <span className="pl-6 text-xs text-gray-500 dark:text-gray-500">
+                        Handlebars: {variable}
+                      </span>
+                    </label>
+                  ))}
                 </div>
               </div>
             )}
+          </div>
+        </div>
 
-            {/* ── Base HTML Template Input ─────────────────────────── */}
-            <div className="mt-4 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label>
-                  {selectedTemplateType === "BILL" ? "BILL" : "KOT"} Base HTML Template
-                </Label>
-                {templateHtmlByType[selectedTemplateType].trim() && (
-                  <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-400">
-                    ✓ Template loaded
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Paste your raw HTML document here. The system will overlay your display-option
-                snippets and inject live order data at print time.
-              </p>
-              <div>
-                <Label>Template Source</Label>
-                <select
-                  value={selectedTemplateInputMode}
-                  onChange={(e) =>
-                    setTemplateInputModeByType((prev) => ({
-                      ...prev,
-                      [selectedTemplateType]: e.target.value as TemplateInputMode,
-                    }))
-                  }
-                  className="mt-1 h-10 w-full rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-                >
-                  <option value="CODE">Paste/Edit Code</option>
-                  <option value="FILE">Upload HTML File</option>
-                </select>
-              </div>
-              {selectedTemplateInputMode === "CODE" ? (
-                <textarea
-                  id={`base-html-${selectedTemplateType}`}
-                  rows={10}
-                  spellCheck={false}
-                  placeholder={`<!DOCTYPE html>\n<html>\n  <head>\n    <meta charset="utf-8" />\n    <title>${selectedTemplateType} Template</title>\n  </head>\n  <body>\n    <!-- Your base layout here -->\n  </body>\n</html>`}
-                  value={templateHtmlByType[selectedTemplateType]}
-                  onChange={(e) =>
-                    setTemplateHtmlByType((prev) => ({
-                      ...prev,
-                      [selectedTemplateType]: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2.5 font-mono text-xs text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900/60 dark:text-gray-200 dark:placeholder:text-gray-600"
-                />
-              ) : (
-                <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 dark:border-gray-700 dark:bg-gray-900/60">
-                  <input
-                    type="file"
-                    accept=".html,text/html"
-                    onChange={(e) => void handleTemplateFileUpload(e.target.files?.[0] ?? null)}
-                    className="block w-full text-xs text-gray-700 file:mr-3 file:rounded-md file:border file:border-gray-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-50 dark:text-gray-300 dark:file:border-gray-600 dark:file:bg-gray-800 dark:file:text-gray-200"
-                  />
-                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                    Select an HTML template file to replace the current {selectedTemplateType} base template.
+        <div className="flex min-h-[min(640px,78vh)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-sm dark:border-gray-800 dark:bg-white/3">
+          <div className="min-h-0 flex-1 overflow-auto bg-[#f4f1ea] dark:bg-gray-950">
+            <div className="flex min-h-[min(560px,72vh)] justify-center p-6">
+              {isLoading ? (
+                <div className="w-full max-w-[80mm]">
+                  <PanelSkeleton />
+                </div>
+              ) : showEmptyPreview ? (
+                <div className="flex min-h-[320px] w-full max-w-[80mm] flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-white/90 px-6 py-10 text-center shadow-sm dark:border-gray-700 dark:bg-gray-900/80">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    {RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE}
                   </p>
                 </div>
-              )}
-              {templateHtmlByType[selectedTemplateType].trim() && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setTemplateHtmlByType((prev) => ({
-                      ...prev,
-                      [selectedTemplateType]: "",
-                    }))
-                  }
-                  className="text-xs text-error-500 underline hover:text-error-700 dark:text-error-400"
-                >
-                  Clear template
-                </button>
+              ) : (
+                <div className="w-full max-w-[80mm] shrink-0 rounded-sm bg-white shadow-lg ring-1 ring-gray-200/80 dark:ring-gray-700">
+                  <iframe
+                    key={`bill-${previewKey}-${displayPreviewHtml.length}`}
+                    title="BILL live preview"
+                    srcDoc={displayPreviewHtml}
+                    sandbox=""
+                    className="min-h-[min(520px,70vh)] w-full bg-white"
+                  />
+                </div>
               )}
             </div>
           </div>
 
-
-          <div className="rounded-2xl border border-gray-200 bg-white/90 p-4 shadow-theme-sm backdrop-blur dark:border-gray-800 dark:bg-gray-900/60">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-gray-900 dark:text-white/95">Live Preview</h2>
-              <Button size="sm" variant="outline" onClick={printPreview}>
-                Print Test
-              </Button>
-            </div>
-            <iframe
-              title={`${selectedTemplateType} Preview`}
-              srcDoc={templatePreviewHtml}
-              className="h-155 w-full rounded-lg border"
-            />
-          </div>
-        </section>
-
-        <section className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-gray-200 bg-white/90 p-4 shadow-theme-sm backdrop-blur dark:border-gray-800 dark:bg-gray-900/60">
-            <Label>Default Paper Size</Label>
-            <select
-              value={settings.general.defaultPaperSize}
-              onChange={(e) =>
-                setSettings((prev) => ({
-                  ...prev,
-                  general: { ...prev.general, defaultPaperSize: e.target.value as "58mm" | "80mm" },
-                  receipt: { ...prev.receipt, paperSize: e.target.value as "58mm" | "80mm" },
-                }))
-              }
-              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+          <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 p-4 dark:border-gray-800">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPreviewKey((k) => k + 1);
+                setServerPreviewHtml(null);
+              }}
             >
-              <option value="58mm">58mm</option>
-              <option value="80mm">80mm</option>
-            </select>
+              Refresh preview
+            </Button>
+            {serverPreviewHtml ? (
+              <span className="text-xs text-emerald-600 dark:text-emerald-400">
+                Showing server-rendered preview
+              </span>
+            ) : null}
           </div>
-          <div className="rounded-2xl border border-gray-200 bg-white/90 p-4 shadow-theme-sm backdrop-blur dark:border-gray-800 dark:bg-gray-900/60">
-            <Label>Default Copies</Label>
-            <Input
-              type="number"
-              min="1"
-              value={settings.general.defaultCopies}
-              onChange={(e) =>
-                setSettings((prev) => ({
-                  ...prev,
-                  general: { ...prev.general, defaultCopies: Math.max(1, Number(e.target.value)) },
-                }))
-              }
-              className="focus:border-brand-300 focus:ring-brand-500/10 dark:focus:border-brand-800"
-            />
-          </div>
-        </section>
+        </div>
       </div>
 
-      <div className="mt-6 flex justify-end">
-        <Button size="sm" onClick={onSave} disabled={saving}>
-          {saving ? "Saving..." : "Save Template Changes"}
-        </Button>
-      </div>
+      <Modal
+        isOpen={confirmSaveOpen}
+        onClose={() => setConfirmSaveOpen(false)}
+        className="m-4 max-w-md p-5 sm:p-6"
+      >
+        <div className="space-y-4">
+          <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+            Save print settings?
+          </h3>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            This saves your visibility toggles and header/footer text as JSON print
+            settings. The global template HTML is not modified.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmSaveOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void performSave()}
+              disabled={isSaving}
+            >
+              {isSaving ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={confirmRefreshOpen}
+        onClose={() => setConfirmRefreshOpen(false)}
+        className="m-4 max-w-md p-5 sm:p-6"
+      >
+        <div className="space-y-4">
+          <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+            Discard unsaved changes?
+          </h3>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            Refreshing reloads the BILL template and print settings from the server.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmRefreshOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setConfirmRefreshOpen(false);
+                void loadConfiguration({ force: true });
+              }}
+            >
+              Refresh
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -18,8 +18,6 @@ import {
   saveAuthSession,
   selectRegister,
 } from "@/lib/auth";
-import { getPrintTemplate } from "@/lib/printing/api";
-import { cachePrintTemplates } from "@/lib/printing/storage";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
@@ -181,18 +179,6 @@ export default function CashierDashboardClient() {
       );
       saveAuthSession(updatedSession);
       setAuthSession(updatedSession);
-
-      // Phase 4: Prefetch BILL and KOT templates in the background so the
-      // first print is served from cache without a blocking network call.
-      void Promise.all([
-        getPrintTemplate(updatedSession.accessToken, "BILL").catch(() => null),
-        getPrintTemplate(updatedSession.accessToken, "KOT").catch(() => null),
-      ]).then(([billTemplate, kotTemplate]) => {
-        cachePrintTemplates({
-          BILL: billTemplate?.templateHtml ?? "",
-          KOT: kotTemplate?.templateHtml ?? "",
-        });
-      });
 
       return updatedSession;
     },

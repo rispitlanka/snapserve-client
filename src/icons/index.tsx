@@ -56,6 +56,7 @@ import WorkspacesRoundedIcon from "@mui/icons-material/WorkspacesRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import AccountCircleRoundedIcon from "@mui/icons-material/AccountCircleRounded";
 import PaidRoundedIcon from "@mui/icons-material/PaidRounded";
+import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 
 const PlusIcon = AddRoundedIcon;
 const CloseIcon = CloseRoundedIcon;
@@ -123,6 +124,7 @@ const HorizontaLDots = MoreHorizRoundedIcon;
 const ChatIcon = ChatBubbleOutlineRoundedIcon;
 const MoreDotIcon = MoreHorizRoundedIcon;
 const BellIcon = NotificationsRoundedIcon;
+const PrinterIcon = PrintRoundedIcon;
 
 export {
   DownloadIcon,
@@ -184,4 +186,5 @@ export {
   HorizontaLDots,
   ChevronUpIcon,
   ChatIcon,
+  PrinterIcon,
 };

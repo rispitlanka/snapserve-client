@@ -11,7 +11,12 @@ import {
   updateMyRestaurantProfile,
   type RestaurantDetails,
 } from "@/lib/auth";
-import { PRINT_SETTINGS_STORAGE_KEY } from "@/lib/printing/storage";
+import {
+  getRestaurantTypeLabel,
+  isValidOptionalWebsite,
+  resolveOptionalUrlForSave,
+  WEBSITE_VALIDATION_MESSAGE,
+} from "@/lib/restaurant-types";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -77,15 +82,6 @@ const mapToForm = (details: RestaurantDetails | null, fallbackId: string): Resta
   };
 };
 
-const isValidHttpUrl = (value: string): boolean => {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-};
-
 const normalizeMobileDigits = (value: string): string => value.replace(/\D/g, "");
 
 export default function RestaurantDetailsClient() {
@@ -137,8 +133,15 @@ export default function RestaurantDetailsClient() {
     }
 
     const trimmedLogoUrl = normalizedLogoUrl;
-    if (trimmedLogoUrl && !isValidHttpUrl(trimmedLogoUrl)) {
+    const trimmedWebsite = form.website.trim();
+
+    if (!isValidOptionalWebsite(trimmedLogoUrl)) {
       toast.error("Logo URL must be a valid http/https URL.");
+      return;
+    }
+
+    if (!isValidOptionalWebsite(trimmedWebsite)) {
+      toast.error(WEBSITE_VALIDATION_MESSAGE);
       return;
     }
 
@@ -160,30 +163,14 @@ export default function RestaurantDetailsClient() {
         country: form.country.trim(),
         mobileNumber: normalizedMobileNumber,
         email: form.email.trim(),
-        website: form.website.trim(),
-        ...(trimmedLogoUrl ? { logoUrl: trimmedLogoUrl } : {}),
+        website: resolveOptionalUrlForSave(trimmedWebsite),
+        logoUrl: resolveOptionalUrlForSave(trimmedLogoUrl),
       };
 
       const updated = await updateMyRestaurantProfile(session.accessToken, payload);
       if (updated) {
         setForm(mapToForm(updated, form.id));
         if (updated.logoUrl) setLogoPreview(updated.logoUrl);
-        try {
-          const storedRaw = localStorage.getItem(PRINT_SETTINGS_STORAGE_KEY);
-          if (storedRaw) {
-            const storedSettings = JSON.parse(storedRaw) as Record<string, unknown>;
-            const nextSettings = {
-              ...storedSettings,
-              receipt:
-                updated.logoUrl && typeof storedSettings.receipt === "object" && storedSettings.receipt !== null
-                  ? { ...(storedSettings.receipt as Record<string, unknown>), logoUrl: updated.logoUrl }
-                  : storedSettings.receipt,
-            };
-            localStorage.setItem(PRINT_SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
-          }
-        } catch {
-          // Ignore localStorage sync errors; the saved restaurant profile is still authoritative.
-        }
       }
       toast.success("Restaurant details saved.");
     } catch (err) {
@@ -312,7 +299,7 @@ export default function RestaurantDetailsClient() {
             </div>
             <div>
               <Label>Restaurant Type</Label>
-              <Input value={form.restaurantType} disabled />
+              <Input value={getRestaurantTypeLabel(form.restaurantType)} disabled />
             </div>
             <div>
               <Label>Business Registration Number</Label>
