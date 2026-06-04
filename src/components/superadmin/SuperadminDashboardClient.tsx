@@ -13,6 +13,15 @@ import {
   updateRestaurantAdmin,
 } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
+import {
+  LOGO_URL_VALIDATION_MESSAGE,
+  RESTAURANT_TYPE_OPTIONS,
+  WEBSITE_VALIDATION_MESSAGE,
+  isValidOptionalWebsite,
+  normalizeRestaurantType,
+  optionalUrlForPatch,
+  resolveOptionalUrlForSave,
+} from "@/lib/restaurant-types";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
@@ -67,34 +76,6 @@ type SuperadminDashboardClientProps = {
   defaultActiveTab?: ManagementTab;
   showTabSwitcher?: boolean;
   pageType?: "Users" | "admins";
-};
-
-const RESTAURANT_TYPE_OPTIONS = [
-  { value: "FOOD_STALL", label: "Food Stall" },
-  { value: "FAST_FOOD", label: "Fast Food" },
-  { value: "CASUAL_DINING", label: "Casual Dining" },
-  { value: "FINE_DINING", label: "Fine Dining" },
-  { value: "CAFE", label: "Café" },
-  { value: "BAKERY", label: "Bakery" },
-  { value: "BAR_AND_GRILL", label: "Bar & Grill" },
-  { value: "FOOD_COURT", label: "Food Court" },
-] as const;
-
-const normalizeRestaurantType = (value: string) => {
-  const raw = value.trim().toUpperCase();
-  if (!raw) return "FOOD_STALL";
-  const directMatch = RESTAURANT_TYPE_OPTIONS.find((option) => option.value === raw);
-  if (directMatch) return directMatch.value;
-
-  if (raw === "FOOD STALL") return "FOOD_STALL";
-  if (raw === "FAST FOOD") return "FAST_FOOD";
-  if (raw === "CASUAL DINING") return "CASUAL_DINING";
-  if (raw === "FINE DINING") return "FINE_DINING";
-  if (raw === "CAFE" || raw === "CAFÉ") return "CAFE";
-  if (raw === "BAR AND GRILL" || raw === "BAR & GRILL") return "BAR_AND_GRILL";
-  if (raw === "FOOD COURT") return "FOOD_COURT";
-
-  return "FOOD_STALL";
 };
 
 export default function SuperadminDashboardClient({
@@ -355,6 +336,9 @@ export default function SuperadminDashboardClient({
       const session = getAuthSession();
       if (!session) throw new Error("Session not found");
 
+      const website = optionalUrlForPatch(restaurant.website);
+      const logoUrl = optionalUrlForPatch(restaurant.logoUrl);
+
       await updateRestaurant(session.accessToken, restaurant.restaurantId, {
         displayName: restaurant.displayName,
         restaurantType: normalizeRestaurantType(restaurant.restaurantType),
@@ -366,11 +350,11 @@ export default function SuperadminDashboardClient({
         country: restaurant.country,
         mobileNumber: restaurant.mobileNumber || "",
         email: restaurant.email,
-        website: restaurant.website,
         businessRegistrationNumber: restaurant.brn,
         taxId: restaurant.taxId,
-        logoUrl: restaurant.logoUrl ?? "",
         isActive: nextActive,
+        ...(website ? { website } : {}),
+        ...(logoUrl ? { logoUrl } : {}),
       });
 
       setRestaurants((prev) =>
@@ -395,8 +379,20 @@ export default function SuperadminDashboardClient({
     const trimmedDisplayName = restaurantEditForm.displayName.trim();
     const trimmedRestaurantType = restaurantEditForm.restaurantType.trim();
     const trimmedMobile = restaurantEditForm.mobileNumber.trim();
+    const trimmedWebsite = restaurantEditForm.website.trim();
+    const trimmedLogoUrl = restaurantEditForm.logoUrl.trim();
     if (!trimmedDisplayName || !trimmedMobile) {
       toast.error("Display name and mobile number are required.");
+      return;
+    }
+
+    if (!isValidOptionalWebsite(trimmedWebsite)) {
+      toast.error(WEBSITE_VALIDATION_MESSAGE);
+      return;
+    }
+
+    if (!isValidOptionalWebsite(trimmedLogoUrl)) {
+      toast.error(LOGO_URL_VALIDATION_MESSAGE);
       return;
     }
 
@@ -408,7 +404,7 @@ export default function SuperadminDashboardClient({
       await updateRestaurant(session.accessToken, editingRestaurant.restaurantId, {
         displayName: trimmedDisplayName,
         restaurantType: normalizeRestaurantType(trimmedRestaurantType),
-        logoUrl: restaurantEditForm.logoUrl.trim(),
+        logoUrl: resolveOptionalUrlForSave(trimmedLogoUrl),
         addressLine1: restaurantEditForm.addressLine1.trim(),
         addressLine2: restaurantEditForm.addressLine2.trim(),
         city: restaurantEditForm.city.trim(),
@@ -417,7 +413,7 @@ export default function SuperadminDashboardClient({
         country: restaurantEditForm.country.trim(),
         mobileNumber: trimmedMobile,
         email: restaurantEditForm.email.trim(),
-        website: restaurantEditForm.website.trim(),
+        website: resolveOptionalUrlForSave(trimmedWebsite),
         businessRegistrationNumber: restaurantEditForm.businessRegistrationNumber.trim(),
         taxId: restaurantEditForm.taxId.trim(),
         isActive: restaurantEditForm.isActive,
@@ -441,14 +437,9 @@ export default function SuperadminDashboardClient({
     const trimmedWebsite = restaurantWebsite.trim();
     if (!trimmedId || !trimmedName || !trimmedMobile) return;
 
-    // Website is optional — only validate format when a value is provided
-    if (trimmedWebsite) {
-      try {
-        new URL(trimmedWebsite);
-      } catch {
-        toast.error("Please enter a valid website URL (e.g. https://example.com).");
-        return;
-      }
+    if (!isValidOptionalWebsite(trimmedWebsite)) {
+      toast.error(WEBSITE_VALIDATION_MESSAGE);
+      return;
     }
 
     setError("");
@@ -462,7 +453,7 @@ export default function SuperadminDashboardClient({
         addressLine1: restaurantAddress.trim(),
         mobileNumber: trimmedMobile,
         email: restaurantEmail.trim(),
-        website: trimmedWebsite,
+        ...(trimmedWebsite ? { website: trimmedWebsite } : {}),
         businessRegistrationNumber: restaurantBrn.trim(),
         taxId: restaurantTaxId.trim(),
         isActive,
@@ -904,7 +895,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={showAddRestaurantForm}
         onClose={closeRestaurantModal}
-        className="max-w-2xl p-5 sm:p-7"
+        className="max-w-2xl p-5 sm:p-7 max-sm:p-4"
       >
         <div className="space-y-5">
           {/* Header */}
@@ -990,15 +981,20 @@ export default function SuperadminDashboardClient({
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Website
+                Website <span className="font-normal text-gray-500 dark:text-gray-400">(optional)</span>
               </label>
               <input
                 type="text"
+                inputMode="url"
+                autoComplete="url"
                 value={restaurantWebsite}
                 onChange={(e) => setRestaurantWebsite(e.target.value)}
                 placeholder="https://example.com"
                 className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
               />
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Leave blank if not available. Enter a full URL when provided.
+              </p>
             </div>
           </div>
 
@@ -1121,7 +1117,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={Boolean(editingRestaurant)}
         onClose={closeEditRestaurantModal}
-        className="max-w-180 p-4 sm:p-6"
+        className="max-w-180 p-4 sm:p-6 max-sm:p-4"
       >
         <div className="space-y-5">
           <div>
@@ -1281,14 +1277,17 @@ export default function SuperadminDashboardClient({
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Website
+                Website <span className="font-normal text-gray-500 dark:text-gray-400">(optional)</span>
               </label>
               <input
                 type="text"
+                inputMode="url"
+                autoComplete="url"
                 value={restaurantEditForm.website}
                 onChange={(e) =>
                   setRestaurantEditForm((prev) => ({ ...prev, website: e.target.value }))
                 }
+                placeholder="https://example.com"
                 className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
               />
             </div>

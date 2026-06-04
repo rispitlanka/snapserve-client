@@ -7,7 +7,7 @@ import { AlertIcon, BoxCubeIcon, CalenderIcon, DollarLineIcon, ReceiptIcon, Supp
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession, listStaff, listSuppliers } from "@/lib/auth";
 import { listExpenses } from "@/lib/expenses";
 import { formatDateTimeForDisplay } from "@/lib/format";
-import { listInventoryItems } from "@/lib/inventory";
+import { getLowStockItems, listInventoryItems } from "@/lib/inventory";
 import { listPurchases } from "@/lib/purchases";
 import { fetchTopSellingItems } from "@/lib/sales/api";
 import { formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
@@ -84,6 +84,46 @@ const getDate = (value: unknown): Date | null => {
 };
 
 const parseOrdersFromAny = (raw: unknown): Array<Record<string, unknown>> => getList(raw);
+
+/** Same net-total field priority as sales summary (`rowNetAmount`). */
+const getOrderSalesAmount = (order: Record<string, unknown>): number =>
+  toNumber(
+    order.netAmount ??
+      order.net_amount ??
+      order.totalAmount ??
+      order.total_amount ??
+      order.total ??
+      order.grandTotal ??
+      order.netTotal ??
+      order.amount
+  );
+
+const isVoidOrCancelledOrder = (order: Record<string, unknown>): boolean => {
+  const status = String(order.status ?? order.orderStatus ?? order.lifecycle ?? "").toLowerCase();
+  const paymentStatus = String(order.paymentStatus ?? order.payment_status ?? "").toLowerCase();
+  return (
+    status.includes("void") ||
+    status.includes("cancel") ||
+    paymentStatus.includes("void") ||
+    paymentStatus.includes("cancel")
+  );
+};
+
+/** How many Mon–Sun calendar days fall inside the selected range (Mon = index 0). */
+const countWeekdaysInRange = (rangeStart: Date, rangeEnd: Date): number[] => {
+  const counts = new Array<number>(7).fill(0);
+  const cursor = new Date(rangeStart);
+  cursor.setHours(0, 0, 0, 0);
+  const endDay = new Date(rangeEnd);
+  endDay.setHours(0, 0, 0, 0);
+
+  while (cursor.getTime() <= endDay.getTime()) {
+    counts[(cursor.getDay() + 6) % 7] += 1;
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return counts;
+};
 
 const toDateInputValue = (date: Date) => {
   const year = date.getFullYear();
@@ -232,22 +272,18 @@ export default function RestaurantAdminSummaryCards() {
         const monthlyRevenueSeries = new Array<number>(12).fill(0);
 
         const weekdayTotals = new Array<number>(7).fill(0);
-        const weekdayCounts = new Array<number>(7).fill(0);
+        const weekdayDayCounts = countWeekdaysInRange(rangeStart, rangeEnd);
         const uniqueCustomersInRange = new Set<string>();
         const uniqueCustomersWeekly = new Set<string>();
         const recentOrdersAccumulator: Array<{ createdAt: Date; row: RecentOrder }> = [];
 
         for (const order of orders) {
+          if (isVoidOrCancelledOrder(order)) continue;
+
           const createdAt = getDate(
             order.createdAt ?? order.created_at ?? order.orderDate ?? order.date
           );
-          const amount = toNumber(
-            order.total ??
-              order.totalAmount ??
-              order.grandTotal ??
-              order.netTotal ??
-              order.amount
-          );
+          const amount = getOrderSalesAmount(order);
 
           const inSelectedRange =
             Boolean(
@@ -281,7 +317,6 @@ export default function RestaurantAdminSummaryCards() {
 
             const monFirstDayIndex = (createdAt.getDay() + 6) % 7;
             weekdayTotals[monFirstDayIndex] += amount;
-            weekdayCounts[monFirstDayIndex] += 1;
 
             if (customerIdentity) uniqueCustomersInRange.add(customerIdentity);
           }
@@ -361,7 +396,7 @@ export default function RestaurantAdminSummaryCards() {
         }
 
         const weeklyAverageSalesSeries = weekdayTotals.map((total, index) =>
-          weekdayCounts[index] > 0 ? Math.round(total / weekdayCounts[index]) : 0
+          weekdayDayCounts[index] > 0 ? Math.round(total / weekdayDayCounts[index]) : 0
         );
 
         let topSellingItems: Array<{ rank: number; id: string; name: string; qty: number; revenue: number }> = [];
@@ -389,20 +424,7 @@ export default function RestaurantAdminSummaryCards() {
           }));
         }
 
-        const lowStockItems = inventoryItems
-          .map((item) => ({
-            id: item.id,
-            name: item.name,
-            stockQty: toNumber(item.currentStock),
-            minStock: toNumber(item.minStock),
-            alertEnabled: Boolean(item.alertEnabled),
-          }))
-          .filter(
-            (item) => item.alertEnabled && item.minStock > 0 && item.stockQty < item.minStock
-          )
-          .sort((a, b) => a.stockQty - b.stockQty)
-          .slice(0, 10)
-          .map(({ id, name, stockQty, minStock }) => ({ id, name, stockQty, minStock }));
+        const lowStockItems = getLowStockItems(inventoryItems, { limit: 10 });
 
         const supplierNameById = new Map<string, string>();
         for (const supplier of suppliers) {
@@ -599,7 +621,7 @@ export default function RestaurantAdminSummaryCards() {
 
   const weeklyChartSeries = [
     {
-      name: "Avg sales by weekday",
+      name: "Avg daily sales by weekday",
       data: summary.weeklyAverageSalesSeries,
     },
   ];
@@ -749,7 +771,7 @@ export default function RestaurantAdminSummaryCards() {
             Weekly Sales Summary
           </h2>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Average sales by weekday for selected range (Mon-Sun)
+            Average daily sales per weekday in selected range (total ÷ number of Mon–Sun days; void/cancelled excluded)
           </p>
           <div className="mt-4">
             {isLoading ? (
@@ -812,7 +834,7 @@ export default function RestaurantAdminSummaryCards() {
                   <p
                     className="shrink-0 text-sm font-semibold text-error-600 dark:text-error-400"
                   >
-                    {item.stockQty.toLocaleString()} / {item.minStock.toLocaleString()}
+                    {item.stockQty.toLocaleString()} left (min {item.minStock.toLocaleString()})
                   </p>
                 </div>
               ))

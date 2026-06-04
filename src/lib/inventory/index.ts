@@ -1,4 +1,11 @@
 export {
+  getLowStockItems,
+  isLowStockItem,
+  parseInventoryQuantity,
+} from "./low-stock";
+export type { LowStockItemSummary } from "./low-stock";
+
+export {
   createInventoryBrand,
   createInventoryCategory,
   createInventoryItem,

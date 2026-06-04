@@ -1,3 +1,4 @@
+import { normalizeUrlForApi } from "@/lib/restaurant-types";
 import { AUTH_API_BASE_URL } from "./constants";
 import type {
   ApiActionResult,
@@ -850,6 +851,30 @@ export const updateLoyaltySettings = async (
   return parseLoyaltySettings(body);
 };
 
+/** Never send `""` for optional @IsUrl() fields; normalize non-empty values. */
+const prepareRestaurantUpdatePayload = (
+  payload: UpdateRestaurantPayload
+): UpdateRestaurantPayload => {
+  const next = { ...payload };
+
+  for (const key of ["website", "logoUrl"] as const) {
+    if (!(key in next)) continue;
+    const raw = next[key];
+    if (raw === null) continue;
+    if (typeof raw !== "string") continue;
+
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      delete next[key];
+      continue;
+    }
+
+    next[key] = normalizeUrlForApi(trimmed);
+  }
+
+  return next;
+};
+
 /**
  * Updates a restaurant. `PATCH /restaurants/{id}` — body matches backend DTO.
  */
@@ -863,7 +888,7 @@ export const updateRestaurant = async (
     {
       method: "PATCH",
       headers: getAuthHeaders(accessToken),
-      body: JSON.stringify(payload),
+      body: JSON.stringify(prepareRestaurantUpdatePayload(payload)),
     }
   );
 
@@ -881,7 +906,7 @@ export const updateRestaurantDetails = async (
   logoFile?: File
 ): Promise<RestaurantDetails | null> => {
   const body = new FormData();
-  body.append("data", JSON.stringify(payload));
+  body.append("data", JSON.stringify(prepareRestaurantUpdatePayload(payload)));
   if (logoFile) body.append("logo", logoFile);
 
   const headers: Record<string, string> = {};
@@ -928,7 +953,7 @@ export const updateMyRestaurantProfile = async (
   const response = await makeRequest(`${AUTH_API_BASE_URL}/restaurants/me/profile`, {
     method: "PATCH",
     headers: getAuthHeaders(accessToken),
-    body: JSON.stringify(payload),
+    body: JSON.stringify(prepareRestaurantUpdatePayload(payload)),
   });
 
   if (!response.ok) {
