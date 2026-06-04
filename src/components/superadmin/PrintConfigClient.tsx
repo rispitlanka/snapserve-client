@@ -3,7 +3,6 @@
 import AppLoader from "@/components/common/AppLoader";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { useTheme } from "@/context/ThemeContext";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
   fetchGlobalTemplate,
@@ -12,21 +11,25 @@ import {
 } from "@/lib/print-templates/admin-api";
 import {
   DEFAULT_TEMPLATE_TYPE,
-  EMPTY_PREVIEW_MESSAGE,
   MAX_TEMPLATE_SIZE_BYTES,
   SUCCESS_MESSAGE,
   TEMPLATE_TYPE_OPTIONS,
 } from "@/lib/print-templates/constants";
-import type { editor as MonacoEditorType } from "monaco-editor";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import toast from "react-hot-toast";
 
-const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
-  ssr: false,
-});
+const PrintConfigMonacoPane = dynamic(
+  () => import("@/components/superadmin/PrintConfigMonacoPane"),
+  { ssr: false }
+);
+
+const PrintConfigPreviewPane = dynamic(
+  () => import("@/components/superadmin/PrintConfigPreviewPane"),
+  { ssr: false }
+);
 
 type TemplateState = Record<GlobalTemplateType, string>;
 type BoolByType = Record<GlobalTemplateType, boolean>;
@@ -54,10 +57,13 @@ const PanelSkeleton = ({ lines = 4 }: { lines?: number }) => (
   </div>
 );
 
+type MonacoEditorHandle = {
+  getAction: (id: string) => { run: () => Promise<unknown> } | null | undefined;
+};
+
 export default function PrintConfigClient() {
   const router = useRouter();
-  const { theme } = useTheme();
-  const monacoRef = useRef<MonacoEditorType.IStandaloneCodeEditor | null>(null);
+  const monacoRef = useRef<MonacoEditorHandle | null>(null);
   const loadedFromApiRef = useRef<BoolByType>(falseByType());
 
   const [ready, setReady] = useState(false);
@@ -79,7 +85,6 @@ export default function PrintConfigClient() {
   } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
-  const [previewError, setPreviewError] = useState<string | null>(null);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [confirmRefreshOpen, setConfirmRefreshOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -89,13 +94,10 @@ export default function PrintConfigClient() {
   const hasUnsavedChanges =
     normalizeHtml(currentEditorContent) !== normalizeHtml(currentSavedContent);
 
-  const previewHtml = currentEditorContent.trim();
   const showEmptyPlaceholder =
     loadedFromApiByType[selectedType] &&
-    !previewHtml &&
+    !currentEditorContent.trim() &&
     !configuredByType[selectedType];
-
-  const themeName = theme === "dark" ? "vs-dark" : "vs";
 
   useEffect(() => {
     loadedFromApiRef.current = loadedFromApiByType;
@@ -111,7 +113,6 @@ export default function PrintConfigClient() {
       }
 
       setIsLoadingTemplate(true);
-      setPreviewError(null);
       try {
         const result = await fetchGlobalTemplate(session.accessToken, type);
         const html = result?.htmlContent?.trim() ?? "";
@@ -164,8 +165,6 @@ export default function PrintConfigClient() {
     setSelectedType(type);
     setSelectedFile(null);
     setUploadError(null);
-    setPreviewError(null);
-
     if (loadedFromApiByType[type]) return;
     await loadTemplate(type);
   };
@@ -175,7 +174,6 @@ export default function PrintConfigClient() {
       ...prev,
       [selectedType]: value ?? "",
     }));
-    setPreviewError(null);
   };
 
   const applyUploadedFile = async (file: File) => {
@@ -348,7 +346,6 @@ export default function PrintConfigClient() {
 
   const bumpPreview = () => {
     setPreviewKey((k) => k + 1);
-    setPreviewError(null);
   };
 
   if (!ready) {
@@ -358,15 +355,6 @@ export default function PrintConfigClient() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0 space-y-1">
-          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
-            Print Configuration
-          </h1>
-          <p className="max-w-2xl text-sm text-gray-600 dark:text-gray-400">
-            Manage global KOT and BILL HTML templates used as fallback
-            templates for all restaurants.
-          </p>
-        </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button
@@ -384,7 +372,7 @@ export default function PrintConfigClient() {
             disabled={isLoadingTemplate || isSaving}
             aria-label="Save or upload template"
           >
-            {isSaving ? "Saving…" : "Save / Upload Template"}
+            {isSaving ? "Saving…" : "Save Global Template"}
           </Button>
         </div>
       </div>
@@ -436,33 +424,13 @@ export default function PrintConfigClient() {
                 <PanelSkeleton lines={6} />
               </div>
             ) : (
-              <div className="h-[min(560px,72vh)] overflow-hidden">
-                <MonacoEditor
-                  height="560px"
-                  language="html"
-                  theme={themeName}
-                  value={currentEditorContent}
-                  onChange={handleEditorChange}
-                  onMount={(editor) => {
-                    monacoRef.current = editor;
-                  }}
-                  options={{
-                    automaticLayout: true,
-                    fontFamily:
-                      "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                    fontSize: 13,
-                    lineNumbers: "on",
-                    folding: true,
-                    minimap: { enabled: false },
-                    scrollBeyondLastLine: false,
-                    smoothScrolling: true,
-                    wordWrap: "on",
-                    formatOnPaste: true,
-                    tabSize: 2,
-                    insertSpaces: true,
-                  }}
-                />
-              </div>
+              <PrintConfigMonacoPane
+                value={currentEditorContent}
+                onChange={(value) => handleEditorChange(value)}
+                onMountEditor={(editor) => {
+                  monacoRef.current = editor;
+                }}
+              />
             )}
           </div>
 
@@ -498,66 +466,14 @@ export default function PrintConfigClient() {
           </div>
         </div>
 
-        <div className="flex min-h-[min(640px,78vh)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-sm dark:border-gray-800 dark:bg-white/3">
-          <div className="min-h-0 flex-1 overflow-auto bg-[#f4f1ea] dark:bg-gray-950">
-            {previewError ? (
-              <div
-                className="mx-4 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300"
-                role="alert"
-              >
-                {previewError}
-              </div>
-            ) : null}
-
-            <div className="flex min-h-[min(560px,72vh)] justify-center p-6">
-              {isLoadingTemplate ? (
-                <div className="w-full max-w-[80mm]">
-                  <PanelSkeleton lines={8} />
-                </div>
-              ) : showEmptyPlaceholder ? (
-                <div className="flex min-h-[320px] w-full max-w-[80mm] flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-white/90 px-6 py-10 text-center shadow-sm dark:border-gray-700 dark:bg-gray-900/80">
-                  <p className="text-sm text-gray-600 dark:text-gray-400">
-                    {EMPTY_PREVIEW_MESSAGE}
-                  </p>
-                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-500">
-                    Add or paste HTML, then save to configure this template.
-                  </p>
-                </div>
-              ) : (
-                <div className="w-full max-w-[80mm] shrink-0 rounded-sm bg-white shadow-lg ring-1 ring-gray-200/80 dark:ring-gray-700">
-                  <iframe
-                    key={`${selectedType}-${previewKey}`}
-                    title={`${selectedType} live preview`}
-                    srcDoc={
-                      previewHtml ||
-                      "<!DOCTYPE html><html><body></body></html>"
-                    }
-                    sandbox=""
-                    className="min-h-[min(520px,70vh)] w-full bg-white"
-                    onLoad={() => setPreviewError(null)}
-                    onError={() =>
-                      setPreviewError(
-                        "Unable to render this HTML in preview."
-                      )
-                    }
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="border-t border-gray-200 p-4 dark:border-gray-800">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={bumpPreview}
-              aria-label="Refresh preview"
-            >
-              Refresh preview
-            </Button>
-          </div>
-        </div>
+        <PrintConfigPreviewPane
+          templateType={selectedType}
+          editorContent={currentEditorContent}
+          isLoadingTemplate={isLoadingTemplate}
+          showEmptyPlaceholder={showEmptyPlaceholder}
+          previewKey={previewKey}
+          onRefreshPreview={bumpPreview}
+        />
       </div>
 
       <Modal
@@ -574,7 +490,7 @@ export default function PrintConfigClient() {
               Add template
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Drag and drop an HTML file or browse. Maximum size: 100 KB.
+              Drag and drop a Handlebars HTML file or browse. Maximum size: 100 KB.
             </p>
           </div>
 
@@ -649,8 +565,8 @@ export default function PrintConfigClient() {
             Replace global template?
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            This will replace the existing global {selectedType} template for
-            all restaurants that use the fallback. Continue?
+            This replaces the global {selectedType} template for all restaurants.
+            Restaurant BILL visibility settings are unchanged. Continue?
           </p>
           <div className="flex justify-end gap-2">
             <Button

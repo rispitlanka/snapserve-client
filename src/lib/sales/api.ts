@@ -630,30 +630,20 @@ export const updateSaleOrder = async (
   }
 };
 
-export const printOrderKOT = async (
-  accessToken: string,
-  orderId: string,
-  orderLineIds: string[]
-): Promise<unknown> => {
-  const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}/kot/print`, {
-    method: "PATCH",
-    credentials: "omit",
-    headers: authHeaders(accessToken),
-    body: JSON.stringify({ orderLineIds }),
-  });
+/**
+ * PATCH /orders/{orderId}/kot/print
+ * @see src/lib/print/print-order-api.ts — typed implementation
+ */
+export {
+  printOrderBill,
+  printOrderKOTLines as printOrderKOT,
+} from "@/lib/print/print-order-api";
 
-  const text = (await response.text()).trim();
-  if (!response.ok) {
-    throw new Error(text || `Request failed (${response.status})`);
-  }
-
-  if (!text) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-};
+export type {
+  PrintBillResponse,
+  PrintKotRequest,
+  PrintKotResponse,
+} from "@/lib/print/contracts";
 
 export const closeOrderBill = async (
   accessToken: string,

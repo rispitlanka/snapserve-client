@@ -112,6 +112,7 @@ export const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] =>
         category = textField(row.category as Record<string, unknown>, ["name", "categoryName"]);
       }
       const isActive = boolField(row, ["status", "active", "isActive"], true);
+      const kotEnabled = boolField(row, ["kotEnabled", "kot_enabled"], true);
       const variants = normalizeVariants(row);
       const addons = normalizeAddons(row);
       const defaultVariant = variants.find((variant) => variant.isDefault);
@@ -123,6 +124,7 @@ export const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] =>
         imageUrl: textField(row, ["menuImage", "image", "imageUrl", "photo"]),
         variants,
         addons,
+        kotEnabled,
         _active: isActive,
       };
     })

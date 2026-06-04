@@ -87,6 +87,9 @@ export default function POSNewBillClient() {
             onItemEditClick={handlers.handleItemEditClick}
             onOpenDiscountModal={handlers.openDiscountModal}
             onSaveDraft={handlers.saveCurrentAsDraftAndClear}
+            onPrintKOT={handlers.printKOT}
+            onPrintBill={handlers.printBill}
+            canPrintKOT={derived.canPrintKOT}
             onClearOrder={handlers.clearOrder}
             onOpenPaymentModal={handlers.openPaymentModal}
           />

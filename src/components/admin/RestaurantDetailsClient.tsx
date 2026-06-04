@@ -167,22 +167,6 @@ export default function RestaurantDetailsClient() {
       if (updated) {
         setForm(mapToForm(updated, form.id));
         if (updated.logoUrl) setLogoPreview(updated.logoUrl);
-        try {
-          const storedRaw = localStorage.getItem("snapserve:printSettings");
-          if (storedRaw) {
-            const storedSettings = JSON.parse(storedRaw) as Record<string, unknown>;
-            const nextSettings = {
-              ...storedSettings,
-              receipt:
-                updated.logoUrl && typeof storedSettings.receipt === "object" && storedSettings.receipt !== null
-                  ? { ...(storedSettings.receipt as Record<string, unknown>), logoUrl: updated.logoUrl }
-                  : storedSettings.receipt,
-            };
-            localStorage.setItem("snapserve:printSettings", JSON.stringify(nextSettings));
-          }
-        } catch {
-          // Ignore localStorage sync errors; the saved restaurant profile is still authoritative.
-        }
       }
       toast.success("Restaurant details saved.");
     } catch (err) {

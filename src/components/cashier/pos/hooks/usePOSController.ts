@@ -6,7 +6,20 @@ import {
   selectRegister,
 } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
-import { closeOrderBill, createSaleOrder, getOpenOrderByTable } from "@/lib/sales/api";
+import { openPrintWindow } from "@/lib/print/openPrintWindow";
+import {
+  getUnprintedKotLineIds,
+  hasKotEligibleItems,
+  mapApiOrderLineToCart,
+} from "@/lib/print/order-line";
+import { PrintOrderApiError } from "@/lib/print/print-order-api";
+import { printOrderKOT } from "@/lib/print/print-order-api";
+import { closeOrderBill, createSaleOrder, getOpenOrderByTable, printOrderBill } from "@/lib/sales/api";
+import {
+  ensureDraftOrder,
+  markLinesKotPrinted,
+} from "../domain/ensure-draft-order";
+import { renderPosBillHtml, renderPosKotHtmlClient } from "../domain/pos.print";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { addItemToOrder, createFreshDraft, updateOrderItemDetails, updateOrderQty } from "../domain/pos.actions";
@@ -123,16 +136,24 @@ const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
             .filter((addon): addon is { id: string; name: string; price: number } => Boolean(addon))
         : [];
 
+      const apiLine = mapApiOrderLineToCart(row);
       const lineId =
+        apiLine.id ||
         getStringFromKeys(row, ["orderLineId", "order_line_id", "lineId", "line_id", "id"]) ||
         `restored-line-${index + 1}`;
-      const menuItemId = getStringFromKeys(row, ["menuItemId", "menu_item_id", "itemId", "item_id", "id"]) || lineId;
+      const menuItemId =
+        apiLine.menuItemId ||
+        getStringFromKeys(row, ["menuItemId", "menu_item_id", "itemId", "item_id", "id"]) ||
+        lineId;
       const name = getStringFromKeys(row, ["menuItemName", "itemName", "name", "productName", "title"]) || `Item ${index + 1}`;
 
       return {
         id: menuItemId,
         menuItemId,
         lineId,
+        serverOrderLineId: apiLine.id || undefined,
+        kotPrinted: apiLine.kotPrinted,
+        kotEnabled: apiLine.kotEnabled,
         name,
         category: "General",
         price: Math.max(0, unitPrice),
@@ -554,10 +575,145 @@ export const usePOSController = () => {
     openPaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: true } }),
     closePaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: false } }),
     printKOT: async () => {
-      toast.error("KOT printing is not available in this build.");
+      const session = getAuthSession();
+      if (!session?.accessToken) {
+        toast.error("Session not found.");
+        return;
+      }
+      if (state.orderItems.length === 0) {
+        toast.error("Add items before printing KOT.");
+        return;
+      }
+      if (!hasKotEligibleItems(state.orderItems)) {
+        toast.error("No kitchen (KOT) items in this order.");
+        return;
+      }
+
+      const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+      let backendOrderId = activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
+      let workingItems = state.orderItems;
+
+      dispatch({ type: "PATCH", payload: { isSubmitting: true } });
+      try {
+        if (!backendOrderId || workingItems.some((item) => !item.serverOrderLineId?.trim())) {
+          const draft = await ensureDraftOrder(
+            session.accessToken,
+            state,
+            derived,
+            getSessionUserId(),
+            backendOrderId || undefined
+          );
+          backendOrderId = draft.orderId;
+          workingItems = draft.orderItems;
+          currentOrderIdRef.current = backendOrderId;
+        }
+
+        const lineIds = getUnprintedKotLineIds(workingItems);
+        if (lineIds.length === 0) {
+          toast.error("No new items to send to kitchen.");
+          return;
+        }
+
+        let html = "";
+        let printedLineIds = lineIds;
+
+        try {
+          const response = await printOrderKOT(session.accessToken, backendOrderId, {
+            orderLineIds: lineIds,
+          });
+          html = response.html?.trim() ?? "";
+          printedLineIds = response.printedLineIds.length > 0 ? response.printedLineIds : lineIds;
+          if (!html && response.kotData?.lines?.length) {
+            const kotLines = workingItems.filter((item) => {
+              const id = item.serverOrderLineId?.trim();
+              return id && lineIds.includes(id);
+            });
+            html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines);
+          }
+        } catch (error) {
+          const status = error instanceof PrintOrderApiError ? error.status : 0;
+          if (status !== 404 && status !== 405 && status !== 502) {
+            throw error;
+          }
+          const kotLines = workingItems.filter((item) => {
+            const id = item.serverOrderLineId?.trim();
+            return id && lineIds.includes(id);
+          });
+          html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines);
+        }
+
+        if (!html.trim()) {
+          throw new Error("KOT print returned empty HTML.");
+        }
+
+        openPrintWindow(html, "KOT");
+        const updatedItems = markLinesKotPrinted(workingItems, printedLineIds);
+
+        dispatch({ type: "SET_ORDER_ITEMS", payload: updatedItems });
+        dispatch({
+          type: "SET_ACTIVE_ORDERS",
+          payload: state.activeOrders.map((order) =>
+            order.id === state.activeOrderId ? { ...order, backendOrderId } : order
+          ),
+        });
+        toast.success("KOT sent to kitchen.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to print KOT.");
+      } finally {
+        dispatch({ type: "PATCH", payload: { isSubmitting: false } });
+      }
     },
-    printBill: () => {
-      toast.error("Bill printing is not available in this build.");
+    printBill: async () => {
+      const session = getAuthSession();
+      if (!session?.accessToken) {
+        toast.error("Session not found.");
+        return;
+      }
+      if (state.orderItems.length === 0) {
+        toast.error("Add items before printing the bill.");
+        return;
+      }
+
+      const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+      const backendOrderId = activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
+      const cashierName =
+        getStringFromKeys(session.user as Record<string, unknown>, [
+          "name",
+          "fullName",
+          "displayName",
+          "email",
+        ]) || "Cashier";
+
+      dispatch({ type: "PATCH", payload: { isSubmitting: true } });
+      try {
+        let html = "";
+
+        if (backendOrderId) {
+          try {
+            const response = await printOrderBill(session.accessToken, backendOrderId);
+            html = response.html?.trim() ?? "";
+          } catch (error) {
+            const status = error instanceof PrintOrderApiError ? error.status : 0;
+            if (status !== 404 && status !== 405 && status !== 502) {
+              throw error;
+            }
+          }
+        }
+
+        if (!html.trim()) {
+          html = await renderPosBillHtml(session.accessToken, state, derived, {
+            cashierName,
+            invoiceNumber: backendOrderId ? `ORD-${backendOrderId.slice(0, 8)}` : undefined,
+          });
+        }
+
+        openPrintWindow(html, "Bill");
+        toast.success("Bill sent to printer.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to print bill.");
+      } finally {
+        dispatch({ type: "PATCH", payload: { isSubmitting: false } });
+      }
     },
     closeReceiptPreviewModal: () => {},
     clearOrder: () => {
@@ -800,6 +956,39 @@ export const usePOSController = () => {
     },
     saveCurrentAsDraftAndClear: () => {
       if (state.orderItems.length === 0) return toast.error("Add items before submitting draft.");
+
+      const session = getAuthSession();
+      const persistDraft = async () => {
+        if (!session?.accessToken) return;
+        const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+        const existingId = activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
+        try {
+          const draft = await ensureDraftOrder(
+            session.accessToken,
+            state,
+            derived,
+            getSessionUserId(),
+            existingId || undefined
+          );
+          currentOrderIdRef.current = draft.orderId;
+          dispatch({ type: "SET_ORDER_ITEMS", payload: draft.orderItems });
+          dispatch({
+            type: "SET_ACTIVE_ORDERS",
+            payload: state.activeOrders.map((order) =>
+              order.id === state.activeOrderId
+                ? { ...order, backendOrderId: draft.orderId }
+                : order
+            ),
+          });
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : "Could not save order to server."
+          );
+        }
+      };
+
+      void persistDraft();
+
       const currentOrderLabel = derived.activeOrder?.label?.trim() ?? "";
       const normalizedCurrentLabel = currentOrderLabel.toLowerCase();
       const hasDuplicateCurrentLabel = state.activeOrders.some(
@@ -1101,6 +1290,26 @@ export const usePOSController = () => {
 
 
         toast.success("Order placed successfully.");
+
+        if (resolvedOrderId) {
+          try {
+            let billHtml = "";
+            try {
+              const billResponse = await printOrderBill(orderAccessToken, resolvedOrderId);
+              billHtml = billResponse.html?.trim() ?? "";
+            } catch {
+              billHtml = await renderPosBillHtml(orderAccessToken, state, derived, {
+                invoiceNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
+              });
+            }
+            if (billHtml.trim()) {
+              openPrintWindow(billHtml, "Bill");
+            }
+          } catch {
+            /* Bill auto-print is best-effort */
+          }
+        }
+
         if (orderResponse && typeof orderResponse === "object") {
           const responseBody = orderResponse as Record<string, unknown>;
           const warningCandidates = [responseBody.stockWarnings, responseBody.warnings, responseBody.alerts, responseBody.messages];

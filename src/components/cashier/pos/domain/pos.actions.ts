@@ -38,6 +38,8 @@ export const addItemToOrder = (
           itemDiscountType,
           itemDiscountPercent,
           itemDiscountAmount,
+          kotEnabled: item.kotEnabled !== false,
+          kotPrinted: false,
         },
       ];
 };

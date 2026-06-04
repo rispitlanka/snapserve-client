@@ -30,6 +30,9 @@ type OrderPanelProps = {
   onItemEditClick: (item: OrderItem) => void;
   onOpenDiscountModal: () => void;
   onSaveDraft: () => void;
+  onPrintKOT: () => void;
+  onPrintBill: () => void;
+  canPrintKOT: boolean;
   onClearOrder: () => void;
   onOpenPaymentModal: () => void;
 };
@@ -60,6 +63,9 @@ export default function OrderPanel(props: OrderPanelProps) {
     onItemEditClick,
     onOpenDiscountModal,
     onSaveDraft,
+    onPrintKOT,
+    onPrintBill,
+    canPrintKOT,
     onClearOrder,
     onOpenPaymentModal,
   } = props;
@@ -208,9 +214,19 @@ export default function OrderPanel(props: OrderPanelProps) {
         </div>
       ) : null}
 
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="mt-2 grid grid-cols-2 gap-2">
         <Button variant="outline" onClick={onSaveDraft} disabled={!isHydrated || orderItems.length === 0 || isSubmitting}>
           Submit
+        </Button>
+        <Button
+          variant="outline"
+          onClick={onPrintKOT}
+          disabled={!isHydrated || orderItems.length === 0 || isSubmitting || !canPrintKOT}
+        >
+          Print KOT
+        </Button>
+        <Button variant="outline" onClick={onPrintBill} disabled={!isHydrated || orderItems.length === 0 || isSubmitting}>
+          Print Bill
         </Button>
         <Button
           variant="outline"
@@ -221,7 +237,7 @@ export default function OrderPanel(props: OrderPanelProps) {
           Clear
         </Button>
         <Button
-          className="bg-brand-500 text-white hover:bg-brand-600"
+          className="col-span-2 bg-brand-500 text-white hover:bg-brand-600"
           onClick={onOpenPaymentModal}
           disabled={
             !isHydrated ||

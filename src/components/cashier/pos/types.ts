@@ -9,6 +9,8 @@ export interface MenuItem {
   imageUrl?: string;
   variants?: MenuItemVariant[];
   addons?: MenuItemAddon[];
+  /** When false, line is excluded from KOT print (from menu item config). */
+  kotEnabled?: boolean;
 }
 
 export interface MenuItemVariant {
@@ -36,6 +38,12 @@ export interface OrderItem extends MenuItem {
   itemDiscountType?: ItemDiscountType;
   itemDiscountPercent?: number;
   itemDiscountAmount?: number;
+  /** Backend order line UUID — required for KOT print after draft sync (Phase 0 contract). */
+  serverOrderLineId?: string;
+  /** True after PATCH .../kot/print includes this line. */
+  kotPrinted?: boolean;
+  /** From menu item at add-to-cart time; server may also filter on print. */
+  kotEnabled?: boolean;
 }
 
 export interface CustomerChoice {
