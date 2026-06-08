@@ -141,10 +141,6 @@ export const PRINT_API_PATHS = {
   adminTemplates: "/admin/templates",
   restaurantPrintSettings: (type: PrintTemplateType) =>
     `/restaurants/me/print-settings/${type}`,
-  restaurantPrintTemplate: (type: PrintTemplateType) =>
-    `/restaurants/me/print-template/${type}`,
-  restaurantPrintPreview: (type: PrintTemplateType) =>
-    `/restaurants/me/print-preview/${type}`,
   orderKotPrint: (orderId: string) =>
     `/orders/${encodeURIComponent(orderId)}/kot/print`,
   orderBillPrint: (orderId: string) =>

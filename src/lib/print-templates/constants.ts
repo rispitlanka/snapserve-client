@@ -31,7 +31,7 @@ export const RESTAURANT_LEGACY_IMPORT_HINT =
   "Your previous receipt customizations were imported from an older saved template. Review the settings below and click Save Print Settings to store them on the server.";
 
 export const RESTAURANT_PRINT_LOCAL_ONLY_HINT =
-  "Print settings are stored on this browser only until the server print-settings API is available.";
+  "Print settings are stored on this browser only. The server print-settings API was unavailable when you last saved.";
 
 export const RESTAURANT_SETTINGS_SUCCESS_MESSAGE =
   "Print settings saved successfully.";

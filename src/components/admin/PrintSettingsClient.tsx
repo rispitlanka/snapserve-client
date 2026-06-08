@@ -29,7 +29,6 @@ import {
   loadBillPrintConfig,
   type LoadedBillPrintConfig,
 } from "@/lib/print-templates/load-bill-print-config";
-import { fetchRestaurantPrintPreview } from "@/lib/print-templates/print-preview-api";
 import { saveBillPrintConfig } from "@/lib/print-templates/save-bill-print-config";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -69,7 +68,6 @@ export default function PrintSettingsClient() {
   const [previewKey, setPreviewKey] = useState(0);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [confirmRefreshOpen, setConfirmRefreshOpen] = useState(false);
-  const [serverPreviewHtml, setServerPreviewHtml] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState(PREVIEW_LOGO_URL);
   const [previewStore, setPreviewStore] = useState<BillPreviewStoreInfo | undefined>();
   const [loadMeta, setLoadMeta] = useState<Pick<
@@ -83,11 +81,9 @@ export default function PrintSettingsClient() {
     return buildBillPreviewHtml(baseTemplate, config, { logoUrl, store: previewStore });
   }, [baseTemplate, config, logoUrl, previewStore]);
 
-  const displayPreviewHtml = serverPreviewHtml?.trim() || previewHtml;
-
   const hasUnsavedChanges = !billSettingsEqual(config, savedConfig);
 
-  const showEmptyPreview = loaded && !displayPreviewHtml.trim();
+  const showEmptyPreview = loaded && !previewHtml.trim();
 
   const loadConfiguration = useCallback(async (options?: { force?: boolean }) => {
     const session = getAuthSession();
@@ -98,7 +94,6 @@ export default function PrintSettingsClient() {
     }
 
     setIsLoading(true);
-    setServerPreviewHtml(null);
     try {
       const loadedConfig = await loadBillPrintConfig(session.accessToken);
       setBaseTemplate(loadedConfig.baseTemplate);
@@ -126,9 +121,6 @@ export default function PrintSettingsClient() {
         setConfig(loadedConfig.settings);
         setSavedConfig(loadedConfig.settings);
       }
-
-      const serverHtml = await fetchRestaurantPrintPreview(session.accessToken, "BILL");
-      if (serverHtml) setServerPreviewHtml(serverHtml);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Unable to load BILL print configuration."
@@ -175,16 +167,13 @@ export default function PrintSettingsClient() {
 
       setSavedConfig({ ...config });
       setPreviewKey((k) => k + 1);
-      setServerPreviewHtml(null);
 
       if (result.mode === "settings-api") {
         setSettingsPersistedOnServer(true);
         setLoadMeta((prev) =>
-          prev ? { ...prev, settingsSource: "api" } : { settingsSource: "api", templateSource: "print-template-api" }
+          prev ? { ...prev, settingsSource: "api" } : { settingsSource: "api", templateSource: "none" }
         );
         toast.success(RESTAURANT_SETTINGS_SUCCESS_MESSAGE);
-        const serverHtml = await fetchRestaurantPrintPreview(session.accessToken, "BILL");
-        if (serverHtml) setServerPreviewHtml(serverHtml);
       } else {
         setSettingsPersistedOnServer(false);
         toast.success(result.message || RESTAURANT_SETTINGS_LOCAL_MESSAGE);
@@ -224,7 +213,6 @@ export default function PrintSettingsClient() {
     value: BillPrintConfiguration[K]
   ) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
-    setServerPreviewHtml(null);
   };
 
   if (!ready) {
@@ -386,9 +374,9 @@ export default function PrintSettingsClient() {
               ) : (
                 <div className="w-full max-w-[80mm] shrink-0 rounded-sm bg-white shadow-lg ring-1 ring-gray-200/80 dark:ring-gray-700">
                   <iframe
-                    key={`bill-${previewKey}-${displayPreviewHtml.length}`}
+                    key={`bill-${previewKey}-${previewHtml.length}`}
                     title="BILL live preview"
-                    srcDoc={displayPreviewHtml}
+                    srcDoc={previewHtml}
                     sandbox=""
                     className="min-h-[min(520px,70vh)] w-full bg-white"
                   />
@@ -402,18 +390,10 @@ export default function PrintSettingsClient() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => {
-                setPreviewKey((k) => k + 1);
-                setServerPreviewHtml(null);
-              }}
+              onClick={() => setPreviewKey((k) => k + 1)}
             >
               Refresh preview
             </Button>
-            {serverPreviewHtml ? (
-              <span className="text-xs text-emerald-600 dark:text-emerald-400">
-                Showing server-rendered preview
-              </span>
-            ) : null}
           </div>
         </div>
       </div>

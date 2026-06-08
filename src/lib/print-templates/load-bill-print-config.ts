@@ -1,10 +1,11 @@
+import { getAuthSession } from "@/lib/auth";
 import { DEFAULT_BILL_PRINT_SETTINGS, type BillPrintSettings } from "@/lib/print";
+import { loadRegisterPrintCache } from "@/lib/print/register-print-cache";
 import { migrateLegacyRestaurantBillHtml } from "./bill-legacy-migration";
 import {
-  fetchBillPrintSettings,
+  fetchRestaurantPrintSettings,
   PrintSettingsApiError,
 } from "./print-settings-api";
-import { fetchRestaurantPrintTemplate } from "./restaurant-print-template-api";
 import { fetchRestaurantTemplate } from "./restaurant-api";
 import { loadLocalBillPrintSettings, saveLocalBillPrintSettings } from "./bill-print-storage";
 
@@ -12,7 +13,7 @@ export type LoadedBillPrintConfig = {
   baseTemplate: string;
   settings: BillPrintSettings;
   settingsSource: "api" | "local" | "legacy-html" | "default";
-  templateSource: "print-template-api" | "legacy-restaurant-html" | "none";
+  templateSource: "register-cache" | "legacy-restaurant-html" | "none";
 };
 
 export const loadBillPrintConfig = async (
@@ -21,24 +22,32 @@ export const loadBillPrintConfig = async (
   let baseTemplate = "";
   let templateSource: LoadedBillPrintConfig["templateSource"] = "none";
 
-  try {
-    const fromPrintTemplateApi = await fetchRestaurantPrintTemplate(accessToken, "BILL");
-    if (fromPrintTemplateApi?.trim()) {
-      baseTemplate = fromPrintTemplateApi.trim();
-      templateSource = "print-template-api";
+  const restaurantId = getAuthSession()?.user.restaurantId?.trim();
+  if (restaurantId) {
+    const registerCache = loadRegisterPrintCache(restaurantId);
+    const cachedBillHtml = registerCache?.bill.html.trim() ?? "";
+    if (cachedBillHtml) {
+      baseTemplate = cachedBillHtml;
+      templateSource = "register-cache";
     }
-  } catch {
-    /* fall through */
   }
 
   let settings: BillPrintSettings = { ...DEFAULT_BILL_PRINT_SETTINGS };
   let settingsSource: LoadedBillPrintConfig["settingsSource"] = "default";
 
   try {
-    const fromApi = await fetchBillPrintSettings(accessToken);
-    settings = fromApi;
-    settingsSource = "api";
-    saveLocalBillPrintSettings(settings);
+    const fromApi = await fetchRestaurantPrintSettings(accessToken, "BILL");
+    if (fromApi) {
+      settings = fromApi.settings;
+      settingsSource = "api";
+      saveLocalBillPrintSettings(settings);
+    } else {
+      const local = loadLocalBillPrintSettings();
+      if (local) {
+        settings = local;
+        settingsSource = "local";
+      }
+    }
   } catch (error) {
     const status = error instanceof PrintSettingsApiError ? error.status : 0;
     const local = loadLocalBillPrintSettings();

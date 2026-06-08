@@ -5,7 +5,6 @@ import { PREVIEW_LOGO_URL } from "@/lib/print-templates/bill-preview-data";
 import { loadBillPrintConfig } from "@/lib/print-templates/load-bill-print-config";
 import { renderBillHtml } from "@/lib/print-templates/render-bill";
 import { renderKotHtml } from "@/lib/print-templates/render-kot";
-import { fetchRestaurantPrintTemplate } from "@/lib/print-templates/restaurant-print-template-api";
 import { fetchRestaurantTemplate } from "@/lib/print-templates/restaurant-api";
 import type { POSDerived, POSState } from "../state/pos.types";
 import { computeOrderItemNetTotal } from "../state/pos.selectors";
@@ -150,13 +149,6 @@ const loadKotTemplateHtml = async (accessToken: string): Promise<string> => {
     if (registerCache?.kot.html.trim()) {
       return registerCache.kot.html.trim();
     }
-  }
-
-  try {
-    const fromApi = await fetchRestaurantPrintTemplate(accessToken, "KOT");
-    if (fromApi?.trim()) return fromApi.trim();
-  } catch {
-    /* fall through */
   }
 
   try {
