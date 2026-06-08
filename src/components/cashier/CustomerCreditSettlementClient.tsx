@@ -3,7 +3,9 @@
 import { AdminTableFrame } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
+import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
     listCustomerCredits,
@@ -13,9 +15,15 @@ import {
 } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
+import { settleOrderCredit } from "@/lib/sales/api";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
+
+const SETTLEMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER"] as const;
+
+const selectClass =
+  "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
 const getValue = (record: Record<string, unknown>, keys: string[]) => {
   for (const key of keys) {
@@ -24,6 +32,46 @@ const getValue = (record: Record<string, unknown>, keys: string[]) => {
     if (typeof value === "number" && Number.isFinite(value)) return String(value);
   }
   return "";
+};
+
+const toNumber = (value: unknown): number => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
+};
+
+const getCreditOutstanding = (credit: CustomerCredit | Record<string, unknown>): number =>
+  toNumber(
+    (credit as Record<string, unknown>).creditOutstanding ??
+      (credit as Record<string, unknown>).outstanding ??
+      (credit as Record<string, unknown>).outstandingAmount ??
+      (credit as Record<string, unknown>).remainingBalance ??
+      (credit as Record<string, unknown>).balance
+  );
+
+const resolveCreditOrderId = (credit: CustomerCredit | Record<string, unknown>): string =>
+  getValue(credit as Record<string, unknown>, [
+    "orderId",
+    "order_id",
+    "saleOrderId",
+    "sale_order_id",
+    "id",
+    "invoiceId",
+    "invoice_id",
+  ]);
+
+const summarizeCredits = (rows: ReadonlyArray<CustomerCredit>) => {
+  let outstandingTotal = 0;
+  for (const credit of rows) {
+    outstandingTotal += getCreditOutstanding(credit);
+  }
+  return {
+    invoiceCount: rows.length,
+    outstandingTotal,
+  };
 };
 
 export default function CustomerCreditSettlementClient() {
@@ -43,6 +91,42 @@ export default function CustomerCreditSettlementClient() {
   const [pageSize, setPageSize] = useState(10);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [viewingCustomer, setViewingCustomer] = useState<Customer | null>(null);
+  const [selectedCredit, setSelectedCredit] = useState<CustomerCredit | null>(null);
+  const [settlementAmount, setSettlementAmount] = useState("");
+  const [settlementMethod, setSettlementMethod] = useState<string>("CASH");
+  const [submittingSettlement, setSubmittingSettlement] = useState(false);
+
+  const reloadCustomerCredits = useCallback(async (customerId: string) => {
+    const session = getAuthSession();
+    if (!session) return [];
+
+    const rows = await listCustomerCredits(session.accessToken, customerId);
+    setCustomerCreditSummary((prev) => ({
+      ...prev,
+      [customerId]: summarizeCredits(rows),
+    }));
+    return rows;
+  }, []);
+
+  const resetSettlementForm = useCallback(() => {
+    setSelectedCredit(null);
+    setSettlementAmount("");
+    setSettlementMethod("CASH");
+  }, []);
+
+  const closeViewModal = useCallback(() => {
+    setIsViewModalOpen(false);
+    setViewingCustomer(null);
+    setCredits([]);
+    resetSettlementForm();
+  }, [resetSettlementForm]);
+
+  const openSettlementForCredit = useCallback((credit: CustomerCredit) => {
+    const outstanding = getCreditOutstanding(credit);
+    setSelectedCredit(credit);
+    setSettlementAmount(outstanding > 0 ? String(outstanding) : "");
+    setSettlementMethod("CASH");
+  }, []);
 
   useEffect(() => {
     const initialize = async () => {
@@ -75,17 +159,7 @@ export default function CustomerCreditSettlementClient() {
         );
         const summary: Record<string, { invoiceCount: number; outstandingTotal: number }> = {};
         for (const [customerId, rows] of creditList) {
-          let outstandingTotal = 0;
-          for (const credit of rows) {
-            const row = credit as Record<string, unknown>;
-            const rawOutstanding = getValue(row, ["creditOutstanding", "outstanding", "remainingBalance", "balance"]) || "0";
-            const outstanding = Number(rawOutstanding);
-            if (Number.isFinite(outstanding)) outstandingTotal += outstanding;
-          }
-          summary[customerId] = {
-            invoiceCount: rows.length,
-            outstandingTotal,
-          };
+          summary[customerId] = summarizeCredits(rows);
         }
         setCustomerCreditSummary(summary);
       } catch (err) {
@@ -165,6 +239,51 @@ export default function CustomerCreditSettlementClient() {
 
   // Page resets are handled directly in the search/sort handlers to avoid
   // calling setState synchronously inside an effect.
+
+  const selectedCreditOutstanding = selectedCredit ? getCreditOutstanding(selectedCredit) : null;
+
+  const handleSettlement = async (event: React.FormEvent) => {
+    event.preventDefault();
+
+    const session = getAuthSession();
+    if (!session || !viewingCustomer || !selectedCredit) {
+      toast.error("Select a credit invoice to settle.");
+      return;
+    }
+
+    const orderId = resolveCreditOrderId(selectedCredit);
+    if (!orderId) {
+      toast.error("Missing order id for this credit invoice.");
+      return;
+    }
+
+    const amount = Number(settlementAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error("Enter a valid settlement amount.");
+      return;
+    }
+
+    if (selectedCreditOutstanding != null && amount > selectedCreditOutstanding) {
+      toast.error(`Amount exceeds outstanding balance (${selectedCreditOutstanding}).`);
+      return;
+    }
+
+    setSubmittingSettlement(true);
+    try {
+      await settleOrderCredit(session.accessToken, orderId, {
+        amount,
+        method: settlementMethod.trim() || "CASH",
+      });
+      toast.success("Credit settlement recorded.");
+      resetSettlementForm();
+      const rows = await reloadCustomerCredits(viewingCustomer.id);
+      setCredits(rows);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to settle credit.");
+    } finally {
+      setSubmittingSettlement(false);
+    }
+  };
 
   if (!sessionReady) {
     return <AppLoader message="Loading credit settlement..." />;
@@ -252,11 +371,12 @@ export default function CustomerCreditSettlementClient() {
                       {formatDateTimeForDisplay(getValue(row, ["updatedAt", "updated_at", "createdAt", "created_at"]))}
                     </td>
                     <td className="px-3 py-3 text-sm">
-                      <button
-                        onClick={() => {
-                          setViewingCustomer(customer);
-                          setIsViewModalOpen(true);
-                        }}
+              <button
+                onClick={() => {
+                  setViewingCustomer(customer);
+                  resetSettlementForm();
+                  setIsViewModalOpen(true);
+                }}
                         className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-white hover:bg-brand-700 focus:outline-hidden focus:ring-2 focus:ring-brand-500/50 dark:bg-brand-500 dark:hover:bg-brand-600 transition-colors"
                       >
                         View
@@ -297,11 +417,7 @@ export default function CustomerCreditSettlementClient() {
                 Credit Invoices - {getValue(viewingCustomer as Record<string, unknown>, ["name", "customerName"]) || "-"}
               </h2>
               <button
-                onClick={() => {
-                  setIsViewModalOpen(false);
-                  setViewingCustomer(null);
-                  setCredits([]);
-                }}
+                onClick={closeViewModal}
                 className="inline-flex items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
               >
                 ×
@@ -317,34 +433,50 @@ export default function CustomerCreditSettlementClient() {
                       <th className="px-3 py-3">Invoice</th>
                       <th className="px-3 py-3">Outstanding</th>
                       <th className="px-3 py-3">Last Settlement</th>
+                      <th className="px-3 py-3">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                     {isLoadingCredits ? (
                       <tr>
-                        <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                        <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                           Loading invoices...
                         </td>
                       </tr>
                     ) : credits.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                        <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
                           No outstanding credit invoices.
                         </td>
                       </tr>
                     ) : (
                       credits.map((credit) => {
                         const row = credit as Record<string, unknown>;
+                        const outstanding = getCreditOutstanding(credit);
+                        const isSelected = selectedCredit?.id === credit.id;
                         return (
-                          <tr key={credit.id}>
+                          <tr
+                            key={credit.id}
+                            className={isSelected ? "bg-brand-50/60 dark:bg-brand-500/5" : undefined}
+                          >
                             <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
                               {getValue(row, ["invoiceId", "invoiceNo", "invoice", "refNo"]) || "-"}
                             </td>
                             <td className="px-3 py-3 text-sm font-medium text-amber-700 dark:text-amber-300">
-                              {getValue(row, ["creditOutstanding", "outstanding", "remainingBalance", "balance"]) || "0"}
+                              {outstanding.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                             </td>
                             <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                               {formatDateTimeForDisplay(getValue(row, ["lastSettlementAt", "dueDate", "createdAt", "created_at"]))}
+                            </td>
+                            <td className="px-3 py-3 text-sm">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={isSelected ? "primary" : "outline"}
+                                onClick={() => openSettlementForCredit(credit)}
+                              >
+                                Settle
+                              </Button>
                             </td>
                           </tr>
                         );
@@ -355,14 +487,74 @@ export default function CustomerCreditSettlementClient() {
               </AdminTableFrame>
             </div>
 
+            {selectedCredit ? (
+              <form className="border-t border-gray-200 px-6 py-4 dark:border-gray-800" onSubmit={handleSettlement}>
+                <h3 className="mb-4 text-sm font-semibold text-gray-800 dark:text-white/90">Record settlement</h3>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="credit-settle-outstanding">Outstanding</Label>
+                    <Input
+                      id="credit-settle-outstanding"
+                      type="text"
+                      readOnly
+                      value={
+                        selectedCreditOutstanding != null
+                          ? selectedCreditOutstanding.toLocaleString(undefined, {
+                              minimumFractionDigits: 0,
+                              maximumFractionDigits: 2,
+                            })
+                          : ""
+                      }
+                      className="h-11! border-brand-300 bg-brand-50 font-semibold text-brand-700 dark:border-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="credit-settle-amount">Amount</Label>
+                    <Input
+                      id="credit-settle-amount"
+                      type="number"
+                      min="0"
+                      max={
+                        selectedCreditOutstanding != null ? String(selectedCreditOutstanding) : undefined
+                      }
+                      step={0.01}
+                      value={settlementAmount}
+                      onChange={(event) => setSettlementAmount(event.target.value)}
+                      placeholder="0"
+                      required
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="credit-settle-method">Method</Label>
+                    <select
+                      id="credit-settle-method"
+                      value={settlementMethod}
+                      onChange={(event) => setSettlementMethod(event.target.value)}
+                      className={selectClass}
+                    >
+                      {SETTLEMENT_METHODS.map((method) => (
+                        <option key={method} value={method}>
+                          {method}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={resetSettlementForm}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" disabled={submittingSettlement}>
+                    {submittingSettlement ? "Saving..." : "Record settlement"}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+
             {/* Modal Footer */}
             <div className="flex justify-end border-t border-gray-200 px-6 py-4 dark:border-gray-800">
               <button
-                onClick={() => {
-                  setIsViewModalOpen(false);
-                  setViewingCustomer(null);
-                  setCredits([]);
-                }}
+                onClick={closeViewModal}
                 className="rounded-lg bg-gray-200 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 transition-colors"
               >
                 Close

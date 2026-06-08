@@ -13,11 +13,12 @@ import {
   listRegisters,
   logout,
   Register,
-  resolveSessionAfterRegisterSelection,
   ROLE_DASHBOARD_ROUTE,
   saveAuthSession,
   selectRegister,
 } from "@/lib/auth";
+import { applyRegisterSelection } from "@/lib/print";
+import { clearPosBillPrintCache } from "@/components/cashier/pos/domain/pos.print";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
@@ -171,7 +172,8 @@ export default function CashierDashboardClient() {
       const selectedRegisterObj = registers.find((register) => register.id === registerId);
       const selectionResponse = await selectRegister(session.accessToken, registerId);
 
-      const updatedSession = resolveSessionAfterRegisterSelection(
+      clearPosBillPrintCache();
+      const updatedSession = applyRegisterSelection(
         selectionResponse,
         session,
         registerId,

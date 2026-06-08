@@ -1,5 +1,7 @@
 "use client";
 
+import AppLoader from "@/components/common/AppLoader";
+import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import CategorySidebar from "./components/CategorySidebar";
@@ -8,8 +10,10 @@ import OrderPanel from "./components/OrderPanel";
 import POSHeader from "./components/POSHeader";
 import POSModals from "./components/POSModals";
 import { usePOSController } from "./hooks/usePOSController";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
-export default function POSNewBillClient() {
+function POSNewBillScreen() {
   const {
     state,
     derived,
@@ -158,4 +162,26 @@ export default function POSNewBillClient() {
       />
     </div>
   );
+}
+
+export default function POSNewBillClient() {
+  const router = useRouter();
+  const session = getAuthSession();
+  const accessAllowed = session?.user.role === "cashier";
+
+  useEffect(() => {
+    if (!session) {
+      router.replace("/signin");
+      return;
+    }
+    if (session.user.role !== "cashier") {
+      router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
+    }
+  }, [router, session]);
+
+  if (!accessAllowed) {
+    return <AppLoader message="Loading POS..." />;
+  }
+
+  return <POSNewBillScreen />;
 }

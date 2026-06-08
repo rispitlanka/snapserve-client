@@ -24,12 +24,14 @@ import {
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
   PURCHASE_DRAFT_MAX_AGE_HOURS,
+  canSettlePurchaseCredit,
   createPurchase,
   createPurchaseDraft,
   deletePurchaseDraft,
   formatPurchaseDraftRemainingLabel,
   getPurchaseDraftById,
   getPurchaseDraftRemainingMs,
+  getPurchaseOutstandingAmount,
   isPurchaseDraftExpired,
   listPurchaseDrafts,
   listPurchases,
@@ -156,37 +158,6 @@ function purchaseRowSubtotal(r: Record<string, unknown>): number {
   return 0;
 }
 
-function getNumericField(r: Record<string, unknown>, keys: string[]): number | null {
-  for (const key of keys) {
-    const value = r[key];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.trim()) {
-      const parsed = Number(value);
-      if (Number.isFinite(parsed)) return parsed;
-    }
-  }
-  return null;
-}
-
-function normalizeStatusCode(value: unknown): string {
-  if (value == null) return "";
-  return String(value).trim().toUpperCase();
-}
-
-function isSettledStatus(status: string): boolean {
-  return (
-    status === "SETTLED" ||
-    status === "COMPLETED" ||
-    status === "PAID" ||
-    status === "FULLY_PAID" ||
-    status === "FULL_PAID"
-  );
-}
-
-function hasPendingSettlement(status: string): boolean {
-  return status === "PENDING" || status === "PARTIAL" || status === "PARTIALLY_SETTLED";
-}
-
 function getPurchaseLineRows(record: Record<string, unknown>): Array<Record<string, unknown>> {
   const raw = record.items ?? record.lines ?? record.lineItems ?? record.orderItems;
   if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
@@ -239,11 +210,11 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const [draftError, setDraftError] = useState("");
   const [draftSnapshot, setDraftSnapshot] = useState<PurchaseInvoiceSubmitPayload | null>(null);
   const [invoiceFormKey, setInvoiceFormKey] = useState(0);
-  const [ignoredDraftIds, setIgnoredDraftIds] = useState<Set<string>>(() => new Set());
   const [activeDraftMeta, setActiveDraftMeta] = useState<PurchaseDraft | null>(null);
   const saveSeqRef = useRef(0);
   const latestAppliedSeqRef = useRef(0);
   const draftAutoSaveTimeoutRef = useRef<number | null>(null);
+  const ignoredDraftIdsRef = useRef<Set<string>>(new Set());
   const [lastSavedFingerprint, setLastSavedFingerprint] = useState("");
 
   const cancelScheduledDraftSave = useCallback(() => {
@@ -398,12 +369,14 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const addIgnoredDraftId = useCallback((draftId: string) => {
     const trimmed = draftId.trim();
     if (!trimmed) return;
-    setIgnoredDraftIds((prev) => {
-      if (prev.has(trimmed)) return prev;
-      const next = new Set(prev);
-      next.add(trimmed);
-      return next;
-    });
+    ignoredDraftIdsRef.current.add(trimmed);
+  }, []);
+
+  const notifyPreviousPurchaseDraftExpired = useCallback(() => {
+    toast(
+      `Previous purchase draft expired (${PURCHASE_DRAFT_MAX_AGE_HOURS}h limit). Starting a new invoice.`,
+      { id: "purchase-draft-expired-on-load", icon: "ℹ️" }
+    );
   }, []);
 
   const discardExpiredDrafts = useCallback(
@@ -411,10 +384,14 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       const expired = drafts.filter((draft) => isPurchaseDraftExpired(draft));
       if (expired.length === 0) return;
 
-      for (const draft of expired) {
-        const id = String(draft.id ?? "").trim();
-        if (!id) continue;
-        addIgnoredDraftId(id);
+      const expiredIds = expired
+        .map((draft) => String(draft.id ?? "").trim())
+        .filter(Boolean);
+      for (const id of expiredIds) {
+        ignoredDraftIdsRef.current.add(id);
+      }
+
+      for (const id of expiredIds) {
         try {
           await deletePurchaseDraft(accessToken, id);
         } catch {
@@ -422,7 +399,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         }
       }
     },
-    [addIgnoredDraftId]
+    []
   );
 
   const isMeaningfulDraftSnapshot = useCallback((snapshot: PurchaseInvoiceSubmitPayload): boolean => {
@@ -459,7 +436,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       const allDrafts = await listPurchaseDrafts(session.accessToken);
       const visibleDrafts = allDrafts.filter((draft) => {
         const id = String(draft.id ?? "").trim();
-        return id && !ignoredDraftIds.has(id);
+        return id && !ignoredDraftIdsRef.current.has(id);
       });
 
       await discardExpiredDrafts(visibleDrafts, session.accessToken);
@@ -472,10 +449,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         setLastDraftSavedAt("");
         setLastSavedFingerprint("");
         if (visibleDrafts.length > 0) {
-          toast(
-            `Previous purchase draft expired (${PURCHASE_DRAFT_MAX_AGE_HOURS}h limit). Starting a new invoice.`,
-            { icon: "ℹ️" }
-          );
+          notifyPreviousPurchaseDraftExpired();
         }
         return;
       }
@@ -507,10 +481,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         setRestoredInvoiceData(null);
         setLastDraftSavedAt("");
         setLastSavedFingerprint("");
-        toast(
-          `Previous purchase draft expired (${PURCHASE_DRAFT_MAX_AGE_HOURS}h limit). Starting a new invoice.`,
-          { icon: "ℹ️" }
-        );
+        notifyPreviousPurchaseDraftExpired();
         return;
       }
 
@@ -529,8 +500,8 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     addIgnoredDraftId,
     discardExpiredDrafts,
     getScopedAdminSession,
-    ignoredDraftIds,
     mapDraftToInvoicePayload,
+    notifyPreviousPurchaseDraftExpired,
     snapshotFingerprint,
   ]);
 
@@ -703,7 +674,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         });
       }
       toast.success("Purchase created successfully.");
-      setIgnoredDraftIds(new Set());
+      ignoredDraftIdsRef.current = new Set();
       setDraftId("");
       setActiveDraftMeta(null);
       setRestoredInvoiceData(null);
@@ -863,7 +834,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     setInvoiceFormKey((prev) => prev + 1);
     toast(
       `Purchase draft expired (${PURCHASE_DRAFT_MAX_AGE_HOURS}h limit). Starting a new invoice.`,
-      { icon: "ℹ️" }
+      { id: "purchase-draft-expired-active", icon: "ℹ️" }
     );
   }, [addIgnoredDraftId, draftId, getScopedAdminSession, invalidatePendingDraftSaves]);
 
@@ -899,8 +870,8 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   useEffect(() => {
     cancelScheduledDraftSave();
 
-    const session = getScopedAdminSession();
-    if (!session) return undefined;
+    const session = getAuthSession();
+    if (!session || session.user.role !== "admin" || !session.user.restaurantId) return undefined;
     if (section !== "invoice") return undefined;
     if (!draftSnapshot) return undefined;
     if (!isMeaningfulDraftSnapshot(draftSnapshot)) return undefined;
@@ -922,7 +893,6 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     saveInvoiceDraft,
     snapshotFingerprint,
     lastSavedFingerprint,
-    getScopedAdminSession,
     cancelScheduledDraftSave,
   ]);
 
@@ -981,26 +951,11 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const creditCandidates = useMemo(() => {
     return purchases.filter((p) => {
       const row = p as Record<string, unknown>;
-      const method = normalizeStatusCode(getField(row, ["paymentMethod", "payment_method"], ""));
-      const status = normalizeStatusCode(getField(row, ["paymentStatus", "payment_status"], ""));
-      const outstanding = getNumericField(row, [
-        "outstanding",
-        "outstandingAmount",
-        "outstanding_amount",
-        "remainingBalance",
-        "remaining_balance",
-        "balance",
-        "dueAmount",
-        "due_amount",
-        "creditOutstanding",
-        "credit_outstanding",
-      ]);
+      const method = getField(row, ["paymentMethod", "payment_method"], "");
+      const status = getField(row, ["paymentStatus", "payment_status"], "");
+      const outstanding = getPurchaseOutstandingAmount(row);
 
-      const isCreditPurchase = method === "CREDIT" || status.includes("CREDIT") || hasPendingSettlement(status);
-      const hasOutstandingBalance = outstanding != null && outstanding > 0;
-      const markedAsSettled = isSettledStatus(status);
-
-      return isCreditPurchase && hasOutstandingBalance && !markedAsSettled;
+      return canSettlePurchaseCredit(method, status, outstanding);
     });
   }, [purchases]);
 
@@ -1011,18 +966,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     [settlementOptions, settlementPurchaseId]
   );
   const selectedSettlementOutstanding = selectedSettlementPurchase
-    ? getNumericField(selectedSettlementPurchase as Record<string, unknown>, [
-        "outstanding",
-        "outstandingAmount",
-        "outstanding_amount",
-        "remainingBalance",
-        "remaining_balance",
-        "balance",
-        "dueAmount",
-        "due_amount",
-        "creditOutstanding",
-        "credit_outstanding",
-      ])
+    ? getPurchaseOutstandingAmount(selectedSettlementPurchase as Record<string, unknown>)
     : null;
   const settlementPurchaseFromQuery = searchParams.get("purchaseId")?.trim() ?? "";
 
@@ -1147,9 +1091,6 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     />
                   </div>
                 </div>
-                <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                  Line item search lists purchases that include at least one matching product. Both filters apply together.
-                </p>
               </div>
             ) : null}
             <div className="p-4">
@@ -1205,24 +1146,13 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     ) : (
                       purchasePaged.slice.map((row) => {
                         const r = row as Record<string, unknown>;
-                        const paymentMethod = normalizeStatusCode(getField(r, ["paymentMethod", "payment_method"], ""));
-                        const paymentStatus = normalizeStatusCode(getField(r, ["paymentStatus", "payment_status"], ""));
-                        const isCreditStatus =
-                          paymentMethod === "CREDIT" ||
-                          paymentStatus.includes("CREDIT") ||
-                          hasPendingSettlement(paymentStatus);
-                        const outstandingAmount = getNumericField(r, [
-                          "outstanding",
-                          "outstandingAmount",
-                          "outstanding_amount",
-                          "remainingBalance",
-                          "remaining_balance",
-                          "balance",
-                          "dueAmount",
-                          "due_amount",
-                          "creditOutstanding",
-                          "credit_outstanding",
-                        ]);
+                        const paymentMethod = getField(r, ["paymentMethod", "payment_method"], "");
+                        const paymentStatus = getField(r, ["paymentStatus", "payment_status"], "");
+                        const outstandingAmount = getPurchaseOutstandingAmount(r);
+                        const showOutstanding =
+                          outstandingAmount != null &&
+                          outstandingAmount > 0 &&
+                          canSettlePurchaseCredit(paymentMethod, paymentStatus, outstandingAmount);
                         return (
                           <TableRow key={row.id} className="bg-white dark:bg-transparent">
                             <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
@@ -1242,9 +1172,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                             <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                               <div className="flex items-center gap-1.5">
                                 <span>{humanizeCodeLabel(getField(r, ["paymentStatus", "payment_status"]))}</span>
-                                {isCreditStatus && outstandingAmount != null && outstandingAmount > 0 ? (
+                                {showOutstanding ? (
                                   <span className="font-semibold text-error-600 dark:text-error-400">
-                                    ({outstandingAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })})
+                                    (Outstanding: {outstandingAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })})
                                   </span>
                                 ) : null}
                               </div>
@@ -1253,17 +1183,32 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                               {formatMoney(r.subTotal ?? r.sub_total ?? r.total)}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                startIcon={<EyeIcon className="size-4" />}
-                                onClick={() =>
-                                  router.push(`/manage-purchases/summary/${encodeURIComponent(row.id)}`)
-                                }
-                              >
-                                View
-                              </Button>
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                {showOutstanding ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() =>
+                                      router.push(
+                                        `/manage-purchases/settlement?purchaseId=${encodeURIComponent(row.id)}`
+                                      )
+                                    }
+                                  >
+                                    Settle
+                                  </Button>
+                                ) : null}
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  startIcon={<EyeIcon className="size-4" />}
+                                  onClick={() =>
+                                    router.push(`/manage-purchases/summary/${encodeURIComponent(row.id)}`)
+                                  }
+                                >
+                                  View
+                                </Button>
+                              </div>
                             </TableCell>
                           </TableRow>
                         );

@@ -1,5 +1,6 @@
-import { getRestaurantDetails } from "@/lib/auth";
+import { getAuthSession, getRestaurantDetails } from "@/lib/auth";
 import type { BillPrintSettings } from "@/lib/print";
+import { loadRegisterPrintCache } from "@/lib/print/register-print-cache";
 import { PREVIEW_LOGO_URL } from "@/lib/print-templates/bill-preview-data";
 import { loadBillPrintConfig } from "@/lib/print-templates/load-bill-print-config";
 import { renderBillHtml } from "@/lib/print-templates/render-bill";
@@ -32,12 +33,34 @@ export const resolveRestaurantLogoUrl = async (
   return PREVIEW_LOGO_URL;
 };
 
+const loadRegisterCachedBillResources = (): {
+  template: string;
+  settings: BillPrintSettings;
+} | null => {
+  const restaurantId = getAuthSession()?.user.restaurantId?.trim();
+  if (!restaurantId) return null;
+  const registerCache = loadRegisterPrintCache(restaurantId);
+  if (!registerCache?.bill.html.trim()) return null;
+  return {
+    template: registerCache.bill.html.trim(),
+    settings: registerCache.billSettings,
+  };
+};
+
 export const loadPosBillPrintResources = async (
   accessToken: string
 ): Promise<{ template: string; settings: BillPrintSettings }> => {
   if (cachedBillTemplate && cachedBillSettings) {
     return { template: cachedBillTemplate, settings: cachedBillSettings };
   }
+
+  const fromRegister = loadRegisterCachedBillResources();
+  if (fromRegister) {
+    cachedBillTemplate = fromRegister.template;
+    cachedBillSettings = fromRegister.settings;
+    return fromRegister;
+  }
+
   const loaded = await loadBillPrintConfig(accessToken);
   cachedBillTemplate = loaded.baseTemplate;
   cachedBillSettings = loaded.settings;
@@ -121,6 +144,14 @@ export const renderPosBillHtml = async (
 };
 
 const loadKotTemplateHtml = async (accessToken: string): Promise<string> => {
+  const restaurantId = getAuthSession()?.user.restaurantId?.trim();
+  if (restaurantId) {
+    const registerCache = loadRegisterPrintCache(restaurantId);
+    if (registerCache?.kot.html.trim()) {
+      return registerCache.kot.html.trim();
+    }
+  }
+
   try {
     const fromApi = await fetchRestaurantPrintTemplate(accessToken, "KOT");
     if (fromApi?.trim()) return fromApi.trim();
@@ -149,4 +180,12 @@ export const renderPosKotHtmlClient = async (
 
   const data = buildKotDataFromPos(state, derived, lines);
   return renderKotHtml(kotTemplate, {}, data);
+};
+
+/** True when BILL/KOT HTML was cached from POST /auth/select-register. */
+export const hasRegisterPrintTemplatesCached = (): boolean => {
+  const restaurantId = getAuthSession()?.user.restaurantId?.trim();
+  if (!restaurantId) return false;
+  const cache = loadRegisterPrintCache(restaurantId);
+  return Boolean(cache?.bill.html.trim() || cache?.kot.html.trim());
 };

@@ -1,11 +1,11 @@
 import { useSidebar } from "@/context/SidebarContext";
 import {
   getAuthSession,
-  resolveSessionAfterRegisterSelection,
   saveAuthSession,
   selectRegister,
 } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
+import { applyRegisterSelection } from "@/lib/print";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import {
   getUnprintedKotLineIds,
@@ -19,7 +19,12 @@ import {
   ensureDraftOrder,
   markLinesKotPrinted,
 } from "../domain/ensure-draft-order";
-import { renderPosBillHtml, renderPosKotHtmlClient } from "../domain/pos.print";
+import {
+  clearPosBillPrintCache,
+  hasRegisterPrintTemplatesCached,
+  renderPosBillHtml,
+  renderPosKotHtmlClient,
+} from "../domain/pos.print";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { addItemToOrder, createFreshDraft, updateOrderItemDetails, updateOrderQty } from "../domain/pos.actions";
@@ -614,32 +619,46 @@ export const usePOSController = () => {
           return;
         }
 
+        const kotLines = workingItems.filter((item) => {
+          const id = item.serverOrderLineId?.trim();
+          return id && lineIds.includes(id);
+        });
+
         let html = "";
         let printedLineIds = lineIds;
 
-        try {
-          const response = await printOrderKOT(session.accessToken, backendOrderId, {
-            orderLineIds: lineIds,
-          });
-          html = response.html?.trim() ?? "";
-          printedLineIds = response.printedLineIds.length > 0 ? response.printedLineIds : lineIds;
-          if (!html && response.kotData?.lines?.length) {
-            const kotLines = workingItems.filter((item) => {
-              const id = item.serverOrderLineId?.trim();
-              return id && lineIds.includes(id);
+        if (hasRegisterPrintTemplatesCached()) {
+          html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines);
+          try {
+            const response = await printOrderKOT(session.accessToken, backendOrderId, {
+              orderLineIds: lineIds,
             });
+            printedLineIds =
+              response.printedLineIds.length > 0 ? response.printedLineIds : lineIds;
+          } catch (error) {
+            const status = error instanceof PrintOrderApiError ? error.status : 0;
+            if (status !== 404 && status !== 405 && status !== 502) {
+              throw error;
+            }
+          }
+        } else {
+          try {
+            const response = await printOrderKOT(session.accessToken, backendOrderId, {
+              orderLineIds: lineIds,
+            });
+            html = response.html?.trim() ?? "";
+            printedLineIds =
+              response.printedLineIds.length > 0 ? response.printedLineIds : lineIds;
+            if (!html && response.kotData?.lines?.length) {
+              html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines);
+            }
+          } catch (error) {
+            const status = error instanceof PrintOrderApiError ? error.status : 0;
+            if (status !== 404 && status !== 405 && status !== 502) {
+              throw error;
+            }
             html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines);
           }
-        } catch (error) {
-          const status = error instanceof PrintOrderApiError ? error.status : 0;
-          if (status !== 404 && status !== 405 && status !== 502) {
-            throw error;
-          }
-          const kotLines = workingItems.filter((item) => {
-            const id = item.serverOrderLineId?.trim();
-            return id && lineIds.includes(id);
-          });
-          html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines);
         }
 
         if (!html.trim()) {
@@ -688,7 +707,7 @@ export const usePOSController = () => {
       try {
         let html = "";
 
-        if (backendOrderId) {
+        if (!hasRegisterPrintTemplatesCached() && backendOrderId) {
           try {
             const response = await printOrderBill(session.accessToken, backendOrderId);
             html = response.html?.trim() ?? "";
@@ -1219,7 +1238,8 @@ export const usePOSController = () => {
         const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
         let orderAccessToken = session.accessToken;
         try {
-          const updatedSession = resolveSessionAfterRegisterSelection(
+          clearPosBillPrintCache();
+          const updatedSession = applyRegisterSelection(
             selectRegisterResponse,
             session,
             derived.resolvedRegisterId,
@@ -1294,10 +1314,15 @@ export const usePOSController = () => {
         if (resolvedOrderId) {
           try {
             let billHtml = "";
-            try {
-              const billResponse = await printOrderBill(orderAccessToken, resolvedOrderId);
-              billHtml = billResponse.html?.trim() ?? "";
-            } catch {
+            if (!hasRegisterPrintTemplatesCached()) {
+              try {
+                const billResponse = await printOrderBill(orderAccessToken, resolvedOrderId);
+                billHtml = billResponse.html?.trim() ?? "";
+              } catch {
+                /* use client render below */
+              }
+            }
+            if (!billHtml.trim()) {
               billHtml = await renderPosBillHtml(orderAccessToken, state, derived, {
                 invoiceNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
               });

@@ -4,7 +4,8 @@ import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } f
 import AppLoader from "@/components/common/AppLoader";
 import Button from "@/components/ui/button/Button";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
-import { listPurchases } from "@/lib/purchases";
+import { formatDateTimeForDisplay } from "@/lib/format";
+import { canSettlePurchaseCredit, getPurchaseOutstandingAmount, listPurchases } from "@/lib/purchases";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -19,6 +20,50 @@ type PurchaseLine = {
   sellingPrice: number;
   qty: number;
   total: number;
+};
+
+type PurchasePayment = {
+  id: string;
+  method: string;
+  amount: number;
+  note: string;
+  createdAt: string;
+};
+
+const formatMoney = (value: number): string =>
+  value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const humanizeCodeLabel = (raw: string): string => {
+  if (!raw || raw === "—") return "—";
+  return raw
+    .trim()
+    .toLowerCase()
+    .split(/[\s_]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+};
+
+const parsePurchasePayments = (row: Record<string, unknown>): PurchasePayment[] => {
+  const rawPayments = row.payments ?? row.paymentHistory ?? row.payment_history;
+  if (!Array.isArray(rawPayments)) return [];
+
+  return rawPayments
+    .map((entry, index) => {
+      const payment = entry as Record<string, unknown>;
+      const amount = toNumber(payment.amount ?? payment.paidAmount ?? payment.paid_amount);
+      if (amount <= 0) return null;
+
+      return {
+        id: getField(payment, ["id"], `payment-${index + 1}`),
+        method: getField(payment, ["method", "paymentMethod", "payment_method"], "—"),
+        amount,
+        note: getField(payment, ["note", "notes", "description"], "—"),
+        createdAt: getField(payment, ["createdAt", "created_at", "paymentDate", "payment_date"], ""),
+      };
+    })
+    .filter((payment): payment is PurchasePayment => payment !== null)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 };
 
 const getList = (raw: unknown): Array<Record<string, unknown>> => {
@@ -55,8 +100,14 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [reference, setReference] = useState("—");
-  const [outstandingAmount, setOutstandingAmount] = useState<number | null>(null);
+  const [showSettlementAction, setShowSettlementAction] = useState(false);
   const [lines, setLines] = useState<PurchaseLine[]>([]);
+  const [payments, setPayments] = useState<PurchasePayment[]>([]);
+  const [subTotal, setSubTotal] = useState(0);
+  const [paidTotal, setPaidTotal] = useState(0);
+  const [outstandingTotal, setOutstandingTotal] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState("—");
+  const [paymentStatus, setPaymentStatus] = useState("—");
 
   useEffect(() => {
     const loadPurchase = async () => {
@@ -78,25 +129,26 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
         if (!target) {
           setError("Purchase record not found.");
           setLines([]);
+          setPayments([]);
           return;
         }
 
         const row = target as Record<string, unknown>;
         setReference(getField(row, ["refNo", "ref_no", "reference"]));
-        setOutstandingAmount(
-          toNumber(
-            row.outstanding ??
-              row.outstandingAmount ??
-              row.outstanding_amount ??
-              row.remainingBalance ??
-              row.remaining_balance ??
-              row.balance ??
-              row.dueAmount ??
-              row.due_amount ??
-              row.creditOutstanding ??
-              row.credit_outstanding
+        setPaymentMethod(getField(row, ["paymentMethod", "payment_method"]));
+        setPaymentStatus(getField(row, ["paymentStatus", "payment_status"]));
+        setSubTotal(toNumber(row.subTotal ?? row.sub_total ?? row.total));
+        setPaidTotal(toNumber(row.paidTotal ?? row.paid_total));
+        const outstanding = getPurchaseOutstandingAmount(row) ?? 0;
+        setOutstandingTotal(outstanding);
+        setShowSettlementAction(
+          canSettlePurchaseCredit(
+            getField(row, ["paymentMethod", "payment_method"], ""),
+            getField(row, ["paymentStatus", "payment_status"], ""),
+            outstanding > 0 ? outstanding : null
           )
         );
+        setPayments(parsePurchasePayments(row));
         const lineRows = getList(row.items ?? row.lines ?? row.lineItems ?? row.orderItems);
         const mapped = lineRows.map((line, index) => {
           const lineId = getField(
@@ -143,14 +195,15 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
   }
 
   return (
-    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
+    <div className="space-y-6">
+      <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">View Purchase Items</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Reference: {reference}</p>
         </div>
         <div className="flex items-center gap-2">
-          {outstandingAmount != null && outstandingAmount > 0 ? (
+          {showSettlementAction ? (
             <Button
               type="button"
               size="sm"
@@ -229,7 +282,84 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           </p>
         </div>
       ) : null}
-    </section>
+      </section>
+
+      <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
+        <div>
+          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Payment History</h2>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            Credit settlements recorded against this purchase.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+            <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Payment Method</p>
+            <p className="mt-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
+              {humanizeCodeLabel(paymentMethod)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+            <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Subtotal</p>
+            <p className="mt-2 text-sm font-semibold text-gray-800 dark:text-gray-100">{formatMoney(subTotal)}</p>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+            <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Paid Total</p>
+            <p className="mt-2 text-sm font-semibold text-brand-700 dark:text-brand-400">{formatMoney(paidTotal)}</p>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+            <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Outstanding</p>
+            <p className="mt-2 text-sm font-semibold text-error-600 dark:text-error-400">
+              {formatMoney(outstandingTotal)}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+          <span>Status:</span>
+          <span className="font-medium text-gray-800 dark:text-gray-100">{humanizeCodeLabel(paymentStatus)}</span>
+        </div>
+
+        <AdminTableFrame>
+          <Table className="divide-y divide-gray-200 dark:divide-gray-700">
+            <TableHeader>
+              <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                <TableCell isHeader className="px-3 py-3">Date</TableCell>
+                <TableCell isHeader className="px-3 py-3">Method</TableCell>
+                <TableCell isHeader className="px-3 py-3 text-right">Amount</TableCell>
+                <TableCell isHeader className="px-3 py-3">Note</TableCell>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+              {payments.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                    No payment history recorded for this purchase yet.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                payments.map((payment) => (
+                  <TableRow key={payment.id}>
+                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      {payment.createdAt ? formatDateTimeForDisplay(payment.createdAt) : "—"}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
+                      {humanizeCodeLabel(payment.method)}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-right text-sm font-medium text-gray-800 dark:text-gray-100">
+                      {formatMoney(payment.amount)}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      {payment.note}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </AdminTableFrame>
+      </section>
+    </div>
   );
 }
 

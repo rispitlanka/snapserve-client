@@ -266,15 +266,17 @@ export default function SalesSummaryClient() {
               <option value="net_low">Net amount (low to high)</option>
             </select>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            className="shrink-0"
-            startIcon={<PlusIcon className="size-4" />}
-            onClick={() => router.push("/pos")}
-          >
-            Add
-          </Button>
+          {activeRole === "cashier" ? (
+            <Button
+              type="button"
+              size="sm"
+              className="shrink-0"
+              startIcon={<PlusIcon className="size-4" />}
+              onClick={() => router.push("/pos")}
+            >
+              Add
+            </Button>
+          ) : null}
         </div>
       </div>
 

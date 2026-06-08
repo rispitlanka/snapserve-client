@@ -1,6 +1,6 @@
 /**
  * Print system API contracts (Phase 0).
- * Source of truth: docs/print-backend-spec.md
+ * Source of truth: docs/print-backend-api.md
  */
 
 export type PrintTemplateType = "KOT" | "BILL";
@@ -172,10 +172,7 @@ export interface PrintApiErrorBody {
   details?: Record<string, unknown>;
 }
 
-/**
- * Phase 0 locked decisions (frontend defaults until backend amends).
- * Documented in docs/print-phase0-decisions.md
- */
+
 export const PHASE0_PRINT_DECISIONS = {
   kotResponseIncludesHtml: true,
   kotIdempotentRetryReturns200: true,

@@ -84,7 +84,7 @@ export const printOrderKOT = async (
   const parsed = parseKot(raw);
   if (!parsed) {
     throw new PrintOrderApiError(
-      "KOT print response missing html or kotData (see print-backend-spec §4.4).",
+      "KOT print response missing html or kotData (see docs/print-backend-api.md §3.6).",
       502
     );
   }
@@ -141,7 +141,7 @@ export const printOrderBill = async (
   const parsed = parseBill(raw);
   if (!parsed?.html) {
     throw new PrintOrderApiError(
-      "Bill print response missing html (see print-backend-spec §5.1).",
+      "Bill print response missing html (see docs/print-backend-api.md §3.7).",
       502
     );
   }

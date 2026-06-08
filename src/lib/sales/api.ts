@@ -670,3 +670,37 @@ export const closeOrderBill = async (
     return text;
   }
 };
+
+export type OrderCreditSettlementPayload = {
+  amount: number;
+  method: string;
+};
+
+/** PATCH /orders/{id}/credit-settlement — partial or full customer credit settlement. */
+export const settleOrderCredit = async (
+  accessToken: string,
+  orderId: string,
+  payload: OrderCreditSettlementPayload
+): Promise<unknown> => {
+  const response = await fetch(
+    `${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}/credit-settlement`,
+    {
+      method: "PATCH",
+      credentials: "omit",
+      headers: authHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }
+  );
+
+  const text = (await response.text()).trim();
+  if (!response.ok) {
+    throw new Error(text || `Request failed (${response.status})`);
+  }
+
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+};
