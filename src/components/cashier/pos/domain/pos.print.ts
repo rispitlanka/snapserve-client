@@ -1,7 +1,10 @@
-import { getAuthSession, getRestaurantDetails } from "@/lib/auth";
-import type { BillPrintSettings } from "@/lib/print";
+import { getAuthSession } from "@/lib/auth";
+import type { BillPrintSettings, KotPrintSettings } from "@/lib/print";
 import { loadRegisterPrintCache } from "@/lib/print/register-print-cache";
-import { PREVIEW_LOGO_URL } from "@/lib/print-templates/bill-preview-data";
+import {
+  PREVIEW_LOGO_URL,
+  type BillPreviewStoreInfo,
+} from "@/lib/print-templates/bill-preview-data";
 import { loadBillPrintConfig } from "@/lib/print-templates/load-bill-print-config";
 import { renderBillHtml } from "@/lib/print-templates/render-bill";
 import { renderKotHtml } from "@/lib/print-templates/render-kot";
@@ -13,23 +16,11 @@ import { orderTypeLabel } from "../state/pos.types";
 
 let cachedBillTemplate: string | null = null;
 let cachedBillSettings: BillPrintSettings | null = null;
-let cachedRestaurantLogoUrl: string | null = null;
 
-export const resolveRestaurantLogoUrl = async (
-  accessToken: string
-): Promise<string> => {
-  if (cachedRestaurantLogoUrl) return cachedRestaurantLogoUrl;
-  try {
-    const details = await getRestaurantDetails(accessToken);
-    const url = details?.logoUrl?.trim();
-    if (url) {
-      cachedRestaurantLogoUrl = url;
-      return url;
-    }
-  } catch {
-    /* use fallback */
-  }
-  return PREVIEW_LOGO_URL;
+const storeFromSession = (): BillPreviewStoreInfo | undefined => {
+  const name = getAuthSession()?.user?.name?.trim();
+  if (!name) return undefined;
+  return { displayName: name };
 };
 
 const loadRegisterCachedBillResources = (): {
@@ -69,13 +60,19 @@ export const loadPosBillPrintResources = async (
 export const clearPosBillPrintCache = (): void => {
   cachedBillTemplate = null;
   cachedBillSettings = null;
-  cachedRestaurantLogoUrl = null;
 };
+
+export type PosBillPaymentLine = { method: string; amount: number };
 
 export const buildBillDataFromPos = (
   state: POSState,
   derived: POSDerived,
-  options?: { invoiceNumber?: string; cashierName?: string; logoUrl?: string }
+  options?: {
+    invoiceNumber?: string;
+    cashierName?: string;
+    logoUrl?: string;
+    payments?: PosBillPaymentLine[];
+  }
 ) => ({
   invoiceNumber: options?.invoiceNumber ?? `POS-${Date.now()}`,
   cashierName: options?.cashierName ?? "Cashier",
@@ -99,7 +96,7 @@ export const buildBillDataFromPos = (
   tax: derived.vatAmount,
   total: derived.total,
   currency: "LKR",
-  payments: [] as Array<{ method: string; amount: number }>,
+  payments: options?.payments ?? [],
   logoUrl: options?.logoUrl ?? "",
 });
 
@@ -129,49 +126,63 @@ export const renderPosBillHtml = async (
   accessToken: string,
   state: POSState,
   derived: POSDerived,
-  options?: { logoUrl?: string; cashierName?: string; invoiceNumber?: string }
+  options?: {
+    logoUrl?: string;
+    cashierName?: string;
+    invoiceNumber?: string;
+    payments?: PosBillPaymentLine[];
+  }
 ): Promise<string> => {
   const { template, settings } = await loadPosBillPrintResources(accessToken);
   if (!template.trim()) {
     throw new Error("BILL template is not configured.");
   }
 
-  const logoUrl = options?.logoUrl ?? (await resolveRestaurantLogoUrl(accessToken));
+  const logoUrl = options?.logoUrl ?? PREVIEW_LOGO_URL;
   const data = buildBillDataFromPos(state, derived, { ...options, logoUrl });
 
-  return renderBillHtml(template, settings, data, { logoUrl });
+  return renderBillHtml(template, settings, data, {
+    logoUrl,
+    store: storeFromSession(),
+  });
 };
 
-const loadKotTemplateHtml = async (accessToken: string): Promise<string> => {
+const loadPosKotPrintResources = async (
+  accessToken: string
+): Promise<{ template: string; settings: KotPrintSettings }> => {
   const restaurantId = getAuthSession()?.user.restaurantId?.trim();
   if (restaurantId) {
     const registerCache = loadRegisterPrintCache(restaurantId);
     if (registerCache?.kot.html.trim()) {
-      return registerCache.kot.html.trim();
+      return { template: registerCache.kot.html.trim(), settings: {} };
     }
   }
 
   try {
     const legacy = await fetchRestaurantTemplate(accessToken, "KOT");
-    return legacy?.htmlContent?.trim() ?? "";
+    const template = legacy?.htmlContent?.trim() ?? "";
+    if (template) return { template, settings: {} };
   } catch {
-    return "";
+    /* ignore */
   }
+
+  return { template: "", settings: {} };
 };
 
 export const renderPosKotHtmlClient = async (
   accessToken: string,
   state: POSState,
   derived: POSDerived,
-  lines: OrderItem[]
+  lines: OrderItem[],
+  options?: { invoiceNumber?: string; cashierName?: string }
 ): Promise<string> => {
-  const kotTemplate = await loadKotTemplateHtml(accessToken);
-  if (!kotTemplate.trim()) {
+  const { template, settings } = await loadPosKotPrintResources(accessToken);
+  if (!template.trim()) {
     throw new Error("KOT template is not configured.");
   }
 
-  const data = buildKotDataFromPos(state, derived, lines);
-  return renderKotHtml(kotTemplate, {}, data);
+  const data = buildKotDataFromPos(state, derived, lines, options);
+  return renderKotHtml(template, settings, data);
 };
 
 /** True when BILL/KOT HTML was cached from POST /auth/select-register. */

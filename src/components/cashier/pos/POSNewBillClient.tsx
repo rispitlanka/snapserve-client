@@ -1,9 +1,10 @@
 "use client";
 
 import AppLoader from "@/components/common/AppLoader";
-import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
+import { ROLE_DASHBOARD_ROUTE, getAuthSession, type UserRole } from "@/lib/auth";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
+import ReceiptPreviewModal from "./components/ReceiptPreviewModal";
 import CategorySidebar from "./components/CategorySidebar";
 import MenuGrid from "./components/MenuGrid";
 import OrderPanel from "./components/OrderPanel";
@@ -11,7 +12,7 @@ import POSHeader from "./components/POSHeader";
 import POSModals from "./components/POSModals";
 import { usePOSController } from "./hooks/usePOSController";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 function POSNewBillScreen() {
   const {
@@ -22,6 +23,7 @@ function POSNewBillScreen() {
     orderTypeLabel,
     tableStatusClass,
     isCreatingCustomer,
+    isPrintingReceipt,
   } = usePOSController();
 
   return (
@@ -100,6 +102,15 @@ function POSNewBillScreen() {
         </div>
       </div>
 
+      <ReceiptPreviewModal
+        isOpen={state.isReceiptPreviewModalOpen}
+        title={state.receiptPreviewKind === "kot" ? "KOT Preview" : "Bill Preview"}
+        html={state.receiptPreviewHtml}
+        isPrinting={isPrintingReceipt}
+        onClose={handlers.closeReceiptPreviewModal}
+        onPrint={handlers.printReceiptPreview}
+      />
+
       <POSModals
         isCustomerModalOpen={state.isCustomerModalOpen}
         isTableModalOpen={state.isTableModalOpen}
@@ -166,20 +177,26 @@ function POSNewBillScreen() {
 
 export default function POSNewBillClient() {
   const router = useRouter();
-  const session = getAuthSession();
-  const accessAllowed = session?.user.role === "cashier";
+
+  const subscribeAuthSession = useCallback(() => () => undefined, []);
+
+  const authRole = useSyncExternalStore<UserRole | "">(
+    subscribeAuthSession,
+    () => getAuthSession()?.user?.role ?? "",
+    () => ""
+  );
 
   useEffect(() => {
-    if (!session) {
-      router.replace("/signin");
+    if (!authRole) {
+      if (!getAuthSession()) router.replace("/signin");
       return;
     }
-    if (session.user.role !== "cashier") {
-      router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
+    if (authRole !== "cashier") {
+      router.replace(ROLE_DASHBOARD_ROUTE[authRole]);
     }
-  }, [router, session]);
+  }, [authRole, router]);
 
-  if (!accessAllowed) {
+  if (authRole !== "cashier") {
     return <AppLoader message="Loading POS..." />;
   }
 
