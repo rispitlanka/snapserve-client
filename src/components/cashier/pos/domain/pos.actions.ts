@@ -1,8 +1,9 @@
+import { getAddonSignaturePart } from "./item-configuration";
 import { createIdempotencyKey, type ActiveDraftOrder } from "../state/pos.types";
 import type { MenuItem, MenuItemAddon, MenuItemVariant, OrderItem } from "../types";
 
-const getSignature = (menuItemId: string, variantId: string, addonIds: string[]) =>
-  `${menuItemId}::${variantId}::${addonIds.sort().join(",")}`;
+const getSignature = (menuItemId: string, variantId: string, addons: MenuItemAddon[]) =>
+  `${menuItemId}::${variantId}::${getAddonSignaturePart(addons)}`;
 
 export const addItemToOrder = (
   prev: OrderItem[],
@@ -12,13 +13,13 @@ export const addItemToOrder = (
   quantity: number = 1,
   itemDiscountType: "PERCENT" | "AMOUNT" = "PERCENT",
   itemDiscountPercent: number = 0,
-  itemDiscountAmount: number = 0
+  itemDiscountAmount: number = 0,
+  notes: string = ""
 ): OrderItem[] => {
   const variantId = variant?.id || "";
-  const sortedAddonIds = addons.map((addon) => addon.id).sort();
-  const signature = getSignature(item.id, variantId, sortedAddonIds);
+  const signature = getSignature(item.id, variantId, addons);
   const existing = prev.find(
-    (row) => getSignature(row.menuItemId, row.variantId || "", (row.addons ?? []).map((addon) => addon.id)) === signature
+    (row) => getSignature(row.menuItemId, row.variantId || "", row.addons ?? []) === signature
   );
   const unitPrice = (variant?.price ?? item.price) + addons.reduce((sum, addon) => sum + addon.price, 0);
 
@@ -38,10 +39,47 @@ export const addItemToOrder = (
           itemDiscountType,
           itemDiscountPercent,
           itemDiscountAmount,
+          notes: notes.trim() || undefined,
           kotEnabled: item.kotEnabled !== false,
           kotPrinted: false,
         },
       ];
+};
+
+export const addItemConfigurationsToOrder = (
+  prev: OrderItem[],
+  item: MenuItem,
+  configs: Array<{
+    variant: MenuItemVariant | null;
+    addons: MenuItemAddon[];
+    quantity: number;
+    notes?: string;
+  }>
+): OrderItem[] =>
+  configs.reduce(
+    (rows, config) =>
+      addItemToOrder(rows, item, config.variant, config.addons, config.quantity, "PERCENT", 0, 0, config.notes ?? ""),
+    prev
+  );
+
+export const applyItemDiscounts = (
+  prev: OrderItem[],
+  lineIds: string[],
+  discountType: "PERCENT" | "AMOUNT",
+  value: number
+): OrderItem[] => {
+  const targetIds = new Set(lineIds);
+  const safePercent = Math.min(Math.max(value, 0), 100);
+  const safeAmount = Math.max(value, 0);
+  return prev.map((row) => {
+    if (!targetIds.has(row.lineId)) return row;
+    return {
+      ...row,
+      itemDiscountType: discountType,
+      itemDiscountPercent: discountType === "PERCENT" ? safePercent : 0,
+      itemDiscountAmount: discountType === "AMOUNT" ? safeAmount : 0,
+    };
+  });
 };
 
 export const updateOrderQty = (prev: OrderItem[], lineId: string, delta: number): OrderItem[] =>
@@ -99,4 +137,5 @@ export const createFreshDraft = (label: string): ActiveDraftOrder => ({
   discountPercent: 0,
   discountFixedAmount: 0,
   discountInput: "",
+  discountReason: "",
 });

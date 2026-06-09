@@ -7,6 +7,7 @@ import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import ReceiptPreviewModal from "@/components/cashier/pos/components/ReceiptPreviewModal";
 import { clearPosBillPrintCache, renderOrderBillHtml } from "@/components/cashier/pos/domain/pos.print";
+import WhatsAppPhoneModal from "@/components/common/WhatsAppPhoneModal";
 import { DocsIcon, DollarLineIcon, EyeIcon, PendingIcon, PlusIcon, PrinterIcon, ReceiptIcon, ShootingStarIcon } from "@/icons";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
@@ -20,6 +21,13 @@ import {
     fetchTodayPaymentSummary,
 } from "@/lib/sales/api";
 import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
+import {
+  buildPosBillWhatsAppMessage,
+  openWhatsAppShare,
+  sanitizeWhatsAppPhone,
+  type PosBillShareSnapshot,
+} from "@/lib/whatsapp/pos-bill-share";
+import { buildSalesBillShareSnapshot, resolveRestaurantName } from "@/lib/whatsapp/sales-bill-share";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -127,6 +135,99 @@ export default function SalesSummaryClient() {
   const [billPreviewHtml, setBillPreviewHtml] = useState("");
   const [isPrintingBill, setIsPrintingBill] = useState(false);
   const [printingOrderId, setPrintingOrderId] = useState("");
+  const [sharingOrderId, setSharingOrderId] = useState("");
+  const [isWhatsAppPhoneModalOpen, setIsWhatsAppPhoneModalOpen] = useState(false);
+  const [whatsAppPhoneInput, setWhatsAppPhoneInput] = useState("");
+  const [pendingWhatsAppSnapshot, setPendingWhatsAppSnapshot] = useState<PosBillShareSnapshot | null>(null);
+
+  const attemptWhatsAppShare = useCallback((snapshot: PosBillShareSnapshot, phone?: string) => {
+    const normalizedPhone = phone?.trim() || snapshot.customerPhone?.trim() || "";
+    if (!sanitizeWhatsAppPhone(normalizedPhone)) {
+      setPendingWhatsAppSnapshot(snapshot);
+      setWhatsAppPhoneInput(normalizedPhone.replace(/[\s\-+]/g, ""));
+      setIsWhatsAppPhoneModalOpen(true);
+      return;
+    }
+
+    try {
+      openWhatsAppShare(normalizedPhone, buildPosBillWhatsAppMessage(snapshot));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to open WhatsApp.");
+    }
+  }, []);
+
+  const closeWhatsAppPhoneModal = useCallback(() => {
+    setIsWhatsAppPhoneModalOpen(false);
+    setWhatsAppPhoneInput("");
+    setPendingWhatsAppSnapshot(null);
+  }, []);
+
+  const confirmWhatsAppPhoneShare = useCallback(() => {
+    if (!pendingWhatsAppSnapshot) {
+      toast.error("Bill details are no longer available. Try again.");
+      closeWhatsAppPhoneModal();
+      return;
+    }
+
+    const phone = whatsAppPhoneInput.trim();
+    if (!sanitizeWhatsAppPhone(phone)) {
+      toast.error("Enter a valid phone number with country code (e.g. 94771234567).");
+      return;
+    }
+
+    try {
+      openWhatsAppShare(phone, buildPosBillWhatsAppMessage(pendingWhatsAppSnapshot));
+      closeWhatsAppPhoneModal();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to open WhatsApp.");
+    }
+  }, [closeWhatsAppPhoneModal, pendingWhatsAppSnapshot, whatsAppPhoneInput]);
+
+  const handleShareViaWhatsApp = useCallback(async (row: Record<string, unknown>) => {
+    const session = getAuthSession();
+    if (!session?.accessToken) {
+      toast.error("Session not found.");
+      return;
+    }
+
+    const orderId = resolvePrintOrderId(row);
+    if (!orderId) {
+      toast.error("Order ID not found for this sale.");
+      return;
+    }
+
+    setSharingOrderId(orderId);
+    try {
+      let order = row;
+      if (!orderHasLineItems(row)) {
+        const fetched = await fetchOrderById(session.accessToken, orderId);
+        if (!fetched) {
+          toast.error("Failed to load order details for sharing.");
+          return;
+        }
+        order = fetched;
+      }
+
+      const invoiceId = getField(row, ["invoiceId", "id"], "");
+      const snapshot = buildSalesBillShareSnapshot({
+        order,
+        orderId,
+        restaurantName: resolveRestaurantName(session),
+        billNumber: invoiceId ? `ORD-${invoiceId.slice(0, 8)}` : undefined,
+      });
+
+      if (snapshot.orderSummaryLines.length === 0) {
+        toast.error("No order items available to share.");
+        return;
+      }
+
+      attemptWhatsAppShare(snapshot);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to prepare WhatsApp message.");
+    } finally {
+      setSharingOrderId("");
+    }
+  }, [attemptWhatsAppShare]);
 
   const closeBillPreviewModal = useCallback(() => {
     setIsBillPreviewOpen(false);
@@ -501,6 +602,10 @@ export default function SalesSummaryClient() {
                               className={actionIconButtonClass}
                               aria-label="Share via WhatsApp"
                               title="Share via WhatsApp"
+                              disabled={!printOrderId || sharingOrderId === printOrderId}
+                              onClick={() => {
+                                void handleShareViaWhatsApp(row);
+                              }}
                             >
                               <WhatsAppIcon className="size-4" />
                             </button>
@@ -564,6 +669,14 @@ export default function SalesSummaryClient() {
         isPrinting={isPrintingBill}
         onClose={closeBillPreviewModal}
         onPrint={handlePrintBillPreview}
+      />
+
+      <WhatsAppPhoneModal
+        isOpen={isWhatsAppPhoneModalOpen}
+        value={whatsAppPhoneInput}
+        onChange={setWhatsAppPhoneInput}
+        onClose={closeWhatsAppPhoneModal}
+        onConfirm={confirmWhatsAppPhoneShare}
       />
     </section>
   );

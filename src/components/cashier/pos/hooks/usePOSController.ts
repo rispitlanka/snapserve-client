@@ -34,10 +34,19 @@ import {
 } from "../domain/pos.print";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { addItemToOrder, createFreshDraft, updateOrderItemDetails, updateOrderQty } from "../domain/pos.actions";
+import { getAddonsUnitTotal, getVariantById, resolveSelectedAddons } from "../domain/item-configuration";
+import {
+  addItemConfigurationsToOrder,
+  addItemToOrder,
+  applyItemDiscounts,
+  createFreshDraft,
+  updateOrderItemDetails,
+  updateOrderQty,
+} from "../domain/pos.actions";
+import type { ItemConfigurationSubmit } from "../domain/item-configuration";
 import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalizers";
 import { posReducer } from "../state/pos.reducer";
-import { derivePOSState, getSelectedVariant } from "../state/pos.selectors";
+import { derivePOSState } from "../state/pos.selectors";
 import {
   createIdempotencyKey,
   initialPOSState,
@@ -588,6 +597,7 @@ export const usePOSController = () => {
     setDeliveryCustomerMobile: (deliveryCustomerMobile: string) => dispatch({ type: "PATCH", payload: { deliveryCustomerMobile } }),
     setDeliveryAddress: (deliveryAddress: string) => dispatch({ type: "PATCH", payload: { deliveryAddress } }),
     setDiscountInput: (discountInput: string) => dispatch({ type: "PATCH", payload: { discountInput } }),
+    setDiscountReason: (discountReason: string) => dispatch({ type: "PATCH", payload: { discountReason } }),
     setDiscountType: (discountType: DiscountType) => dispatch({ type: "PATCH", payload: { discountType } }),
     setSelectedVariantId: (selectedVariantId: string) => dispatch({ type: "PATCH", payload: { selectedVariantId } }),
     setEditQuantity: (editQuantity: number) => dispatch({ type: "PATCH", payload: { editQuantity } }),
@@ -978,94 +988,67 @@ export const usePOSController = () => {
         },
       });
     },
-    confirmItemOptions: () => {
-      if (!state.selectedMenuItem) return;
-      const chosenVariant = getSelectedVariant(state.selectedMenuItem, state.selectedVariantId);
-      const chosenAddons = (state.selectedMenuItem.addons ?? []).filter((addon) =>
-        state.selectedAddonIds.includes(addon.id)
-      );
+    submitItemConfigurations: (configs: ItemConfigurationSubmit[]) => {
+      if (!state.selectedMenuItem || configs.length === 0) return;
+
+      const closeModalPayload = {
+        isItemOptionsModalOpen: false,
+        selectedMenuItem: null,
+        selectedVariantId: "",
+        selectedAddonIds: [],
+        editingItemLineId: "",
+        editQuantity: 1,
+        editDiscountType: "PERCENT" as DiscountType,
+        editDiscountPercent: 0,
+        editDiscountAmount: 0,
+      };
+
+      if (state.editingItemLineId) {
+        const config = configs[0];
+        const variant = getVariantById(state.selectedMenuItem, config.variantId);
+        const addons = resolveSelectedAddons(state.selectedMenuItem, config.addonIds);
+        const unitPrice = (variant?.price ?? state.selectedMenuItem.price) + getAddonsUnitTotal(addons);
+        const updatedItems = state.orderItems.map((item) => {
+          if (item.lineId !== state.editingItemLineId) return item;
+          return {
+            ...item,
+            variantId: variant?.id,
+            variantName: variant?.name,
+            addons,
+            quantity: config.quantity,
+            price: unitPrice,
+            notes: config.notes.trim() || undefined,
+          };
+        });
+        dispatch({ type: "PATCH", payload: { ...closeModalPayload, orderItems: updatedItems } });
+        return;
+      }
+
+      const payloads = configs.map((config) => ({
+        variant: getVariantById(state.selectedMenuItem, config.variantId),
+        addons: resolveSelectedAddons(state.selectedMenuItem, config.addonIds),
+        quantity: config.quantity,
+        notes: config.notes,
+      }));
+
       dispatch({
         type: "PATCH",
         payload: {
-          orderItems: addItemToOrder(
-            state.orderItems,
-            state.selectedMenuItem,
-            chosenVariant,
-            chosenAddons,
-            state.editQuantity,
-            state.editDiscountType,
-            state.editDiscountPercent,
-            state.editDiscountAmount
-          ),
-          isItemOptionsModalOpen: false,
-          selectedMenuItem: null,
-          selectedVariantId: "",
-          selectedAddonIds: [],
-          editQuantity: 1,
-          editDiscountType: "PERCENT",
-          editDiscountPercent: 0,
-          editDiscountAmount: 0,
+          ...closeModalPayload,
+          orderItems: addItemConfigurationsToOrder(state.orderItems, state.selectedMenuItem, payloads),
         },
       });
     },
     handleItemEditClick: (item: OrderItem) => {
-      // Open item options modal in edit mode
       dispatch({
         type: "PATCH",
         payload: {
           selectedMenuItem: item as MenuItem,
           selectedVariantId: item.variantId || "",
-          selectedAddonIds: item.addons?.map((addon) => addon.id) ?? [],
+          selectedAddonIds: [],
           editingItemLineId: item.lineId,
           editQuantity: item.quantity,
-          editDiscountType: item.itemDiscountType ?? "PERCENT",
-          editDiscountPercent: item.itemDiscountPercent ?? 0,
-          editDiscountAmount: item.itemDiscountAmount ?? 0,
           isItemOptionsModalOpen: true,
-        },
-      });
-    },
-    confirmItemEdit: () => {
-      if (!state.selectedMenuItem || !state.editingItemLineId) return;
-      const chosenVariant = getSelectedVariant(state.selectedMenuItem, state.selectedVariantId);
-      const chosenAddons = (state.selectedMenuItem.addons ?? []).filter((addon) =>
-        state.selectedAddonIds.includes(addon.id)
-      );
-      
-      // Update the item with new variant, addons, quantity, and discount
-      const updatedItems = state.orderItems.map((item) => {
-        if (item.lineId !== state.editingItemLineId) return item;
-        
-        // Calculate new price based on variant and addons
-        const basePrice = chosenVariant?.price ?? item.price;
-        const addonsTotal = chosenAddons.reduce((sum, addon) => sum + addon.price, 0);
-        
-        return {
-          ...item,
-          variantId: chosenVariant?.id || "",
-          variantName: chosenVariant?.name,
-          addons: chosenAddons,
-          quantity: state.editQuantity,
-          price: basePrice + addonsTotal,
-          itemDiscountType: state.editDiscountType,
-          itemDiscountPercent: state.editDiscountType === "PERCENT" ? state.editDiscountPercent : 0,
-          itemDiscountAmount: state.editDiscountType === "AMOUNT" ? state.editDiscountAmount : 0,
-        };
-      });
-      
-      dispatch({
-        type: "PATCH",
-        payload: {
-          orderItems: updatedItems,
-          isItemOptionsModalOpen: false,
-          selectedMenuItem: null,
-          selectedVariantId: "",
-          selectedAddonIds: [],
-          editingItemLineId: "",
-          editQuantity: 1,
-          editDiscountType: "PERCENT",
-          editDiscountPercent: 0,
-          editDiscountAmount: 0,
         },
       });
     },
@@ -1173,6 +1156,56 @@ export const usePOSController = () => {
         },
       });
       toast.success("Draft submitted. POS is ready for next order.");
+    },
+    applyOrderDiscountPanel: (discountTypeArg: DiscountType, value: number, reason: string) => {
+      const parsed = value;
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        return toast.error("Enter a valid discount value.");
+      }
+
+      const subtotal = derived.subtotal;
+      if (subtotal <= 0) return toast.error("Add items before applying a discount.");
+
+      if (discountTypeArg === "PERCENT") {
+        if (parsed > 100) return toast.error("Percentage discount cannot exceed 100%.");
+        dispatch({
+          type: "PATCH",
+          payload: {
+            discountType: "PERCENT",
+            discountPercent: parsed,
+            discountFixedAmount: 0,
+            discountInput: String(parsed),
+            discountReason: reason,
+          },
+        });
+        return;
+      }
+
+      const capped = Math.min(parsed, subtotal);
+      dispatch({
+        type: "PATCH",
+        payload: {
+          discountType: "AMOUNT",
+          discountPercent: 0,
+          discountFixedAmount: capped,
+          discountInput: String(capped),
+          discountReason: reason,
+        },
+      });
+    },
+    applyItemDiscountPanel: (lineIds: string[], discountTypeArg: DiscountType, value: number, reason: string) => {
+      if (lineIds.length === 0) return toast.error("Select at least one item.");
+      if (!Number.isFinite(value) || value < 0) return toast.error("Enter a valid discount value.");
+      if (discountTypeArg === "PERCENT" && value > 100) return toast.error("Percentage discount cannot exceed 100%.");
+
+      dispatch({
+        type: "SET_ORDER_ITEMS",
+        payload: applyItemDiscounts(state.orderItems, lineIds, discountTypeArg, value),
+      });
+      if (reason.trim()) {
+        dispatch({ type: "PATCH", payload: { discountReason: reason } });
+      }
+      toast.success("Item discount applied.");
     },
     applyDiscount: (discountTypeArg?: DiscountType, discountInputArg?: string) => {
       const mode = discountTypeArg ?? state.discountType;
