@@ -1,4 +1,5 @@
 import { AUTH_API_BASE_URL } from "@/lib/auth/constants";
+import { parseApiErrorMessage, SaleApiError } from "./api-errors";
 
 const authHeaders = (accessToken: string) => ({
   "Content-Type": "application/json",
@@ -580,18 +581,24 @@ export const createSaleOrder = async (
 
       const text = (await response.text()).trim();
       const isRouteMissing = response.status === 404 || response.status === 405;
-      if (text) lastError = text;
+      if (text) {
+        lastError = parseApiErrorMessage(text, lastError, response.status);
+      }
 
       // Only try the next endpoint when this route does not exist.
       // For validation/auth/business errors, stop immediately and show that message.
       if (!isRouteMissing) {
-        throw new Error(lastError || `Request failed (${response.status})`);
+        throw new SaleApiError(
+          lastError || `Request failed (${response.status})`,
+          response.status
+        );
       }
     } catch (error) {
+      if (error instanceof SaleApiError) throw error;
       lastError = error instanceof Error ? error.message : lastError;
       // Network/runtime errors should not be silently retried across endpoints.
       // They usually indicate connectivity/session issues rather than route mismatch.
-      throw new Error(lastError);
+      throw new SaleApiError(lastError, 0);
     }
   }
 
@@ -616,10 +623,10 @@ export const updateSaleOrder = async (
 
   const text = (await response.text()).trim();
   if (!response.ok) {
-    const message = text || `Request failed (${response.status})`;
-    const err = new Error(message) as Error & { status: number };
-    err.status = response.status;
-    throw err;
+    throw new SaleApiError(
+      parseApiErrorMessage(text, `Request failed (${response.status})`, response.status),
+      response.status
+    );
   }
 
   if (!text) return null;

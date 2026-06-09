@@ -1,4 +1,5 @@
-import { hasKotEligibleItems, hasUnprintedKotItems } from "@/lib/print/order-line";
+import { hasKotPrintDelta } from "../domain/kot-print-storage";
+import { hasKotEligibleItems } from "@/lib/print/order-line";
 import type { MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
 import {
     SERVICE_CHARGE_PERCENT,
@@ -179,11 +180,18 @@ export const derivePOSState = (state: POSState): POSDerived => {
     baseItemPrice,
     selectedAddonsTotal,
     customizedItemPrice,
-    canPrintKOT:
-      hasKotEligibleItems(state.orderItems) &&
-      (hasUnprintedKotItems(state.orderItems) ||
+    canPrintKOT: (() => {
+      if (!hasKotEligibleItems(state.orderItems)) return false;
+      const backendOrderId = activeOrder?.backendOrderId?.trim() ?? "";
+      if (!backendOrderId) {
+        return state.orderItems.some((item) => item.kotEnabled !== false);
+      }
+      return (
+        hasKotPrintDelta(backendOrderId, state.orderItems) ||
         state.orderItems.some(
           (item) => item.kotEnabled !== false && !item.serverOrderLineId?.trim()
-        )),
+        )
+      );
+    })(),
   };
 };

@@ -6,9 +6,11 @@ import {
   type BillPreviewStoreInfo,
 } from "@/lib/print-templates/bill-preview-data";
 import { loadBillPrintConfig } from "@/lib/print-templates/load-bill-print-config";
+import { loadKotPrintTemplate } from "@/lib/print-templates/load-kot-print-template";
+import { fetchKotPrintSettings } from "@/lib/print-templates/print-settings-api";
 import { renderBillHtml } from "@/lib/print-templates/render-bill";
+import { buildKotPreviewContext } from "@/lib/print-templates/kot-preview-data";
 import { renderKotHtml } from "@/lib/print-templates/render-kot";
-import { fetchRestaurantTemplate } from "@/lib/print-templates/restaurant-api";
 import type { POSDerived, POSState } from "../state/pos.types";
 import { computeOrderItemNetTotal } from "../state/pos.selectors";
 import type { OrderItem } from "../types";
@@ -16,6 +18,8 @@ import { orderTypeLabel } from "../state/pos.types";
 
 let cachedBillTemplate: string | null = null;
 let cachedBillSettings: BillPrintSettings | null = null;
+let cachedKotTemplate: string | null = null;
+let cachedKotSettings: KotPrintSettings | null = null;
 
 const storeFromSession = (): BillPreviewStoreInfo | undefined => {
   const name = getAuthSession()?.user?.name?.trim();
@@ -34,6 +38,20 @@ const loadRegisterCachedBillResources = (): {
   return {
     template: registerCache.bill.html.trim(),
     settings: registerCache.billSettings,
+  };
+};
+
+const loadRegisterCachedKotResources = (): {
+  template: string;
+  settings: KotPrintSettings;
+} | null => {
+  const restaurantId = getAuthSession()?.user.restaurantId?.trim();
+  if (!restaurantId) return null;
+  const registerCache = loadRegisterPrintCache(restaurantId);
+  if (!registerCache?.kot.html.trim()) return null;
+  return {
+    template: registerCache.kot.html.trim(),
+    settings: {},
   };
 };
 
@@ -57,12 +75,201 @@ export const loadPosBillPrintResources = async (
   return { template: loaded.baseTemplate, settings: loaded.settings };
 };
 
+export const loadPosKotPrintResources = async (
+  accessToken: string
+): Promise<{ template: string; settings: KotPrintSettings }> => {
+  if (cachedKotTemplate) {
+    return {
+      template: cachedKotTemplate,
+      settings: cachedKotSettings ?? {},
+    };
+  }
+
+  const fromRegister = loadRegisterCachedKotResources();
+  if (fromRegister) {
+    cachedKotTemplate = fromRegister.template;
+    cachedKotSettings = fromRegister.settings;
+    return fromRegister;
+  }
+
+  const [loadedTemplate, kotSettings] = await Promise.all([
+    loadKotPrintTemplate(accessToken),
+    fetchKotPrintSettings(accessToken).catch(() => ({} as KotPrintSettings)),
+  ]);
+
+  cachedKotTemplate = loadedTemplate.baseTemplate;
+  cachedKotSettings = kotSettings;
+  return { template: loadedTemplate.baseTemplate, settings: kotSettings };
+};
+
 export const clearPosBillPrintCache = (): void => {
   cachedBillTemplate = null;
   cachedBillSettings = null;
 };
 
+export const clearPosKotPrintCache = (): void => {
+  cachedKotTemplate = null;
+  cachedKotSettings = null;
+};
+
+export const clearPosPrintCache = (): void => {
+  clearPosBillPrintCache();
+  clearPosKotPrintCache();
+};
+
 export type PosBillPaymentLine = { method: string; amount: number };
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
+const pickString = (record: Record<string, unknown>, keys: string[], fallback = ""): string => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return fallback;
+};
+
+const pickNumber = (record: Record<string, unknown>, keys: string[]): number => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim()) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return 0;
+};
+
+const getOrderLineRecords = (order: Record<string, unknown>): Record<string, unknown>[] => {
+  const roots = [order, asRecord(order.order), asRecord(order.data), asRecord(asRecord(order.data)?.order)].filter(
+    (node): node is Record<string, unknown> => Boolean(node)
+  );
+  const lines: Record<string, unknown>[] = [];
+  for (const root of roots) {
+    for (const key of ["orderLines", "lines", "orderLineItems", "lineItems", "items", "orderItems"]) {
+      const candidate = root[key];
+      if (!Array.isArray(candidate)) continue;
+      for (const row of candidate) {
+        const parsed = asRecord(row);
+        if (parsed) lines.push(parsed);
+      }
+      if (lines.length > 0) return lines;
+    }
+  }
+  return lines;
+};
+
+const resolveOrderTypeLabel = (order: Record<string, unknown>): string => {
+  const raw = pickString(order, ["saleType", "orderType", "type"]).toUpperCase();
+  if (raw.includes("DINE")) return "dine-in";
+  if (raw.includes("DELIVERY") || raw.includes("ONLINE")) return "delivery";
+  if (raw.includes("TAKE")) return "takeaway";
+  return raw ? raw.toLowerCase() : "dine-in";
+};
+
+const resolveTableName = (order: Record<string, unknown>): string => {
+  const table = asRecord(order.table);
+  if (table) {
+    return pickString(table, ["name", "tableName", "table_name", "number", "label"]);
+  }
+  return pickString(order, ["tableName", "table_name", "tableNumber", "table_number"]);
+};
+
+const resolveOrderPayments = (order: Record<string, unknown>): PosBillPaymentLine[] => {
+  const payments = order.payments;
+  if (!Array.isArray(payments)) return [];
+
+  return payments
+    .map((payment) => {
+      const record = asRecord(payment);
+      if (!record) return null;
+      const method = pickString(record, ["method", "type", "paymentMethod", "payment_method"]);
+      const amount = pickNumber(record, ["amount", "paidAmount", "paid_amount"]);
+      if (!method || amount <= 0) return null;
+      return { method, amount };
+    })
+    .filter((payment): payment is PosBillPaymentLine => Boolean(payment));
+};
+
+const resolveOrderAddons = (row: Record<string, unknown>) => {
+  const raw = row.addons ?? row.addOns ?? row.itemAddons;
+  if (!Array.isArray(raw)) return [] as Array<{ name: string; quantity: number }>;
+
+  return raw
+    .map((addon) => {
+      const record = asRecord(addon);
+      if (!record) return null;
+      const nested = asRecord(record.addon);
+      const name =
+        pickString(record, ["name", "addonName", "title"]) ||
+        pickString(nested ?? {}, ["name", "addonName", "title"]);
+      if (!name) return null;
+      const quantity = Math.max(1, Math.floor(pickNumber(record, ["quantity", "qty"]) || 1));
+      return { name, quantity };
+    })
+    .filter((addon): addon is { name: string; quantity: number } => Boolean(addon));
+};
+
+export const buildBillDataFromOrder = (
+  order: Record<string, unknown>,
+  options?: {
+    invoiceNumber?: string;
+    cashierName?: string;
+    logoUrl?: string;
+    payments?: PosBillPaymentLine[];
+  }
+) => {
+  const lines = getOrderLineRecords(order);
+  const items = lines.map((row, index) => {
+    const quantity = Math.max(1, Math.floor(pickNumber(row, ["quantity", "qty"]) || 1));
+    const lineNet = pickNumber(row, ["netAmount", "net_amount", "total", "totalAmount", "totalPrice", "amount"]);
+    const unitPriceCandidate = pickNumber(row, ["price", "unitPrice", "unit_price", "sellingPrice", "rate"]);
+    const unitPrice = unitPriceCandidate > 0 ? unitPriceCandidate : lineNet > 0 ? lineNet / quantity : 0;
+
+    return {
+      id: pickString(row, ["menuItemId", "menu_item_id", "itemId", "item_id", "id"]) || `line-${index + 1}`,
+      name: pickString(row, ["menuItemName", "itemName", "name", "productName", "title"]) || `Item ${index + 1}`,
+      quantity,
+      unitPrice,
+      totalPrice: lineNet > 0 ? lineNet : unitPrice * quantity,
+      variantName: pickString(row, ["variantName", "variant_name"]),
+      addons: resolveOrderAddons(row),
+    };
+  });
+
+  const itemsSubtotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
+  const subtotal = pickNumber(order, ["billTotal", "subtotal", "totalAmount", "total_amount"]) || itemsSubtotal;
+  const discount = pickNumber(order, ["discount", "billDiscountValue", "billDiscount", "bill_discount"]);
+  const tax = pickNumber(order, ["vatAmount", "vat_amount", "vat", "tax"]);
+  const total =
+    pickNumber(order, ["netAmount", "net_amount", "total", "grandTotal", "grand_total"]) ||
+    Math.max(0, subtotal - discount + tax);
+
+  const invoiceFromOrder = pickString(order, ["invoiceId", "invoice_id", "id"]);
+  const createdAt =
+    pickString(order, ["createdAt", "created_at", "invoiceDate", "invoice_date", "orderDate", "order_date"]) ||
+    new Date().toISOString();
+
+  return {
+    invoiceNumber: options?.invoiceNumber ?? invoiceFromOrder ?? `ORD-${Date.now()}`,
+    cashierName: options?.cashierName ?? "Cashier",
+    orderType: resolveOrderTypeLabel(order),
+    tableName: resolveTableName(order),
+    tokenNumber: pickString(order, ["tokenNumber", "token_number"]),
+    createdAt,
+    customerName: pickString(order, ["customerName", "customer_name", "customerFullName", "customer_full_name"]) || "Walk-in Guest",
+    items,
+    subtotal,
+    discount,
+    tax,
+    total,
+    currency: "LKR",
+    payments: options?.payments ?? resolveOrderPayments(order),
+    logoUrl: options?.logoUrl ?? "",
+  };
+};
 
 export const buildBillDataFromPos = (
   state: POSState,
@@ -105,22 +312,7 @@ export const buildKotDataFromPos = (
   derived: POSDerived,
   lines: OrderItem[],
   options?: { invoiceNumber?: string; cashierName?: string }
-) => ({
-  invoiceNumber: options?.invoiceNumber ?? `POS-${Date.now()}`,
-  tableName: derived.selectedTableName || "",
-  orderType: state.orderType,
-  tokenNumber: "",
-  createdAt: new Date().toISOString(),
-  cashierName: options?.cashierName ?? "Cashier",
-  lines: lines.map((item) => ({
-    orderLineId: item.serverOrderLineId ?? item.lineId,
-    name: item.name,
-    quantity: item.quantity,
-    variantName: item.variantName ?? "",
-    notes: "",
-    addons: (item.addons ?? []).map((a) => ({ name: a.name, quantity: 1 })),
-  })),
-});
+) => buildKotPreviewContext(state, derived, lines, options);
 
 export const renderPosBillHtml = async (
   accessToken: string,
@@ -147,26 +339,28 @@ export const renderPosBillHtml = async (
   });
 };
 
-const loadPosKotPrintResources = async (
-  accessToken: string
-): Promise<{ template: string; settings: KotPrintSettings }> => {
-  const restaurantId = getAuthSession()?.user.restaurantId?.trim();
-  if (restaurantId) {
-    const registerCache = loadRegisterPrintCache(restaurantId);
-    if (registerCache?.kot.html.trim()) {
-      return { template: registerCache.kot.html.trim(), settings: {} };
-    }
+export const renderOrderBillHtml = async (
+  accessToken: string,
+  order: Record<string, unknown>,
+  options?: {
+    logoUrl?: string;
+    cashierName?: string;
+    invoiceNumber?: string;
+    payments?: PosBillPaymentLine[];
+  }
+): Promise<string> => {
+  const { template, settings } = await loadPosBillPrintResources(accessToken);
+  if (!template.trim()) {
+    throw new Error("BILL template is not configured.");
   }
 
-  try {
-    const legacy = await fetchRestaurantTemplate(accessToken, "KOT");
-    const template = legacy?.htmlContent?.trim() ?? "";
-    if (template) return { template, settings: {} };
-  } catch {
-    /* ignore */
-  }
+  const logoUrl = options?.logoUrl ?? PREVIEW_LOGO_URL;
+  const data = buildBillDataFromOrder(order, { ...options, logoUrl });
 
-  return { template: "", settings: {} };
+  return renderBillHtml(template, settings, data, {
+    logoUrl,
+    store: storeFromSession(),
+  });
 };
 
 export const renderPosKotHtmlClient = async (

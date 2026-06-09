@@ -5,13 +5,17 @@ import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
+import ReceiptPreviewModal from "@/components/cashier/pos/components/ReceiptPreviewModal";
+import { clearPosBillPrintCache, renderOrderBillHtml } from "@/components/cashier/pos/domain/pos.print";
 import { DocsIcon, DollarLineIcon, EyeIcon, PendingIcon, PlusIcon, PrinterIcon, ReceiptIcon, ShootingStarIcon } from "@/icons";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
+import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
     derivePaymentSummaryFromSalesRows,
     fetchCurrentAccountOrders,
+    fetchOrderById,
     fetchOrderSalesRows,
     fetchTodayPaymentSummary,
 } from "@/lib/sales/api";
@@ -19,7 +23,8 @@ import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaym
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 
 const summaryHeaderSortClass =
   "h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
@@ -80,6 +85,32 @@ const formatInvoiceDisplay = (rawInvoiceId: string): string => {
   return targetSegment.slice(-5);
 };
 
+const resolveCashierName = (session: ReturnType<typeof getAuthSession>): string => {
+  if (!session) return "Cashier";
+  const user = session.user as Record<string, unknown>;
+  for (const key of ["name", "fullName", "displayName", "email"]) {
+    const value = user[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "Cashier";
+};
+
+const resolvePrintOrderId = (row: Record<string, unknown>): string =>
+  getField(row, ["id", "saleOrderId", "orderId", "order_id"], "");
+
+const orderHasLineItems = (order: Record<string, unknown>): boolean => {
+  const roots = [order, order.order, order.data].filter(
+    (node): node is Record<string, unknown> => Boolean(node) && typeof node === "object" && !Array.isArray(node)
+  );
+  for (const root of roots) {
+    for (const key of ["orderLines", "lines", "orderLineItems", "lineItems", "items", "orderItems"]) {
+      const candidate = root[key];
+      if (Array.isArray(candidate) && candidate.length > 0) return true;
+    }
+  }
+  return false;
+};
+
 export default function SalesSummaryClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
@@ -92,6 +123,78 @@ export default function SalesSummaryClient() {
   const [sortOption, setSortOption] = useState<SalesSortOption>("recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [isBillPreviewOpen, setIsBillPreviewOpen] = useState(false);
+  const [billPreviewHtml, setBillPreviewHtml] = useState("");
+  const [isPrintingBill, setIsPrintingBill] = useState(false);
+  const [printingOrderId, setPrintingOrderId] = useState("");
+
+  const closeBillPreviewModal = useCallback(() => {
+    setIsBillPreviewOpen(false);
+    setBillPreviewHtml("");
+  }, []);
+
+  const handlePrintBill = useCallback(async (row: Record<string, unknown>) => {
+    const session = getAuthSession();
+    if (!session?.accessToken) {
+      toast.error("Session not found.");
+      return;
+    }
+
+    const orderId = resolvePrintOrderId(row);
+    if (!orderId) {
+      toast.error("Order ID not found for this sale.");
+      return;
+    }
+
+    setPrintingOrderId(orderId);
+    try {
+      let order = row;
+      if (!orderHasLineItems(row)) {
+        const fetched = await fetchOrderById(session.accessToken, orderId);
+        if (!fetched) {
+          toast.error("Failed to load order details for printing.");
+          return;
+        }
+        order = fetched;
+      }
+
+      const invoiceId = getField(row, ["invoiceId", "id"], "");
+      clearPosBillPrintCache();
+      const html = await renderOrderBillHtml(session.accessToken, order, {
+        cashierName: resolveCashierName(session),
+        invoiceNumber: invoiceId ? `ORD-${invoiceId.slice(0, 8)}` : undefined,
+      });
+
+      if (!html.trim()) {
+        toast.error("Bill preview is empty.");
+        return;
+      }
+
+      setBillPreviewHtml(html);
+      setIsBillPreviewOpen(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to load bill preview.");
+    } finally {
+      setPrintingOrderId("");
+    }
+  }, []);
+
+  const handlePrintBillPreview = useCallback(async () => {
+    const html = billPreviewHtml.trim();
+    if (!html) {
+      toast.error("Nothing to print.");
+      return;
+    }
+
+    setIsPrintingBill(true);
+    try {
+      openPrintWindow(html, "Bill");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to print bill.");
+    } finally {
+      window.setTimeout(() => setIsPrintingBill(false), 600);
+    }
+  }, [billPreviewHtml]);
 
   useEffect(() => {
     const initialize = async () => {
@@ -360,6 +463,7 @@ export default function SalesSummaryClient() {
                     const rowNum = (paged.safePage - 1) * pageSize + idx + 1;
                     const rowId = getField(row, ["id"], "");
                     const detailsRouteId = getField(row, ["invoiceId", "saleOrderId", "id"], "");
+                    const printOrderId = resolvePrintOrderId(row);
 
                     return (
                       <TableRow key={`${rowId || detailsRouteId || "sale"}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
@@ -405,6 +509,10 @@ export default function SalesSummaryClient() {
                               className={actionIconButtonClass}
                               aria-label="Print invoice"
                               title="Print invoice"
+                              disabled={!printOrderId || printingOrderId === printOrderId}
+                              onClick={() => {
+                                void handlePrintBill(row);
+                              }}
                             >
                               <PrinterIcon className="size-4" />
                             </button>
@@ -448,6 +556,15 @@ export default function SalesSummaryClient() {
           disabled={isLoading}
         />
       ) : null}
+
+      <ReceiptPreviewModal
+        isOpen={isBillPreviewOpen}
+        title="Bill Preview"
+        html={billPreviewHtml}
+        isPrinting={isPrintingBill}
+        onClose={closeBillPreviewModal}
+        onPrint={handlePrintBillPreview}
+      />
     </section>
   );
 }
