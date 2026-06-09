@@ -8,6 +8,15 @@ export {
 } from "./draft-expiry";
 
 export {
+  canSettlePurchaseCredit,
+  getPurchaseOutstandingAmount,
+  isCreditPurchasePayment,
+  isNonCreditPurchaseMethod,
+  isSettledPurchaseStatus,
+  normalizePurchaseStatusCode,
+} from "./payment-status";
+
+export {
   createPurchase,
   createPurchaseDraft,
   deletePurchaseDraft,

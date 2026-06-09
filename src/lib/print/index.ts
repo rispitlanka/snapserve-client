@@ -9,3 +9,13 @@ export {
   printOrderKOTLines,
   PrintOrderApiError,
 } from "./print-order-api";
+export { applyRegisterSelection } from "./apply-register-selection";
+export {
+  clearRegisterPrintCache,
+  hasRegisterPrintCache,
+  loadRegisterPrintCache,
+  parseRegisterPrintBundle,
+  persistRegisterPrintCacheFromResponse,
+  saveRegisterPrintCache,
+  type RegisterPrintCache,
+} from "./register-print-cache";

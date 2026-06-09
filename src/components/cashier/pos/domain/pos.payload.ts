@@ -77,8 +77,6 @@ export const buildSalePayload = ({
   });
 
   const payload: Record<string, unknown> = {
-    /** Phase 0 contract: use SALE_ORDER_INTENT.DRAFT for Submit/KOT before payment (backend TBD). */
-    ...(intent === "DRAFT" ? { intent: "DRAFT" } : {}),
     items: lineItems,
     billTotal: toMoney(derived.subtotal),
     vatAmount: toMoney(derived.vatAmount),

@@ -54,6 +54,9 @@ export type POSState = {
   isOrdersModalOpen: boolean;
   isDiscountModalOpen: boolean;
   isPaymentModalOpen: boolean;
+  isReceiptPreviewModalOpen: boolean;
+  receiptPreviewKind: "bill" | "kot";
+  receiptPreviewHtml: string;
   isItemOptionsModalOpen: boolean;
   selectedMenuItem: MenuItem | null;
   selectedVariantId: string;
@@ -156,6 +159,9 @@ export const initialPOSState: POSState = {
   isOrdersModalOpen: false,
   isDiscountModalOpen: false,
   isPaymentModalOpen: false,
+  isReceiptPreviewModalOpen: false,
+  receiptPreviewKind: "bill",
+  receiptPreviewHtml: "",
   isItemOptionsModalOpen: false,
   selectedMenuItem: null,
   selectedVariantId: "",

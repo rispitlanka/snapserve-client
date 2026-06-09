@@ -1,6 +1,6 @@
 /**
  * Print system API contracts (Phase 0).
- * Source of truth: docs/print-backend-spec.md
+ * Source of truth: docs/print-backend-api.md
  */
 
 export type PrintTemplateType = "KOT" | "BILL";
@@ -141,10 +141,6 @@ export const PRINT_API_PATHS = {
   adminTemplates: "/admin/templates",
   restaurantPrintSettings: (type: PrintTemplateType) =>
     `/restaurants/me/print-settings/${type}`,
-  restaurantPrintTemplate: (type: PrintTemplateType) =>
-    `/restaurants/me/print-template/${type}`,
-  restaurantPrintPreview: (type: PrintTemplateType) =>
-    `/restaurants/me/print-preview/${type}`,
   orderKotPrint: (orderId: string) =>
     `/orders/${encodeURIComponent(orderId)}/kot/print`,
   orderBillPrint: (orderId: string) =>
@@ -172,10 +168,7 @@ export interface PrintApiErrorBody {
   details?: Record<string, unknown>;
 }
 
-/**
- * Phase 0 locked decisions (frontend defaults until backend amends).
- * Documented in docs/print-phase0-decisions.md
- */
+
 export const PHASE0_PRINT_DECISIONS = {
   kotResponseIncludesHtml: true,
   kotIdempotentRetryReturns200: true,

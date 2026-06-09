@@ -1,11 +1,11 @@
 import { useSidebar } from "@/context/SidebarContext";
 import {
   getAuthSession,
-  resolveSessionAfterRegisterSelection,
   saveAuthSession,
   selectRegister,
 } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
+import { applyRegisterSelection } from "@/lib/print";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import {
   getUnprintedKotLineIds,
@@ -14,12 +14,16 @@ import {
 } from "@/lib/print/order-line";
 import { PrintOrderApiError } from "@/lib/print/print-order-api";
 import { printOrderKOT } from "@/lib/print/print-order-api";
-import { closeOrderBill, createSaleOrder, getOpenOrderByTable, printOrderBill } from "@/lib/sales/api";
+import { closeOrderBill, createSaleOrder, getOpenOrderByTable } from "@/lib/sales/api";
 import {
   ensureDraftOrder,
   markLinesKotPrinted,
 } from "../domain/ensure-draft-order";
-import { renderPosBillHtml, renderPosKotHtmlClient } from "../domain/pos.print";
+import {
+  clearPosBillPrintCache,
+  renderPosBillHtml,
+  renderPosKotHtmlClient,
+} from "../domain/pos.print";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { addItemToOrder, createFreshDraft, updateOrderItemDetails, updateOrderQty } from "../domain/pos.actions";
@@ -33,6 +37,7 @@ import {
   tableStatusClass,
   type ActiveDraftOrder,
   type DiscountType,
+  PAYMENT_METHOD_TO_API,
   type PaymentMethod,
   type SplitPaymentLine,
 } from "../state/pos.types";
@@ -270,6 +275,36 @@ export const usePOSController = () => {
   const { closeMobileSidebar, toggleMobileSidebar } = sidebar;
   const [state, dispatch] = useReducer(posReducer, initialPOSState);
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
+  const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
+
+  const resolveCashierName = useCallback((session: ReturnType<typeof getAuthSession>) => {
+    if (!session) return "Cashier";
+    return (
+      getStringFromKeys(session.user as Record<string, unknown>, [
+        "name",
+        "fullName",
+        "displayName",
+        "email",
+      ]) || "Cashier"
+    );
+  }, []);
+
+  const kotPreviewPendingRef = useRef<{
+    backendOrderId: string;
+    lineIds: string[];
+    workingItems: OrderItem[];
+  } | null>(null);
+
+  const openReceiptPreview = useCallback((kind: "bill" | "kot", html: string) => {
+    dispatch({
+      type: "PATCH",
+      payload: {
+        receiptPreviewKind: kind,
+        receiptPreviewHtml: html,
+        isReceiptPreviewModalOpen: true,
+      },
+    });
+  }, []);
   const didAttemptDraftRestoreRef = useRef(false);
   /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef("");
@@ -614,49 +649,26 @@ export const usePOSController = () => {
           return;
         }
 
-        let html = "";
-        let printedLineIds = lineIds;
+        const kotLines = workingItems.filter((item) => {
+          const id = item.serverOrderLineId?.trim();
+          return id && lineIds.includes(id);
+        });
 
-        try {
-          const response = await printOrderKOT(session.accessToken, backendOrderId, {
-            orderLineIds: lineIds,
-          });
-          html = response.html?.trim() ?? "";
-          printedLineIds = response.printedLineIds.length > 0 ? response.printedLineIds : lineIds;
-          if (!html && response.kotData?.lines?.length) {
-            const kotLines = workingItems.filter((item) => {
-              const id = item.serverOrderLineId?.trim();
-              return id && lineIds.includes(id);
-            });
-            html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines);
-          }
-        } catch (error) {
-          const status = error instanceof PrintOrderApiError ? error.status : 0;
-          if (status !== 404 && status !== 405 && status !== 502) {
-            throw error;
-          }
-          const kotLines = workingItems.filter((item) => {
-            const id = item.serverOrderLineId?.trim();
-            return id && lineIds.includes(id);
-          });
-          html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines);
-        }
+        const html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines, {
+          cashierName: resolveCashierName(session),
+          invoiceNumber: `ORD-${backendOrderId.slice(0, 8)}`,
+        });
 
         if (!html.trim()) {
-          throw new Error("KOT print returned empty HTML.");
+          throw new Error("KOT template returned empty HTML.");
         }
 
-        openPrintWindow(html, "KOT");
-        const updatedItems = markLinesKotPrinted(workingItems, printedLineIds);
-
-        dispatch({ type: "SET_ORDER_ITEMS", payload: updatedItems });
-        dispatch({
-          type: "SET_ACTIVE_ORDERS",
-          payload: state.activeOrders.map((order) =>
-            order.id === state.activeOrderId ? { ...order, backendOrderId } : order
-          ),
-        });
-        toast.success("KOT sent to kitchen.");
+        kotPreviewPendingRef.current = {
+          backendOrderId,
+          lineIds,
+          workingItems,
+        };
+        openReceiptPreview("kot", html);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to print KOT.");
       } finally {
@@ -676,46 +688,82 @@ export const usePOSController = () => {
 
       const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
       const backendOrderId = activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
-      const cashierName =
-        getStringFromKeys(session.user as Record<string, unknown>, [
-          "name",
-          "fullName",
-          "displayName",
-          "email",
-        ]) || "Cashier";
 
       dispatch({ type: "PATCH", payload: { isSubmitting: true } });
       try {
-        let html = "";
+        clearPosBillPrintCache();
+        const html = await renderPosBillHtml(session.accessToken, state, derived, {
+          cashierName: resolveCashierName(session),
+          invoiceNumber: backendOrderId ? `ORD-${backendOrderId.slice(0, 8)}` : undefined,
+        });
+        openReceiptPreview("bill", html);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to load bill preview.");
+      } finally {
+        dispatch({ type: "PATCH", payload: { isSubmitting: false } });
+      }
+    },
+    closeReceiptPreviewModal: () => {
+      kotPreviewPendingRef.current = null;
+      dispatch({
+        type: "PATCH",
+        payload: {
+          isReceiptPreviewModalOpen: false,
+          receiptPreviewHtml: "",
+          receiptPreviewKind: "bill",
+        },
+      });
+    },
+    printReceiptPreview: async () => {
+      const html = state.receiptPreviewHtml.trim();
+      if (!html) {
+        toast.error("Nothing to print.");
+        return;
+      }
 
-        if (backendOrderId) {
+      const session = getAuthSession();
+      if (!session?.accessToken) {
+        toast.error("Session not found.");
+        return;
+      }
+
+      setIsPrintingReceipt(true);
+      try {
+        if (state.receiptPreviewKind === "kot" && kotPreviewPendingRef.current) {
+          const pending = kotPreviewPendingRef.current;
           try {
-            const response = await printOrderBill(session.accessToken, backendOrderId);
-            html = response.html?.trim() ?? "";
+            const response = await printOrderKOT(session.accessToken, pending.backendOrderId, {
+              orderLineIds: pending.lineIds,
+            });
+            const printedLineIds =
+              response.printedLineIds.length > 0 ? response.printedLineIds : pending.lineIds;
+            const updatedItems = markLinesKotPrinted(pending.workingItems, printedLineIds);
+
+            dispatch({ type: "SET_ORDER_ITEMS", payload: updatedItems });
+            dispatch({
+              type: "SET_ACTIVE_ORDERS",
+              payload: state.activeOrders.map((order) =>
+                order.id === state.activeOrderId
+                  ? { ...order, backendOrderId: pending.backendOrderId }
+                  : order
+              ),
+            });
           } catch (error) {
             const status = error instanceof PrintOrderApiError ? error.status : 0;
             if (status !== 404 && status !== 405 && status !== 502) {
               throw error;
             }
           }
+          kotPreviewPendingRef.current = null;
         }
 
-        if (!html.trim()) {
-          html = await renderPosBillHtml(session.accessToken, state, derived, {
-            cashierName,
-            invoiceNumber: backendOrderId ? `ORD-${backendOrderId.slice(0, 8)}` : undefined,
-          });
-        }
-
-        openPrintWindow(html, "Bill");
-        toast.success("Bill sent to printer.");
+        openPrintWindow(html, state.receiptPreviewKind === "kot" ? "KOT" : "Bill");
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to print bill.");
+        toast.error(error instanceof Error ? error.message : "Failed to print receipt.");
       } finally {
-        dispatch({ type: "PATCH", payload: { isSubmitting: false } });
+        window.setTimeout(() => setIsPrintingReceipt(false), 600);
       }
     },
-    closeReceiptPreviewModal: () => {},
     clearOrder: () => {
       const session = getAuthSession();
       const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
@@ -1219,7 +1267,8 @@ export const usePOSController = () => {
         const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
         let orderAccessToken = session.accessToken;
         try {
-          const updatedSession = resolveSessionAfterRegisterSelection(
+          clearPosBillPrintCache();
+          const updatedSession = applyRegisterSelection(
             selectRegisterResponse,
             session,
             derived.resolvedRegisterId,
@@ -1293,20 +1342,26 @@ export const usePOSController = () => {
 
         if (resolvedOrderId) {
           try {
-            let billHtml = "";
-            try {
-              const billResponse = await printOrderBill(orderAccessToken, resolvedOrderId);
-              billHtml = billResponse.html?.trim() ?? "";
-            } catch {
-              billHtml = await renderPosBillHtml(orderAccessToken, state, derived, {
-                invoiceNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
-              });
-            }
+            const billPayments = [
+              ...normalizedPayments.map((payment) => ({
+                method: PAYMENT_METHOD_TO_API[payment.method],
+                amount: payment.amount,
+              })),
+              ...(hasOutstandingBalance
+                ? [{ method: "CREDIT", amount: Math.max(derived.total - totalPaid, 0) }]
+                : []),
+            ];
+            clearPosBillPrintCache();
+            const billHtml = await renderPosBillHtml(orderAccessToken, saleState, derived, {
+              cashierName: resolveCashierName(session),
+              invoiceNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
+              payments: billPayments,
+            });
             if (billHtml.trim()) {
-              openPrintWindow(billHtml, "Bill");
+              openReceiptPreview("bill", billHtml);
             }
           } catch {
-            /* Bill auto-print is best-effort */
+            /* Bill preview is best-effort after payment */
           }
         }
 
@@ -1373,5 +1428,6 @@ export const usePOSController = () => {
     orderTypeLabel,
     tableStatusClass,
     isCreatingCustomer,
+    isPrintingReceipt,
   };
 };
