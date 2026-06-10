@@ -18,7 +18,7 @@ import {
   selectRegister,
 } from "@/lib/auth";
 import { applyRegisterSelection } from "@/lib/print";
-import { clearPosBillPrintCache } from "@/components/cashier/pos/domain/pos.print";
+import { clearPosPrintCache } from "@/components/cashier/pos/domain/pos.print";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
@@ -172,7 +172,7 @@ export default function CashierDashboardClient() {
       const selectedRegisterObj = registers.find((register) => register.id === registerId);
       const selectionResponse = await selectRegister(session.accessToken, registerId);
 
-      clearPosBillPrintCache();
+      clearPosPrintCache();
       const updatedSession = applyRegisterSelection(
         selectionResponse,
         session,

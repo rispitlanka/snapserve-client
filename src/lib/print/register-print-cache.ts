@@ -1,5 +1,6 @@
 import type { BillPrintSettings } from "./contracts";
 import { DEFAULT_BILL_PRINT_SETTINGS } from "./defaults";
+import { saveLocalKotPrintTemplate } from "@/lib/print-templates/kot-template-storage";
 import { parseRestaurantPrintSettings } from "./parse-response";
 
 const CACHE_KEY_PREFIX = "snapserve:registerPrintCache:v1:";
@@ -183,7 +184,27 @@ export const persistRegisterPrintCacheFromResponse = (
 ): boolean => {
   const bundle = parseRegisterPrintBundle(raw, restaurantId, registerId);
   if (!bundle) return false;
-  saveRegisterPrintCache(bundle);
+
+  const existing = loadRegisterPrintCache(restaurantId);
+  const merged: RegisterPrintCache = {
+    restaurantId: bundle.restaurantId,
+    registerId: bundle.registerId,
+    cachedAt: bundle.cachedAt,
+    bill: {
+      html: bundle.bill.html || existing?.bill.html || "",
+      version: bundle.bill.version ?? existing?.bill?.version,
+    },
+    kot: {
+      html: bundle.kot.html || existing?.kot.html || "",
+      version: bundle.kot.version ?? existing?.kot?.version,
+    },
+    billSettings: bundle.billSettings,
+  };
+
+  saveRegisterPrintCache(merged);
+  if (merged.kot.html.trim()) {
+    saveLocalKotPrintTemplate(restaurantId, merged.kot.html);
+  }
   return true;
 };
 

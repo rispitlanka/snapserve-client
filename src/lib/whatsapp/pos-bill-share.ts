@@ -1,0 +1,70 @@
+export type PosBillShareSnapshot = {
+  billNumber: string;
+  restaurantName: string;
+  orderSummaryLines: string[];
+  totalAmount: number;
+  billLink?: string;
+  customerPhone?: string;
+};
+
+const PLACEHOLDER_PHONES = new Set(["no mobile", "n/a", "na", "-", "—"]);
+
+/** Strip spaces, dashes, and plus; keep digits with country code. */
+export const sanitizeWhatsAppPhone = (raw: string): string | null => {
+  const trimmed = raw.trim();
+  if (!trimmed || PLACEHOLDER_PHONES.has(trimmed.toLowerCase())) return null;
+
+  let digits = trimmed.replace(/[\s\-+]/g, "").replace(/\D/g, "");
+  if (!digits) return null;
+
+  if (digits.length === 10 && digits.startsWith("0")) {
+    digits = `94${digits.slice(1)}`;
+  }
+
+  if (digits.length < 10 || digits.length > 15) return null;
+  return digits;
+};
+
+export const buildPosBillWhatsAppMessage = (snapshot: PosBillShareSnapshot): string => {
+  const lines = [
+    `Thank you for your purchase at ${snapshot.restaurantName}!`,
+    "",
+    `Bill: ${snapshot.billNumber}`,
+    "",
+    "Order summary:",
+    ...snapshot.orderSummaryLines,
+    "",
+    `Total: LKR ${snapshot.totalAmount.toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`,
+  ];
+
+  if (snapshot.billLink?.trim()) {
+    lines.push("", `View your bill: ${snapshot.billLink.trim()}`);
+  }
+
+  return lines.join("\n");
+};
+
+export const buildWhatsAppShareUrl = (phone: string, message: string): string => {
+  const cleanPhone = sanitizeWhatsAppPhone(phone);
+  if (!cleanPhone) {
+    throw new Error("Enter a valid phone number with country code (e.g. 94771234567).");
+  }
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+};
+
+export const openWhatsAppShare = (phone: string, message: string): void => {
+  const url = buildWhatsAppShareUrl(phone, message);
+  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  if (!opened) {
+    throw new Error("Could not open WhatsApp. Allow pop-ups for this site and try again.");
+  }
+};
+
+export const resolvePosBillLink = (orderId?: string): string | undefined => {
+  const id = orderId?.trim();
+  if (!id || id.startsWith("local-") || typeof window === "undefined") return undefined;
+  return `${window.location.origin}/manage-sales/${encodeURIComponent(id)}`;
+};

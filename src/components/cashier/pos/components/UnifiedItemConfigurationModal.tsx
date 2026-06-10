@@ -1,0 +1,397 @@
+import Input from "@/components/form/input/InputField";
+import Button from "@/components/ui/button/Button";
+import { Modal } from "@/components/ui/modal";
+import { useMemo, useState } from "react";
+import {
+  createConfigurationId,
+  formatAddonSummary,
+  getAddonsUnitTotal,
+  getBaseMenuPrice,
+  getConfigurationLineTotal,
+  getVariantAdjustment,
+  getVariantById,
+  resolveSelectedAddons,
+  type ItemConfigurationDraft,
+  type ItemConfigurationSubmit,
+} from "../domain/item-configuration";
+import { VAT_PERCENT } from "../state/pos.types";
+import type { MenuItem, MenuItemAddon } from "../types";
+
+type UnifiedItemConfigurationModalProps = {
+  isOpen: boolean;
+  onClose: () => void;
+  selectedMenuItem: MenuItem | null;
+  selectedVariantId: string;
+  editingItemLineId: string;
+  editQuantity: number;
+  initialAddonIds?: string[];
+  initialNotes?: string;
+  onSubmitConfigurations: (configs: ItemConfigurationSubmit[]) => void;
+};
+
+export default function UnifiedItemConfigurationModal(props: UnifiedItemConfigurationModalProps) {
+  const {
+    isOpen,
+    onClose,
+    selectedMenuItem,
+    selectedVariantId,
+    editingItemLineId,
+    editQuantity,
+    initialAddonIds,
+    initialNotes,
+    onSubmitConfigurations,
+  } = props;
+
+  const isEditMode = Boolean(editingItemLineId);
+  const [addonSearch, setAddonSearch] = useState("");
+  const [variantId, setVariantId] = useState(selectedVariantId);
+  const [selectedAddonIds, setSelectedAddonIds] = useState(initialAddonIds ?? []);
+  const [quantity, setQuantity] = useState(editQuantity);
+  const [notes, setNotes] = useState(initialNotes ?? "");
+  const [pendingConfigs, setPendingConfigs] = useState<ItemConfigurationDraft[]>([]);
+
+  const selectedVariant = useMemo(() => getVariantById(selectedMenuItem, variantId), [selectedMenuItem, variantId]);
+  const selectedAddons = useMemo(
+    () => resolveSelectedAddons(selectedMenuItem, selectedAddonIds),
+    [selectedMenuItem, selectedAddonIds]
+  );
+
+  const groupedAddons = useMemo(() => {
+    const addons = selectedMenuItem?.addons ?? [];
+    const query = addonSearch.trim().toLowerCase();
+    const filtered =
+      query.length === 0 ? addons : addons.filter((addon) => addon.name.toLowerCase().includes(query));
+
+    const groups = filtered.reduce<Record<string, MenuItemAddon[]>>((acc, addon) => {
+      const addonMeta = addon as MenuItemAddon & { group?: string; category?: string; type?: string };
+      const groupName = (addonMeta.group || addonMeta.category || addonMeta.type || "Extras").trim();
+      if (!acc[groupName]) acc[groupName] = [];
+      acc[groupName].push(addon);
+      return acc;
+    }, {});
+
+    return Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [selectedMenuItem, addonSearch]);
+
+  const currentLineTotal = getConfigurationLineTotal(selectedMenuItem, selectedVariant, selectedAddons, quantity);
+  const baseMenuPrice = getBaseMenuPrice(selectedMenuItem);
+  const variantAdjustment = getVariantAdjustment(selectedMenuItem, selectedVariant);
+  const addonsTotal = getAddonsUnitTotal(selectedAddons);
+  const taxAmount = currentLineTotal * (VAT_PERCENT / 100);
+
+  const pendingTotal = useMemo(
+    () =>
+      pendingConfigs.reduce((sum, config) => {
+        const variant = getVariantById(selectedMenuItem, config.variantId);
+        const addons = resolveSelectedAddons(selectedMenuItem, config.addonIds);
+        return sum + getConfigurationLineTotal(selectedMenuItem, variant, addons, config.quantity);
+      }, 0),
+    [pendingConfigs, selectedMenuItem]
+  );
+
+  const grandTotal = pendingTotal + currentLineTotal;
+
+  const resetCurrentForm = () => {
+    const defaultVariant = selectedMenuItem?.variants?.find((v) => v.isDefault) ?? selectedMenuItem?.variants?.[0];
+    setVariantId(defaultVariant?.id ?? "");
+    setSelectedAddonIds([]);
+    setQuantity(1);
+    setNotes("");
+  };
+
+  const buildCurrentConfig = (): ItemConfigurationSubmit => ({
+    variantId,
+    addonIds: selectedAddonIds,
+    quantity,
+    notes,
+  });
+
+  const handleAddAnother = () => {
+    setPendingConfigs((prev) => [
+      ...prev,
+      {
+        id: createConfigurationId(),
+        variantId,
+        addonIds: [...selectedAddonIds],
+        quantity,
+        notes,
+      },
+    ]);
+    resetCurrentForm();
+  };
+
+  const handleRemovePending = (id: string) => {
+    setPendingConfigs((prev) => prev.filter((config) => config.id !== id));
+  };
+
+  const handleConfirm = () => {
+    const configs = isEditMode
+      ? [buildCurrentConfig()]
+      : [
+          ...pendingConfigs.map((c) => ({
+            variantId: c.variantId,
+            addonIds: c.addonIds,
+            quantity: c.quantity,
+            notes: c.notes,
+          })),
+          buildCurrentConfig(),
+        ];
+    onSubmitConfigurations(configs);
+  };
+
+  const toggleAddon = (addonId: string) => {
+    setSelectedAddonIds((prev) =>
+      prev.includes(addonId) ? prev.filter((id) => id !== addonId) : [...prev, addonId]
+    );
+  };
+
+  const confirmLabel = isEditMode ? "Update Item" : pendingConfigs.length > 0 ? `Add ${pendingConfigs.length + 1} to Order` : "Add to Order";
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} className="mx-2 max-w-6xl overflow-hidden p-0 dark:bg-gray-900 sm:mx-4">
+      <div className="flex max-h-[88vh] flex-col overflow-hidden rounded-3xl">
+        <header className="shrink-0 border-b border-gray-200 bg-white px-4 py-4 dark:border-gray-700 dark:bg-gray-900 sm:px-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">Customize Item</p>
+          <h3 className="mt-1 text-xl font-semibold text-gray-800 dark:text-gray-100">{selectedMenuItem?.name ?? "Item"}</h3>
+          <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+            {selectedMenuItem?.category ?? ""} · Base LKR {baseMenuPrice.toFixed(2)}
+          </p>
+        </header>
+
+        <div className="grid min-h-0 flex-1 gap-5 overflow-hidden px-4 py-4 sm:px-5 lg:grid-cols-[7fr_3fr]">
+          <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
+            {(selectedMenuItem?.variants?.length ?? 0) > 0 ? (
+              <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Variant</p>
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                  {(selectedMenuItem?.variants ?? []).map((variant) => {
+                    const selected = variantId === variant.id;
+                    return (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        onClick={() => setVariantId(variant.id)}
+                        className={`min-h-12 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
+                          selected
+                            ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                            : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                        }`}
+                      >
+                        <span className="block font-medium">{variant.name}</span>
+                        <span className="mt-0.5 block text-xs text-gray-500">LKR {variant.price.toFixed(2)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
+
+            {(selectedMenuItem?.addons?.length ?? 0) > 0 ? (
+              <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Add-ons</p>
+                <Input
+                  type="text"
+                  value={addonSearch}
+                  onChange={(e) => setAddonSearch(e.target.value)}
+                  placeholder="Search add-ons"
+                  className="mt-3 h-11!"
+                />
+                <div className="mt-3 space-y-3">
+                  {groupedAddons.map(([groupName, addons]) => (
+                    <div key={groupName}>
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{groupName}</p>
+                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                        {addons.map((addon) => {
+                          const checked = selectedAddonIds.includes(addon.id);
+                          return (
+                            <button
+                              key={addon.id}
+                              type="button"
+                              onClick={() => toggleAddon(addon.id)}
+                              className={`relative min-h-12 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
+                                checked
+                                  ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                                  : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                              }`}
+                            >
+                              <span className="line-clamp-2 block pr-5 font-medium">{addon.name}</span>
+                              <span className="mt-0.5 block text-xs text-gray-500">LKR {addon.price.toFixed(2)}</span>
+                              {checked ? (
+                                <span className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-500 text-white">
+                                  <svg viewBox="0 0 20 20" className="h-3 w-3 fill-current" aria-hidden="true">
+                                    <path d="M7.6 13.2 4.4 10l-1.4 1.4 4.6 4.6L17 6.6l-1.4-1.4z" />
+                                  </svg>
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Notes</p>
+              <Input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Special instructions (optional)"
+                className="mt-2 h-11!"
+              />
+            </section>
+
+            {!isEditMode ? (
+              <Button type="button" variant="outline" className="min-h-11 w-full" onClick={handleAddAnother}>
+                + Add another variant
+              </Button>
+            ) : null}
+          </div>
+
+          <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto lg:overflow-visible">
+            <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Quantity</p>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                  className="flex h-12 items-center justify-center rounded-xl border text-xl font-semibold"
+                >
+                  −
+                </button>
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  value={quantity}
+                  onChange={(e) => setQuantity(Math.max(1, Number(e.target.value.replace(/\D/g, "")) || 1))}
+                  className="h-12! text-center"
+                />
+                <button
+                  type="button"
+                  onClick={() => setQuantity(quantity + 1)}
+                  className="flex h-12 items-center justify-center rounded-xl border text-xl font-semibold"
+                >
+                  +
+                </button>
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm dark:border-gray-700 dark:bg-gray-800">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Price Summary</p>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Base item</span>
+                <span>LKR {(baseMenuPrice * quantity).toFixed(2)}</span>
+              </div>
+              {variantAdjustment > 0 ? (
+                <div className="mt-1 flex justify-between">
+                  <span className="text-gray-500">Variant adj.</span>
+                  <span>LKR {(variantAdjustment * quantity).toFixed(2)}</span>
+                </div>
+              ) : null}
+              {addonsTotal > 0 ? (
+                <div className="mt-1 flex justify-between">
+                  <span className="text-gray-500">Add-ons</span>
+                  <span>LKR {(addonsTotal * quantity).toFixed(2)}</span>
+                </div>
+              ) : null}
+              <div className="mt-1 flex justify-between">
+                <span className="text-gray-500">Qty</span>
+                <span>{quantity}</span>
+              </div>
+              <div className="mt-1 flex justify-between">
+                <span className="text-gray-500">Subtotal</span>
+                <span>LKR {currentLineTotal.toFixed(2)}</span>
+              </div>
+              {VAT_PERCENT > 0 ? (
+                <div className="mt-1 flex justify-between">
+                  <span className="text-gray-500">Tax ({VAT_PERCENT}%)</span>
+                  <span>LKR {taxAmount.toFixed(2)}</span>
+                </div>
+              ) : null}
+              <div className="mt-2 flex justify-between border-t pt-2 text-base font-bold dark:border-gray-700">
+                <span>Line total</span>
+                <span className="text-brand-600 dark:text-brand-400">LKR {(currentLineTotal + taxAmount).toFixed(2)}</span>
+              </div>
+              {pendingConfigs.length > 0 ? (
+                <div className="mt-2 flex justify-between text-xs text-gray-500">
+                  <span>+ {pendingConfigs.length} queued</span>
+                  <span>LKR {pendingTotal.toFixed(2)}</span>
+                </div>
+              ) : null}
+            </section>
+
+            <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Summary</p>
+              {pendingConfigs.length === 0 && selectedAddons.length === 0 && !selectedVariant ? (
+                <p className="text-sm text-gray-500">Configure variant, add-ons, and quantity.</p>
+              ) : null}
+              <ul className="max-h-40 space-y-2 overflow-y-auto text-sm">
+                {pendingConfigs.map((config) => {
+                  const variant = getVariantById(selectedMenuItem, config.variantId);
+                  const addons = resolveSelectedAddons(selectedMenuItem, config.addonIds);
+                  const lineTotal = getConfigurationLineTotal(selectedMenuItem, variant, addons, config.quantity);
+                  return (
+                    <li key={config.id} className="rounded-lg bg-gray-50 p-2 dark:bg-gray-800">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-medium">
+                            {variant?.name ?? "Default"} · Qty {config.quantity}
+                          </p>
+                          {addons.length > 0 ? <p className="text-xs text-gray-500">+ {formatAddonSummary(addons)}</p> : null}
+                          {config.notes ? <p className="text-xs italic text-gray-500">{config.notes}</p> : null}
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="font-semibold">LKR {lineTotal.toFixed(2)}</p>
+                          <button type="button" className="text-xs text-error-500" onClick={() => handleRemovePending(config.id)}>
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+                <li className="rounded-lg border border-brand-200 bg-brand-50/50 p-2 dark:border-brand-500/30 dark:bg-brand-500/10">
+                  <p className="font-medium">
+                    {selectedVariant?.name ?? "Current"} · Qty {quantity}
+                  </p>
+                  {selectedAddons.length > 0 ? <p className="text-xs text-gray-500">+ {formatAddonSummary(selectedAddons)}</p> : null}
+                  {notes ? <p className="text-xs italic text-gray-500">{notes}</p> : null}
+                  <p className="mt-1 font-semibold text-brand-600">LKR {currentLineTotal.toFixed(2)}</p>
+                </li>
+              </ul>
+            </section>
+
+            <div className="hidden gap-3 lg:flex">
+              <Button type="button" variant="outline" className="min-h-12 flex-1" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="button" className="min-h-12 flex-1" onClick={handleConfirm}>
+                {confirmLabel}
+              </Button>
+            </div>
+          </aside>
+        </div>
+
+        <footer className="shrink-0 border-t border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900 lg:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-gray-500">Total</p>
+              <p className="text-lg font-bold text-brand-600">LKR {grandTotal.toFixed(2)}</p>
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" className="min-h-11" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="button" className="min-h-11" onClick={handleConfirm}>
+                {confirmLabel}
+              </Button>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </Modal>
+  );
+}

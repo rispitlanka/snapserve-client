@@ -18,8 +18,10 @@ import {
 } from "@/lib/print-templates/bill-config";
 import { billSettingsEqual } from "@/lib/print-templates/bill-print-storage";
 import { buildBillPreviewHtml } from "@/lib/print-templates/bill-preview";
+import { buildKotPreviewHtml } from "@/lib/print-templates/kot-preview";
 import {
   RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE,
+  RESTAURANT_EMPTY_KOT_TEMPLATE_MESSAGE,
   RESTAURANT_LEGACY_IMPORT_HINT,
   RESTAURANT_PRINT_LOCAL_ONLY_HINT,
   RESTAURANT_SETTINGS_LOCAL_MESSAGE,
@@ -29,7 +31,10 @@ import {
   loadBillPrintConfig,
   type LoadedBillPrintConfig,
 } from "@/lib/print-templates/load-bill-print-config";
+import { loadKotPrintTemplate } from "@/lib/print-templates/load-kot-print-template";
+import { fetchKotPrintSettings } from "@/lib/print-templates/print-settings-api";
 import { saveBillPrintConfig } from "@/lib/print-templates/save-bill-print-config";
+import type { KotPrintSettings } from "@/lib/print";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -55,6 +60,8 @@ const PanelSkeleton = () => (
   </div>
 );
 
+type PreviewTab = "bill" | "kot";
+
 export default function PrintSettingsClient() {
   const router = useRouter();
 
@@ -62,6 +69,9 @@ export default function PrintSettingsClient() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [baseTemplate, setBaseTemplate] = useState("");
+  const [kotTemplate, setKotTemplate] = useState("");
+  const [kotSettings, setKotSettings] = useState<KotPrintSettings>({});
+  const [previewTab, setPreviewTab] = useState<PreviewTab>("bill");
   const [config, setConfig] = useState<BillPrintConfiguration>(DEFAULT_BILL_CONFIG);
   const [savedConfig, setSavedConfig] = useState<BillPrintConfiguration>(DEFAULT_BILL_CONFIG);
   const [loaded, setLoaded] = useState(false);
@@ -76,14 +86,24 @@ export default function PrintSettingsClient() {
   > | null>(null);
   const [settingsPersistedOnServer, setSettingsPersistedOnServer] = useState(true);
 
-  const previewHtml = useMemo(() => {
+  const billPreviewHtml = useMemo(() => {
     if (!baseTemplate.trim()) return "";
     return buildBillPreviewHtml(baseTemplate, config, { logoUrl, store: previewStore });
   }, [baseTemplate, config, logoUrl, previewStore]);
 
+  const kotPreviewHtml = useMemo(() => {
+    if (!kotTemplate.trim()) return "";
+    return buildKotPreviewHtml(kotTemplate, kotSettings);
+  }, [kotTemplate, kotSettings]);
+
+  const activePreviewHtml = previewTab === "bill" ? billPreviewHtml : kotPreviewHtml;
+
   const hasUnsavedChanges = !billSettingsEqual(config, savedConfig);
 
-  const showEmptyPreview = loaded && !previewHtml.trim();
+  const showEmptyBillPreview = loaded && !billPreviewHtml.trim();
+  const showEmptyKotPreview = loaded && !kotPreviewHtml.trim();
+  const showEmptyPreview =
+    previewTab === "bill" ? showEmptyBillPreview : showEmptyKotPreview;
 
   const loadConfiguration = useCallback(async (options?: { force?: boolean }) => {
     const session = getAuthSession();
@@ -95,8 +115,14 @@ export default function PrintSettingsClient() {
 
     setIsLoading(true);
     try {
-      const loadedConfig = await loadBillPrintConfig(session.accessToken);
+      const [loadedConfig, loadedKot, loadedKotSettings] = await Promise.all([
+        loadBillPrintConfig(session.accessToken),
+        loadKotPrintTemplate(session.accessToken),
+        fetchKotPrintSettings(session.accessToken).catch(() => ({} as KotPrintSettings)),
+      ]);
       setBaseTemplate(loadedConfig.baseTemplate);
+      setKotTemplate(loadedKot.baseTemplate);
+      setKotSettings(loadedKotSettings);
       setLoadMeta({
         settingsSource: loadedConfig.settingsSource,
         templateSource: loadedConfig.templateSource,
@@ -238,7 +264,7 @@ export default function PrintSettingsClient() {
             >
               Restaurant Details
             </Link>
-            . Preview uses sample order data.
+            . Bill and KOT previews use sample order data.
           </p>
         </div>
 
@@ -359,6 +385,28 @@ export default function PrintSettingsClient() {
         </div>
 
         <div className="flex min-h-[min(640px,78vh)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-sm dark:border-gray-800 dark:bg-white/3">
+          <div className="flex items-center gap-1 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+            {(
+              [
+                ["bill", "Bill preview"],
+                ["kot", "KOT preview"],
+              ] as const
+            ).map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setPreviewTab(tab)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                  previewTab === tab
+                    ? "bg-brand-500 text-white"
+                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           <div className="min-h-0 flex-1 overflow-auto bg-[#f4f1ea] dark:bg-gray-950">
             <div className="flex min-h-[min(560px,72vh)] justify-center p-6">
               {isLoading ? (
@@ -368,15 +416,17 @@ export default function PrintSettingsClient() {
               ) : showEmptyPreview ? (
                 <div className="flex min-h-[320px] w-full max-w-[80mm] flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-white/90 px-6 py-10 text-center shadow-sm dark:border-gray-700 dark:bg-gray-900/80">
                   <p className="text-sm text-gray-600 dark:text-gray-400">
-                    {RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE}
+                    {previewTab === "bill"
+                      ? RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE
+                      : RESTAURANT_EMPTY_KOT_TEMPLATE_MESSAGE}
                   </p>
                 </div>
               ) : (
                 <div className="w-full max-w-[80mm] shrink-0 rounded-sm bg-white shadow-lg ring-1 ring-gray-200/80 dark:ring-gray-700">
                   <iframe
-                    key={`bill-${previewKey}-${previewHtml.length}`}
-                    title="BILL live preview"
-                    srcDoc={previewHtml}
+                    key={`${previewTab}-${previewKey}-${activePreviewHtml.length}`}
+                    title={previewTab === "bill" ? "BILL live preview" : "KOT live preview"}
+                    srcDoc={activePreviewHtml}
                     sandbox=""
                     className="min-h-[min(520px,70vh)] w-full bg-white"
                   />
@@ -394,6 +444,11 @@ export default function PrintSettingsClient() {
             >
               Refresh preview
             </Button>
+            {previewTab === "kot" ? (
+              <span className="text-xs text-gray-500 dark:text-gray-500">
+                KOT uses the global template; only BILL toggles are editable here.
+              </span>
+            ) : null}
           </div>
         </div>
       </div>

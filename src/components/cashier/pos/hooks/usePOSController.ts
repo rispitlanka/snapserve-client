@@ -8,30 +8,47 @@ import { createCustomer } from "@/lib/customers";
 import { applyRegisterSelection } from "@/lib/print";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import {
-  getUnprintedKotLineIds,
   hasKotEligibleItems,
   mapApiOrderLineToCart,
 } from "@/lib/print/order-line";
+import {
+  clearKotPrintedRecord,
+  getKotPrintPlan,
+  saveKotPrintedRecord,
+} from "../domain/kot-print-storage";
 import { PrintOrderApiError } from "@/lib/print/print-order-api";
 import { printOrderKOT } from "@/lib/print/print-order-api";
-import { closeOrderBill, createSaleOrder, getOpenOrderByTable } from "@/lib/sales/api";
+import { closeOrderBill, getOpenOrderByTable } from "@/lib/sales/api";
 import {
   ensureDraftOrder,
+  finalizeSaleOrder,
   markLinesKotPrinted,
 } from "../domain/ensure-draft-order";
+import { isKotLocalPrintFallbackError } from "@/lib/sales/api-errors";
 import {
   clearPosBillPrintCache,
+  clearPosKotPrintCache,
+  clearPosPrintCache,
   renderPosBillHtml,
   renderPosKotHtmlClient,
 } from "../domain/pos.print";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { addItemToOrder, createFreshDraft, updateOrderItemDetails, updateOrderQty } from "../domain/pos.actions";
-import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalizers";
-import { buildSalePayload } from "../domain/pos.payload";
-import { posReducer } from "../state/pos.reducer";
-import { derivePOSState, getSelectedVariant } from "../state/pos.selectors";
+import { getAddonsUnitTotal, getVariantById, resolveSelectedAddons } from "../domain/item-configuration";
 import {
+  addItemConfigurationsToOrder,
+  addItemToOrder,
+  applyItemDiscounts,
+  createFreshDraft,
+  updateOrderItemDetails,
+  updateOrderQty,
+} from "../domain/pos.actions";
+import type { ItemConfigurationSubmit } from "../domain/item-configuration";
+import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalizers";
+import { posReducer } from "../state/pos.reducer";
+import { derivePOSState } from "../state/pos.selectors";
+import {
+  createIdempotencyKey,
   initialPOSState,
   orderTypeLabel,
   tableStatusClass,
@@ -293,6 +310,8 @@ export const usePOSController = () => {
     backendOrderId: string;
     lineIds: string[];
     workingItems: OrderItem[];
+    nextPrintedItems: Record<string, number>;
+    serverSyncSkipped?: boolean;
   } | null>(null);
 
   const openReceiptPreview = useCallback((kind: "bill" | "kot", html: string) => {
@@ -578,6 +597,7 @@ export const usePOSController = () => {
     setDeliveryCustomerMobile: (deliveryCustomerMobile: string) => dispatch({ type: "PATCH", payload: { deliveryCustomerMobile } }),
     setDeliveryAddress: (deliveryAddress: string) => dispatch({ type: "PATCH", payload: { deliveryAddress } }),
     setDiscountInput: (discountInput: string) => dispatch({ type: "PATCH", payload: { discountInput } }),
+    setDiscountReason: (discountReason: string) => dispatch({ type: "PATCH", payload: { discountReason } }),
     setDiscountType: (discountType: DiscountType) => dispatch({ type: "PATCH", payload: { discountType } }),
     setSelectedVariantId: (selectedVariantId: string) => dispatch({ type: "PATCH", payload: { selectedVariantId } }),
     setEditQuantity: (editQuantity: number) => dispatch({ type: "PATCH", payload: { editQuantity } }),
@@ -630,34 +650,86 @@ export const usePOSController = () => {
 
       dispatch({ type: "PATCH", payload: { isSubmitting: true } });
       try {
+        clearPosKotPrintCache();
+        let serverSyncSkipped = false;
+
         if (!backendOrderId || workingItems.some((item) => !item.serverOrderLineId?.trim())) {
-          const draft = await ensureDraftOrder(
-            session.accessToken,
-            state,
-            derived,
-            getSessionUserId(),
-            backendOrderId || undefined
-          );
-          backendOrderId = draft.orderId;
-          workingItems = draft.orderItems;
-          currentOrderIdRef.current = backendOrderId;
+          try {
+            const draft = await ensureDraftOrder(
+              session.accessToken,
+              state,
+              derived,
+              getSessionUserId(),
+              backendOrderId || undefined
+            );
+            backendOrderId = draft.orderId;
+            workingItems = draft.orderItems;
+            currentOrderIdRef.current = backendOrderId;
+
+            if (draft.idempotencyKey) {
+              dispatch({
+                type: "SET_ACTIVE_ORDERS",
+                payload: state.activeOrders.map((order) =>
+                  order.id === state.activeOrderId
+                    ? { ...order, idempotencyKey: draft.idempotencyKey! }
+                    : order
+                ),
+              });
+            }
+          } catch (error) {
+            if (isKotLocalPrintFallbackError(error)) {
+              backendOrderId =
+                backendOrderId ||
+                state.activeOrderId ||
+                `local-${Date.now()}`;
+              workingItems = state.orderItems;
+              serverSyncSkipped = true;
+
+              dispatch({
+                type: "SET_ACTIVE_ORDERS",
+                payload: state.activeOrders.map((order) =>
+                  order.id === state.activeOrderId
+                    ? { ...order, idempotencyKey: createIdempotencyKey() }
+                    : order
+                ),
+              });
+
+              const message = error instanceof Error ? error.message : "";
+              if (message.toLowerCase().includes("invoice id")) {
+                toast(
+                  "Kitchen ticket ready. Server order sync failed (invoice id) — open register account or retry.",
+                  { icon: "⚠️" }
+                );
+              } else {
+                toast(
+                  "Kitchen ticket ready. Server sync skipped — open a new register account to sync orders.",
+                  { icon: "⚠️" }
+                );
+              }
+            } else {
+              throw error;
+            }
+          }
         }
 
-        const lineIds = getUnprintedKotLineIds(workingItems);
-        if (lineIds.length === 0) {
+        const kotPlan = getKotPrintPlan(backendOrderId, workingItems);
+        if (!kotPlan || kotPlan.linesForPrint.length === 0) {
           toast.error("No new items to send to kitchen.");
           return;
         }
 
-        const kotLines = workingItems.filter((item) => {
-          const id = item.serverOrderLineId?.trim();
-          return id && lineIds.includes(id);
-        });
-
-        const html = await renderPosKotHtmlClient(session.accessToken, state, derived, kotLines, {
-          cashierName: resolveCashierName(session),
-          invoiceNumber: `ORD-${backendOrderId.slice(0, 8)}`,
-        });
+        const html = await renderPosKotHtmlClient(
+          session.accessToken,
+          state,
+          derived,
+          kotPlan.linesForPrint,
+          {
+            cashierName: resolveCashierName(session),
+            invoiceNumber: backendOrderId.startsWith("local-")
+              ? `POS-${Date.now()}`
+              : `ORD-${backendOrderId.slice(0, 8)}`,
+          }
+        );
 
         if (!html.trim()) {
           throw new Error("KOT template returned empty HTML.");
@@ -665,8 +737,10 @@ export const usePOSController = () => {
 
         kotPreviewPendingRef.current = {
           backendOrderId,
-          lineIds,
+          lineIds: kotPlan.lineIdsForApi,
           workingItems,
+          nextPrintedItems: kotPlan.nextPrintedItems,
+          serverSyncSkipped,
         };
         openReceiptPreview("kot", html);
       } catch (error) {
@@ -731,29 +805,41 @@ export const usePOSController = () => {
       try {
         if (state.receiptPreviewKind === "kot" && kotPreviewPendingRef.current) {
           const pending = kotPreviewPendingRef.current;
-          try {
-            const response = await printOrderKOT(session.accessToken, pending.backendOrderId, {
-              orderLineIds: pending.lineIds,
-            });
-            const printedLineIds =
-              response.printedLineIds.length > 0 ? response.printedLineIds : pending.lineIds;
-            const updatedItems = markLinesKotPrinted(pending.workingItems, printedLineIds);
+          const canSyncToServer =
+            !pending.serverSyncSkipped &&
+            pending.lineIds.length > 0 &&
+            !pending.backendOrderId.startsWith("local-");
 
-            dispatch({ type: "SET_ORDER_ITEMS", payload: updatedItems });
-            dispatch({
-              type: "SET_ACTIVE_ORDERS",
-              payload: state.activeOrders.map((order) =>
-                order.id === state.activeOrderId
-                  ? { ...order, backendOrderId: pending.backendOrderId }
-                  : order
-              ),
-            });
-          } catch (error) {
-            const status = error instanceof PrintOrderApiError ? error.status : 0;
-            if (status !== 404 && status !== 405 && status !== 502) {
-              throw error;
+          if (canSyncToServer) {
+            try {
+              const response = await printOrderKOT(session.accessToken, pending.backendOrderId, {
+                orderLineIds: pending.lineIds,
+              });
+              const printedLineIds =
+                response.printedLineIds.length > 0 ? response.printedLineIds : pending.lineIds;
+              const updatedItems = markLinesKotPrinted(pending.workingItems, printedLineIds);
+
+              dispatch({ type: "SET_ORDER_ITEMS", payload: updatedItems });
+              dispatch({
+                type: "SET_ACTIVE_ORDERS",
+                payload: state.activeOrders.map((order) =>
+                  order.id === state.activeOrderId
+                    ? { ...order, backendOrderId: pending.backendOrderId }
+                    : order
+                ),
+              });
+            } catch (error) {
+              const status = error instanceof PrintOrderApiError ? error.status : 0;
+              if (status !== 404 && status !== 405 && status !== 502) {
+                throw error;
+              }
             }
           }
+
+          saveKotPrintedRecord({
+            orderId: pending.backendOrderId,
+            printedItems: pending.nextPrintedItems,
+          });
           kotPreviewPendingRef.current = null;
         }
 
@@ -778,6 +864,7 @@ export const usePOSController = () => {
               toast.error(error instanceof Error ? error.message : "Failed to cancel the order on the server.");
             }
           }
+          clearKotPrintedRecord(backendOrderId);
         }
 
         currentOrderIdRef.current = "";
@@ -901,94 +988,67 @@ export const usePOSController = () => {
         },
       });
     },
-    confirmItemOptions: () => {
-      if (!state.selectedMenuItem) return;
-      const chosenVariant = getSelectedVariant(state.selectedMenuItem, state.selectedVariantId);
-      const chosenAddons = (state.selectedMenuItem.addons ?? []).filter((addon) =>
-        state.selectedAddonIds.includes(addon.id)
-      );
+    submitItemConfigurations: (configs: ItemConfigurationSubmit[]) => {
+      if (!state.selectedMenuItem || configs.length === 0) return;
+
+      const closeModalPayload = {
+        isItemOptionsModalOpen: false,
+        selectedMenuItem: null,
+        selectedVariantId: "",
+        selectedAddonIds: [],
+        editingItemLineId: "",
+        editQuantity: 1,
+        editDiscountType: "PERCENT" as DiscountType,
+        editDiscountPercent: 0,
+        editDiscountAmount: 0,
+      };
+
+      if (state.editingItemLineId) {
+        const config = configs[0];
+        const variant = getVariantById(state.selectedMenuItem, config.variantId);
+        const addons = resolveSelectedAddons(state.selectedMenuItem, config.addonIds);
+        const unitPrice = (variant?.price ?? state.selectedMenuItem.price) + getAddonsUnitTotal(addons);
+        const updatedItems = state.orderItems.map((item) => {
+          if (item.lineId !== state.editingItemLineId) return item;
+          return {
+            ...item,
+            variantId: variant?.id,
+            variantName: variant?.name,
+            addons,
+            quantity: config.quantity,
+            price: unitPrice,
+            notes: config.notes.trim() || undefined,
+          };
+        });
+        dispatch({ type: "PATCH", payload: { ...closeModalPayload, orderItems: updatedItems } });
+        return;
+      }
+
+      const payloads = configs.map((config) => ({
+        variant: getVariantById(state.selectedMenuItem, config.variantId),
+        addons: resolveSelectedAddons(state.selectedMenuItem, config.addonIds),
+        quantity: config.quantity,
+        notes: config.notes,
+      }));
+
       dispatch({
         type: "PATCH",
         payload: {
-          orderItems: addItemToOrder(
-            state.orderItems,
-            state.selectedMenuItem,
-            chosenVariant,
-            chosenAddons,
-            state.editQuantity,
-            state.editDiscountType,
-            state.editDiscountPercent,
-            state.editDiscountAmount
-          ),
-          isItemOptionsModalOpen: false,
-          selectedMenuItem: null,
-          selectedVariantId: "",
-          selectedAddonIds: [],
-          editQuantity: 1,
-          editDiscountType: "PERCENT",
-          editDiscountPercent: 0,
-          editDiscountAmount: 0,
+          ...closeModalPayload,
+          orderItems: addItemConfigurationsToOrder(state.orderItems, state.selectedMenuItem, payloads),
         },
       });
     },
     handleItemEditClick: (item: OrderItem) => {
-      // Open item options modal in edit mode
       dispatch({
         type: "PATCH",
         payload: {
           selectedMenuItem: item as MenuItem,
           selectedVariantId: item.variantId || "",
-          selectedAddonIds: item.addons?.map((addon) => addon.id) ?? [],
+          selectedAddonIds: [],
           editingItemLineId: item.lineId,
           editQuantity: item.quantity,
-          editDiscountType: item.itemDiscountType ?? "PERCENT",
-          editDiscountPercent: item.itemDiscountPercent ?? 0,
-          editDiscountAmount: item.itemDiscountAmount ?? 0,
           isItemOptionsModalOpen: true,
-        },
-      });
-    },
-    confirmItemEdit: () => {
-      if (!state.selectedMenuItem || !state.editingItemLineId) return;
-      const chosenVariant = getSelectedVariant(state.selectedMenuItem, state.selectedVariantId);
-      const chosenAddons = (state.selectedMenuItem.addons ?? []).filter((addon) =>
-        state.selectedAddonIds.includes(addon.id)
-      );
-      
-      // Update the item with new variant, addons, quantity, and discount
-      const updatedItems = state.orderItems.map((item) => {
-        if (item.lineId !== state.editingItemLineId) return item;
-        
-        // Calculate new price based on variant and addons
-        const basePrice = chosenVariant?.price ?? item.price;
-        const addonsTotal = chosenAddons.reduce((sum, addon) => sum + addon.price, 0);
-        
-        return {
-          ...item,
-          variantId: chosenVariant?.id || "",
-          variantName: chosenVariant?.name,
-          addons: chosenAddons,
-          quantity: state.editQuantity,
-          price: basePrice + addonsTotal,
-          itemDiscountType: state.editDiscountType,
-          itemDiscountPercent: state.editDiscountType === "PERCENT" ? state.editDiscountPercent : 0,
-          itemDiscountAmount: state.editDiscountType === "AMOUNT" ? state.editDiscountAmount : 0,
-        };
-      });
-      
-      dispatch({
-        type: "PATCH",
-        payload: {
-          orderItems: updatedItems,
-          isItemOptionsModalOpen: false,
-          selectedMenuItem: null,
-          selectedVariantId: "",
-          selectedAddonIds: [],
-          editingItemLineId: "",
-          editQuantity: 1,
-          editDiscountType: "PERCENT",
-          editDiscountPercent: 0,
-          editDiscountAmount: 0,
         },
       });
     },
@@ -1024,7 +1084,13 @@ export const usePOSController = () => {
             type: "SET_ACTIVE_ORDERS",
             payload: state.activeOrders.map((order) =>
               order.id === state.activeOrderId
-                ? { ...order, backendOrderId: draft.orderId }
+                ? {
+                    ...order,
+                    backendOrderId: draft.orderId,
+                    ...(draft.idempotencyKey
+                      ? { idempotencyKey: draft.idempotencyKey }
+                      : {}),
+                  }
                 : order
             ),
           });
@@ -1090,6 +1156,56 @@ export const usePOSController = () => {
         },
       });
       toast.success("Draft submitted. POS is ready for next order.");
+    },
+    applyOrderDiscountPanel: (discountTypeArg: DiscountType, value: number, reason: string) => {
+      const parsed = value;
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        return toast.error("Enter a valid discount value.");
+      }
+
+      const subtotal = derived.subtotal;
+      if (subtotal <= 0) return toast.error("Add items before applying a discount.");
+
+      if (discountTypeArg === "PERCENT") {
+        if (parsed > 100) return toast.error("Percentage discount cannot exceed 100%.");
+        dispatch({
+          type: "PATCH",
+          payload: {
+            discountType: "PERCENT",
+            discountPercent: parsed,
+            discountFixedAmount: 0,
+            discountInput: String(parsed),
+            discountReason: reason,
+          },
+        });
+        return;
+      }
+
+      const capped = Math.min(parsed, subtotal);
+      dispatch({
+        type: "PATCH",
+        payload: {
+          discountType: "AMOUNT",
+          discountPercent: 0,
+          discountFixedAmount: capped,
+          discountInput: String(capped),
+          discountReason: reason,
+        },
+      });
+    },
+    applyItemDiscountPanel: (lineIds: string[], discountTypeArg: DiscountType, value: number, reason: string) => {
+      if (lineIds.length === 0) return toast.error("Select at least one item.");
+      if (!Number.isFinite(value) || value < 0) return toast.error("Enter a valid discount value.");
+      if (discountTypeArg === "PERCENT" && value > 100) return toast.error("Percentage discount cannot exceed 100%.");
+
+      dispatch({
+        type: "SET_ORDER_ITEMS",
+        payload: applyItemDiscounts(state.orderItems, lineIds, discountTypeArg, value),
+      });
+      if (reason.trim()) {
+        dispatch({ type: "PATCH", payload: { discountReason: reason } });
+      }
+      toast.success("Item discount applied.");
     },
     applyDiscount: (discountTypeArg?: DiscountType, discountInputArg?: string) => {
       const mode = discountTypeArg ?? state.discountType;
@@ -1267,7 +1383,7 @@ export const usePOSController = () => {
         const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
         let orderAccessToken = session.accessToken;
         try {
-          clearPosBillPrintCache();
+          clearPosPrintCache();
           const updatedSession = applyRegisterSelection(
             selectRegisterResponse,
             session,
@@ -1293,16 +1409,21 @@ export const usePOSController = () => {
         }
         const saleState = customerForSale ? { ...state, selectedCustomer: customerForSale } : state;
         const isCreditSale = derived.total - totalPaid > 0.01;
-        const payload = buildSalePayload({
-          payments: normalizedPayments,
-          method: normalizedPayments[0]?.method as PaymentMethod | undefined,
-          state: saleState,
+        const existingBackendOrderId =
+          state.activeOrders.find((order) => order.id === state.activeOrderId)?.backendOrderId?.trim() ||
+          currentOrderIdRef.current.trim();
+        const orderResponse = await finalizeSaleOrder(
+          orderAccessToken,
+          saleState,
           derived,
-          actorId: getSessionUserId(),
-          idempotencyKey: derived.activeOrder?.idempotencyKey,
-        });
-        // Always call createSaleOrder (POST /orders) to finalize the sale as required by the backend
-        const orderResponse = await createSaleOrder(orderAccessToken, payload);
+          getSessionUserId(),
+          {
+            payments: normalizedPayments,
+            method: normalizedPayments[0]?.method as PaymentMethod | undefined,
+            existingOrderId: existingBackendOrderId || undefined,
+            idempotencyKey: derived.activeOrder?.idempotencyKey,
+          }
+        );
 
         const resolvedOrderId = (() => {
           const root = asRecord(orderResponse);
@@ -1314,7 +1435,9 @@ export const usePOSController = () => {
             const id = getStringFromKeys(node, idKeys);
             if (id) return id;
           }
-          return "";
+          return existingBackendOrderId && !existingBackendOrderId.startsWith("local-")
+            ? existingBackendOrderId
+            : "";
         })();
 
         if (resolvedOrderId) {
@@ -1376,6 +1499,12 @@ export const usePOSController = () => {
             .join("\n");
           if (warningText) toast.error(`Stock warnings:\n${warningText}`, { duration: 6000 });
         }
+        const priorBackendOrderId =
+          state.activeOrders.find((order) => order.id === state.activeOrderId)?.backendOrderId?.trim() ||
+          currentOrderIdRef.current.trim();
+        if (priorBackendOrderId) clearKotPrintedRecord(priorBackendOrderId);
+        if (resolvedOrderId) clearKotPrintedRecord(resolvedOrderId);
+
         const updatedSession = getAuthSession();
         const persistedId = updatedSession?.user?.registerId?.trim() || updatedSession?.registerId?.trim() || derived.resolvedRegisterId;
         currentOrderIdRef.current = "";

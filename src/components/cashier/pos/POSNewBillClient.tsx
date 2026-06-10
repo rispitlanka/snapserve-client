@@ -1,18 +1,19 @@
 "use client";
 
 import AppLoader from "@/components/common/AppLoader";
-import { ROLE_DASHBOARD_ROUTE, getAuthSession, type UserRole } from "@/lib/auth";
 import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
-import ReceiptPreviewModal from "./components/ReceiptPreviewModal";
+import { ROLE_DASHBOARD_ROUTE, getAuthSession, type UserRole } from "@/lib/auth";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import CategorySidebar from "./components/CategorySidebar";
 import MenuGrid from "./components/MenuGrid";
 import OrderPanel from "./components/OrderPanel";
 import POSHeader from "./components/POSHeader";
 import POSModals from "./components/POSModals";
+import ReceiptPreviewModal from "./components/ReceiptPreviewModal";
+import { addonsToIds } from "./domain/item-configuration";
 import { usePOSController } from "./hooks/usePOSController";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 function POSNewBillScreen() {
   const {
@@ -25,6 +26,8 @@ function POSNewBillScreen() {
     isCreatingCustomer,
     isPrintingReceipt,
   } = usePOSController();
+
+  const editingLineItem = state.orderItems.find((item) => item.lineId === state.editingItemLineId);
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -75,6 +78,7 @@ function POSNewBillScreen() {
             discountPercent={state.discountPercent}
             discountFixedAmount={state.discountFixedAmount}
             discountAmount={derived.discountAmount}
+            discountReason={state.discountReason}
             vatAmount={derived.vatAmount}
             total={derived.total}
             isHydrated={state.isHydrated}
@@ -133,19 +137,18 @@ function POSNewBillScreen() {
         nonDineInOrders={derived.nonDineInOrders}
         subtotal={derived.subtotal}
         total={derived.total}
+        orderItems={state.orderItems}
         discountType={state.discountType}
-        discountInput={state.discountInput}
+        discountPercent={state.discountPercent}
+        discountFixedAmount={state.discountFixedAmount}
+        discountAmount={derived.discountAmount}
+        discountReason={state.discountReason}
         selectedMenuItem={state.selectedMenuItem}
         selectedVariantId={state.selectedVariantId}
-        selectedAddonIds={state.selectedAddonIds}
-        baseItemPrice={derived.baseItemPrice}
-        selectedAddonsTotal={derived.selectedAddonsTotal}
-        customizedItemPrice={derived.customizedItemPrice}
         editingItemLineId={state.editingItemLineId}
         editQuantity={state.editQuantity}
-        editDiscountType={state.editDiscountType}
-        editDiscountPercent={state.editDiscountPercent}
-        editDiscountAmount={state.editDiscountAmount}
+        initialAddonIds={editingLineItem ? addonsToIds(editingLineItem.addons ?? []) : undefined}
+        initialNotes={editingLineItem?.notes}
         isSubmitting={state.isSubmitting}
         isCreatingCustomer={isCreatingCustomer}
         onCustomerSearchChange={handlers.setCustomerSearch}
@@ -157,17 +160,11 @@ function POSNewBillScreen() {
         onSelectTable={handlers.selectTable}
         onCloseOrdersModal={handlers.closeOrdersModal}
         onCloseDiscountModal={handlers.closeDiscountModal}
-        onDiscountInputChange={handlers.setDiscountInput}
-        onApplyDiscount={handlers.applyDiscount}
+        onDiscountReasonChange={handlers.setDiscountReason}
+        onApplyOrderDiscount={handlers.applyOrderDiscountPanel}
+        onApplyItemDiscount={handlers.applyItemDiscountPanel}
         onCloseItemOptionsModal={handlers.closeItemOptionsModal}
-        onSelectVariant={handlers.setSelectedVariantId}
-        onToggleAddonSelection={handlers.toggleAddonSelection}
-        onConfirmItemOptions={handlers.confirmItemOptions}
-        onConfirmItemEdit={handlers.confirmItemEdit}
-        onEditQuantityChange={handlers.setEditQuantity}
-        onEditDiscountTypeChange={handlers.setEditDiscountType}
-        onEditDiscountPercentChange={handlers.setEditDiscountPercent}
-        onEditDiscountAmountChange={handlers.setEditDiscountAmount}
+        onSubmitItemConfigurations={handlers.submitItemConfigurations}
         onClosePaymentModal={handlers.closePaymentModal}
         onPay={handlers.pay}
       />

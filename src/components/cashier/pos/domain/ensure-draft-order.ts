@@ -1,8 +1,21 @@
-import { createSaleOrder } from "@/lib/sales/api";
+import { createSaleOrder, updateSaleOrder } from "@/lib/sales/api";
+import {
+  getSaleApiErrorStatus,
+  isInvoiceIdConflictError,
+} from "@/lib/sales/api-errors";
 import { mapApiOrderLineToCart } from "@/lib/print/order-line";
 import { buildSalePayload } from "./pos.payload";
-import type { POSDerived, POSState } from "../state/pos.types";
+import {
+  createIdempotencyKey,
+  type PaymentMethod,
+  type POSDerived,
+  type POSState,
+  type SplitPaymentLine,
+} from "../state/pos.types";
 import type { OrderItem } from "../types";
+
+const INVOICE_ID_RETRY_ATTEMPTS = 5;
+const RETRY_BASE_DELAY_MS = 250;
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -44,9 +57,39 @@ const getOrderLineRecords = (order: Record<string, unknown>): Record<string, unk
   return lines;
 };
 
+const needsServerLineSync = (items: OrderItem[]): boolean =>
+  items.some((item) => !item.serverOrderLineId?.trim());
+
+const delay = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+const parseDraftOrderResponse = (
+  orderResponse: unknown,
+  cartItems: OrderItem[],
+  fallbackOrderId?: string
+): { orderId: string; orderItems: OrderItem[] } => {
+  const orderId = resolveOrderId(orderResponse) || fallbackOrderId?.trim() || "";
+  if (!orderId) {
+    throw new Error("Server did not return an order id for the draft.");
+  }
+
+  const root = asRecord(orderResponse);
+  const data = asRecord(root?.data);
+  const orderNode = asRecord(data?.order) ?? asRecord(root?.order) ?? data ?? root;
+  const lineRows = orderNode ? getOrderLineRecords(orderNode) : [];
+
+  return {
+    orderId,
+    orderItems: syncCartLinesWithServer(cartItems, lineRows),
+  };
+};
+
 export type EnsureDraftOrderResult = {
   orderId: string;
   orderItems: OrderItem[];
+  idempotencyKey?: string;
 };
 
 /**
@@ -59,33 +102,132 @@ export const ensureDraftOrder = async (
   actorId: string,
   existingOrderId?: string
 ): Promise<EnsureDraftOrderResult> => {
-  if (existingOrderId?.trim()) {
-    return { orderId: existingOrderId.trim(), orderItems: state.orderItems };
+  const existingId = existingOrderId?.trim();
+
+  if (existingId && !needsServerLineSync(state.orderItems)) {
+    return { orderId: existingId, orderItems: state.orderItems };
   }
 
-  const payload = buildSalePayload({
-    state,
-    derived,
-    actorId,
-    intent: "DRAFT",
-    idempotencyKey: derived.activeOrder?.idempotencyKey,
-  });
-
-  const orderResponse = await createSaleOrder(accessToken, payload);
-  const orderId = resolveOrderId(orderResponse);
-
-  if (!orderId) {
-    throw new Error("Server did not return an order id for the draft.");
+  if (existingId && needsServerLineSync(state.orderItems)) {
+    try {
+      const idempotencyKey = createIdempotencyKey();
+      const payload = buildSalePayload({
+        state,
+        derived,
+        actorId,
+        intent: "DRAFT",
+        idempotencyKey,
+      });
+      const orderResponse = await updateSaleOrder(accessToken, existingId, payload);
+      const parsed = parseDraftOrderResponse(orderResponse, state.orderItems, existingId);
+      return { ...parsed, idempotencyKey };
+    } catch (error) {
+      const status = getSaleApiErrorStatus(error);
+      if (status !== 404 && status !== 405) {
+        throw error;
+      }
+    }
   }
 
-  const root = asRecord(orderResponse);
-  const data = asRecord(root?.data);
-  const orderNode = asRecord(data?.order) ?? asRecord(root?.order) ?? data ?? root;
-  const lineRows = orderNode ? getOrderLineRecords(orderNode) : [];
+  let lastError: unknown;
 
-  const orderItems = syncCartLinesWithServer(state.orderItems, lineRows);
+  for (let attempt = 0; attempt < INVOICE_ID_RETRY_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      await delay(RETRY_BASE_DELAY_MS * attempt);
+    }
 
-  return { orderId, orderItems };
+    const idempotencyKey = createIdempotencyKey();
+    const payload = buildSalePayload({
+      state,
+      derived,
+      actorId,
+      intent: "DRAFT",
+      idempotencyKey,
+    });
+
+    try {
+      const orderResponse = await createSaleOrder(accessToken, payload);
+      const parsed = parseDraftOrderResponse(orderResponse, state.orderItems);
+      return { ...parsed, idempotencyKey };
+    } catch (error) {
+      lastError = error;
+      if (isInvoiceIdConflictError(error) && attempt < INVOICE_ID_RETRY_ATTEMPTS - 1) {
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("Failed to create draft order.");
+};
+
+export type FinalizeSaleOrderOptions = {
+  payments: SplitPaymentLine[];
+  method?: PaymentMethod;
+  existingOrderId?: string;
+  idempotencyKey?: string;
+};
+
+/**
+ * Finalizes a sale: PATCH an existing server draft (KOT / submit) or POST a new order.
+ * Retries POST on transient unique-invoice-id conflicts.
+ */
+export const finalizeSaleOrder = async (
+  accessToken: string,
+  state: POSState,
+  derived: POSDerived,
+  actorId: string,
+  options: FinalizeSaleOrderOptions
+): Promise<unknown> => {
+  const existingId = options.existingOrderId?.trim();
+  const canPatchExisting = Boolean(existingId && !existingId.startsWith("local-"));
+
+  const buildFinalPayload = (idempotencyKey: string) =>
+    buildSalePayload({
+      payments: options.payments,
+      method: options.method,
+      state,
+      derived,
+      actorId,
+      intent: "FINAL",
+      idempotencyKey,
+    });
+
+  if (canPatchExisting && existingId) {
+    try {
+      const payload = buildFinalPayload(
+        options.idempotencyKey?.trim() || createIdempotencyKey()
+      );
+      return await updateSaleOrder(accessToken, existingId, payload);
+    } catch (error) {
+      const status = getSaleApiErrorStatus(error);
+      if (status !== 404 && status !== 405) {
+        throw error;
+      }
+    }
+  }
+
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < INVOICE_ID_RETRY_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      await delay(RETRY_BASE_DELAY_MS * attempt);
+    }
+
+    const payload = buildFinalPayload(createIdempotencyKey());
+
+    try {
+      return await createSaleOrder(accessToken, payload);
+    } catch (error) {
+      lastError = error;
+      if (isInvoiceIdConflictError(error) && attempt < INVOICE_ID_RETRY_ATTEMPTS - 1) {
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("Failed to finalize sale.");
 };
 
 export const syncCartLinesWithServer = (

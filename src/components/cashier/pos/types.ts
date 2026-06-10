@@ -38,6 +38,7 @@ export interface OrderItem extends MenuItem {
   itemDiscountType?: ItemDiscountType;
   itemDiscountPercent?: number;
   itemDiscountAmount?: number;
+  notes?: string;
   /** Backend order line UUID — required for KOT print after draft sync (Phase 0 contract). */
   serverOrderLineId?: string;
   /** True after PATCH .../kot/print includes this line. */

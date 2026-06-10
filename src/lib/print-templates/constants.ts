@@ -27,6 +27,10 @@ export const GLOBAL_TEMPLATE_EMPTY_HINT =
 export const RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE =
   "No BILL template is available. Ask your platform administrator to upload a global BILL template (Super Admin → Print Config).";
 
+/** Restaurant admin — `/settings/printing` when no KOT template can be loaded. */
+export const RESTAURANT_EMPTY_KOT_TEMPLATE_MESSAGE =
+  "No KOT template is available. Ask your platform administrator to upload a global KOT template (Super Admin → Print Config).";
+
 export const RESTAURANT_LEGACY_IMPORT_HINT =
   "Your previous receipt customizations were imported from an older saved template. Review the settings below and click Save Print Settings to store them on the server.";
 

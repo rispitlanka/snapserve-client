@@ -28,6 +28,7 @@ export type ActiveDraftOrder = {
   discountPercent: number;
   discountFixedAmount: number;
   discountInput: string;
+  discountReason: string;
 };
 
 export type POSState = {
@@ -47,6 +48,7 @@ export type POSState = {
   discountPercent: number;
   discountFixedAmount: number;
   discountInput: string;
+  discountReason: string;
   searchQuery: string;
   customerSearch: string;
   isCustomerModalOpen: boolean;
@@ -133,6 +135,7 @@ export const createInitialDraft = (): ActiveDraftOrder => ({
   discountPercent: 0,
   discountFixedAmount: 0,
   discountInput: "",
+  discountReason: "",
 });
 
 export const initialPOSState: POSState = {
@@ -152,6 +155,7 @@ export const initialPOSState: POSState = {
   discountPercent: 0,
   discountFixedAmount: 0,
   discountInput: "",
+  discountReason: "",
   searchQuery: "",
   customerSearch: "",
   isCustomerModalOpen: false,
