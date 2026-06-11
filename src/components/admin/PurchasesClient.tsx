@@ -35,6 +35,7 @@ import {
   isPurchaseDraftExpired,
   listPurchaseDrafts,
   listPurchases,
+  listPurchasesEligibleForCreditSettlement,
   postPurchaseDraft,
   settlePurchaseCredit,
   updatePurchaseDraft,
@@ -948,16 +949,10 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     }
   };
 
-  const creditCandidates = useMemo(() => {
-    return purchases.filter((p) => {
-      const row = p as Record<string, unknown>;
-      const method = getField(row, ["paymentMethod", "payment_method"], "");
-      const status = getField(row, ["paymentStatus", "payment_status"], "");
-      const outstanding = getPurchaseOutstandingAmount(row);
-
-      return canSettlePurchaseCredit(method, status, outstanding);
-    });
-  }, [purchases]);
+  const creditCandidates = useMemo(
+    () => listPurchasesEligibleForCreditSettlement(purchases),
+    [purchases]
+  );
 
   const settlementOptions = creditCandidates;
   const settlementMethods = PAYMENT_METHODS.filter((m) => m !== "CREDIT");

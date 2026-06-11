@@ -12,7 +12,9 @@ export {
   getPurchaseOutstandingAmount,
   isCreditPurchasePayment,
   isNonCreditPurchaseMethod,
+  isPurchaseEligibleForCreditSettlement,
   isSettledPurchaseStatus,
+  listPurchasesEligibleForCreditSettlement,
   normalizePurchaseStatusCode,
 } from "./payment-status";
 
