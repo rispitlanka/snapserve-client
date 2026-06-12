@@ -75,3 +75,31 @@ export function canSettlePurchaseCredit(
   if (isNonCreditPurchaseMethod(method)) return false;
   return isCreditPurchasePayment(method, status);
 }
+
+const pickPurchaseString = (record: Record<string, unknown>, keys: string[]): string => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+};
+
+/** Same eligibility check used by Manage Purchases → Credit settlement dropdown. */
+export function isPurchaseEligibleForCreditSettlement(
+  purchase: Record<string, unknown>
+): boolean {
+  return canSettlePurchaseCredit(
+    pickPurchaseString(purchase, ["paymentMethod", "payment_method"]),
+    pickPurchaseString(purchase, ["paymentStatus", "payment_status"]),
+    getPurchaseOutstandingAmount(purchase)
+  );
+}
+
+/** Purchases that appear in the credit settlement purchase selector. */
+export function listPurchasesEligibleForCreditSettlement<T>(
+  purchases: readonly T[]
+): T[] {
+  return purchases.filter((purchase) =>
+    isPurchaseEligibleForCreditSettlement(purchase as Record<string, unknown>)
+  );
+}

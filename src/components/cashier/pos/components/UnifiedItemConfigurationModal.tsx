@@ -148,18 +148,40 @@ export default function UnifiedItemConfigurationModal(props: UnifiedItemConfigur
   const confirmLabel = isEditMode ? "Update Item" : pendingConfigs.length > 0 ? `Add ${pendingConfigs.length + 1} to Order` : "Add to Order";
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="mx-2 max-w-6xl overflow-hidden p-0 dark:bg-gray-900 sm:mx-4">
-      <div className="flex max-h-[88vh] flex-col overflow-hidden rounded-3xl">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      showCloseButton={false}
+      className="mx-2 max-h-[calc(100dvh-2rem)] max-w-6xl overflow-hidden p-0 dark:bg-gray-900 sm:mx-4"
+    >
+      <div className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden">
         <header className="shrink-0 border-b border-gray-200 bg-white px-4 py-4 dark:border-gray-700 dark:bg-gray-900 sm:px-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">Customize Item</p>
-          <h3 className="mt-1 text-xl font-semibold text-gray-800 dark:text-gray-100">{selectedMenuItem?.name ?? "Item"}</h3>
-          <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-            {selectedMenuItem?.category ?? ""} · Base LKR {baseMenuPrice.toFixed(2)}
-          </p>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">
+                Customize Item
+              </p>
+              <h3 className="mt-1 text-xl font-semibold text-gray-800 dark:text-gray-100">
+                {selectedMenuItem?.name ?? "Item"}
+              </h3>
+              <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                {selectedMenuItem?.category ?? ""} · Base LKR {baseMenuPrice.toFixed(2)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gray-200 text-gray-500 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-white/10"
+              aria-label="Close customize item dialog"
+            >
+              ×
+            </button>
+          </div>
         </header>
 
-        <div className="grid min-h-0 flex-1 gap-5 overflow-hidden px-4 py-4 sm:px-5 lg:grid-cols-[7fr_3fr]">
-          <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="grid gap-5 px-4 py-4 sm:px-5 lg:grid-cols-[7fr_3fr]">
+            <div className="space-y-4">
             {(selectedMenuItem?.variants?.length ?? 0) > 0 ? (
               <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Variant</p>
@@ -249,9 +271,9 @@ export default function UnifiedItemConfigurationModal(props: UnifiedItemConfigur
                 + Add another variant
               </Button>
             ) : null}
-          </div>
+            </div>
 
-          <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto lg:overflow-visible">
+            <aside className="space-y-4">
             <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
               <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Quantity</p>
               <div className="mt-3 grid grid-cols-3 gap-2">
@@ -363,29 +385,21 @@ export default function UnifiedItemConfigurationModal(props: UnifiedItemConfigur
                 </li>
               </ul>
             </section>
-
-            <div className="hidden gap-3 lg:flex">
-              <Button type="button" variant="outline" className="min-h-12 flex-1" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button type="button" className="min-h-12 flex-1" onClick={handleConfirm}>
-                {confirmLabel}
-              </Button>
-            </div>
-          </aside>
+            </aside>
+          </div>
         </div>
 
-        <footer className="shrink-0 border-t border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900 lg:hidden">
-          <div className="flex items-center justify-between gap-3">
+        <footer className="shrink-0 border-t border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900 sm:px-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-xs text-gray-500">Total</p>
-              <p className="text-lg font-bold text-brand-600">LKR {grandTotal.toFixed(2)}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Total</p>
+              <p className="text-lg font-bold text-brand-600 dark:text-brand-400">LKR {grandTotal.toFixed(2)}</p>
             </div>
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" className="min-h-11" onClick={onClose}>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+              <Button type="button" variant="outline" className="min-h-11 w-full sm:min-w-28" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="button" className="min-h-11" onClick={handleConfirm}>
+              <Button type="button" className="min-h-11 w-full sm:min-w-36" onClick={handleConfirm}>
                 {confirmLabel}
               </Button>
             </div>

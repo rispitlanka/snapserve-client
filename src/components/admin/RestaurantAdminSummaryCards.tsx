@@ -4,12 +4,16 @@ import MetricCard from "@/components/common/MetricCard";
 import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
 import Button from "@/components/ui/button/Button";
 import { AlertIcon, BoxCubeIcon, CalenderIcon, DollarLineIcon, ReceiptIcon, SupplierIcon, UserIcon } from "@/icons";
-import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession, listStaff, listSuppliers } from "@/lib/auth";
+import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
 import { listExpenses } from "@/lib/expenses";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { getLowStockItems, listInventoryItems } from "@/lib/inventory";
-import { listPurchases } from "@/lib/purchases";
-import { fetchTopSellingItems } from "@/lib/sales/api";
+import {
+  listPurchases,
+  getPurchaseOutstandingAmount,
+  listPurchasesEligibleForCreditSettlement,
+} from "@/lib/purchases";
+import { fetchDashboardSummary, fetchTopSellingItems } from "@/lib/sales/api";
 import { formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import type { ApexOptions } from "apexcharts";
 import dynamic from "next/dynamic";
@@ -224,35 +228,32 @@ export default function RestaurantAdminSummaryCards() {
       setError("");
 
       try {
-        const [expenses, purchases, inventoryItems, staff, suppliers] = await Promise.all([
-          listExpenses(session.accessToken),
-          listPurchases(session.accessToken),
-          listInventoryItems(session.accessToken),
-          listStaff(session.accessToken),
-          listSuppliers(session.accessToken),
-        ]);
-        void staff;
-        void suppliers;
-
         const now = new Date();
         const weekStart = new Date(now);
         weekStart.setDate(weekStart.getDate() - 7);
         const rangeStart = new Date(`${appliedDateFilter.startDate}T00:00:00`);
         const rangeEnd = new Date(`${appliedDateFilter.endDate}T23:59:59.999`);
 
-        const orderPayload = await fetchFirstWorkingJson(session.accessToken, [
-          "/orders",
-          "/orders?limit=500",
-          "/reports/orders",
-          "/reports/sales",
-          "/sales/orders",
-        ]);
+        const [dashboardStats, inventoryItems, purchases, suppliers, orderPayload] =
+          await Promise.all([
+            fetchDashboardSummary(session.accessToken, appliedDateFilter),
+            listInventoryItems(session.accessToken),
+            listPurchases(session.accessToken),
+            listSuppliers(session.accessToken),
+            fetchFirstWorkingJson(session.accessToken, [
+              "/orders",
+              "/orders?limit=500",
+              "/reports/orders",
+              "/reports/sales",
+              "/sales/orders",
+            ]),
+          ]);
 
         const orders = parseOrdersFromAny(orderPayload);
-        let rangeSalesLkr = 0;
-        let rangeExpensesLkr = 0;
-        let rangePurchasesLkr = 0;
-        let creditFutureSettlementLkr = 0;
+        let rangeSalesLkr = dashboardStats?.totalSales ?? 0;
+        let rangeExpensesLkr = dashboardStats?.totalExpenses ?? 0;
+        let rangePurchasesLkr = dashboardStats?.totalPurchases ?? 0;
+        let creditFutureSettlementLkr = dashboardStats?.totalCreditFutureSettlement ?? 0;
 
         const currentYear = new Date().getFullYear();
         const monthlyRevenueLabels = [
@@ -312,9 +313,11 @@ export default function RestaurantAdminSummaryCards() {
               customerName
           ).trim();
 
-          if (inSelectedRange && createdAt) {
+          if (!dashboardStats && inSelectedRange && createdAt) {
             rangeSalesLkr += amount;
+          }
 
+          if (inSelectedRange && createdAt) {
             const monFirstDayIndex = (createdAt.getDay() + 6) % 7;
             weekdayTotals[monFirstDayIndex] += amount;
 
@@ -349,50 +352,53 @@ export default function RestaurantAdminSummaryCards() {
               },
             });
           }
-
         }
 
-        for (const expense of expenses) {
-          const row = expense as Record<string, unknown>;
-          const amount = toNumber(row.amount);
-          const expenseDate = getDate(
-            row.expenseDate ?? row.expense_date ?? row.createdAt ?? row.created_at
-          );
-          if (
-            expenseDate &&
-            expenseDate.getTime() >= rangeStart.getTime() &&
-            expenseDate.getTime() <= rangeEnd.getTime()
-          ) {
-            rangeExpensesLkr += amount;
-          }
-        }
+        if (!dashboardStats) {
+          const expenses = await listExpenses(session.accessToken);
 
-        for (const purchase of purchases) {
-          const row = purchase as Record<string, unknown>;
-          const subTotal = toNumber(row.subTotal ?? row.sub_total ?? row.total ?? row.amount);
-          const receiveDate = getDate(
-            row.receiveDate ?? row.receive_date ?? row.createdAt ?? row.created_at
-          );
-          if (
-            receiveDate &&
-            receiveDate.getTime() >= rangeStart.getTime() &&
-            receiveDate.getTime() <= rangeEnd.getTime()
-          ) {
-            rangePurchasesLkr += subTotal;
+          for (const expense of expenses) {
+            const row = expense as Record<string, unknown>;
+            const amount = toNumber(row.amount);
+            const expenseDate = getDate(
+              row.expenseDate ?? row.expense_date ?? row.createdAt ?? row.created_at
+            );
+            if (
+              expenseDate &&
+              expenseDate.getTime() >= rangeStart.getTime() &&
+              expenseDate.getTime() <= rangeEnd.getTime()
+            ) {
+              rangeExpensesLkr += amount;
+            }
           }
 
-          const outstanding = toNumber(
-            row.outstanding ??
-              row.outstandingAmount ??
-              row.outstanding_amount ??
-              row.remainingBalance ??
-              row.remaining_balance ??
-              row.dueAmount ??
-              row.due_amount ??
-              row.creditOutstanding ??
-              row.credit_outstanding
-          );
-          if (outstanding > 0) creditFutureSettlementLkr += outstanding;
+          for (const purchase of purchases) {
+            const row = purchase as Record<string, unknown>;
+            const subTotal = toNumber(row.subTotal ?? row.sub_total ?? row.total ?? row.amount);
+            const receiveDate = getDate(
+              row.receiveDate ?? row.receive_date ?? row.createdAt ?? row.created_at
+            );
+            if (
+              receiveDate &&
+              receiveDate.getTime() >= rangeStart.getTime() &&
+              receiveDate.getTime() <= rangeEnd.getTime()
+            ) {
+              rangePurchasesLkr += subTotal;
+            }
+
+            const outstanding = toNumber(
+              row.outstanding ??
+                row.outstandingAmount ??
+                row.outstanding_amount ??
+                row.remainingBalance ??
+                row.remaining_balance ??
+                row.dueAmount ??
+                row.due_amount ??
+                row.creditOutstanding ??
+                row.credit_outstanding
+            );
+            if (outstanding > 0) creditFutureSettlementLkr += outstanding;
+          }
         }
 
         const weeklyAverageSalesSeries = weekdayTotals.map((total, index) =>
@@ -430,20 +436,10 @@ export default function RestaurantAdminSummaryCards() {
         for (const supplier of suppliers) {
           supplierNameById.set(supplier.id, supplier.name);
         }
-        const purchaseCreditSummaries = purchases
+        const purchaseCreditSummaries = listPurchasesEligibleForCreditSettlement(purchases)
           .map((purchase) => {
             const row = purchase as Record<string, unknown>;
-            const amount = toNumber(
-              row.outstanding ??
-                row.outstandingAmount ??
-                row.outstanding_amount ??
-                row.remainingBalance ??
-                row.remaining_balance ??
-                row.dueAmount ??
-                row.due_amount ??
-                row.creditOutstanding ??
-                row.credit_outstanding
-            );
+            const amount = getPurchaseOutstandingAmount(row) ?? 0;
             const date =
               getDate(row.receiveDate ?? row.receive_date ?? row.createdAt ?? row.created_at) ??
               new Date(0);
@@ -462,7 +458,6 @@ export default function RestaurantAdminSummaryCards() {
               date,
             };
           })
-          .filter((entry) => entry.amount > 0)
           .sort((a, b) => b.date.getTime() - a.date.getTime())
           .slice(0, 5)
           .map((entry) => ({
@@ -742,7 +737,7 @@ export default function RestaurantAdminSummaryCards() {
           }).format(summary.totalCreditFutureSettlementLkr)}
           icon={<DollarLineIcon className="size-6 text-brand-600 dark:text-brand-400" />}
           accentClassName="bg-brand-50 dark:bg-brand-500/10"
-          description="Global (not filtered)"
+          description={`${statsRangeLabel} (filtered)`}
           isLoading={isLoading}
         />
       </div>
@@ -852,6 +847,9 @@ export default function RestaurantAdminSummaryCards() {
               View All
             </Button>
           </div>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Unsettled credit purchases with an outstanding balance
+          </p>
           <div className="mt-4 max-h-48 space-y-2 overflow-y-auto pr-1">
             {isLoading ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">Loading purchase credits...</p>

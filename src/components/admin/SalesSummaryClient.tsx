@@ -18,7 +18,8 @@ import {
     fetchCurrentAccountOrders,
     fetchOrderById,
     fetchOrderSalesRows,
-    fetchTodayPaymentSummary,
+    fetchPaymentSummary,
+    toDateInputValue,
 } from "@/lib/sales/api";
 import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import {
@@ -316,11 +317,12 @@ export default function SalesSummaryClient() {
       setError("");
 
       try {
+        const today = toDateInputValue(new Date());
         const [rows, summaryResponse] = await Promise.all([
           role === "cashier"
             ? fetchCurrentAccountOrders(session.accessToken)
             : fetchOrderSalesRows(session.accessToken),
-          fetchTodayPaymentSummary(session.accessToken),
+          fetchPaymentSummary(session.accessToken, { startDate: today, endDate: today }),
         ]);
 
         setSalesRows(rows);
@@ -492,12 +494,23 @@ export default function SalesSummaryClient() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         {summaryCards.map((card) => (
-          <div key={card.title} className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-white/5">
+          <div
+            key={card.title}
+            className="rounded-xl border border-gray-200 bg-white p-3 sm:p-4 dark:border-gray-800 dark:bg-white/5"
+          >
             <div className="flex items-center gap-2">
-              <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${card.iconClassName}`}>{card.icon}</span>
-              <p className="text-xs font-medium text-gray-600 dark:text-gray-400">{card.title}</p>
+              <span
+                className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8 ${card.iconClassName}`}
+              >
+                {card.icon}
+              </span>
+              <p className="line-clamp-2 text-[11px] font-medium leading-tight text-gray-600 sm:text-xs dark:text-gray-400">
+                {card.title}
+              </p>
             </div>
-            <p className="mt-2 text-base font-semibold text-gray-900 dark:text-white/90">{card.value}</p>
+            <p className="mt-2 break-words text-base font-semibold leading-tight tracking-tight text-gray-900 sm:text-lg md:text-xl dark:text-white/90">
+              {card.value}
+            </p>
           </div>
         ))}
       </div>

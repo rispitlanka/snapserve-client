@@ -350,10 +350,153 @@ export const derivePaymentSummaryFromSalesRows = (
   };
 };
 
-/** Today’s payment breakdown (amounts). Returns null if no backend route matches. */
-export const fetchTodayPaymentSummary = async (
-  accessToken: string
+export type DashboardDateRangeParams = {
+  startDate: string;
+  endDate: string;
+};
+
+export type DashboardSummary = {
+  startDate: string;
+  endDate: string;
+  totalSales: number;
+  totalExpenses: number;
+  totalPurchases: number;
+  totalCreditFutureSettlement: number;
+};
+
+export type DashboardPaymentSummary = {
+  startDate: string;
+  endDate: string;
+  paymentReceived: number;
+  totalRefunds: number;
+  totalVoided: number;
+  cashPayment: number;
+  cardPayment: number;
+  bankTransfer: number;
+  creditSales: number;
+};
+
+export const toDateInputValue = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const fetchDashboardRecord = async (
+  accessToken: string,
+  path: string
 ): Promise<Record<string, unknown> | null> => {
+  try {
+    const response = await fetch(`${AUTH_API_BASE_URL}${path}`, {
+      method: "GET",
+      headers: authHeaders(accessToken),
+      credentials: "omit",
+    });
+    if (!response.ok) return null;
+    const text = (await response.text()).trim();
+    if (!text) return null;
+    const raw = JSON.parse(text) as unknown;
+    const data = unwrapPayload(raw);
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      return data as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+const readMoneyField = (record: Record<string, unknown>, keys: string[]): number => {
+  for (const key of keys) {
+    if (record[key] !== undefined && record[key] !== null) {
+      return parseMoneyAmount(record[key]);
+    }
+  }
+  return 0;
+};
+
+/** GET /dashboard/summary?startDate=&endDate= */
+export const fetchDashboardSummary = async (
+  accessToken: string,
+  params: DashboardDateRangeParams
+): Promise<DashboardSummary | null> => {
+  const query = new URLSearchParams({
+    startDate: params.startDate,
+    endDate: params.endDate,
+  });
+  const data = await fetchDashboardRecord(accessToken, `/dashboard/summary?${query.toString()}`);
+  if (!data) return null;
+
+  return {
+    startDate: getTrimmedString(data, ["startDate", "start_date"]) || params.startDate,
+    endDate: getTrimmedString(data, ["endDate", "end_date"]) || params.endDate,
+    totalSales: readMoneyField(data, ["totalSales", "total_sales"]),
+    totalExpenses: readMoneyField(data, ["totalExpenses", "total_expenses"]),
+    totalPurchases: readMoneyField(data, ["totalPurchases", "total_purchases"]),
+    totalCreditFutureSettlement: readMoneyField(data, [
+      "totalCreditFutureSettlement",
+      "total_credit_future_settlement",
+    ]),
+  };
+};
+
+/** GET /dashboard/payment-summary?startDate=&endDate= */
+export const fetchDashboardPaymentSummary = async (
+  accessToken: string,
+  params: DashboardDateRangeParams
+): Promise<DashboardPaymentSummary | null> => {
+  const query = new URLSearchParams({
+    startDate: params.startDate,
+    endDate: params.endDate,
+  });
+  const data = await fetchDashboardRecord(
+    accessToken,
+    `/dashboard/payment-summary?${query.toString()}`
+  );
+  if (!data) return null;
+
+  return {
+    startDate: getTrimmedString(data, ["startDate", "start_date"]) || params.startDate,
+    endDate: getTrimmedString(data, ["endDate", "end_date"]) || params.endDate,
+    paymentReceived: readMoneyField(data, ["paymentReceived", "payment_received"]),
+    totalRefunds: readMoneyField(data, ["totalRefunds", "total_refunds", "refundAmount", "refund_amount"]),
+    totalVoided: readMoneyField(data, ["totalVoided", "total_voided", "voidAmount", "void_amount"]),
+    cashPayment: readMoneyField(data, ["cashPayment", "cash_payment", "cash"]),
+    cardPayment: readMoneyField(data, ["cardPayment", "card_payment", "card"]),
+    bankTransfer: readMoneyField(data, ["bankTransfer", "bank_transfer", "bank"]),
+    creditSales: readMoneyField(data, ["creditSales", "credit_sales", "credit"]),
+  };
+};
+
+const dashboardPaymentSummaryToRecord = (
+  summary: DashboardPaymentSummary
+): Record<string, unknown> => ({
+  startDate: summary.startDate,
+  endDate: summary.endDate,
+  paymentReceived: summary.paymentReceived,
+  totalRefunds: summary.totalRefunds,
+  totalVoided: summary.totalVoided,
+  cashPayment: summary.cashPayment,
+  cardPayment: summary.cardPayment,
+  bankTransfer: summary.bankTransfer,
+  creditSales: summary.creditSales,
+});
+
+/** Payment breakdown for a date range. Returns null if no backend route matches. */
+export const fetchPaymentSummary = async (
+  accessToken: string,
+  params: DashboardDateRangeParams
+): Promise<Record<string, unknown> | null> => {
+  const dashboard = await fetchDashboardPaymentSummary(accessToken, params);
+  if (dashboard) return dashboardPaymentSummaryToRecord(dashboard);
+
+  const isTodayOnly =
+    params.startDate === params.endDate &&
+    params.startDate === toDateInputValue(new Date());
+
+  if (!isTodayOnly) return null;
+
   const paths = ["/registers/current-account-today-payment-summary", "/orders/today-payments-summary"];
 
   for (const path of paths) {
@@ -369,6 +512,14 @@ export const fetchTodayPaymentSummary = async (
   }
 
   return null;
+};
+
+/** @deprecated Use fetchPaymentSummary with today's date range. */
+export const fetchTodayPaymentSummary = async (
+  accessToken: string
+): Promise<Record<string, unknown> | null> => {
+  const today = toDateInputValue(new Date());
+  return fetchPaymentSummary(accessToken, { startDate: today, endDate: today });
 };
 
 /** Current cashier account orders listing: GET `/registers/current-account/orders`. */
