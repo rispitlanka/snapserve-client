@@ -143,6 +143,17 @@ export const formatPaymentStatusLabel = (row: Record<string, unknown>): string =
   return humanizeCodeLabel(paymentStatus) || "—";
 };
 
+/** True when the order was sold fully on account / house credit (not card, not cash+credit partial). */
+export const isCreditSaleOrder = (row: Record<string, unknown> | null | undefined): boolean => {
+  if (!row) return false;
+
+  const paymentStatus = getSalePaymentStatusUpper(row);
+  if (paymentStatus.includes("PARTIAL")) return false;
+  if (paymentStatus.includes("CREDIT")) return true;
+
+  return paymentStatusFromLines(paymentLineMethods(row)) === "CREDIT";
+};
+
 export const formatSaleStatusLabel = (row: Record<string, unknown>): string => {
   const order = formatOrderStatusLabel(row);
   const payment = formatPaymentStatusLabel(row);

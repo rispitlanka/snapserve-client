@@ -8,7 +8,7 @@ import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/a
 import { listCustomers } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { closeOrderBill, fetchOrderByInvoiceId } from "@/lib/sales/api";
-import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel, getSalePaymentStatusUpper } from "@/lib/sales/format";
+import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel, getSalePaymentStatusUpper, isCreditSaleOrder } from "@/lib/sales/format";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -543,6 +543,10 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
 
   const openRefundModal = useCallback(() => {
     if (!orderRow) return;
+    if (isCreditSaleOrder(orderRow)) {
+      toast.error("Credit sales cannot be refunded.");
+      return;
+    }
     if (isVoidedOrder(orderRow)) {
       toast.error("Voided bills cannot be refunded.");
       return;
@@ -580,6 +584,10 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     }
     if (isWasteOrder(orderRow)) {
       toast.error("Waste bills cannot be refunded.");
+      return;
+    }
+    if (isCreditSaleOrder(orderRow)) {
+      toast.error("Credit sales cannot be refunded.");
       return;
     }
 
@@ -685,6 +693,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   const isRefundedBill = useMemo(() => isRefundedOrder(orderRow), [orderRow]);
   const isVoidedBill = useMemo(() => isVoidedOrder(orderRow), [orderRow]);
   const isWasteBill = useMemo(() => isWasteOrder(orderRow), [orderRow]);
+  const isCreditSaleBill = useMemo(() => isCreditSaleOrder(orderRow), [orderRow]);
   const canShowCloseBillButton = getAuthSession()?.user.role !== "cashier";
   const returnedAmount = useMemo(() => {
     if (!isRefundedBill || !orderRow) return 0;
@@ -792,7 +801,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isWasteBill || isRefundedBill}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isWasteBill || isRefundedBill || isCreditSaleBill}
             onClick={() => {
               if (isVoidedBill) {
                 toast.error("Voided bills cannot be refunded.");
@@ -804,6 +813,10 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
               }
               if (isRefundedBill) {
                 toast.error("Order already refunded.");
+                return;
+              }
+              if (isCreditSaleBill) {
+                toast.error("Credit sales cannot be refunded.");
                 return;
               }
               openRefundModal();
