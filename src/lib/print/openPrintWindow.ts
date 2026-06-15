@@ -1,5 +1,5 @@
 /**
- * Opens a hidden iframe, writes HTML, triggers the browser print dialog, then removes the iframe.
+ * Opens a hidden iframe, loads HTML, triggers the browser print dialog, then removes the iframe.
  */
 export const openPrintWindow = (html: string, title = "Print"): void => {
   if (typeof document === "undefined") return;
@@ -20,13 +20,18 @@ export const openPrintWindow = (html: string, title = "Print"): void => {
   iframe.style.opacity = "0";
   iframe.style.pointerEvents = "none";
 
+  let didPrint = false;
+
   const cleanup = () => {
     window.setTimeout(() => {
       iframe.remove();
     }, 1000);
   };
 
-  iframe.onload = () => {
+  const triggerPrint = () => {
+    if (didPrint) return;
+    didPrint = true;
+
     try {
       const win = iframe.contentWindow;
       if (!win) return;
@@ -37,15 +42,18 @@ export const openPrintWindow = (html: string, title = "Print"): void => {
     }
   };
 
+  iframe.onload = () => {
+    // Allow layout/styles to apply before opening the print dialog.
+    window.setTimeout(triggerPrint, 150);
+  };
+
+  // srcdoc loads content in one pass — avoids the blank about:blank onload that
+  // fired print() before doc.write() in the previous implementation.
+  iframe.srcdoc = trimmed;
   document.body.appendChild(iframe);
 
-  const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
-  if (!doc) {
-    iframe.remove();
-    throw new Error("Print iframe is not available.");
+  const doc = iframe.contentDocument;
+  if (doc?.readyState === "complete") {
+    window.setTimeout(triggerPrint, 150);
   }
-
-  doc.open();
-  doc.write(trimmed);
-  doc.close();
 };
