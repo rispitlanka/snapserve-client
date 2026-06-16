@@ -18,13 +18,11 @@ import toast from "react-hot-toast";
 type CustomerFormState = {
   name: string;
   mobileNumber: string;
-  address: string;
 };
 
 const emptyCustomerForm: CustomerFormState = {
   name: "",
   mobileNumber: "",
-  address: "",
 };
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
@@ -385,16 +383,6 @@ export default function ManageCustomersClient() {
                 value={customerForm.mobileNumber}
                 onChange={(event) => setCustomerForm((prev) => ({ ...prev, mobileNumber: event.target.value }))}
                 placeholder="9835543210"
-              />
-            </div>
-
-            <div>
-              <Label>Address</Label>
-              <Input
-                type="text"
-                value={customerForm.address}
-                onChange={(event) => setCustomerForm((prev) => ({ ...prev, address: event.target.value }))}
-                placeholder="Customer address"
               />
             </div>
 

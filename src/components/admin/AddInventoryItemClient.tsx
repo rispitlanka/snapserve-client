@@ -1,6 +1,7 @@
 "use client";
 
 import Input from "@/components/form/input/InputField";
+import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
 import AppLoader from "@/components/common/AppLoader";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -429,43 +430,45 @@ export default function AddInventoryItemClient() {
           className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900/40 sm:p-6"
           onSubmit={handleItemSave}
         >
-          <div>
-            <Label htmlFor="item-id" className={fieldLabelClass}>
-              ID <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              id="item-id"
-              type="text"
-              value={itemForm.id}
-              onChange={(event) => setItemForm((current) => ({ ...current, id: event.target.value }))}
-              placeholder="Enter inventory item ID"
-              className={inputClass}
-              required
-            />
-          </div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
+            <div>
+              <Label htmlFor="item-id" className={fieldLabelClass}>
+                ID <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="item-id"
+                type="text"
+                value={itemForm.id}
+                onChange={(event) => setItemForm((current) => ({ ...current, id: event.target.value }))}
+                placeholder="Enter inventory item ID"
+                className={inputClass}
+                required
+              />
+            </div>
 
-          <div>
-            <Label htmlFor="item-name" className={fieldLabelClass}>
-              Name <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              id="item-name"
-              type="text"
-              list="inventory-item-name-suggestions"
-              autoComplete="off"
-              value={itemForm.name}
-              onChange={(event) => setItemForm((current) => ({ ...current, name: event.target.value }))}
-              placeholder="Enter inventory item name"
-              className={inputClass}
-              required
-            />
-            {itemNameSuggestions.length > 0 ? (
-              <datalist id="inventory-item-name-suggestions">
-                {itemNameSuggestions.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
-            ) : null}
+            <div>
+              <Label htmlFor="item-name" className={fieldLabelClass}>
+                Name <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="item-name"
+                type="text"
+                list="inventory-item-name-suggestions"
+                autoComplete="off"
+                value={itemForm.name}
+                onChange={(event) => setItemForm((current) => ({ ...current, name: event.target.value }))}
+                placeholder="Enter inventory item name"
+                className={inputClass}
+                required
+              />
+              {itemNameSuggestions.length > 0 ? (
+                <datalist id="inventory-item-name-suggestions">
+                  {itemNameSuggestions.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+              ) : null}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
@@ -489,11 +492,23 @@ export default function AddInventoryItemClient() {
                   value={itemForm.categoryId}
                   onChange={(event) => {
                     const nextCategoryId = event.target.value;
-                    setItemForm((current) => ({
-                      ...current,
-                      categoryId: nextCategoryId,
-                      subCategoryId: nextCategoryId ? current.subCategoryId : "",
-                    }));
+                    setItemForm((current) => {
+                      if (!nextCategoryId) {
+                        return { ...current, categoryId: "", subCategoryId: "" };
+                      }
+                      const subCategoryStillValid =
+                        !current.subCategoryId ||
+                        subCategories.some(
+                          (subCategory) =>
+                            subCategory.id === current.subCategoryId &&
+                            subCategory.categoryId === nextCategoryId
+                        );
+                      return {
+                        ...current,
+                        categoryId: nextCategoryId,
+                        subCategoryId: subCategoryStillValid ? current.subCategoryId : "",
+                      };
+                    });
                   }}
                   className={selectClass}
                   required
@@ -522,7 +537,22 @@ export default function AddInventoryItemClient() {
                 <select
                   id="item-sub-category"
                   value={itemForm.subCategoryId}
-                  onChange={(event) => setItemForm((current) => ({ ...current, subCategoryId: event.target.value }))}
+                  onChange={(event) => {
+                    const nextSubCategoryId = event.target.value;
+                    setItemForm((current) => {
+                      if (!nextSubCategoryId) {
+                        return { ...current, subCategoryId: "" };
+                      }
+                      const selectedSubCategory = subCategories.find(
+                        (subCategory) => subCategory.id === nextSubCategoryId
+                      );
+                      return {
+                        ...current,
+                        subCategoryId: nextSubCategoryId,
+                        categoryId: selectedSubCategory?.categoryId ?? current.categoryId,
+                      };
+                    });
+                  }}
                   className={selectClass}
                 >
                   <option value="">No sub-category</option>
@@ -627,15 +657,16 @@ export default function AddInventoryItemClient() {
               </button>
             </div>
             <div>
-              <Label htmlFor="item-expiry" className={fieldLabelClass}>
+              <Label className={fieldLabelClass}>
                 Expiry date
               </Label>
-              <Input
-                id="item-expiry"
-                type="date"
+              <FlatpickrDateInput
+                label="Expiry date"
+                hideLabel
                 value={itemForm.expiryDate}
-                onChange={(event) => setItemForm((current) => ({ ...current, expiryDate: event.target.value }))}
-                className={inputClass}
+                onChange={(dateStr) =>
+                  setItemForm((current) => ({ ...current, expiryDate: dateStr }))
+                }
               />
             </div>
           </div>
