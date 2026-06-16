@@ -131,6 +131,18 @@ export const navItems: NavItem[] = [
     roles: ["admin"],
   },
   {
+    icon: PieChartIcon,
+    name: "Reports",
+    subItems: [
+      { name: "Sales", path: "/reports/sales", icon: ReceiptIcon },
+      { name: "Customer Sales", path: "/reports/customer-sales", icon: GroupIcon },
+      { name: "Product Summary", path: "/reports/menu-sales", icon: MenuFoodIcon },
+      { name: "Inventory Usage", path: "/reports/inventory-usage", icon: BoxIcon },
+      { name: "Profit & Loss", path: "/reports/profit-and-loss", icon: DollarLineIcon },
+    ],
+    roles: ["admin"],
+  },
+  {
     icon: MenuFoodIcon,
     name: "Menu",
     subItems: [

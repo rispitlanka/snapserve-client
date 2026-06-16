@@ -1,17 +1,5 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Reports",
-  description: "Reports dashboard",
-};
-
-export default function ReportsPage() {
-  return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-      <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Reports</h1>
-      <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
-        Upcoming: Reports are under development and will be available soon.
-      </p>
-    </div>
-  );
+export default function ReportsIndexPage() {
+  redirect("/reports/sales");
 }

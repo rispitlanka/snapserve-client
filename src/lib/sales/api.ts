@@ -230,14 +230,21 @@ const bucketForPaymentLine = (
  * from loaded sales rows (same keys as backend summary when available).
  */
 export const derivePaymentSummaryFromSalesRows = (
-  rows: Array<Record<string, unknown>>
+  rows: Array<Record<string, unknown>>,
+  options?: { scope?: "today" | "all" }
 ): Record<string, unknown> => {
-  const now = Date.now();
-  const todayRows = rows.filter((row) => {
-    const ts = rowTimestampMs(row);
-    return ts !== null && sameLocalCalendarDay(ts, now);
-  });
-  const scoped = todayRows.length > 0 ? todayRows : rows;
+  const scopeMode = options?.scope ?? "today";
+  const scoped =
+    scopeMode === "all"
+      ? rows
+      : (() => {
+          const now = Date.now();
+          const todayRows = rows.filter((row) => {
+            const ts = rowTimestampMs(row);
+            return ts !== null && sameLocalCalendarDay(ts, now);
+          });
+          return todayRows.length > 0 ? todayRows : rows;
+        })();
 
   let paymentReceived = 0;
   let cashPayment = 0;
