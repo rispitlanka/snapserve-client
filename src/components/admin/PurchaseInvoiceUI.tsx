@@ -12,6 +12,18 @@ import toast from "react-hot-toast";
 
 const PAYMENT_METHODS = ["CASH", "CREDIT"] as const;
 
+function getTodayDateString(): string {
+  const today = new Date();
+  const y = today.getFullYear();
+  const m = String(today.getMonth() + 1).padStart(2, "0");
+  const d = String(today.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function normalizeReferenceNo(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 const selectClass =
   "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
@@ -30,6 +42,13 @@ export interface PurchaseHeaderForm {
   reference_no: string;
   payment_method: string;
   notes: string;
+}
+
+function withCurrentReceiveDate(details: PurchaseHeaderForm): PurchaseHeaderForm {
+  return {
+    ...details,
+    invoice_date: getTodayDateString(),
+  };
 }
 
 export interface PurchaseInvoiceSubmitPayload {
@@ -59,6 +78,7 @@ interface PurchaseInvoiceUIProps {
   isLoading?: boolean;
   initialData?: PurchaseInvoiceSubmitPayload | null;
   onDraftChange?: (data: PurchaseInvoiceSubmitPayload) => void;
+  existingReferenceNos?: string[];
 }
 
 const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
@@ -72,14 +92,16 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   isLoading = false,
   initialData = null,
   onDraftChange,
+  existingReferenceNos = [],
 }) => {
+  const todayDate = getTodayDateString();
   const [isCreateItemModalOpen, setIsCreateItemModalOpen] = useState(false);
   const [isCreatingInventoryItem, setIsCreatingInventoryItem] = useState(false);
   const [isItemSuggestionsOpen, setIsItemSuggestionsOpen] = useState(false);
 
   const [purchaseDetails, setPurchaseDetails] = useState<PurchaseHeaderForm>({
     supplier: "",
-    invoice_date: new Date().toISOString().split("T")[0],
+    invoice_date: todayDate,
     credit_due_date: "",
     reference_no: "",
     payment_method: "CASH",
@@ -126,15 +148,25 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       .slice(0, 6);
   }, [currentLineItem.item_name, inventoryItems]);
 
+  const existingReferenceNoSet = useMemo(
+    () => new Set(existingReferenceNos.map(normalizeReferenceNo).filter(Boolean)),
+    [existingReferenceNos]
+  );
+
+  const isReferenceNoDuplicate = useMemo(() => {
+    const normalized = normalizeReferenceNo(purchaseDetails.reference_no);
+    return Boolean(normalized) && existingReferenceNoSet.has(normalized);
+  }, [purchaseDetails.reference_no, existingReferenceNoSet]);
+
   const isPurchaseDetailsValid = useMemo(
     () =>
       Boolean(purchaseDetails.supplier.trim()) &&
-      Boolean(purchaseDetails.invoice_date.trim()) &&
       Boolean(purchaseDetails.reference_no.trim()) &&
+      !isReferenceNoDuplicate &&
       Boolean(purchaseDetails.payment_method.trim()) &&
       (purchaseDetails.payment_method.trim().toUpperCase() !== "CREDIT" ||
         Boolean(purchaseDetails.credit_due_date.trim())),
-    [purchaseDetails]
+    [purchaseDetails, isReferenceNoDuplicate]
   );
 
   const isLineItemValid = useMemo(() => {
@@ -159,13 +191,17 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   const subtotal = useMemo(() => lineItems.reduce((sum, item) => sum + item.total, 0), [lineItems]);
 
   const handleCompletePurchaseDetails = useCallback(() => {
+    if (isReferenceNoDuplicate) {
+      toast.error("This reference number is already used by another purchase.");
+      return;
+    }
     if (!isPurchaseDetailsValid) {
       toast.error("Please fill in supplier, reference number, receive date, and payment method.");
       return;
     }
     setPurchaseDetailsCompleted(true);
     toast.success("Purchase details saved. You can add line items.");
-  }, [isPurchaseDetailsValid]);
+  }, [isPurchaseDetailsValid, isReferenceNoDuplicate]);
 
   const handleAddLineItem = useCallback(() => {
     if (!isLineItemValid) {
@@ -205,15 +241,20 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       return;
     }
 
+    if (isReferenceNoDuplicate) {
+      toast.error("This reference number is already used by another purchase.");
+      return;
+    }
+
     try {
       await onSubmit({
-        purchase_details: purchaseDetails,
+        purchase_details: withCurrentReceiveDate(purchaseDetails),
         line_items: lineItems,
         subtotal,
       });
       setPurchaseDetails({
         supplier: "",
-        invoice_date: new Date().toISOString().split("T")[0],
+        invoice_date: getTodayDateString(),
         credit_due_date: "",
         reference_no: "",
         payment_method: "CASH",
@@ -225,7 +266,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     } catch {
       // Parent shows toast
     }
-  }, [lineItems, purchaseDetails, subtotal, onSubmit]);
+  }, [isReferenceNoDuplicate, lineItems, purchaseDetails, subtotal, onSubmit]);
 
   const handleEditPurchaseDetails = useCallback(() => {
     setPurchaseDetailsCompleted(false);
@@ -317,7 +358,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   useEffect(() => {
     if (!onDraftChange) return;
     onDraftChange({
-      purchase_details: purchaseDetails,
+      purchase_details: withCurrentReceiveDate(purchaseDetails),
       line_items: lineItems,
       subtotal,
     });
@@ -328,8 +369,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
 
     const nextHeader: PurchaseHeaderForm = {
       supplier: initialData.purchase_details.supplier ?? "",
-      invoice_date:
-        initialData.purchase_details.invoice_date?.trim() || new Date().toISOString().split("T")[0],
+      invoice_date: getTodayDateString(),
       credit_due_date: initialData.purchase_details.credit_due_date ?? "",
       reference_no: initialData.purchase_details.reference_no ?? "",
       payment_method: initialData.purchase_details.payment_method ?? "CASH",
@@ -411,18 +451,22 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                         setPurchaseDetails((prev) => ({ ...prev, reference_no: e.target.value }))
                       }
                     />
+                    {isReferenceNoDuplicate ? (
+                      <p className="text-sm text-red-600 dark:text-red-400">
+                        This reference number is already used by another purchase.
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <Label>
+                    <Label htmlFor="invoice-receive-date">
                       Receive date <span className="text-red-500">*</span>
                     </Label>
-                    <FlatpickrDateInput
-                      label="Receive date"
-                      hideLabel
-                      value={purchaseDetails.invoice_date}
-                      onChange={(dateStr) =>
-                        setPurchaseDetails((prev) => ({ ...prev, invoice_date: dateStr }))
-                      }
+                    <Input
+                      id="invoice-receive-date"
+                      type="text"
+                      value={todayDate}
+                      readOnly
+                      disabled
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
@@ -470,7 +514,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                         label="Due date"
                         hideLabel
                         value={purchaseDetails.credit_due_date}
-                        minDate={purchaseDetails.invoice_date}
+                        minDate={todayDate}
                         onChange={(dateStr) =>
                           setPurchaseDetails((prev) => ({ ...prev, credit_due_date: dateStr }))
                         }
@@ -513,7 +557,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   <td className="max-w-32 truncate px-3 py-2" title={purchaseDetails.reference_no}>
                     {purchaseDetails.reference_no}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{purchaseDetails.invoice_date}</td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{todayDate}</td>
                   <td className="whitespace-nowrap px-3 py-2">{purchaseDetails.payment_method}</td>
                   {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums">

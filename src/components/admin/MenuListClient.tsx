@@ -11,11 +11,13 @@ import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
 import {
   addAddonPriceToMenuItem,
+  addVariantPriceToMenuItem,
   createMenuAddonIngredient,
   createMenuItemIngredient,
   listMenuAddons,
   listMenuCategories,
   listMenuItems,
+  listMenuVariants,
   updateMenuItem,
 } from "@/lib/menu";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -55,6 +57,7 @@ type AddedIngredientRow = {
 };
 
 type SortOption = "category" | "price" | "status" | "updatedAt";
+type VariantOption = { id: string; name: string; categoryLabel: string };
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 const DECIMAL_INPUT_RE = /^\d*\.?\d{0,2}$/;
@@ -180,6 +183,7 @@ export default function MenuListClient() {
   const [sessionReady, setSessionReady] = useState(false);
   const [items, setItems] = useState<MenuItemRow[]>([]);
   const [addons, setAddons] = useState<{ id: string; name: string }[]>([]);
+  const [variants, setVariants] = useState<VariantOption[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
@@ -194,6 +198,11 @@ export default function MenuListClient() {
   const [addonSaving, setAddonSaving] = useState(false);
   const [addonForm, setAddonForm] = useState({ addonId: "", addonsPrice: "" });
 
+  const [variantOpen, setVariantOpen] = useState(false);
+  const [variantItemId, setVariantItemId] = useState<string | null>(null);
+  const [variantSaving, setVariantSaving] = useState(false);
+  const [variantForm, setVariantForm] = useState({ variantId: "", varientPrice: "" });
+
   const [ingredientOpen, setIngredientOpen] = useState(false);
   const [ingredientItemId, setIngredientItemId] = useState<string | null>(null);
   const [ingredientSaving, setIngredientSaving] = useState(false);
@@ -207,10 +216,11 @@ export default function MenuListClient() {
     if (!session) return;
     setIsLoading(true);
     try {
-      const [catList, itemList, addonList, invList] = await Promise.all([
+      const [catList, itemList, addonList, variantList, invList] = await Promise.all([
         listMenuCategories(session.accessToken),
         listMenuItems(session.accessToken),
         listMenuAddons(session.accessToken),
+        listMenuVariants(session.accessToken),
         listInventoryItems(session.accessToken),
       ]);
 
@@ -234,6 +244,20 @@ export default function MenuListClient() {
         })
         .filter((a): a is { id: string; name: string } => a !== null);
       setAddons(addonRows);
+
+      const variantRows = variantList
+        .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+        .map((row) => {
+          const id = getValue(row, ["id", "variantId"]);
+          if (!id) return null;
+          const name = getValue(row, ["name", "variantName"]) || "—";
+          const categoryLabel =
+            getValue(row, ["variantCategory", "category", "variant_category"]) || "SIZE";
+          return { id, name, categoryLabel };
+        })
+        .filter((v): v is VariantOption => v !== null);
+      setVariants(variantRows);
+
       setInventoryItems(invList);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to load menu list.");
@@ -340,6 +364,54 @@ export default function MenuListClient() {
   const closeAddon = () => {
     setAddonOpen(false);
     setAddonItemId(null);
+  };
+
+  const openVariant = (row: MenuItemRow) => {
+    setVariantItemId(row.id);
+    setVariantForm({ variantId: "", varientPrice: "" });
+    setVariantOpen(true);
+  };
+
+  const closeVariant = () => {
+    setVariantOpen(false);
+    setVariantItemId(null);
+  };
+
+  const submitVariant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!variantItemId) return;
+    if (!variantForm.variantId) {
+      toast.error("Select a variant.");
+      return;
+    }
+    if (!variantForm.varientPrice.trim()) {
+      toast.error("Variant price is required.");
+      return;
+    }
+    const price = Number(variantForm.varientPrice);
+    if (!Number.isFinite(price) || price < 0) {
+      toast.error("Enter a valid variant price.");
+      return;
+    }
+    const session = getAuthSession();
+    if (!session) {
+      toast.error("Session not found.");
+      return;
+    }
+    setVariantSaving(true);
+    try {
+      await addVariantPriceToMenuItem(session.accessToken, variantItemId, {
+        id: variantForm.variantId,
+        varientPrice: price,
+      });
+      toast.success("Variant price saved.");
+      closeVariant();
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add variant.");
+    } finally {
+      setVariantSaving(false);
+    }
   };
 
   const submitAddon = async (e: React.FormEvent) => {
@@ -693,6 +765,15 @@ export default function MenuListClient() {
                             size="sm"
                             variant="outline"
                             startIcon={<PlusIcon className="size-4" />}
+                            onClick={() => openVariant(row)}
+                          >
+                            Variants
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            startIcon={<PlusIcon className="size-4" />}
                             onClick={() => openAddon(row)}
                           >
                             Add-ons
@@ -734,6 +815,52 @@ export default function MenuListClient() {
         ) : null}
       </section>
 
+
+      <Modal isOpen={variantOpen} onClose={closeVariant} className="max-w-md p-4 sm:p-6">
+        <div className="space-y-4">
+          <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add variant to item</h3>
+          <form className="space-y-4" onSubmit={submitVariant} noValidate>
+            <div>
+              <Label>Variant</Label>
+              <select
+                value={variantForm.variantId}
+                onChange={(ev) => setVariantForm((p) => ({ ...p, variantId: ev.target.value }))}
+                className={sortSelectClass + " w-full"}
+              >
+                <option value="">Select variant</option>
+                {variants.map((variant) => (
+                  <option key={variant.id} value={variant.id}>
+                    {variant.categoryLabel}: {variant.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label>Price</Label>
+              <Input
+                type="text"
+                inputMode="decimal"
+                value={variantForm.varientPrice}
+                onChange={(ev) => {
+                  const next = ev.target.value.replace(",", ".");
+                  if (next === "" || DECIMAL_INPUT_RE.test(next)) {
+                    setVariantForm((p) => ({ ...p, varientPrice: next }));
+                  }
+                }}
+                placeholder="0.00"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={closeVariant}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={variantSaving}>
+                {variantSaving ? "Saving..." : "Attach variant"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </Modal>
 
       <Modal isOpen={addonOpen} onClose={closeAddon} className="max-w-md p-4 sm:p-6">
         <div className="space-y-4">

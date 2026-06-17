@@ -17,7 +17,6 @@ type PurchaseLine = {
   id: string;
   name: string;
   purchasePrice: number;
-  sellingPrice: number;
   qty: number;
   total: number;
 };
@@ -160,16 +159,12 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           const purchasePrice = toNumber(
             line.purchasePrice ?? line.purchase_price ?? line.unitPrice ?? line.unit_price ?? line.costPrice
           );
-          const sellingPrice = toNumber(
-            line.sellingPrice ?? line.selling_price ?? line.retailPrice ?? line.retail_price
-          );
           const qty = toNumber(line.quantity ?? line.qty ?? line.count ?? line.units);
           const total = toNumber(line.total ?? line.lineTotal ?? line.line_total) || purchasePrice * qty;
           return {
             id: lineId,
             name: itemName,
             purchasePrice,
-            sellingPrice,
             qty,
             total,
           };
@@ -235,7 +230,6 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
               <TableCell isHeader className="px-3 py-3">#</TableCell>
               <TableCell isHeader className="px-3 py-3">Item Name</TableCell>
               <TableCell isHeader className="px-3 py-3 text-right">Purchase price</TableCell>
-              <TableCell isHeader className="px-3 py-3 text-right">Selling price</TableCell>
               <TableCell isHeader className="px-3 py-3 text-right">Quantity</TableCell>
               <TableCell isHeader className="px-3 py-3 text-right">Total Cost</TableCell>
             </TableRow>
@@ -243,7 +237,7 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
             {lines.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                <TableCell colSpan={5} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                   No purchase items found for this record.
                 </TableCell>
               </TableRow>
@@ -254,9 +248,6 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
                   <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{line.name}</TableCell>
                   <TableCell className="px-3 py-3 text-right text-sm text-gray-700 dark:text-gray-300">
                     {line.purchasePrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </TableCell>
-                  <TableCell className="px-3 py-3 text-right text-sm text-gray-700 dark:text-gray-300">
-                    {line.sellingPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </TableCell>
                   <TableCell className="px-3 py-3 text-right text-sm text-gray-700 dark:text-gray-300">
                     {line.qty.toLocaleString()}

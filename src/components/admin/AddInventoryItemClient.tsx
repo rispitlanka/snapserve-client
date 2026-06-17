@@ -1,8 +1,8 @@
 "use client";
 
-import Input from "@/components/form/input/InputField";
-import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
 import AppLoader from "@/components/common/AppLoader";
+import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
+import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -361,7 +361,7 @@ export default function AddInventoryItemClient() {
     }
 
     if (itemForm.alertEnabled && normalizedMinStock === null) {
-      toast.error("Please set minimum stock when low-stock alert is enabled.");
+      toast.error("Min stock is required when low-stock alert is enabled.");
       return;
     }
 
@@ -612,7 +612,7 @@ export default function AddInventoryItemClient() {
             </div>
             <div>
               <Label htmlFor="item-min-stock" className={fieldLabelClass}>
-                Min stock
+                Min stock {itemForm.alertEnabled ? <span className="text-red-500">*</span> : null}
               </Label>
               <Input
                 id="item-min-stock"
@@ -622,6 +622,7 @@ export default function AddInventoryItemClient() {
                 onChange={(event) => setItemForm((current) => ({ ...current, minStock: event.target.value }))}
                 placeholder="Enter low-stock threshold"
                 className={inputClass}
+                required={itemForm.alertEnabled}
               />
             </div>
           </div>
@@ -629,7 +630,7 @@ export default function AddInventoryItemClient() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
             <div>
               <Label htmlFor="item-alert-enabled" className={fieldLabelClass}>
-                Low-stock alert
+                Low-stock alert <span className="text-red-500">*</span>
               </Label>
               <button
                 id="item-alert-enabled"

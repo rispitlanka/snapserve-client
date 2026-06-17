@@ -9,9 +9,9 @@ import { listExpenses } from "@/lib/expenses";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { getLowStockItems, listInventoryItems } from "@/lib/inventory";
 import {
-  listPurchases,
-  getPurchaseOutstandingAmount,
-  listPurchasesEligibleForCreditSettlement,
+    getPurchaseOutstandingAmount,
+    listPurchases,
+    listPurchasesEligibleForCreditSettlement,
 } from "@/lib/purchases";
 import { fetchDashboardSummary, fetchTopSellingItems } from "@/lib/sales/api";
 import { formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";

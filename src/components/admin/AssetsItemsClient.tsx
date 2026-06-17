@@ -599,7 +599,7 @@ export default function AssetsItemsClient() {
               ) : null}
 
               <div>
-                <Label htmlFor="asset-item-name">Name</Label>
+                <Label htmlFor="asset-item-name">Name <span className="text-red-500">*</span></Label>
                 <Input
                   id="asset-item-name"
                   type="text"
@@ -610,7 +610,7 @@ export default function AssetsItemsClient() {
               </div>
 
               <div>
-                <Label htmlFor="asset-item-category">Category</Label>
+                <Label htmlFor="asset-item-category">Category <span className="text-red-500">*</span></Label>
                 <select
                   id="asset-item-category"
                   value={form.categoryId}
@@ -629,7 +629,7 @@ export default function AssetsItemsClient() {
               </div>
 
               <div>
-                <Label htmlFor="asset-item-location">Location</Label>
+                <Label htmlFor="asset-item-location">Location <span className="text-red-500">*</span></Label>
                 <select
                   id="asset-item-location"
                   value={form.locationId}
