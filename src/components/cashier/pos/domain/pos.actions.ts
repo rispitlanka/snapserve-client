@@ -24,7 +24,11 @@ export const addItemToOrder = (
   const unitPrice = (variant?.price ?? item.price) + addons.reduce((sum, addon) => sum + addon.price, 0);
 
   return existing
-    ? prev.map((row) => (row.lineId === existing.lineId ? { ...row, quantity: row.quantity + quantity } : row))
+    ? prev.map((row) =>
+        row.lineId === existing.lineId
+          ? { ...row, quantity: row.quantity + quantity, kotPrinted: false }
+          : row
+      )
     : [
         ...prev,
         {
@@ -84,7 +88,15 @@ export const applyItemDiscounts = (
 
 export const updateOrderQty = (prev: OrderItem[], lineId: string, delta: number): OrderItem[] =>
   prev
-    .map((row) => (row.lineId === lineId ? { ...row, quantity: Math.max(0, row.quantity + delta) } : row))
+    .map((row) => {
+      if (row.lineId !== lineId) return row;
+      const nextQty = Math.max(0, row.quantity + delta);
+      return {
+        ...row,
+        quantity: nextQty,
+        ...(delta > 0 ? { kotPrinted: false } : {}),
+      };
+    })
     .filter((row) => row.quantity > 0);
 
 export const updateOrderItemPrice = (prev: OrderItem[], lineId: string, nextPrice: number): OrderItem[] => {

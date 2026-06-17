@@ -59,6 +59,24 @@ export const clearKotPrintedRecord = (orderId: string): void => {
   }
 };
 
+/** Move printed-qty history when a draft receives its first stable server order id. */
+export const migrateKotPrintedRecord = (fromOrderId: string, toOrderId: string): void => {
+  const from = fromOrderId.trim();
+  const to = toOrderId.trim();
+  if (!from || !to || from === to) return;
+
+  const source = loadKotPrintedRecord(from);
+  if (!source) return;
+
+  const target = loadKotPrintedRecord(to);
+  const merged: Record<string, number> = { ...(target?.printedItems ?? {}) };
+  for (const [key, qty] of Object.entries(source.printedItems)) {
+    merged[key] = Math.max(merged[key] ?? 0, qty);
+  }
+  saveKotPrintedRecord({ orderId: to, printedItems: merged });
+  clearKotPrintedRecord(from);
+};
+
 const aggregateCurrentQuantities = (
   items: OrderItem[]
 ): Map<string, { total: number; lines: OrderItem[] }> => {
@@ -110,6 +128,7 @@ export const getKotPrintPlan = (
     linesForPrint.push({ ...template, quantity: delta });
 
     for (const line of lines) {
+      if (line.kotPrinted) continue;
       const serverId = line.serverOrderLineId?.trim();
       if (serverId) lineIdsForApi.add(serverId);
     }
