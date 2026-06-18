@@ -5,20 +5,17 @@ import TextArea from "@/components/form/input/TextArea";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { getAuthSession, getRestaurantDetails, ROLE_DASHBOARD_ROUTE, type RestaurantDetails } from "@/lib/auth";
-import {
-  PREVIEW_LOGO_URL,
-  type BillPreviewStoreInfo,
-} from "@/lib/print-templates/bill-preview-data";
+import { getAuthSession, getRestaurantDetails, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import type { KotPrintSettings } from "@/lib/print";
 import {
   BILL_LOGO_SIZE_MAX,
   BILL_LOGO_SIZE_MIN,
   DEFAULT_BILL_CONFIG,
   type BillPrintConfiguration,
 } from "@/lib/print-templates/bill-config";
-import { billSettingsEqual } from "@/lib/print-templates/bill-print-storage";
 import { buildBillPreviewHtml } from "@/lib/print-templates/bill-preview";
-import { buildKotPreviewHtml } from "@/lib/print-templates/kot-preview";
+import type { BillPreviewStoreInfo } from "@/lib/print-templates/bill-preview-data";
+import { billSettingsEqual } from "@/lib/print-templates/bill-print-storage";
 import {
   RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE,
   RESTAURANT_EMPTY_KOT_TEMPLATE_MESSAGE,
@@ -27,32 +24,23 @@ import {
   RESTAURANT_SETTINGS_LOCAL_MESSAGE,
   RESTAURANT_SETTINGS_SUCCESS_MESSAGE,
 } from "@/lib/print-templates/constants";
+import { buildKotPreviewHtml } from "@/lib/print-templates/kot-preview";
 import {
   loadBillPrintConfig,
   type LoadedBillPrintConfig,
 } from "@/lib/print-templates/load-bill-print-config";
 import { loadKotPrintTemplate } from "@/lib/print-templates/load-kot-print-template";
 import { fetchKotPrintSettings } from "@/lib/print-templates/print-settings-api";
+import {
+  billPreviewBrandingFromRestaurant,
+  restaurantDetailsToBranding,
+  saveRestaurantBrandingCache,
+} from "@/lib/print-templates/restaurant-branding-storage";
 import { saveBillPrintConfig } from "@/lib/print-templates/save-bill-print-config";
-import type { KotPrintSettings } from "@/lib/print";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-
-const restaurantToPreviewStore = (
-  restaurant: RestaurantDetails | null
-): BillPreviewStoreInfo | undefined => {
-  if (!restaurant) return undefined;
-  return {
-    displayName: restaurant.displayName?.trim() || undefined,
-    addressLine1: restaurant.addressLine1?.trim() || undefined,
-    addressLine2: restaurant.addressLine2?.trim() || undefined,
-    city: restaurant.city?.trim() || undefined,
-    mobileNumber: restaurant.mobileNumber?.trim() || undefined,
-    email: restaurant.email?.trim() || undefined,
-  };
-};
 
 const PanelSkeleton = () => (
   <div className="animate-pulse space-y-3" aria-hidden="true">
@@ -78,7 +66,7 @@ export default function PrintSettingsClient() {
   const [previewKey, setPreviewKey] = useState(0);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [confirmRefreshOpen, setConfirmRefreshOpen] = useState(false);
-  const [logoUrl, setLogoUrl] = useState(PREVIEW_LOGO_URL);
+  const [logoUrl, setLogoUrl] = useState("");
   const [previewStore, setPreviewStore] = useState<BillPreviewStoreInfo | undefined>();
   const [loadMeta, setLoadMeta] = useState<Pick<
     LoadedBillPrintConfig,
@@ -132,15 +120,16 @@ export default function PrintSettingsClient() {
 
       try {
         const restaurant = await getRestaurantDetails(session.accessToken);
-        setPreviewStore(restaurantToPreviewStore(restaurant));
-        if (restaurant?.logoUrl?.trim()) {
-          setLogoUrl(restaurant.logoUrl.trim());
-        } else {
-          setLogoUrl(PREVIEW_LOGO_URL);
+        const previewBranding = billPreviewBrandingFromRestaurant(restaurant);
+        setPreviewStore(previewBranding.store);
+        setLogoUrl(previewBranding.logoUrl);
+        const branding = restaurantDetailsToBranding(session.user.restaurantId, restaurant);
+        if (branding) {
+          saveRestaurantBrandingCache(branding);
         }
       } catch {
         setPreviewStore(undefined);
-        setLogoUrl(PREVIEW_LOGO_URL);
+        setLogoUrl("");
       }
 
       if (options?.force || !loaded) {

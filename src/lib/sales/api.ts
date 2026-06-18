@@ -490,13 +490,21 @@ const dashboardPaymentSummaryToRecord = (
   creditSales: summary.creditSales,
 });
 
+export type FetchPaymentSummaryOptions = {
+  /** Skip admin-only `/dashboard/payment-summary` (cashier sessions). */
+  skipDashboard?: boolean;
+};
+
 /** Payment breakdown for a date range. Returns null if no backend route matches. */
 export const fetchPaymentSummary = async (
   accessToken: string,
-  params: DashboardDateRangeParams
+  params: DashboardDateRangeParams,
+  options?: FetchPaymentSummaryOptions
 ): Promise<Record<string, unknown> | null> => {
-  const dashboard = await fetchDashboardPaymentSummary(accessToken, params);
-  if (dashboard) return dashboardPaymentSummaryToRecord(dashboard);
+  if (!options?.skipDashboard) {
+    const dashboard = await fetchDashboardPaymentSummary(accessToken, params);
+    if (dashboard) return dashboardPaymentSummaryToRecord(dashboard);
+  }
 
   const isTodayOnly =
     params.startDate === params.endDate &&
@@ -769,6 +777,11 @@ export const updateSaleOrder = async (
   orderId: string,
   payload: Record<string, unknown>
 ): Promise<unknown> => {
+  void accessToken;
+  void orderId;
+  void payload;
+  // Backend PATCH /orders/{id} is not implemented yet — re-enable when available.
+  /*
   const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}`, {
     method: "PATCH",
     credentials: "omit",
@@ -793,6 +806,8 @@ export const updateSaleOrder = async (
   } catch {
     return text;
   }
+  */
+  throw new SaleApiError("PATCH /orders/{id} is not available on the backend.", 404);
 };
 
 /**
@@ -815,6 +830,11 @@ export const closeOrderBill = async (
   orderId: string,
   force = false
 ): Promise<unknown> => {
+  void accessToken;
+  void orderId;
+  void force;
+  // Backend PATCH /orders/{id}/close is not used yet — re-enable when available.
+  /*
   const forceQuery = force ? "?force=true" : "";
   const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}/close${forceQuery}`, {
     method: "PATCH",
@@ -834,6 +854,8 @@ export const closeOrderBill = async (
   } catch {
     return text;
   }
+  */
+  return null;
 };
 
 export type OrderCreditSettlementPayload = {

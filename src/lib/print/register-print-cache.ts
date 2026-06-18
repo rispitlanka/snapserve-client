@@ -1,6 +1,10 @@
 import type { BillPrintSettings } from "./contracts";
 import { DEFAULT_BILL_PRINT_SETTINGS } from "./defaults";
 import { saveLocalKotPrintTemplate } from "@/lib/print-templates/kot-template-storage";
+import {
+  parseRestaurantBrandingFromResponse,
+  saveRestaurantBrandingCache,
+} from "@/lib/print-templates/restaurant-branding-storage";
 import { parseRestaurantPrintSettings } from "./parse-response";
 
 const CACHE_KEY_PREFIX = "snapserve:registerPrintCache:v1:";
@@ -205,6 +209,12 @@ export const persistRegisterPrintCacheFromResponse = (
   if (merged.kot.html.trim()) {
     saveLocalKotPrintTemplate(restaurantId, merged.kot.html);
   }
+
+  const branding = parseRestaurantBrandingFromResponse(raw, restaurantId);
+  if (branding) {
+    saveRestaurantBrandingCache(branding);
+  }
+
   return true;
 };
 

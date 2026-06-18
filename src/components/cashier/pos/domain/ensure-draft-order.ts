@@ -1,8 +1,5 @@
-import { createSaleOrder, updateSaleOrder } from "@/lib/sales/api";
-import {
-  getSaleApiErrorStatus,
-  isInvoiceIdConflictError,
-} from "@/lib/sales/api-errors";
+import { createSaleOrder } from "@/lib/sales/api";
+import { isInvoiceIdConflictError } from "@/lib/sales/api-errors";
 import { mapApiOrderLineToCart } from "@/lib/print/order-line";
 import { buildSalePayload } from "./pos.payload";
 import {
@@ -109,6 +106,8 @@ export const ensureDraftOrder = async (
   }
 
   if (existingId && needsServerLineSync(state.orderItems)) {
+    // Backend PATCH /orders/{id} is not implemented yet — reuse existing draft without server line sync.
+    /*
     try {
       const idempotencyKey = createIdempotencyKey();
       const payload = buildSalePayload({
@@ -127,6 +126,8 @@ export const ensureDraftOrder = async (
         throw error;
       }
     }
+    */
+    return { orderId: existingId, orderItems: state.orderItems };
   }
 
   let lastError: unknown;
@@ -193,6 +194,8 @@ export const finalizeSaleOrder = async (
       idempotencyKey,
     });
 
+  // Backend PATCH /orders/{id} is not implemented yet — always create/finalize via POST below.
+  /*
   if (canPatchExisting && existingId) {
     try {
       const payload = buildFinalPayload(
@@ -206,6 +209,8 @@ export const finalizeSaleOrder = async (
       }
     }
   }
+  */
+  void canPatchExisting;
 
   let lastError: unknown;
 

@@ -39,6 +39,7 @@ export const SAMPLE_BILL_PREVIEW_DATA = {
 
 export type BillPreviewTransactionData = typeof SAMPLE_BILL_PREVIEW_DATA;
 
+/** Super-admin global template preview only — restaurant flows use GET /restaurants/me. */
 export const PREVIEW_LOGO_URL = "/images/logo/logo-icon.svg";
 
 export type BillPreviewStoreInfo = {
@@ -55,13 +56,13 @@ export const buildBillPreviewContext = (
   data: BillPreviewTransactionData,
   options?: { logoUrl?: string; store?: BillPreviewStoreInfo }
 ): Record<string, unknown> => {
-  const logoUrl = options?.logoUrl ?? PREVIEW_LOGO_URL;
+  const logoUrl = options?.logoUrl ?? "";
   const store = options?.store ?? {};
   return {
     ...settings,
     ...data,
     ...store,
-    storeName: store.displayName ?? "Sample Restaurant",
+    storeName: store.displayName ?? "",
     logoUrl,
     headerText: settings.billHeaderText,
     footerText: settings.billFooterText,

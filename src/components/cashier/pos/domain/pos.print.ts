@@ -1,30 +1,60 @@
-import { getAuthSession } from "@/lib/auth";
+import { getAuthSession, getRestaurantDetails } from "@/lib/auth";
 import type { BillPrintSettings, KotPrintSettings } from "@/lib/print";
-import { loadRegisterPrintCache } from "@/lib/print/register-print-cache";
-import {
-  PREVIEW_LOGO_URL,
-  type BillPreviewStoreInfo,
-} from "@/lib/print-templates/bill-preview-data";
+import { sanitizePreviewPlaceholderUrls } from "@/lib/print-templates/bill-preview";
+import type { BillPreviewStoreInfo } from "@/lib/print-templates/bill-preview-data";
+import { buildKotPreviewContext } from "@/lib/print-templates/kot-preview-data";
 import { loadBillPrintConfig } from "@/lib/print-templates/load-bill-print-config";
 import { loadKotPrintTemplate } from "@/lib/print-templates/load-kot-print-template";
 import { fetchKotPrintSettings } from "@/lib/print-templates/print-settings-api";
 import { renderBillHtml } from "@/lib/print-templates/render-bill";
-import { buildKotPreviewContext } from "@/lib/print-templates/kot-preview-data";
 import { renderKotHtml } from "@/lib/print-templates/render-kot";
-import type { POSDerived, POSState } from "../state/pos.types";
+import {
+  billPreviewBrandingFromRestaurant,
+  loadRestaurantBrandingCache,
+  restaurantDetailsToBranding,
+  saveRestaurantBrandingCache,
+} from "@/lib/print-templates/restaurant-branding-storage";
+import { loadRegisterPrintCache } from "@/lib/print/register-print-cache";
 import { computeOrderItemNetTotal } from "../state/pos.selectors";
-import type { OrderItem } from "../types";
+import type { POSDerived, POSState } from "../state/pos.types";
 import { orderTypeLabel } from "../state/pos.types";
+import type { OrderItem } from "../types";
 
 let cachedBillTemplate: string | null = null;
 let cachedBillSettings: BillPrintSettings | null = null;
+let cachedBillBranding: { logoUrl: string; store?: BillPreviewStoreInfo } | null = null;
 let cachedKotTemplate: string | null = null;
 let cachedKotSettings: KotPrintSettings | null = null;
 
-const storeFromSession = (): BillPreviewStoreInfo | undefined => {
-  const name = getAuthSession()?.user?.name?.trim();
-  if (!name) return undefined;
-  return { displayName: name };
+const loadPosBillBranding = async (
+  accessToken: string
+): Promise<{ logoUrl: string; store?: BillPreviewStoreInfo }> => {
+  if (cachedBillBranding) return cachedBillBranding;
+
+  const restaurantId = getAuthSession()?.user.restaurantId?.trim() ?? "";
+
+  try {
+    const restaurant = await getRestaurantDetails(accessToken);
+    if (restaurantId) {
+      const branding = restaurantDetailsToBranding(restaurantId, restaurant);
+      if (branding) {
+        saveRestaurantBrandingCache(branding);
+      }
+    }
+    cachedBillBranding = billPreviewBrandingFromRestaurant(restaurant);
+    return cachedBillBranding;
+  } catch {
+    const cached = restaurantId ? loadRestaurantBrandingCache(restaurantId) : null;
+    if (cached) {
+      cachedBillBranding = {
+        logoUrl: cached.logoUrl?.trim() ?? "",
+        store: cached.store,
+      };
+      return cachedBillBranding;
+    }
+    cachedBillBranding = { logoUrl: "" };
+    return cachedBillBranding;
+  }
 };
 
 const loadRegisterCachedBillResources = (): {
@@ -105,6 +135,7 @@ export const loadPosKotPrintResources = async (
 export const clearPosBillPrintCache = (): void => {
   cachedBillTemplate = null;
   cachedBillSettings = null;
+  cachedBillBranding = null;
 };
 
 export const clearPosKotPrintCache = (): void => {
@@ -330,12 +361,18 @@ export const renderPosBillHtml = async (
     throw new Error("BILL template is not configured.");
   }
 
-  const logoUrl = options?.logoUrl ?? PREVIEW_LOGO_URL;
+  const branding = await loadPosBillBranding(accessToken);
+  const logoUrl = options?.logoUrl ?? branding.logoUrl;
+  const store = branding.store;
   const data = buildBillDataFromPos(state, derived, { ...options, logoUrl });
 
-  return renderBillHtml(template, settings, data, {
+  const html = renderBillHtml(template, settings, data, {
     logoUrl,
-    store: storeFromSession(),
+    store,
+  });
+  return sanitizePreviewPlaceholderUrls(html, {
+    logoUrl,
+    showLogo: settings.showLogo,
   });
 };
 
@@ -354,12 +391,18 @@ export const renderOrderBillHtml = async (
     throw new Error("BILL template is not configured.");
   }
 
-  const logoUrl = options?.logoUrl ?? PREVIEW_LOGO_URL;
+  const branding = await loadPosBillBranding(accessToken);
+  const logoUrl = options?.logoUrl ?? branding.logoUrl;
+  const store = branding.store;
   const data = buildBillDataFromOrder(order, { ...options, logoUrl });
 
-  return renderBillHtml(template, settings, data, {
+  const html = renderBillHtml(template, settings, data, {
     logoUrl,
-    store: storeFromSession(),
+    store,
+  });
+  return sanitizePreviewPlaceholderUrls(html, {
+    logoUrl,
+    showLogo: settings.showLogo,
   });
 };
 

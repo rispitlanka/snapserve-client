@@ -322,7 +322,9 @@ export default function SalesSummaryClient() {
           role === "cashier"
             ? fetchCurrentAccountOrders(session.accessToken)
             : fetchOrderSalesRows(session.accessToken),
-          fetchPaymentSummary(session.accessToken, { startDate: today, endDate: today }),
+          fetchPaymentSummary(session.accessToken, { startDate: today, endDate: today }, {
+            skipDashboard: role === "cashier",
+          }),
         ]);
 
         setSalesRows(rows);

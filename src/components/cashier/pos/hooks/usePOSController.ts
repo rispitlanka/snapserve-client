@@ -19,7 +19,7 @@ import {
 } from "../domain/kot-print-storage";
 import { PrintOrderApiError } from "@/lib/print/print-order-api";
 import { printOrderKOT } from "@/lib/print/print-order-api";
-import { closeOrderBill, getOpenOrderByTable } from "@/lib/sales/api";
+import { getOpenOrderByTable } from "@/lib/sales/api";
 import {
   ensureDraftOrder,
   finalizeSaleOrder,
@@ -121,17 +121,6 @@ const getOrderLineRecords = (order: Record<string, unknown>): Record<string, unk
     }
   }
   return lines;
-};
-
-const isOrderAlreadyClosedError = (error: unknown): boolean => {
-  if (!(error instanceof Error)) return false;
-  const message = error.message.toLowerCase();
-  return (
-    message.includes("already closed") ||
-    message.includes("order is closed") ||
-    message.includes("not open") ||
-    message.includes("cannot close")
-  );
 };
 
 const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
@@ -878,6 +867,8 @@ export const usePOSController = () => {
 
       void (async () => {
         if (session?.accessToken && backendOrderId) {
+          // Backend PATCH /orders/{id}/close is not used yet.
+          /*
           try {
             await closeOrderBill(session.accessToken, backendOrderId, true);
           } catch (error) {
@@ -885,6 +876,7 @@ export const usePOSController = () => {
               toast.error(error instanceof Error ? error.message : "Failed to cancel the order on the server.");
             }
           }
+          */
           clearKotPrintedRecord(backendOrderId);
         }
 
@@ -1507,6 +1499,8 @@ export const usePOSController = () => {
           });
         }
 
+        // Backend PATCH /orders/{id}/close is not used yet — order finalize via POST only.
+        /*
         if (resolvedOrderId) {
           try {
             await closeOrderBill(orderAccessToken, resolvedOrderId, isCreditSale);
@@ -1516,6 +1510,8 @@ export const usePOSController = () => {
             }
           }
         }
+        */
+        void isCreditSale;
 
 
         toast.success("Order placed successfully.");
