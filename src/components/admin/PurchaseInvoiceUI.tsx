@@ -44,11 +44,17 @@ export interface PurchaseHeaderForm {
   notes: string;
 }
 
-function withCurrentReceiveDate(details: PurchaseHeaderForm): PurchaseHeaderForm {
-  return {
-    ...details,
-    invoice_date: getTodayDateString(),
-  };
+function normalizeReceiveDate(value: string): string {
+  const trimmed = value.trim();
+  const today = getTodayDateString();
+  if (!trimmed) return today;
+  return trimmed > today ? today : trimmed;
+}
+
+function isReceiveDateValid(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return trimmed <= getTodayDateString();
 }
 
 export interface PurchaseInvoiceSubmitPayload {
@@ -163,6 +169,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       Boolean(purchaseDetails.supplier.trim()) &&
       Boolean(purchaseDetails.reference_no.trim()) &&
       !isReferenceNoDuplicate &&
+      isReceiveDateValid(purchaseDetails.invoice_date) &&
       Boolean(purchaseDetails.payment_method.trim()) &&
       (purchaseDetails.payment_method.trim().toUpperCase() !== "CREDIT" ||
         Boolean(purchaseDetails.credit_due_date.trim())),
@@ -196,12 +203,16 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       return;
     }
     if (!isPurchaseDetailsValid) {
+      if (!isReceiveDateValid(purchaseDetails.invoice_date)) {
+        toast.error("Receive date cannot be in the future.");
+        return;
+      }
       toast.error("Please fill in supplier, reference number, receive date, and payment method.");
       return;
     }
     setPurchaseDetailsCompleted(true);
     toast.success("Purchase details saved. You can add line items.");
-  }, [isPurchaseDetailsValid, isReferenceNoDuplicate]);
+  }, [isPurchaseDetailsValid, isReferenceNoDuplicate, purchaseDetails.invoice_date]);
 
   const handleAddLineItem = useCallback(() => {
     if (!isLineItemValid) {
@@ -248,7 +259,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
 
     try {
       await onSubmit({
-        purchase_details: withCurrentReceiveDate(purchaseDetails),
+        purchase_details: purchaseDetails,
         line_items: lineItems,
         subtotal,
       });
@@ -358,7 +369,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   useEffect(() => {
     if (!onDraftChange) return;
     onDraftChange({
-      purchase_details: withCurrentReceiveDate(purchaseDetails),
+      purchase_details: purchaseDetails,
       line_items: lineItems,
       subtotal,
     });
@@ -369,7 +380,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
 
     const nextHeader: PurchaseHeaderForm = {
       supplier: initialData.purchase_details.supplier ?? "",
-      invoice_date: getTodayDateString(),
+      invoice_date: normalizeReceiveDate(initialData.purchase_details.invoice_date ?? ""),
       credit_due_date: initialData.purchase_details.credit_due_date ?? "",
       reference_no: initialData.purchase_details.reference_no ?? "",
       payment_method: initialData.purchase_details.payment_method ?? "CASH",
@@ -461,12 +472,14 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                     <Label htmlFor="invoice-receive-date">
                       Receive date <span className="text-red-500">*</span>
                     </Label>
-                    <Input
-                      id="invoice-receive-date"
-                      type="text"
-                      value={todayDate}
-                      readOnly
-                      disabled
+                    <FlatpickrDateInput
+                      label="Receive date"
+                      hideLabel
+                      value={purchaseDetails.invoice_date}
+                      maxDate={todayDate}
+                      onChange={(dateStr) =>
+                        setPurchaseDetails((prev) => ({ ...prev, invoice_date: dateStr }))
+                      }
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
@@ -557,7 +570,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   <td className="max-w-32 truncate px-3 py-2" title={purchaseDetails.reference_no}>
                     {purchaseDetails.reference_no}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{todayDate}</td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{purchaseDetails.invoice_date}</td>
                   <td className="whitespace-nowrap px-3 py-2">{purchaseDetails.payment_method}</td>
                   {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums">

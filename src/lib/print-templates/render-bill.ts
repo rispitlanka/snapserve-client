@@ -2,7 +2,6 @@ import type { BillPrintSettings } from "@/lib/print";
 import { renderPrintTemplate } from "./engine";
 import {
   buildBillPreviewContext,
-  PREVIEW_LOGO_URL,
   SAMPLE_BILL_PREVIEW_DATA,
   type BillPreviewStoreInfo,
   type BillPreviewTransactionData,
@@ -19,7 +18,7 @@ export const renderBillHtml = (
   const trimmed = templateHtml.trim();
   if (!trimmed) return "";
 
-  const logoUrl = options?.logoUrl ?? PREVIEW_LOGO_URL;
+  const logoUrl = options?.logoUrl ?? "";
   const context = buildBillPreviewContext(
     settings,
     data as BillPreviewTransactionData,

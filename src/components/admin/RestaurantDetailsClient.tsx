@@ -17,6 +17,10 @@ import {
   resolveOptionalUrlForSave,
   WEBSITE_VALIDATION_MESSAGE,
 } from "@/lib/restaurant-types";
+import {
+  restaurantDetailsToBranding,
+  saveRestaurantBrandingCache,
+} from "@/lib/print-templates/restaurant-branding-storage";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -112,6 +116,10 @@ export default function RestaurantDetailsClient() {
         const details = await getRestaurantDetails(session.accessToken);
         setForm(mapToForm(details, restaurantId));
         if (details?.logoUrl) setLogoPreview(details.logoUrl);
+        const branding = restaurantDetailsToBranding(restaurantId, details);
+        if (branding) {
+          saveRestaurantBrandingCache(branding);
+        }
       } catch {
         setForm({ ...DEFAULT_DETAILS, id: restaurantId });
       } finally {
@@ -171,6 +179,10 @@ export default function RestaurantDetailsClient() {
       if (updated) {
         setForm(mapToForm(updated, form.id));
         if (updated.logoUrl) setLogoPreview(updated.logoUrl);
+        const branding = restaurantDetailsToBranding(session.user.restaurantId, updated);
+        if (branding) {
+          saveRestaurantBrandingCache(branding);
+        }
       }
       toast.success("Restaurant details saved.");
     } catch (err) {

@@ -1,4 +1,3 @@
-import { PREVIEW_LOGO_URL } from "./bill-preview-data";
 import { renderBillPreviewHtml } from "./render-bill";
 import type { BillPrintConfiguration } from "./bill-config";
 import type { BillPreviewStoreInfo } from "./bill-preview-data";
@@ -13,7 +12,8 @@ export const sanitizePreviewPlaceholderUrls = (
 ): string => {
   const TRANSPARENT_PIXEL =
     "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-  const logoSrc = options.showLogo ? options.logoUrl : TRANSPARENT_PIXEL;
+  const logoSrc =
+    options.showLogo && options.logoUrl.trim() ? options.logoUrl.trim() : TRANSPARENT_PIXEL;
 
   let out = html
     .replace(/\bsrc\s*=\s*"\{\{[^"]+\}\}"/gi, `src="${logoSrc}"`)
@@ -40,7 +40,7 @@ export const buildBillPreviewHtml = (
 ): string => {
   if (!baseTemplate.trim()) return "";
 
-  const logoUrl = options?.logoUrl ?? PREVIEW_LOGO_URL;
+  const logoUrl = options?.logoUrl?.trim() ?? "";
 
   try {
     const html = renderBillPreviewHtml(baseTemplate, config, {
