@@ -89,6 +89,9 @@ const normalizeAddons = (raw: unknown[]): AddonOption[] =>
 const newRowKey = () =>
   typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
 
+/** Menu variants in this product are always grouped under the SIZE category. */
+const VARIANT_CATEGORY_SIZE = "SIZE";
+
 const toggleSwitchClass = (on: boolean) =>
   `relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-150 focus:outline-hidden focus:ring-2 focus:ring-brand-500/40 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
     on ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
@@ -133,7 +136,6 @@ export default function MenuItemAddClient() {
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [variantModalOpen, setVariantModalOpen] = useState(false);
   const [newVariantName, setNewVariantName] = useState("");
-  const [newVariantCategory, setNewVariantCategory] = useState("SIZE");
   const [creatingVariant, setCreatingVariant] = useState(false);
   const [addonModalOpen, setAddonModalOpen] = useState(false);
   const [newAddonName, setNewAddonName] = useState("");
@@ -319,23 +321,17 @@ export default function MenuItemAddClient() {
   const submitNewVariant = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = newVariantName.trim();
-    const variantCategory = newVariantCategory.trim();
     if (!name) {
       toast.error("Variant name is required.");
-      return;
-    }
-    if (!variantCategory) {
-      toast.error("Variant category is required.");
       return;
     }
     const session = getAuthSession();
     if (!session) return;
     setCreatingVariant(true);
     try {
-      await createMenuVariant(session.accessToken, { name, variantCategory });
+      await createMenuVariant(session.accessToken, { name, variantCategory: VARIANT_CATEGORY_SIZE });
       toast.success("Variant created.");
       setNewVariantName("");
-      setNewVariantCategory("SIZE");
       setVariantModalOpen(false);
       const refreshedVariants = normalizeVariants((await listMenuVariants(session.accessToken)) as unknown[]);
       setVariants(refreshedVariants);
@@ -830,14 +826,6 @@ export default function MenuItemAddClient() {
         <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">New variant</h3>
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Create it here and use it right away in this menu item.</p>
         <form className="mt-4 space-y-4" onSubmit={submitNewVariant}>
-          <div>
-            <Label>Variant category</Label>
-            <Input
-              value={newVariantCategory}
-              onChange={(e) => setNewVariantCategory(e.target.value)}
-              placeholder="SIZE / PORTION / STYLE"
-            />
-          </div>
           <div>
             <Label>Name</Label>
             <Input value={newVariantName} onChange={(e) => setNewVariantName(e.target.value)} placeholder="e.g. Large" />

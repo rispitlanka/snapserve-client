@@ -4,6 +4,7 @@ import type {
   CreateMenuVariantPayload,
   MenuAddonPricePayload,
   MenuIngredientPayload,
+  MenuVariantPricePayload,
   UpdateMenuAddonPayload,
   UpdateMenuItemPayload,
   UpdateMenuVariantPayload,
@@ -108,6 +109,22 @@ export const createMenuItemIngredient = async (
     "Failed to add menu ingredient."
   );
 
+export const createMenuVariantIngredient = async (
+  accessToken: string,
+  menuItemId: string,
+  variantId: string,
+  payload: MenuIngredientPayload
+) =>
+  requestJson(
+    `/menu/items/${encodeURIComponent(menuItemId)}/variants/${encodeURIComponent(variantId)}/ingredients`,
+    accessToken,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    "Failed to add variant ingredient."
+  );
+
 export const createMenuAddonIngredient = async (
   accessToken: string,
   menuItemId: string,
@@ -137,6 +154,21 @@ export const addAddonPriceToMenuItem = async (
       body: JSON.stringify(payload),
     },
     "Failed to attach addon price to menu item."
+  );
+
+export const addVariantPriceToMenuItem = async (
+  accessToken: string,
+  menuItemId: string,
+  payload: MenuVariantPricePayload
+) =>
+  requestJson(
+    `/menu/items/${encodeURIComponent(menuItemId)}/variants`,
+    accessToken,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    "Failed to attach variant price to menu item."
   );
 
 export const createMenuItem = async (

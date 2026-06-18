@@ -11,11 +11,13 @@ import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
 import {
   addAddonPriceToMenuItem,
+  addVariantPriceToMenuItem,
   createMenuAddonIngredient,
   createMenuItemIngredient,
   listMenuAddons,
   listMenuCategories,
   listMenuItems,
+  listMenuVariants,
   updateMenuItem,
 } from "@/lib/menu";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -55,6 +57,7 @@ type AddedIngredientRow = {
 };
 
 type SortOption = "category" | "price" | "status" | "updatedAt";
+type VariantOption = { id: string; name: string; categoryLabel: string };
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 const DECIMAL_INPUT_RE = /^\d*\.?\d{0,2}$/;
@@ -80,14 +83,14 @@ const getNumber = (record: Record<string, unknown>, keys: string[]): number => {
   return 0;
 };
 
-const getBool = (record: Record<string, unknown>, keys: string[]): boolean => {
+const getBool = (record: Record<string, unknown>, keys: string[], fallback = true): boolean => {
   for (const key of keys) {
     const v = record[key];
     if (typeof v === "boolean") return v;
     if (v === "true" || v === 1) return true;
     if (v === "false" || v === 0) return false;
   }
-  return true;
+  return fallback;
 };
 
 const getUpdatedMs = (record: Record<string, unknown>): number => {
@@ -175,13 +178,12 @@ const normalizeMenuItems = (
     })
     .filter((row): row is MenuItemRow => row !== null);
 
-type CategoryOption = { id: string; name: string; status: boolean };
-
 export default function MenuListClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [items, setItems] = useState<MenuItemRow[]>([]);
   const [addons, setAddons] = useState<{ id: string; name: string }[]>([]);
+  const [variants, setVariants] = useState<VariantOption[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
@@ -191,25 +193,15 @@ export default function MenuListClient() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsItemId, setDetailsItemId] = useState<string | null>(null);
-  const [detailsSaving, setDetailsSaving] = useState(false);
-  const [detailsForm, setDetailsForm] = useState({
-    menuId: "",
-    name: "",
-    menuImage: "",
-    cost: "",
-    defaultVariantPrice: "",
-  });
-  const [detailsNewImageData, setDetailsNewImageData] = useState<string | null>(null);
-  const [detailsImagePreview, setDetailsImagePreview] = useState<string>("");
-  const [detailsImageUploadName, setDetailsImageUploadName] = useState<string>("");
-  const [detailsImageDragActive, setDetailsImageDragActive] = useState(false);
-
   const [addonOpen, setAddonOpen] = useState(false);
   const [addonItemId, setAddonItemId] = useState<string | null>(null);
   const [addonSaving, setAddonSaving] = useState(false);
   const [addonForm, setAddonForm] = useState({ addonId: "", addonsPrice: "" });
+
+  const [variantOpen, setVariantOpen] = useState(false);
+  const [variantItemId, setVariantItemId] = useState<string | null>(null);
+  const [variantSaving, setVariantSaving] = useState(false);
+  const [variantForm, setVariantForm] = useState({ variantId: "", varientPrice: "" });
 
   const [ingredientOpen, setIngredientOpen] = useState(false);
   const [ingredientItemId, setIngredientItemId] = useState<string | null>(null);
@@ -224,26 +216,21 @@ export default function MenuListClient() {
     if (!session) return;
     setIsLoading(true);
     try {
-      const [catList, itemList, addonList, invList] = await Promise.all([
+      const [catList, itemList, addonList, variantList, invList] = await Promise.all([
         listMenuCategories(session.accessToken),
         listMenuItems(session.accessToken),
         listMenuAddons(session.accessToken),
+        listMenuVariants(session.accessToken),
         listInventoryItems(session.accessToken),
       ]);
 
-      const catRows: CategoryOption[] = catList
-        .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
-        .map((row) => {
-          const id = getValue(row, ["id", "categoryId"]);
-          if (!id) return null;
-          const name = getValue(row, ["name", "categoryName"]) || "—";
-          const status = getBool(row, ["status", "active", "isActive"]);
-          return { id, name, status };
-        })
-        .filter((c): c is CategoryOption => c !== null);
-
       const nameMap: Record<string, string> = {};
-      for (const c of catRows) nameMap[c.id] = c.name;
+      for (const item of catList) {
+        if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+        const row = item as Record<string, unknown>;
+        const id = getValue(row, ["id", "categoryId"]);
+        if (id) nameMap[id] = getValue(row, ["name", "categoryName"]) || "—";
+      }
 
       setItems(normalizeMenuItems(itemList as unknown[], nameMap));
 
@@ -257,6 +244,20 @@ export default function MenuListClient() {
         })
         .filter((a): a is { id: string; name: string } => a !== null);
       setAddons(addonRows);
+
+      const variantRows = variantList
+        .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+        .map((row) => {
+          const id = getValue(row, ["id", "variantId"]);
+          if (!id) return null;
+          const name = getValue(row, ["name", "variantName"]) || "—";
+          const categoryLabel =
+            getValue(row, ["variantCategory", "category", "variant_category"]) || "SIZE";
+          return { id, name, categoryLabel };
+        })
+        .filter((v): v is VariantOption => v !== null);
+      setVariants(variantRows);
+
       setInventoryItems(invList);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to load menu list.");
@@ -331,110 +332,6 @@ export default function MenuListClient() {
   const effectivePage = Math.min(Math.max(1, page), totalPages);
   const paged = useClientPagedSlice(sorted, effectivePage, pageSize);
 
-  const openEditDetails = (row: MenuItemRow) => {
-    setDetailsItemId(row.id);
-    setDetailsForm({
-      menuId: row.id,
-      name: row.name,
-      menuImage: row.menuImage,
-      cost: row.cost ? String(row.cost) : "",
-      defaultVariantPrice: row.sellingPrice ? String(row.sellingPrice) : "",
-    });
-    setDetailsNewImageData(null);
-    setDetailsImagePreview(row.menuImage || "");
-    setDetailsImageUploadName("");
-    setDetailsImageDragActive(false);
-    setDetailsOpen(true);
-  };
-
-  const closeDetails = () => {
-    setDetailsOpen(false);
-    setDetailsItemId(null);
-    setDetailsNewImageData(null);
-    setDetailsImagePreview("");
-    setDetailsImageUploadName("");
-    setDetailsImageDragActive(false);
-  };
-
-  const onDetailsImageFile = (file: File | null) => {
-    if (!file) {
-      setDetailsNewImageData(null);
-      setDetailsImagePreview(detailsForm.menuImage || "");
-      setDetailsImageUploadName("");
-      return;
-    }
-    if (!file.type.startsWith("image/")) {
-      toast.error("Choose an image file.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result;
-      if (typeof result === "string") {
-        setDetailsNewImageData(result);
-        setDetailsImagePreview(result);
-        setDetailsImageUploadName(file.name);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const onDetailsImageDrop = (ev: React.DragEvent<HTMLDivElement>) => {
-    ev.preventDefault();
-    setDetailsImageDragActive(false);
-    onDetailsImageFile(ev.dataTransfer.files?.[0] ?? null);
-  };
-
-  const submitDetails = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = detailsForm.name.trim();
-    if (!name) {
-      toast.error("Name is required.");
-      return;
-    }
-    const costNum = Number(detailsForm.cost);
-    if (!Number.isFinite(costNum) || costNum < 0) {
-      toast.error("Enter a valid cost (0 or greater).");
-      return;
-    }
-    if (detailsForm.defaultVariantPrice.trim()) {
-      const defaultVariantPriceNum = Number(detailsForm.defaultVariantPrice);
-      if (!Number.isFinite(defaultVariantPriceNum) || defaultVariantPriceNum < 0) {
-        toast.error("Enter a valid default variant price (0 or greater).");
-        return;
-      }
-    }
-
-    const session = getAuthSession();
-    if (!session) {
-      toast.error("Session not found.");
-      return;
-    }
-
-    const menuImage = detailsNewImageData ?? (detailsForm.menuImage.trim() || undefined);
-
-    if (!detailsItemId) {
-      toast.error("Nothing to update.");
-      return;
-    }
-
-    setDetailsSaving(true);
-    try {
-      await updateMenuItem(session.accessToken, detailsItemId, {
-        name,
-        cost: costNum,
-        menuImage,
-      });
-      toast.success("Menu item updated.");
-      closeDetails();
-      await loadAll();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save.");
-    } finally {
-      setDetailsSaving(false);
-    }
-  };
-
   const handleStatusToggle = async (row: MenuItemRow, next: boolean) => {
     if (next === row.status) return;
     const session = getAuthSession();
@@ -467,6 +364,54 @@ export default function MenuListClient() {
   const closeAddon = () => {
     setAddonOpen(false);
     setAddonItemId(null);
+  };
+
+  const openVariant = (row: MenuItemRow) => {
+    setVariantItemId(row.id);
+    setVariantForm({ variantId: "", varientPrice: "" });
+    setVariantOpen(true);
+  };
+
+  const closeVariant = () => {
+    setVariantOpen(false);
+    setVariantItemId(null);
+  };
+
+  const submitVariant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!variantItemId) return;
+    if (!variantForm.variantId) {
+      toast.error("Select a variant.");
+      return;
+    }
+    if (!variantForm.varientPrice.trim()) {
+      toast.error("Variant price is required.");
+      return;
+    }
+    const price = Number(variantForm.varientPrice);
+    if (!Number.isFinite(price) || price < 0) {
+      toast.error("Enter a valid variant price.");
+      return;
+    }
+    const session = getAuthSession();
+    if (!session) {
+      toast.error("Session not found.");
+      return;
+    }
+    setVariantSaving(true);
+    try {
+      await addVariantPriceToMenuItem(session.accessToken, variantItemId, {
+        id: variantForm.variantId,
+        varientPrice: price,
+      });
+      toast.success("Variant price saved.");
+      closeVariant();
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add variant.");
+    } finally {
+      setVariantSaving(false);
+    }
   };
 
   const submitAddon = async (e: React.FormEvent) => {
@@ -809,9 +754,20 @@ export default function MenuListClient() {
                             size="sm"
                             variant="outline"
                             startIcon={<PencilIcon className="size-4" />}
-                            onClick={() => openEditDetails(row)}
+                            onClick={() =>
+                              router.push(`/manage-menu/list/${encodeURIComponent(row.id)}/edit`)
+                            }
                           >
                             Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            startIcon={<PlusIcon className="size-4" />}
+                            onClick={() => openVariant(row)}
+                          >
+                            Variants
                           </Button>
                           <Button
                             type="button"
@@ -859,124 +815,47 @@ export default function MenuListClient() {
         ) : null}
       </section>
 
-      <Modal isOpen={detailsOpen} onClose={closeDetails} className="max-w-4xl p-5">
-        <div className="space-y-5">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Update Menu Item</h3>
-          </div>
 
-          <form className="space-y-5" onSubmit={submitDetails}>
-            <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-              <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Basic Details</h4>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                  <Label>Menu ID</Label>
-                  <Input value={detailsForm.menuId} disabled />
-                </div>
-                <div>
-                  <Label>Menu Name</Label>
-                  <Input
-                    value={detailsForm.name}
-                    onChange={(ev) => setDetailsForm((p) => ({ ...p, name: ev.target.value }))}
-                    placeholder="Veg Biriyani"
-                  />
-                </div>
-              </div>
+      <Modal isOpen={variantOpen} onClose={closeVariant} className="max-w-md p-4 sm:p-6">
+        <div className="space-y-4">
+          <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add variant to item</h3>
+          <form className="space-y-4" onSubmit={submitVariant} noValidate>
+            <div>
+              <Label>Variant</Label>
+              <select
+                value={variantForm.variantId}
+                onChange={(ev) => setVariantForm((p) => ({ ...p, variantId: ev.target.value }))}
+                className={sortSelectClass + " w-full"}
+              >
+                <option value="">Select variant</option>
+                {variants.map((variant) => (
+                  <option key={variant.id} value={variant.id}>
+                    {variant.categoryLabel}: {variant.name}
+                  </option>
+                ))}
+              </select>
             </div>
-
-            <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-              <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Image Section</h4>
-              <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-                <div className="shrink-0">
-                  <Label>Current Image</Label>
-                  {detailsImagePreview ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={detailsImagePreview}
-                      alt="Menu preview"
-                      className="h-22.5 w-22.5 rounded-lg border border-gray-200 object-cover dark:border-gray-700"
-                    />
-                  ) : (
-                    <p className="text-sm text-gray-500 dark:text-gray-400">No image uploaded</p>
-                  )}
-                </div>
-                <div className="w-full md:max-w-md">
-                  <Label htmlFor="details-menu-image-file">Upload New Image</Label>
-                  <input
-                    id="details-menu-image-file"
-                    type="file"
-                    accept="image/*"
-                    onChange={(ev) => {
-                      onDetailsImageFile(ev.target.files?.[0] ?? null);
-                      ev.target.value = "";
-                    }}
-                    className="sr-only"
-                  />
-                  <div
-                    onDragEnter={() => setDetailsImageDragActive(true)}
-                    onDragOver={(ev) => {
-                      ev.preventDefault();
-                      ev.dataTransfer.dropEffect = "copy";
-                      if (!detailsImageDragActive) setDetailsImageDragActive(true);
-                    }}
-                    onDragLeave={() => setDetailsImageDragActive(false)}
-                    onDrop={onDetailsImageDrop}
-                    className={`rounded-lg border border-dashed p-4 transition ${
-                      detailsImageDragActive
-                        ? "border-brand-400 bg-brand-50/50 dark:bg-brand-500/10"
-                        : "border-gray-300 dark:border-gray-700"
-                    }`}
-                  >
-                    <label
-                      htmlFor="details-menu-image-file"
-                      className="block cursor-pointer text-center text-sm text-gray-600 dark:text-gray-300"
-                    >
-                      Drag and drop an image here, or click to browse
-                    </label>
-                  </div>
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {detailsImageUploadName || "Leave empty to keep current image"}
-                  </p>
-                </div>
-              </div>
+            <div>
+              <Label>Price</Label>
+              <Input
+                type="text"
+                inputMode="decimal"
+                value={variantForm.varientPrice}
+                onChange={(ev) => {
+                  const next = ev.target.value.replace(",", ".");
+                  if (next === "" || DECIMAL_INPUT_RE.test(next)) {
+                    setVariantForm((p) => ({ ...p, varientPrice: next }));
+                  }
+                }}
+                placeholder="0.00"
+              />
             </div>
-
-            <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-              <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Pricing</h4>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                  <Label>Menu Cost</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step={0.01}
-                    value={detailsForm.cost}
-                    onChange={(ev) => setDetailsForm((p) => ({ ...p, cost: ev.target.value }))}
-                    placeholder="0.00"
-                  />
-                </div>
-                <div>
-                  <Label>Variant Prices</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step={0.01}
-                    value={detailsForm.defaultVariantPrice}
-                    onChange={(ev) =>
-                      setDetailsForm((p) => ({ ...p, defaultVariantPrice: ev.target.value }))
-                    }
-                    placeholder="Default Price"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-3">
-              <Button type="button" variant="outline" size="sm" onClick={closeDetails}>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={closeVariant}>
                 Cancel
               </Button>
-              <Button type="submit" size="sm" disabled={detailsSaving}>
-                {detailsSaving ? "Saving..." : "Update"}
+              <Button type="submit" size="sm" disabled={variantSaving}>
+                {variantSaving ? "Saving..." : "Attach variant"}
               </Button>
             </div>
           </form>

@@ -14,6 +14,7 @@ import {
 import {
   clearKotPrintedRecord,
   getKotPrintPlan,
+  migrateKotPrintedRecord,
   saveKotPrintedRecord,
 } from "../domain/kot-print-storage";
 import { PrintOrderApiError } from "@/lib/print/print-order-api";
@@ -56,6 +57,7 @@ import {
   type DiscountType,
   PAYMENT_METHOD_TO_API,
   type PaymentMethod,
+  type POSState,
   type SplitPaymentLine,
 } from "../state/pos.types";
 import type { MenuItem, OrderItem } from "../types";
@@ -557,6 +559,39 @@ export const usePOSController = () => {
     [state.activeOrderId, state.activeOrders, state.customers, state.tables]
   );
 
+  const linkActiveDraftToBackendOrder = (
+    orderId: string,
+    items: OrderItem[],
+    idempotencyKey?: string
+  ) => {
+    const normalizedId = orderId.trim();
+    if (!normalizedId) return;
+
+    const priorId =
+      state.activeOrders.find((order) => order.id === state.activeOrderId)?.backendOrderId?.trim() ||
+      currentOrderIdRef.current.trim() ||
+      "";
+    if (priorId && priorId !== normalizedId) {
+      migrateKotPrintedRecord(priorId, normalizedId);
+    }
+
+    currentOrderIdRef.current = normalizedId;
+    dispatch({ type: "SET_ORDER_ITEMS", payload: items });
+    dispatch({
+      type: "SET_ACTIVE_ORDERS",
+      payload: state.activeOrders.map((order) =>
+        order.id === state.activeOrderId
+          ? {
+              ...order,
+              backendOrderId: normalizedId,
+              orderItems: items,
+              ...(idempotencyKey ? { idempotencyKey } : {}),
+            }
+          : order
+      ),
+    });
+  };
+
   const handlers = {
     setSelectedCategory: (selectedCategory: string) => dispatch({ type: "PATCH", payload: { selectedCategory } }),
     setOrderType: (orderType: typeof state.orderType) => dispatch({ type: "PATCH", payload: { orderType } }),
@@ -664,18 +699,7 @@ export const usePOSController = () => {
             );
             backendOrderId = draft.orderId;
             workingItems = draft.orderItems;
-            currentOrderIdRef.current = backendOrderId;
-
-            if (draft.idempotencyKey) {
-              dispatch({
-                type: "SET_ACTIVE_ORDERS",
-                payload: state.activeOrders.map((order) =>
-                  order.id === state.activeOrderId
-                    ? { ...order, idempotencyKey: draft.idempotencyKey! }
-                    : order
-                ),
-              });
-            }
+            linkActiveDraftToBackendOrder(backendOrderId, workingItems, draft.idempotencyKey);
           } catch (error) {
             if (isKotLocalPrintFallbackError(error)) {
               backendOrderId =
@@ -685,14 +709,7 @@ export const usePOSController = () => {
               workingItems = state.orderItems;
               serverSyncSkipped = true;
 
-              dispatch({
-                type: "SET_ACTIVE_ORDERS",
-                payload: state.activeOrders.map((order) =>
-                  order.id === state.activeOrderId
-                    ? { ...order, idempotencyKey: createIdempotencyKey() }
-                    : order
-                ),
-              });
+              linkActiveDraftToBackendOrder(backendOrderId, workingItems, createIdempotencyKey());
 
               const message = error instanceof Error ? error.message : "";
               if (message.toLowerCase().includes("invoice id")) {
@@ -824,7 +841,11 @@ export const usePOSController = () => {
                 type: "SET_ACTIVE_ORDERS",
                 payload: state.activeOrders.map((order) =>
                   order.id === state.activeOrderId
-                    ? { ...order, backendOrderId: pending.backendOrderId }
+                    ? {
+                        ...order,
+                        backendOrderId: pending.backendOrderId,
+                        orderItems: updatedItems,
+                      }
                     : order
                 ),
               });
@@ -1057,51 +1078,28 @@ export const usePOSController = () => {
       if (!target) return;
       dispatch({ type: "LOAD_DRAFT", payload: target });
       dispatch({ type: "SET_ACTIVE_ORDER_ID", payload: target.id });
-      // Restore backend order ID so clearing/updating works properly
-      if (target.backendOrderId) {
-        currentOrderIdRef.current = target.backendOrderId;
-      }
+      currentOrderIdRef.current = target.backendOrderId?.trim() ?? "";
     },
     saveCurrentAsDraftAndClear: () => {
       if (state.orderItems.length === 0) return toast.error("Add items before submitting draft.");
 
       const session = getAuthSession();
-      const persistDraft = async () => {
-        if (!session?.accessToken) return;
-        const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
-        const existingId = activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
-        try {
-          const draft = await ensureDraftOrder(
-            session.accessToken,
-            state,
-            derived,
-            getSessionUserId(),
-            existingId || undefined
-          );
-          currentOrderIdRef.current = draft.orderId;
-          dispatch({ type: "SET_ORDER_ITEMS", payload: draft.orderItems });
-          dispatch({
-            type: "SET_ACTIVE_ORDERS",
-            payload: state.activeOrders.map((order) =>
-              order.id === state.activeOrderId
-                ? {
-                    ...order,
-                    backendOrderId: draft.orderId,
-                    ...(draft.idempotencyKey
-                      ? { idempotencyKey: draft.idempotencyKey }
-                      : {}),
-                  }
-                : order
-            ),
-          });
-        } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : "Could not save order to server."
-          );
-        }
-      };
-
-      void persistDraft();
+      const submittedDraftId = state.activeOrderId;
+      const submittedOrderItems = state.orderItems;
+      const submittedOrderType = state.orderType;
+      const submittedTable = state.selectedTable;
+      const submittedWaiterId = state.selectedWaiterId;
+      const submittedCustomer = state.selectedCustomer;
+      const submittedDeliveryCustomerName = state.deliveryCustomerName;
+      const submittedDeliveryCustomerMobile = state.deliveryCustomerMobile;
+      const submittedDeliveryAddress = state.deliveryAddress;
+      const submittedDiscountType = state.discountType;
+      const submittedDiscountPercent = state.discountPercent;
+      const submittedDiscountFixedAmount = state.discountFixedAmount;
+      const submittedDiscountInput = state.discountInput;
+      const submittingDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+      const resolvedBackendOrderId =
+        submittingDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim() || undefined;
 
       const currentOrderLabel = derived.activeOrder?.label?.trim() ?? "";
       const normalizedCurrentLabel = currentOrderLabel.toLowerCase();
@@ -1119,6 +1117,7 @@ export const usePOSController = () => {
           ? {
               ...order,
               label,
+              ...(resolvedBackendOrderId ? { backendOrderId: resolvedBackendOrderId } : {}),
               orderType: state.orderType,
               selectedTable: state.selectedTable,
               selectedWaiterId: state.selectedWaiterId,
@@ -1135,6 +1134,8 @@ export const usePOSController = () => {
           : order
       );
       const freshDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
+      currentOrderIdRef.current = "";
+
       dispatch({
         type: "PATCH",
         payload: {
@@ -1155,7 +1156,63 @@ export const usePOSController = () => {
           finalizeState: "DRAFT",
         },
       });
+
       toast.success("Draft submitted. POS is ready for next order.");
+
+      const persistDraft = async () => {
+        if (!session?.accessToken) return;
+
+        const parkedDraft = updatedOrders.find((order) => order.id === submittedDraftId);
+        const existingId = parkedDraft?.backendOrderId?.trim() || "";
+        const priorKotOrderId = existingId || currentOrderIdRef.current.trim();
+        const submitState: POSState = {
+          ...state,
+          activeOrderId: submittedDraftId,
+          activeOrders: updatedOrders,
+          orderItems: submittedOrderItems,
+          orderType: submittedOrderType,
+          selectedTable: submittedTable,
+          selectedWaiterId: submittedWaiterId,
+          selectedCustomer: submittedCustomer,
+          deliveryCustomerName: submittedDeliveryCustomerName,
+          deliveryCustomerMobile: submittedDeliveryCustomerMobile,
+          deliveryAddress: submittedDeliveryAddress,
+          discountType: submittedDiscountType,
+          discountPercent: submittedDiscountPercent,
+          discountFixedAmount: submittedDiscountFixedAmount,
+          discountInput: submittedDiscountInput,
+        };
+
+        try {
+          const draft = await ensureDraftOrder(
+            session.accessToken,
+            submitState,
+            derivePOSState(submitState),
+            getSessionUserId(),
+            existingId || undefined
+          );
+
+          if (priorKotOrderId && priorKotOrderId !== draft.orderId) {
+            migrateKotPrintedRecord(priorKotOrderId, draft.orderId);
+          }
+
+          dispatch({
+            type: "UPDATE_PARKED_DRAFT",
+            payload: {
+              draftId: submittedDraftId,
+              backendOrderId: draft.orderId,
+              orderItems: draft.orderItems,
+              ...(draft.idempotencyKey ? { idempotencyKey: draft.idempotencyKey } : {}),
+            },
+          });
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : "Could not save order to server."
+          );
+        }
+      };
+
+      void persistDraft();
     },
     applyOrderDiscountPanel: (discountTypeArg: DiscountType, value: number, reason: string) => {
       const parsed = value;
@@ -1537,7 +1594,7 @@ export const usePOSController = () => {
             discountFixedAmount: nextDraft.discountFixedAmount,
             discountInput: nextDraft.discountInput,
             isPaymentModalOpen: false,
-            finalizeState: "FINALIZED",
+            finalizeState: "DRAFT",
           },
         });
       } catch (error) {

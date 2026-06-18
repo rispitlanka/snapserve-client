@@ -5,6 +5,15 @@ type POSAction =
   | { type: "SET_ORDER_ITEMS"; payload: POSState["orderItems"] }
   | { type: "SET_ACTIVE_ORDERS"; payload: POSState["activeOrders"] }
   | { type: "SET_ACTIVE_ORDER_ID"; payload: string }
+  | {
+      type: "UPDATE_PARKED_DRAFT";
+      payload: {
+        draftId: string;
+        backendOrderId: string;
+        orderItems: POSState["orderItems"];
+        idempotencyKey?: string;
+      };
+    }
   | { type: "SYNC_ACTIVE_DRAFT" }
   | { type: "LOAD_DRAFT"; payload: ActiveDraftOrder };
 
@@ -42,6 +51,22 @@ export const posReducer = (state: POSState, action: POSAction): POSState => {
       return { ...state, activeOrders: action.payload };
     case "SET_ACTIVE_ORDER_ID":
       return { ...state, activeOrderId: action.payload };
+    case "UPDATE_PARKED_DRAFT":
+      return {
+        ...state,
+        activeOrders: state.activeOrders.map((order) =>
+          order.id === action.payload.draftId
+            ? {
+                ...order,
+                backendOrderId: action.payload.backendOrderId,
+                orderItems: action.payload.orderItems,
+                ...(action.payload.idempotencyKey
+                  ? { idempotencyKey: action.payload.idempotencyKey }
+                  : {}),
+              }
+            : order
+        ),
+      };
     case "SYNC_ACTIVE_DRAFT":
       return syncActiveDraft(state);
     case "LOAD_DRAFT":

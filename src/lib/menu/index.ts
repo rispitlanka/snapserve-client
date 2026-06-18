@@ -1,10 +1,12 @@
 export {
   addAddonPriceToMenuItem,
+  addVariantPriceToMenuItem,
   createMenuAddon,
   createMenuAddonIngredient,
   createMenuCategory,
   createMenuItem,
   createMenuItemIngredient,
+  createMenuVariantIngredient,
   createMenuVariant,
   listMenuAddons,
   listMenuCategories,

@@ -72,7 +72,7 @@ const normalizeExpenseCategory = (raw: string): (typeof EXPENSE_CATEGORIES)[numb
   return LEGACY_CATEGORY_MAP[value] ?? "DEFAULT";
 };
 
-const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "GCASH", "MAYA", "CHEQUE", "CREDIT"] as const;
+const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER"] as const;
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 
@@ -243,7 +243,11 @@ export default function ExpensesClient() {
       payeeName: getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]),
       description: getField(row, ["description", "notes", "note"]),
       category: normalizeExpenseCategory(getField(row, ["category"])),
-      paymentMethod: getField(row, ["paymentMethod", "payment_method"]) || "CASH",
+      paymentMethod: PAYMENT_METHODS.includes(
+        (getField(row, ["paymentMethod", "payment_method"]) || "CASH") as (typeof PAYMENT_METHODS)[number]
+      )
+        ? getField(row, ["paymentMethod", "payment_method"]) || "CASH"
+        : "CASH",
       amount: getField(row, ["amount"]),
     });
     setIsExpenseModalOpen(true);
@@ -612,7 +616,11 @@ export default function ExpensesClient() {
                 >
                   {PAYMENT_METHODS.map((method) => (
                     <option key={method} value={method}>
-                      {method}
+                      {method === "CASH"
+                        ? "Cash"
+                        : method === "CARD"
+                          ? "Card"
+                          : "Bank Transfer"}
                     </option>
                   ))}
                 </select>

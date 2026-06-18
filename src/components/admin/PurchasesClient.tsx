@@ -25,7 +25,6 @@ import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
   PURCHASE_DRAFT_MAX_AGE_HOURS,
   canSettlePurchaseCredit,
-  createPurchase,
   createPurchaseDraft,
   deletePurchaseDraft,
   formatPurchaseDraftRemainingLabel,
@@ -36,6 +35,7 @@ import {
   listPurchaseDrafts,
   listPurchases,
   listPurchasesEligibleForCreditSettlement,
+  isPurchaseEligibleForCreditSettlement,
   postPurchaseDraft,
   settlePurchaseCredit,
   updatePurchaseDraft,
@@ -53,9 +53,6 @@ const titles: Record<PurchasesSection, string> = {
   invoice: "New Purchases Invoice",
   settlement: "Credit settlement",
 };
-
-const hasDraftLineItems = (snapshot: PurchaseInvoiceSubmitPayload): boolean =>
-  snapshot.line_items.some((line) => line.item_name.trim() && line.quantity > 0);
 
 const PAYMENT_METHODS = ["CASH", "CREDIT", "CARD", "BANK_TRANSFER"] as const;
 
@@ -77,6 +74,22 @@ function getField(record: Record<string, unknown>, keys: string[], fallback = "�
     }
   }
   return fallback;
+}
+
+function extractPostedPurchaseId(response: unknown): string {
+  if (!response || typeof response !== "object" || Array.isArray(response)) return "";
+
+  const root = response as Record<string, unknown>;
+  const direct = getField(root, ["id", "purchaseId", "purchase_id"], "").trim();
+  if (direct && direct !== "—") return direct;
+
+  const wrapped = root.data;
+  if (wrapped && typeof wrapped === "object" && !Array.isArray(wrapped)) {
+    const nested = getField(wrapped as Record<string, unknown>, ["id", "purchaseId", "purchase_id"], "").trim();
+    if (nested && nested !== "—") return nested;
+  }
+
+  return "";
 }
 
 function formatMoney(v: unknown): string {
@@ -147,6 +160,38 @@ function purchaseRowDateTs(r: Record<string, unknown>): number {
   const s = getField(r, ["receiveDate", "receive_date", "createdAt", "created_at"]).trim();
   const t = Date.parse(s);
   return Number.isFinite(t) ? t : 0;
+}
+
+function getPurchaseReferenceNo(r: Record<string, unknown>): string {
+  const ref = getField(r, ["refNo", "ref_no", "reference"], "").trim();
+  return ref === "—" ? "" : ref;
+}
+
+function normalizePurchaseReferenceNo(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function getTodayDateString(): string {
+  const today = new Date();
+  const y = today.getFullYear();
+  const m = String(today.getMonth() + 1).padStart(2, "0");
+  const d = String(today.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function createEmptyInvoiceSnapshot(): PurchaseInvoiceSubmitPayload {
+  return {
+    purchase_details: {
+      supplier: "",
+      invoice_date: getTodayDateString(),
+      credit_due_date: "",
+      reference_no: "",
+      payment_method: "CASH",
+      notes: "",
+    },
+    line_items: [],
+    subtotal: 0,
+  };
 }
 
 function purchaseRowSubtotal(r: Record<string, unknown>): number {
@@ -403,10 +448,6 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     []
   );
 
-  const isMeaningfulDraftSnapshot = useCallback((snapshot: PurchaseInvoiceSubmitPayload): boolean => {
-    return hasDraftLineItems(snapshot);
-  }, []);
-
   const snapshotFingerprint = useCallback((snapshot: PurchaseInvoiceSubmitPayload): string => {
     return JSON.stringify({
       header: {
@@ -427,6 +468,30 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     });
   }, []);
 
+  /** Step 1 — POST /purchases/drafts with an empty payload when starting a new invoice. */
+  const initializeNewInvoiceDraft = useCallback(
+    async (accessToken: string) => {
+      const created = await createPurchaseDraft(accessToken, { payload: {} });
+      const newId = created?.id ? String(created.id).trim() : "";
+      if (!newId) {
+        throw new Error("Draft created but id was missing from response.");
+      }
+
+      const emptySnapshot = createEmptyInvoiceSnapshot();
+      const savedAtIso = String(created?.updatedAt ?? created?.createdAt ?? new Date().toISOString()).trim();
+
+      setDraftId(newId);
+      setActiveDraftMeta(
+        created ?? ({ id: newId, createdAt: savedAtIso, updatedAt: savedAtIso } as PurchaseDraft)
+      );
+      setRestoredInvoiceData(null);
+      setLastDraftSavedAt(savedAtIso);
+      setLastSavedFingerprint(snapshotFingerprint(emptySnapshot));
+      setDraftError("");
+    },
+    [snapshotFingerprint]
+  );
+
   const loadLatestInvoiceDraft = useCallback(async () => {
     const session = getScopedAdminSession();
     if (!session) return;
@@ -444,14 +509,10 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
       const activeDrafts = visibleDrafts.filter((draft) => !isPurchaseDraftExpired(draft));
       if (activeDrafts.length === 0) {
-        setDraftId("");
-        setActiveDraftMeta(null);
-        setRestoredInvoiceData(null);
-        setLastDraftSavedAt("");
-        setLastSavedFingerprint("");
         if (visibleDrafts.length > 0) {
           notifyPreviousPurchaseDraftExpired();
         }
+        await initializeNewInvoiceDraft(session.accessToken);
         return;
       }
 
@@ -462,10 +523,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       )[0];
       const latestId = String(latest.id ?? "").trim();
       if (!latestId) {
-        setDraftId("");
-        setActiveDraftMeta(null);
-        setRestoredInvoiceData(null);
-        setLastDraftSavedAt("");
+        await initializeNewInvoiceDraft(session.accessToken);
         return;
       }
 
@@ -477,12 +535,8 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         } catch {
           // ignore
         }
-        setDraftId("");
-        setActiveDraftMeta(null);
-        setRestoredInvoiceData(null);
-        setLastDraftSavedAt("");
-        setLastSavedFingerprint("");
         notifyPreviousPurchaseDraftExpired();
+        await initializeNewInvoiceDraft(session.accessToken);
         return;
       }
 
@@ -501,6 +555,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     addIgnoredDraftId,
     discardExpiredDrafts,
     getScopedAdminSession,
+    initializeNewInvoiceDraft,
     mapDraftToInvoicePayload,
     notifyPreviousPurchaseDraftExpired,
     snapshotFingerprint,
@@ -522,7 +577,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     Promise.resolve().then(() => {
       const session = getScopedAdminSession();
       if (!session) return;
-      if (section === "summary" || section === "settlement") {
+      if (section === "summary" || section === "settlement" || section === "invoice") {
         void loadPurchases();
       }
     });
@@ -544,6 +599,14 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     }
     return m;
   }, [suppliers]);
+
+  const existingPurchaseReferenceNos = useMemo(
+    () =>
+      purchases
+        .map((purchase) => getPurchaseReferenceNo(purchase as Record<string, unknown>))
+        .filter(Boolean),
+    [purchases]
+  );
 
   const purchasesFiltered = useMemo(() => {
     const q = purchaseSearchQuery.trim().toLowerCase();
@@ -625,6 +688,24 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     const session = getScopedAdminSession();
     if (!session) return;
 
+    const refNo = data.purchase_details.reference_no.trim();
+    const normalizedRefNo = normalizePurchaseReferenceNo(refNo);
+    if (
+      normalizedRefNo &&
+      existingPurchaseReferenceNos.some(
+        (existingRef) => normalizePurchaseReferenceNo(existingRef) === normalizedRefNo
+      )
+    ) {
+      toast.error("This reference number is already used by another purchase.");
+      throw new Error("Duplicate reference number");
+    }
+
+    const receiveDate = data.purchase_details.invoice_date.trim();
+    if (receiveDate > getTodayDateString()) {
+      toast.error("Receive date cannot be in the future.");
+      throw new Error("Future receive date");
+    }
+
     const computedSubtotal = data.line_items.reduce((acc, row) => acc + row.total, 0);
     if (!Number.isFinite(computedSubtotal) || computedSubtotal <= 0) {
       toast.error("Subtotal is invalid. Check your line items.");
@@ -655,36 +736,42 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     setSubmittingPurchase(true);
     invalidatePendingDraftSaves();
     setDraftError("");
+    let activeDraftId = draftId.trim();
     try {
-      if (draftId.trim()) {
-        await postPurchaseDraft(session.accessToken, draftId.trim());
-      } else {
-        const paymentMethod = data.purchase_details.payment_method.trim() || "CASH";
-        await createPurchase(session.accessToken, {
-          supplierId: data.purchase_details.supplier.trim(),
-          receiveDate: data.purchase_details.invoice_date.trim(),
-          creditDueDate:
-            paymentMethod.toUpperCase() === "CREDIT"
-              ? data.purchase_details.credit_due_date.trim()
-              : undefined,
-          notes: data.purchase_details.notes.trim(),
-          refNo: data.purchase_details.reference_no.trim(),
-          paymentMethod,
-          subTotal: computedSubtotal,
-          items: payloadItems,
-        });
+      if (!activeDraftId) {
+        const created = await createPurchaseDraft(session.accessToken, { payload: {} });
+        activeDraftId = created?.id ? String(created.id).trim() : "";
+        if (!activeDraftId) {
+          throw new Error("Failed to create purchase draft.");
+        }
       }
-      toast.success("Purchase created successfully.");
-      ignoredDraftIdsRef.current = new Set();
-      setDraftId("");
-      setActiveDraftMeta(null);
-      setRestoredInvoiceData(null);
+
+      await updatePurchaseDraft(session.accessToken, activeDraftId, {
+        payload: toDraftPayload(data),
+      });
+      const postResult = await postPurchaseDraft(session.accessToken, activeDraftId);
+      const postedPurchaseId = extractPostedPurchaseId(postResult);
+      const paymentMethod = data.purchase_details.payment_method.trim().toUpperCase();
+
+      addIgnoredDraftId(activeDraftId);
+      if (paymentMethod === "CREDIT") {
+        toast.success(
+          "Credit purchase created. Record settlement payments under Purchases → Settlement."
+        );
+      } else {
+        toast.success("Purchase created successfully.");
+      }
       setDraftSnapshot(null);
       setLastDraftSavedAt("");
       setDraftError("");
       setLastSavedFingerprint("");
+      await initializeNewInvoiceDraft(session.accessToken);
       setInvoiceFormKey((prev) => prev + 1);
       void loadPurchases();
+
+      if (paymentMethod === "CREDIT" && postedPurchaseId) {
+        router.push(`/manage-purchases/settlement?purchaseId=${encodeURIComponent(postedPurchaseId)}`);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create purchase.");
       throw err;
@@ -729,47 +816,28 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   ) => {
     const session = getScopedAdminSession();
     if (!session) return;
-    if (!hasDraftLineItems(snapshot)) return;
+
+    const savedId = draftId.trim();
+    if (!savedId) return;
 
     const seq = ++saveSeqRef.current;
     setIsDraftSaving(true);
     setDraftError("");
     try {
       const draftBody = toDraftPayload(snapshot);
-      if (!draftBody.items.length) return;
-
       const payload = { payload: draftBody };
-      let savedId = draftId.trim();
-
       const savedAtIso = new Date().toISOString();
 
-      if (!savedId) {
-        const created = await createPurchaseDraft(session.accessToken, payload);
-        savedId = created?.id ? String(created.id).trim() : "";
-        if (!savedId) {
-          throw new Error("Draft created but id was missing from response.");
-        }
-        if (seq >= latestAppliedSeqRef.current) {
-          setActiveDraftMeta(
-            created ?? ({ id: savedId, updatedAt: savedAtIso, createdAt: savedAtIso } as PurchaseDraft)
-          );
-        }
-      } else {
-        const updated = await updatePurchaseDraft(session.accessToken, savedId, payload);
-        if (seq >= latestAppliedSeqRef.current) {
-          setActiveDraftMeta({
-            ...updated,
-            updatedAt: String(updated.updatedAt ?? updated.createdAt ?? savedAtIso),
-          });
-        }
-      }
-
+      const updated = await updatePurchaseDraft(session.accessToken, savedId, payload);
       if (seq >= latestAppliedSeqRef.current) {
-          latestAppliedSeqRef.current = seq;
-          setDraftId(savedId);
-          setLastDraftSavedAt(savedAtIso);
-          setLastSavedFingerprint(fingerprint);
-        }
+        latestAppliedSeqRef.current = seq;
+        setActiveDraftMeta({
+          ...updated,
+          updatedAt: String(updated.updatedAt ?? updated.createdAt ?? savedAtIso),
+        });
+        setLastDraftSavedAt(savedAtIso);
+        setLastSavedFingerprint(fingerprint);
+      }
     } catch (e) {
       if (seq >= latestAppliedSeqRef.current) {
         latestAppliedSeqRef.current = seq;
@@ -782,22 +850,46 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     }
   }, [draftId, getScopedAdminSession, toDraftPayload]);
 
-  const handleDiscardDraft = useCallback(() => {
+  const handleDiscardDraft = useCallback(async () => {
     invalidatePendingDraftSaves();
-    if (draftId.trim()) {
-      addIgnoredDraftId(draftId.trim());
+    const session = getScopedAdminSession();
+    const id = draftId.trim();
+
+    if (id) {
+      addIgnoredDraftId(id);
+      if (session) {
+        try {
+          await deletePurchaseDraft(session.accessToken, id);
+        } catch {
+          // ignore
+        }
+      }
     }
-    setDraftId("");
-    setActiveDraftMeta(null);
-    setRestoredInvoiceData(null);
+
     setDraftSnapshot(null);
     setLastDraftSavedAt("");
     setDraftError("");
     setIsDraftSaving(false);
     setLastSavedFingerprint("");
+
+    if (session) {
+      try {
+        await initializeNewInvoiceDraft(session.accessToken);
+      } catch (err) {
+        setDraftId("");
+        setActiveDraftMeta(null);
+        setRestoredInvoiceData(null);
+        setDraftError(err instanceof Error ? err.message : "Failed to start a new purchase draft.");
+      }
+    } else {
+      setDraftId("");
+      setActiveDraftMeta(null);
+      setRestoredInvoiceData(null);
+    }
+
     setInvoiceFormKey((prev) => prev + 1);
-    toast.success("Draft cleared from form.");
-  }, [addIgnoredDraftId, draftId, invalidatePendingDraftSaves]);
+    toast.success("Draft discarded. Starting a new invoice.");
+  }, [addIgnoredDraftId, draftId, getScopedAdminSession, initializeNewInvoiceDraft, invalidatePendingDraftSaves]);
 
   const draftStatusLabel = useMemo(() => {
     if (isDraftSaving) return "Saving draft...";
@@ -825,19 +917,26 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       // ignore
     }
     invalidatePendingDraftSaves();
-    setDraftId("");
-    setActiveDraftMeta(null);
-    setRestoredInvoiceData(null);
     setDraftSnapshot(null);
     setLastDraftSavedAt("");
     setLastSavedFingerprint("");
     setDraftError("");
-    setInvoiceFormKey((prev) => prev + 1);
     toast(
       `Purchase draft expired (${PURCHASE_DRAFT_MAX_AGE_HOURS}h limit). Starting a new invoice.`,
       { id: "purchase-draft-expired-active", icon: "ℹ️" }
     );
-  }, [addIgnoredDraftId, draftId, getScopedAdminSession, invalidatePendingDraftSaves]);
+
+    try {
+      await initializeNewInvoiceDraft(session.accessToken);
+    } catch (err) {
+      setDraftId("");
+      setActiveDraftMeta(null);
+      setRestoredInvoiceData(null);
+      setDraftError(err instanceof Error ? err.message : "Failed to start a new purchase draft.");
+    }
+
+    setInvoiceFormKey((prev) => prev + 1);
+  }, [addIgnoredDraftId, draftId, getScopedAdminSession, initializeNewInvoiceDraft, invalidatePendingDraftSaves]);
 
   useEffect(() => {
     if (section !== "invoice" || !draftId.trim() || !activeDraftMeta) return undefined;
@@ -854,19 +953,17 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   }, [section, draftId, activeDraftMeta, clearExpiredActiveDraft]);
 
   const hasPendingDraftChanges = useMemo(() => {
-    if (!draftSnapshot) return false;
-    if (!isMeaningfulDraftSnapshot(draftSnapshot)) return false;
+    if (!draftSnapshot || !draftId.trim()) return false;
     const fingerprint = snapshotFingerprint(draftSnapshot);
     return fingerprint !== lastSavedFingerprint;
-  }, [draftSnapshot, isMeaningfulDraftSnapshot, snapshotFingerprint, lastSavedFingerprint]);
+  }, [draftId, draftSnapshot, snapshotFingerprint, lastSavedFingerprint]);
 
   const handleRetryDraftSave = useCallback(() => {
-    if (!draftSnapshot) return;
-    if (!isMeaningfulDraftSnapshot(draftSnapshot)) return;
+    if (!draftSnapshot || !draftId.trim()) return;
     const fingerprint = snapshotFingerprint(draftSnapshot);
     if (fingerprint === lastSavedFingerprint && !draftError) return;
     void saveInvoiceDraft(draftSnapshot, fingerprint);
-  }, [draftError, draftSnapshot, isMeaningfulDraftSnapshot, saveInvoiceDraft, snapshotFingerprint, lastSavedFingerprint]);
+  }, [draftError, draftId, draftSnapshot, saveInvoiceDraft, snapshotFingerprint, lastSavedFingerprint]);
 
   useEffect(() => {
     cancelScheduledDraftSave();
@@ -874,8 +971,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     const session = getAuthSession();
     if (!session || session.user.role !== "admin" || !session.user.restaurantId) return undefined;
     if (section !== "invoice") return undefined;
+    if (submittingPurchase) return undefined;
+    if (!draftId.trim()) return undefined;
     if (!draftSnapshot) return undefined;
-    if (!isMeaningfulDraftSnapshot(draftSnapshot)) return undefined;
     const fingerprint = snapshotFingerprint(draftSnapshot);
     if (fingerprint === lastSavedFingerprint) return undefined;
 
@@ -889,12 +987,13 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     };
   }, [
     section,
+    draftId,
     draftSnapshot,
-    isMeaningfulDraftSnapshot,
     saveInvoiceDraft,
     snapshotFingerprint,
     lastSavedFingerprint,
     cancelScheduledDraftSave,
+    submittingPurchase,
   ]);
 
   useEffect(() => {
@@ -932,15 +1031,32 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     }
 
     setSubmittingSettlement(true);
+    const purchaseId = settlementPurchaseId.trim();
     try {
-      await settlePurchaseCredit(session.accessToken, settlementPurchaseId.trim(), {
+      await settlePurchaseCredit(session.accessToken, purchaseId, {
         amount,
         method: settlementMethod.trim() || "CASH",
         note: settlementNote.trim(),
       });
-      toast.success("Settlement recorded.");
+
+      const updatedPurchases = await listPurchases(session.accessToken);
+      setPurchases(updatedPurchases);
+
+      const updatedPurchase = updatedPurchases.find((purchase) => purchase.id === purchaseId);
+      const stillNeedsSettlement = updatedPurchase
+        ? isPurchaseEligibleForCreditSettlement(updatedPurchase as Record<string, unknown>)
+        : false;
+
       setSettlementAmount("");
       setSettlementNote("");
+
+      if (stillNeedsSettlement) {
+        toast.success("Partial settlement recorded. Outstanding balance updated.");
+        return;
+      }
+
+      setSettlementPurchaseId("");
+      toast.success("Purchase fully settled.");
       router.push("/manage-purchases/summary");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to settle credit.");
@@ -1257,7 +1373,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
           {!isDraftLoading && !draftError && draftId ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-sm text-success-700 dark:border-success-500/40 dark:bg-success-500/10 dark:text-success-300">
               <span>{draftStatusLabel}</span>
-              <Button type="button" size="sm" variant="outline" onClick={handleDiscardDraft}>
+              <Button type="button" size="sm" variant="outline" onClick={() => void handleDiscardDraft()}>
                 Discard draft
               </Button>
             </div>
@@ -1277,6 +1393,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
               isLoading={submittingPurchase}
               initialData={restoredInvoiceData}
               onDraftChange={setDraftSnapshot}
+              existingReferenceNos={existingPurchaseReferenceNos}
             />
           )}
         </div>
