@@ -343,7 +343,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   const handleCreateInventoryItemInline = useCallback(
     async (payload: {
-      id: string;
+      sku: string;
       name: string;
       categoryId: string;
       subCategoryId?: string;

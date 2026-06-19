@@ -52,7 +52,18 @@ export function isCreditPurchasePayment(method: unknown, status: unknown): boole
   );
 }
 
+const pickPurchaseString = (record: Record<string, unknown>, keys: string[]): string => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+};
+
 export function getPurchaseOutstandingAmount(record: Record<string, unknown>): number | null {
+  const method = pickPurchaseString(record, ["paymentMethod", "payment_method"]);
+  if (isNonCreditPurchaseMethod(method)) return 0;
+
   for (const key of PURCHASE_OUTSTANDING_KEYS) {
     const value = record[key];
     if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -76,13 +87,7 @@ export function canSettlePurchaseCredit(
   return isCreditPurchasePayment(method, status);
 }
 
-const pickPurchaseString = (record: Record<string, unknown>, keys: string[]): string => {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return "";
-};
+
 
 /** Same eligibility check used by Manage Purchases → Credit settlement dropdown. */
 export function isPurchaseEligibleForCreditSettlement(

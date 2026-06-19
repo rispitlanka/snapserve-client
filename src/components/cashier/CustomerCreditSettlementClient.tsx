@@ -8,10 +8,10 @@ import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
-    listCustomerCredits,
-    listCustomers,
-    type Customer,
-    type CustomerCredit,
+  listCustomerCredits,
+  listCustomers,
+  type Customer,
+  type CustomerCredit,
 } from "@/lib/customers";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -20,7 +20,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
-const SETTLEMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER"] as const;
+const SETTLEMENT_METHODS = ["CASH", "CARD", "BANK"] as const;
 
 const selectClass =
   "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
@@ -46,10 +46,10 @@ const toNumber = (value: unknown): number => {
 const getCreditOutstanding = (credit: CustomerCredit | Record<string, unknown>): number =>
   toNumber(
     (credit as Record<string, unknown>).creditOutstanding ??
-      (credit as Record<string, unknown>).outstanding ??
-      (credit as Record<string, unknown>).outstandingAmount ??
-      (credit as Record<string, unknown>).remainingBalance ??
-      (credit as Record<string, unknown>).balance
+    (credit as Record<string, unknown>).outstanding ??
+    (credit as Record<string, unknown>).outstandingAmount ??
+    (credit as Record<string, unknown>).remainingBalance ??
+    (credit as Record<string, unknown>).balance
   );
 
 const resolveCreditOrderId = (credit: CustomerCredit | Record<string, unknown>): string =>
@@ -206,9 +206,8 @@ export default function CustomerCreditSettlementClient() {
       const address = getValue(row, ["address", "deliveryAddress", "streetAddress", "location"]);
       const loyalty = getValue(row, ["loyaltyPoints", "pointsBalance", "loyalty_points", "points"]);
       const summary = customerCreditSummary[customer.id];
-      const searchable = `${name} ${mobile} ${address} ${loyalty} ${summary?.invoiceCount ?? 0} ${
-        summary?.outstandingTotal ?? 0
-      }`.toLowerCase();
+      const searchable = `${name} ${mobile} ${address} ${loyalty} ${summary?.invoiceCount ?? 0} ${summary?.outstandingTotal ?? 0
+        }`.toLowerCase();
       return !q || searchable.includes(q);
     });
 
@@ -371,12 +370,12 @@ export default function CustomerCreditSettlementClient() {
                       {formatDateTimeForDisplay(getValue(row, ["updatedAt", "updated_at", "createdAt", "created_at"]))}
                     </td>
                     <td className="px-3 py-3 text-sm">
-              <button
-                onClick={() => {
-                  setViewingCustomer(customer);
-                  resetSettlementForm();
-                  setIsViewModalOpen(true);
-                }}
+                      <button
+                        onClick={() => {
+                          setViewingCustomer(customer);
+                          resetSettlementForm();
+                          setIsViewModalOpen(true);
+                        }}
                         className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-white hover:bg-brand-700 focus:outline-hidden focus:ring-2 focus:ring-brand-500/50 dark:bg-brand-500 dark:hover:bg-brand-600 transition-colors"
                       >
                         View
@@ -500,9 +499,9 @@ export default function CustomerCreditSettlementClient() {
                       value={
                         selectedCreditOutstanding != null
                           ? selectedCreditOutstanding.toLocaleString(undefined, {
-                              minimumFractionDigits: 0,
-                              maximumFractionDigits: 2,
-                            })
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 2,
+                          })
                           : ""
                       }
                       className="h-11! border-brand-300 bg-brand-50 font-semibold text-brand-700 dark:border-brand-700 dark:bg-brand-500/10 dark:text-brand-300"

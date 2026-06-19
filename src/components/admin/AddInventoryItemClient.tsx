@@ -374,7 +374,7 @@ export default function AddInventoryItemClient() {
     setIsCreatingItem(true);
     try {
       await createInventoryItem(session.accessToken, {
-        ...(trimmedSku ? { sku: trimmedSku } : {}),
+        sku: trimmedSku,
         name: trimmedName,
         ...(normalizedCategoryId ? { categoryId: normalizedCategoryId } : {}),
         ...(normalizedSubCategoryId ? { subCategoryId: normalizedSubCategoryId } : {}),
