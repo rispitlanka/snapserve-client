@@ -29,14 +29,22 @@ const isPathMatch = (pathname: string, basePath: string) =>
 
 const CUSTOMER_BREADCRUMB_EVENT = "app:customer-breadcrumb-label-updated";
 const SALES_BREADCRUMB_EVENT = "app:sales-breadcrumb-label-updated";
+const PURCHASE_BREADCRUMB_EVENT = "app:purchase-breadcrumb-label-updated";
 
-const readCustomerLabelCacheSnapshot = () => {
+const BREADCRUMB_STORAGE_PREFIXES = [
+  "customer-breadcrumb:",
+  "sales-breadcrumb:",
+  "purchase-breadcrumb:",
+] as const;
+
+const readBreadcrumbLabelCacheSnapshot = () => {
   if (typeof window === "undefined") return "";
   try {
     const entries: string[] = [];
     for (let index = 0; index < window.sessionStorage.length; index += 1) {
       const key = window.sessionStorage.key(index);
-      if (!key || !key.startsWith("customer-breadcrumb:")) continue;
+      if (!key) continue;
+      if (!BREADCRUMB_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) continue;
       const value = window.sessionStorage.getItem(key);
       if (!value) continue;
       entries.push(`${key}:${value}`);
@@ -65,6 +73,15 @@ const getSalesBreadcrumbLabel = (salesId: string): string => {
   }
 };
 
+const getPurchaseBreadcrumbLabel = (purchaseId: string): string => {
+  if (typeof window === "undefined" || !purchaseId) return "";
+  try {
+    return (window.sessionStorage.getItem(`purchase-breadcrumb:${purchaseId}`) ?? "").trim();
+  } catch {
+    return "";
+  }
+};
+
 const getPathTailLabels = (pathname: string, basePath: string): string[] => {
   if (!pathname.startsWith(basePath)) return [];
   const tail = pathname.slice(basePath.length).replace(/^\//, "");
@@ -81,6 +98,10 @@ const getPathTailLabels = (pathname: string, basePath: string): string[] => {
       if (basePath === "/manage-sales" && index === 0) {
         const invoiceLabel = getSalesBreadcrumbLabel(decoded);
         if (invoiceLabel) return invoiceLabel;
+      }
+      if (basePath === "/manage-purchases/summary" && index === 0) {
+        const referenceLabel = getPurchaseBreadcrumbLabel(decoded);
+        if (referenceLabel) return referenceLabel;
       }
       return toTitle(decoded);
     });
@@ -106,20 +127,22 @@ const AppHeader: React.FC = () => {
     () => ""
   );
 
-  const customerLabelSnapshot = useSyncExternalStore<string>(
+  const breadcrumbLabelSnapshot = useSyncExternalStore<string>(
     (onStoreChange) => {
       if (typeof window === "undefined") return () => {};
       const handler = () => onStoreChange();
       window.addEventListener(CUSTOMER_BREADCRUMB_EVENT, handler);
       window.addEventListener(SALES_BREADCRUMB_EVENT, handler);
+      window.addEventListener(PURCHASE_BREADCRUMB_EVENT, handler);
       window.addEventListener("storage", handler);
       return () => {
         window.removeEventListener(CUSTOMER_BREADCRUMB_EVENT, handler);
         window.removeEventListener(SALES_BREADCRUMB_EVENT, handler);
+        window.removeEventListener(PURCHASE_BREADCRUMB_EVENT, handler);
         window.removeEventListener("storage", handler);
       };
     },
-    readCustomerLabelCacheSnapshot,
+    readBreadcrumbLabelCacheSnapshot,
     () => ""
   );
 
@@ -133,7 +156,7 @@ const AppHeader: React.FC = () => {
   const logoHomeHref = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "/signin";
 
   const breadcrumbs = useMemo(() => {
-    void customerLabelSnapshot;
+    void breadcrumbLabelSnapshot;
     const first = currentRole ? roleLabel[currentRole] : "User";
     const dashboardPath = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "";
     const visibleNavItems = navItems.filter(
@@ -175,7 +198,7 @@ const AppHeader: React.FC = () => {
 
     const fallback = rawSegments.map((segment) => toTitle(decodeURIComponent(segment)));
     return [first, ...fallback];
-  }, [currentRole, pathname, customerLabelSnapshot]);
+  }, [currentRole, pathname, breadcrumbLabelSnapshot]);
 
   const handleToggle = () => {
     // POS uses overlay-only sidebar behavior, so always toggle the mobile drawer there.

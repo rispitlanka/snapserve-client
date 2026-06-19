@@ -2,6 +2,7 @@
 
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
+import StatusToggleControl from "@/components/common/StatusToggleControl";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -201,43 +202,12 @@ export default function RegistersClient() {
                       </td>
 
                       <td className="px-3 py-3 text-sm">
-                        <div className="inline-flex items-center gap-3">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                              register.isActive
-                                ? "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400"
-                                : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
-                            }`}
-                          >
-                            {register.isActive ? "Active" : "Inactive"}
-                          </span>
-                          <label className="inline-flex cursor-pointer items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={register.isActive}
-                              disabled={isUpdating}
-                              onChange={() => void handleToggle(register)}
-                              className="sr-only"
-                              aria-label={`${register.name} is ${register.isActive ? "active" : "inactive"}`}
-                            />
-                            <span
-                              className={`relative h-6 w-11 rounded-full transition-colors duration-200 ${
-                                register.isActive
-                                  ? "bg-success-500"
-                                  : "bg-gray-300 dark:bg-gray-700"
-                              } ${isUpdating ? "opacity-70" : ""}`}
-                            >
-                              <span
-                                className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                  register.isActive ? "translate-x-5" : "translate-x-0"
-                                }`}
-                              />
-                            </span>
-                            <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
-                              {isUpdating ? "Updating..." : register.isActive ? "On" : "Off"}
-                            </span>
-                          </label>
-                        </div>
+                        <StatusToggleControl
+                          checked={register.isActive}
+                          busy={isUpdating}
+                          onChange={() => void handleToggle(register)}
+                          ariaLabel={`${register.name} is ${register.isActive ? "active" : "inactive"}`}
+                        />
                       </td>
 
                       <td className="px-3 py-3 text-sm">

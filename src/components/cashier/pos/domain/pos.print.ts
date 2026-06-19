@@ -376,6 +376,44 @@ export const renderPosBillHtml = async (
   });
 };
 
+export const renderBillHtmlFromBundle = (
+  template: string,
+  settings: BillPrintSettings,
+  order: Record<string, unknown>,
+  branding: { logoUrl: string; store?: BillPreviewStoreInfo },
+  options?: {
+    cashierName?: string;
+    invoiceNumber?: string;
+    payments?: PosBillPaymentLine[];
+  }
+): string => {
+  if (!template.trim()) {
+    throw new Error("BILL template is not configured.");
+  }
+
+  const logoUrl = branding.logoUrl;
+  const invoiceFromOrder = pickString(order, ["invoiceId", "invoice_id", "id"]);
+  const data = buildBillDataFromOrder(order, {
+    ...options,
+    logoUrl,
+    invoiceNumber:
+      options?.invoiceNumber ??
+      (invoiceFromOrder ? `ORD-${invoiceFromOrder.slice(0, 8)}` : undefined),
+    cashierName:
+      options?.cashierName ??
+      (pickString(order, ["cashierName", "servedBy", "createdBy"]) || "Cashier"),
+  });
+
+  const html = renderBillHtml(template, settings, data, {
+    logoUrl,
+    store: branding.store,
+  });
+  return sanitizePreviewPlaceholderUrls(html, {
+    logoUrl,
+    showLogo: settings.showLogo,
+  });
+};
+
 export const renderOrderBillHtml = async (
   accessToken: string,
   order: Record<string, unknown>,

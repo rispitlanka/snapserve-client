@@ -2,10 +2,10 @@
 
 import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
-import Button from "@/components/ui/button/Button";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { canSettlePurchaseCredit, getPurchaseOutstandingAmount, listPurchases } from "@/lib/purchases";
+import { setPurchaseBreadcrumbReference } from "@/lib/purchases/breadcrumb-label";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -133,7 +133,9 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
         }
 
         const row = target as Record<string, unknown>;
-        setReference(getField(row, ["refNo", "ref_no", "reference"]));
+        const referenceNo = getField(row, ["refNo", "ref_no", "reference"]);
+        setReference(referenceNo);
+        setPurchaseBreadcrumbReference(purchaseId, referenceNo);
         setPaymentMethod(getField(row, ["paymentMethod", "payment_method"]));
         setPaymentStatus(getField(row, ["paymentStatus", "payment_status"]));
         setSubTotal(toNumber(row.subTotal ?? row.sub_total ?? row.total));
@@ -199,21 +201,25 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
         </div>
         <div className="flex items-center gap-2">
           {showSettlementAction ? (
-            <Button
+            <button
               type="button"
-              size="sm"
               onClick={() =>
                 router.push(
                   `/manage-purchases/settlement?purchaseId=${encodeURIComponent(decodeURIComponent(purchaseId))}`
                 )
               }
+              className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Make Settlement
-            </Button>
+            </button>
           ) : null}
-          <Button type="button" variant="outline" size="sm" onClick={() => router.push("/manage-purchases/summary")}>
+          <button
+            type="button"
+            onClick={() => router.push("/manage-purchases/summary")}
+            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+          >
             Back to Summary
-          </Button>
+          </button>
         </div>
       </div>
 

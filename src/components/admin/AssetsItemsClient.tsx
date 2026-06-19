@@ -450,24 +450,11 @@ export default function AssetsItemsClient() {
 
   return (
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Manage Asset Items</h1>
-        </div>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Input
-            id="asset-items-search"
-            type="text"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search by name, ID, category, or location..."
-            className="h-10 md:w-[320px]"
-          />
-          <Button type="button" size="sm" onClick={openCreateModal}>
-            Add Asset Item
-          </Button>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Manage Asset Items</h1>
+        <Button type="button" size="sm" onClick={openCreateModal}>
+          Add Asset Item
+        </Button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -496,10 +483,23 @@ export default function AssetsItemsClient() {
           <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-400">
             No asset items found. Create the first one using the button above.
           </div>
-        ) : paged.slice.length === 0 ? (
-          <div className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">No asset items match your search.</div>
         ) : (
           <>
+            <Input
+              id="asset-items-search"
+              type="text"
+              value={searchQuery}
+              onChange={(event) => {
+                setSearchQuery(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by name, ID, category, or location..."
+              className="h-10! md:max-w-sm"
+            />
+            {paged.slice.length === 0 ? (
+              <div className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">No asset items match your search.</div>
+            ) : (
+              <>
             <AdminTableFrame>
               <Table>
                 <TableHeader>
@@ -535,14 +535,22 @@ export default function AssetsItemsClient() {
                       <TableCell className="px-3 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <div onClick={(event) => event.stopPropagation()}>
-                            <Button type="button" size="sm" variant="outline" onClick={() => openEditModal(item)}>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            >
                               Edit
-                            </Button>
+                            </button>
                           </div>
                           <div onClick={(event) => event.stopPropagation()}>
-                            <Button type="button" size="sm" variant="outline" onClick={() => openDeleteModal(item)}>
+                            <button
+                              type="button"
+                              onClick={() => openDeleteModal(item)}
+                              className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
+                            >
                               Delete
-                            </Button>
+                            </button>
                           </div>
                         </div>
                       </TableCell>
@@ -566,6 +574,8 @@ export default function AssetsItemsClient() {
               }}
               disabled={isLoading}
             />
+              </>
+            )}
           </>
         )}
       </AdminTableSection>
@@ -784,19 +794,21 @@ export default function AssetsItemsClient() {
                             </TableCell>
                             <TableCell className="px-3 py-3">
                               <div className="flex items-center justify-end gap-2">
-                                <Button type="button" size="sm" variant="outline" onClick={() => openEditTransactionModal(transaction)}>
-                                  Edit
-                                </Button>
-                                <Button
+                                <button
                                   type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  className="text-red-600 ring-red-200 hover:bg-red-50 dark:text-red-300 dark:ring-red-900/40 dark:hover:bg-red-950/20"
+                                  onClick={() => openEditTransactionModal(transaction)}
+                                  className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => void handleDeleteTransaction(transaction)}
                                   disabled={transactionActionId === transaction.id}
+                                  className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
                                 >
                                   {transactionActionId === transaction.id ? "Deleting..." : "Delete"}
-                                </Button>
+                                </button>
                               </div>
                             </TableCell>
                           </TableRow>

@@ -9,7 +9,6 @@ import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
-import { EyeIcon } from "@/icons";
 import type { Supplier } from "@/lib/auth";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
@@ -42,6 +41,7 @@ import {
   type Purchase,
   type PurchaseDraft,
 } from "@/lib/purchases";
+import { setPurchaseBreadcrumbReference } from "@/lib/purchases/breadcrumb-label";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -1296,29 +1296,31 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                             <TableCell className="px-3 py-3 text-right">
                               <div className="flex flex-wrap items-center justify-end gap-2">
                                 {showOutstanding ? (
-                                  <Button
+                                  <button
                                     type="button"
-                                    size="sm"
                                     onClick={() =>
                                       router.push(
                                         `/manage-purchases/settlement?purchaseId=${encodeURIComponent(row.id)}`
                                       )
                                     }
+                                    className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                                   >
                                     Settle
-                                  </Button>
+                                  </button>
                                 ) : null}
-                                <Button
+                                <button
                                   type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  startIcon={<EyeIcon className="size-4" />}
-                                  onClick={() =>
-                                    router.push(`/manage-purchases/summary/${encodeURIComponent(row.id)}`)
-                                  }
+                                  onClick={() => {
+                                    setPurchaseBreadcrumbReference(
+                                      row.id,
+                                      getField(r, ["refNo", "ref_no", "reference"])
+                                    );
+                                    router.push(`/manage-purchases/summary/${encodeURIComponent(row.id)}`);
+                                  }}
+                                  className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                                 >
                                   View
-                                </Button>
+                                </button>
                               </div>
                             </TableCell>
                           </TableRow>

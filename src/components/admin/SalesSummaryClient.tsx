@@ -25,6 +25,7 @@ import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaym
 import {
   buildPosBillWhatsAppMessage,
   openWhatsAppShare,
+  resolvePublicBillLink,
   sanitizeWhatsAppPhone,
   type PosBillShareSnapshot,
 } from "@/lib/whatsapp/pos-bill-share";
@@ -143,6 +144,14 @@ export default function SalesSummaryClient() {
 
   const attemptWhatsAppShare = useCallback((snapshot: PosBillShareSnapshot, phone?: string) => {
     const normalizedPhone = phone?.trim() || snapshot.customerPhone?.trim() || "";
+    const origin = typeof window !== "undefined" ? window.location.origin : undefined;
+    const message = buildPosBillWhatsAppMessage(snapshot, { origin });
+
+    if (!resolvePublicBillLink(snapshot.orderId, origin)) {
+      toast.error("Could not build a public bill link for this order.");
+      return;
+    }
+
     if (!sanitizeWhatsAppPhone(normalizedPhone)) {
       setPendingWhatsAppSnapshot(snapshot);
       setWhatsAppPhoneInput(normalizedPhone.replace(/[\s\-+]/g, ""));
@@ -151,7 +160,7 @@ export default function SalesSummaryClient() {
     }
 
     try {
-      openWhatsAppShare(normalizedPhone, buildPosBillWhatsAppMessage(snapshot));
+      openWhatsAppShare(normalizedPhone, message);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to open WhatsApp.");
     }
@@ -177,7 +186,12 @@ export default function SalesSummaryClient() {
     }
 
     try {
-      openWhatsAppShare(phone, buildPosBillWhatsAppMessage(pendingWhatsAppSnapshot));
+      openWhatsAppShare(
+        phone,
+        buildPosBillWhatsAppMessage(pendingWhatsAppSnapshot, {
+          origin: typeof window !== "undefined" ? window.location.origin : undefined,
+        })
+      );
       closeWhatsAppPhoneModal();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to open WhatsApp.");
@@ -215,6 +229,7 @@ export default function SalesSummaryClient() {
         orderId,
         restaurantName: resolveRestaurantName(session),
         billNumber: invoiceId ? `ORD-${invoiceId.slice(0, 8)}` : undefined,
+        origin: typeof window !== "undefined" ? window.location.origin : undefined,
       });
 
       if (snapshot.orderSummaryLines.length === 0) {

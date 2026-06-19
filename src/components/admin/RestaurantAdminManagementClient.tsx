@@ -3,7 +3,7 @@
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
-import { TrashBinIcon } from "@/icons";
+import StatusToggleControl from "@/components/common/StatusToggleControl";
 import type { Staff, Supplier } from "@/lib/auth";
 import {
   createStaff,
@@ -614,52 +614,21 @@ export default function RestaurantAdminManagementClient({
                           {formatStaffRole(record.role || "—")}
                         </td>
                         <td className="px-3 py-3 text-sm">
-                          <div className="inline-flex items-center gap-3">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                record.isActive
-                                  ? "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400"
-                                  : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
-                              }`}
-                            >
-                              {record.isActive ? "Active" : "Inactive"}
-                            </span>
-                            <label className="inline-flex cursor-pointer items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={record.isActive}
-                                disabled={updatingStaffId === record.id}
-                                onChange={() => handleToggleStaffStatus(record)}
-                                className="sr-only"
-                                aria-label={`${record.name} is ${record.isActive ? "active" : "inactive"}`}
-                              />
-                              <span
-                                className={`relative h-6 w-11 rounded-full transition-colors duration-200 ${
-                                  record.isActive ? "bg-success-500" : "bg-gray-300 dark:bg-gray-700"
-                                } ${updatingStaffId === record.id ? "opacity-70" : ""}`}
-                              >
-                                <span
-                                  className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                    record.isActive ? "translate-x-5" : "translate-x-0"
-                                  }`}
-                                />
-                              </span>
-                              <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
-                                {updatingStaffId === record.id ? "Updating..." : record.isActive ? "On" : "Off"}
-                              </span>
-                            </label>
-                          </div>
+                          <StatusToggleControl
+                            checked={record.isActive}
+                            busy={updatingStaffId === record.id}
+                            onChange={() => void handleToggleStaffStatus(record)}
+                            ariaLabel={`${record.name} is ${record.isActive ? "active" : "inactive"}`}
+                          />
                         </td>
                         <td className="px-3 py-3 text-right">
-                          <Button
+                          <button
                             type="button"
-                            size="sm"
-                            variant="outline"
-                            startIcon={<TrashBinIcon className="size-4" />}
                             onClick={() => openDeleteModal(record)}
+                            className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
                           >
                             Delete
-                          </Button>
+                          </button>
                         </td>
                       </tr>
                     ))

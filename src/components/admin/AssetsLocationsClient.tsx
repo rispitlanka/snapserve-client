@@ -165,19 +165,9 @@ export default function AssetsLocationsClient() {
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Manage Asset Locations</h1>
-        <div className="flex items-center gap-2">
-          <Input
-            id="asset-locations-search"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by name..."
-            className="h-10 md:max-w-sm"
-          />
-          <Button type="button" size="sm" onClick={openModal}>
-            Add Location
-          </Button>
-        </div>
+        <Button type="button" size="sm" onClick={openModal}>
+          Add Location
+        </Button>
       </div>
 
       <AdminTableSection>
@@ -189,6 +179,17 @@ export default function AssetsLocationsClient() {
           </div>
         ) : (
           <>
+            <Input
+              id="asset-locations-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by name..."
+              className="h-10! md:max-w-sm"
+            />
             {paged.slice.length === 0 ? (
               <div className="px-3 py-8 text-sm text-gray-500">No locations match your search.</div>
             ) : (
@@ -213,14 +214,13 @@ export default function AssetsLocationsClient() {
                           </TableCell>
                           <TableCell className="px-3 py-3 text-right">
                             <div className="flex items-center justify-end gap-2">
-                              <Button
+                              <button
                                 type="button"
-                                size="sm"
-                                variant="outline"
                                 onClick={() => openDeleteModal(location.id, location.name)}
+                                className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
                               >
                                 Delete
-                              </Button>
+                              </button>
                             </div>
                           </TableCell>
                         </TableRow>

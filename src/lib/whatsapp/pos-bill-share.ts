@@ -3,9 +3,42 @@ export type PosBillShareSnapshot = {
   restaurantName: string;
   orderSummaryLines: string[];
   totalAmount: number;
+  /** Database order id — used to build the public /bill/{id} link at send time. */
+  orderId: string;
   billLink?: string;
   customerPhone?: string;
 };
+
+const normalizePublicOrigin = (origin?: string): string => {
+  const fromArg = origin?.trim();
+  if (fromArg) {
+    return /^https?:\/\//i.test(fromArg) ? fromArg.replace(/\/$/, "") : `https://${fromArg.replace(/\/$/, "")}`;
+  }
+
+  if (typeof window !== "undefined" && window.location.origin) {
+    return window.location.origin;
+  }
+
+  const envOrigin = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!envOrigin) return "";
+  return /^https?:\/\//i.test(envOrigin)
+    ? envOrigin.replace(/\/$/, "")
+    : `https://${envOrigin.replace(/\/$/, "")}`;
+};
+
+/** Public customer bill page — no auth required. */
+export const resolvePublicBillLink = (orderId?: string, origin?: string): string | undefined => {
+  const id = orderId?.trim();
+  if (!id || id.startsWith("local-")) return undefined;
+
+  const base = normalizePublicOrigin(origin);
+  if (!base) return undefined;
+
+  return `${base}/bill/${encodeURIComponent(id)}`;
+};
+
+/** @deprecated Use resolvePublicBillLink */
+export const resolvePosBillLink = resolvePublicBillLink;
 
 const PLACEHOLDER_PHONES = new Set(["no mobile", "n/a", "na", "-", "—"]);
 
@@ -25,7 +58,13 @@ export const sanitizeWhatsAppPhone = (raw: string): string | null => {
   return digits;
 };
 
-export const buildPosBillWhatsAppMessage = (snapshot: PosBillShareSnapshot): string => {
+export const buildPosBillWhatsAppMessage = (
+  snapshot: PosBillShareSnapshot,
+  options?: { origin?: string }
+): string => {
+  const billLink =
+    resolvePublicBillLink(snapshot.orderId, options?.origin) ?? snapshot.billLink?.trim() ?? "";
+
   const lines = [
     `Thank you for your purchase at ${snapshot.restaurantName}!`,
     "",
@@ -40,8 +79,8 @@ export const buildPosBillWhatsAppMessage = (snapshot: PosBillShareSnapshot): str
     })}`,
   ];
 
-  if (snapshot.billLink?.trim()) {
-    lines.push("", `View your bill: ${snapshot.billLink.trim()}`);
+  if (billLink) {
+    lines.push("", `View your bill: ${billLink}`);
   }
 
   return lines.join("\n");
@@ -63,8 +102,3 @@ export const openWhatsAppShare = (phone: string, message: string): void => {
   }
 };
 
-export const resolvePosBillLink = (orderId?: string): string | undefined => {
-  const id = orderId?.trim();
-  if (!id || id.startsWith("local-") || typeof window === "undefined") return undefined;
-  return `${window.location.origin}/manage-sales/${encodeURIComponent(id)}`;
-};

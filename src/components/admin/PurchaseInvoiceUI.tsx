@@ -1,6 +1,10 @@
 "use client";
 
 import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
+import {
+  statusToggleButtonClass,
+  statusToggleButtonKnobClass,
+} from "@/components/common/StatusToggleControl";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -945,17 +949,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 className="flex h-11 w-full items-center justify-between rounded-lg border border-gray-300 px-4 text-left dark:border-gray-700"
               >
                 <span className="text-sm text-gray-700 dark:text-gray-300">Enable alert</span>
-                <span
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    createItemForm.alertEnabled ? "bg-brand-500" : "bg-gray-300 dark:bg-gray-600"
-                  }`}
-                  aria-hidden="true"
-                >
-                  <span
-                    className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
-                      createItemForm.alertEnabled ? "translate-x-5" : "translate-x-1"
-                    }`}
-                  />
+                <span className={statusToggleButtonClass(createItemForm.alertEnabled)} aria-hidden="true">
+                  <span className={statusToggleButtonKnobClass(createItemForm.alertEnabled)} />
                 </span>
               </button>
             </div>

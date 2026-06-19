@@ -2,11 +2,11 @@
 
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import StatusToggleControl from "@/components/common/StatusToggleControl";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { PencilIcon, PlusIcon, TrashBinIcon } from "@/icons";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
 import {
@@ -30,7 +30,6 @@ type MenuItemRow = {
   name: string;
   categoryId: string;
   categoryName: string;
-  menuImage: string;
   sellingPrice: number;
   cost: number;
   status: boolean;
@@ -158,7 +157,6 @@ const normalizeMenuItems = (
       if (!categoryName) categoryName = "—";
 
       const name = getValue(row, ["name", "title", "itemName"]) || "Unnamed";
-      const menuImage = getValue(row, ["menuImage", "image", "imageUrl", "photo"]);
       const cost = getNumber(row, ["cost", "baseCost"]);
       const sellingPrice = getSellingPrice(row);
       const status = getBool(row, ["status", "active", "isActive"]);
@@ -169,7 +167,6 @@ const normalizeMenuItems = (
         name,
         categoryId: categoryId || "",
         categoryName,
-        menuImage,
         sellingPrice,
         cost,
         status,
@@ -674,7 +671,6 @@ export default function MenuListClient() {
           <table className="min-w-240 w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                <th className="px-2 py-3">Image</th>
                 <th className="px-2 py-3">Food name</th>
                 <th className="px-2 py-3">Category</th>
                 <th className="px-2 py-3">Selling price</th>
@@ -685,13 +681,13 @@ export default function MenuListClient() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="px-2 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td colSpan={5} className="px-2 py-6 text-sm text-gray-500 dark:text-gray-400">
                     Loading menu items...
                   </td>
                 </tr>
               ) : sorted.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-2 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td colSpan={5} className="px-2 py-6 text-sm text-gray-500 dark:text-gray-400">
                     No menu items found.
                   </td>
                 </tr>
@@ -700,21 +696,6 @@ export default function MenuListClient() {
                   const busy = updatingStatusId === row.id;
                   return (
                     <tr key={row.id}>
-                      <td className="px-2 py-2 align-middle">
-                        {row.menuImage ? (
-                          // Remote menu image URLs come from the API; avoid next/image domain config.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={row.menuImage}
-                            alt=""
-                            className="h-12 w-12 rounded-lg border border-gray-200 object-cover dark:border-gray-700"
-                          />
-                        ) : (
-                          <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50 text-[10px] text-gray-400 dark:border-gray-600 dark:bg-gray-900">
-                            No img
-                          </div>
-                        )}
-                      </td>
                       <td className="px-2 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
                         {row.name}
                       </td>
@@ -725,68 +706,45 @@ export default function MenuListClient() {
                         {formatMoney(row.sellingPrice)}
                       </td>
                       <td className="px-2 py-3">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={row.status}
-                            disabled={busy}
-                            onClick={() => void handleStatusToggle(row, !row.status)}
-                            className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-150 focus:outline-hidden focus:ring-2 focus:ring-brand-500/40 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
-                              row.status ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-                            } ${busy ? "cursor-wait opacity-60" : "cursor-pointer"}`}
-                          >
-                            <span
-                              className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition duration-150 ${
-                                row.status ? "translate-x-5" : "translate-x-0.5"
-                              }`}
-                            />
-                          </button>
-                          <span className="text-xs text-gray-600 dark:text-gray-400">
-                            {row.status ? "Active" : "Inactive"}
-                          </span>
-                        </div>
+                        <StatusToggleControl
+                          checked={row.status}
+                          busy={busy}
+                          onChange={(checked) => void handleStatusToggle(row, checked)}
+                          ariaLabel={`${row.name} is ${row.status ? "active" : "inactive"}`}
+                        />
                       </td>
                       <td className="px-2 py-3 text-right">
                         <div className="flex flex-wrap justify-end gap-1.5">
-                          <Button
+                          <button
                             type="button"
-                            size="sm"
-                            variant="outline"
-                            startIcon={<PencilIcon className="size-4" />}
                             onClick={() =>
                               router.push(`/manage-menu/list/${encodeURIComponent(row.id)}/edit`)
                             }
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
                             Edit
-                          </Button>
-                          <Button
+                          </button>
+                          <button
                             type="button"
-                            size="sm"
-                            variant="outline"
-                            startIcon={<PlusIcon className="size-4" />}
                             onClick={() => openVariant(row)}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
                             Variants
-                          </Button>
-                          <Button
+                          </button>
+                          <button
                             type="button"
-                            size="sm"
-                            variant="outline"
-                            startIcon={<PlusIcon className="size-4" />}
                             onClick={() => openAddon(row)}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
                             Add-ons
-                          </Button>
-                          <Button
+                          </button>
+                          <button
                             type="button"
-                            size="sm"
-                            variant="outline"
-                            startIcon={<PlusIcon className="size-4" />}
                             onClick={() => openIngredient(row)}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
                             Ingredients
-                          </Button>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1145,19 +1103,17 @@ export default function MenuListClient() {
                                     <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
                                     <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
                                     <td className="py-2">
-                                      <Button
+                                      <button
                                         type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        startIcon={<TrashBinIcon className="size-4" />}
                                         onClick={() =>
                                           setAddedIngredients((prev) =>
                                             prev.filter((x) => x.rowKey !== row.rowKey)
                                           )
                                         }
+                                        className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
                                       >
                                         Delete
-                                      </Button>
+                                      </button>
                                     </td>
                                   </tr>
                                 ))
@@ -1202,17 +1158,15 @@ export default function MenuListClient() {
                           <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
                           <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
                           <td className="py-2">
-                            <Button
+                            <button
                               type="button"
-                              size="sm"
-                              variant="outline"
-                              startIcon={<TrashBinIcon className="size-4" />}
                               onClick={() =>
                                 setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
                               }
+                              className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
                             >
                               Delete
-                            </Button>
+                            </button>
                           </td>
                         </tr>
                       ))
