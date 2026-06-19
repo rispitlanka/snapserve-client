@@ -1313,9 +1313,11 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                                   size="sm"
                                   variant="outline"
                                   startIcon={<EyeIcon className="size-4" />}
-                                  onClick={() =>
-                                    router.push(`/manage-purchases/summary/${encodeURIComponent(row.id)}`)
-                                  }
+                                  onClick={() => {
+                                    const refNo = getField(r, ["refNo", "ref_no", "reference"]);
+                                    const targetId = refNo && refNo !== "—" ? refNo : row.id;
+                                    router.push(`/manage-purchases/summary/${encodeURIComponent(targetId)}`);
+                                  }}
                                 >
                                   View
                                 </Button>
