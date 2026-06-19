@@ -28,7 +28,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 type ItemFormState = {
-  id: string;
+  sku: string;
   name: string;
   categoryId: string;
   subCategoryId: string;
@@ -44,7 +44,7 @@ type SubCategoryCreateFormState = { name: string; categoryId: string };
 type BrandCreateFormState = { name: string };
 
 const emptyItemForm: ItemFormState = {
-  id: "",
+  sku: "",
   name: "",
   categoryId: "",
   subCategoryId: "",
@@ -136,7 +136,7 @@ export default function AddInventoryItemClient() {
         );
 
         setItemForm({
-          id: "",
+          sku: "",
           name: "",
           categoryId: "",
           subCategoryId: "",
@@ -287,7 +287,7 @@ export default function AddInventoryItemClient() {
 
   const handleItemSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmedId = itemForm.id.trim();
+    const trimmedSku = itemForm.sku.trim();
     const trimmedName = itemForm.name.trim();
     const trimmedUnit = itemForm.unit.trim();
     const trimmedMinStock = itemForm.minStock.trim();
@@ -296,8 +296,8 @@ export default function AddInventoryItemClient() {
     const normalizedSubCategoryId = normalizeId(itemForm.subCategoryId);
     const normalizedBrandId = normalizeId(itemForm.brandId);
 
-    if (!trimmedId) {
-      toast.error("ID must be a string and contain at least 1 character.");
+    if (!trimmedSku) {
+      toast.error("SKU is required.");
       return;
     }
 
@@ -374,7 +374,7 @@ export default function AddInventoryItemClient() {
     setIsCreatingItem(true);
     try {
       await createInventoryItem(session.accessToken, {
-        id: trimmedId,
+        ...(trimmedSku ? { sku: trimmedSku } : {}),
         name: trimmedName,
         ...(normalizedCategoryId ? { categoryId: normalizedCategoryId } : {}),
         ...(normalizedSubCategoryId ? { subCategoryId: normalizedSubCategoryId } : {}),
@@ -432,15 +432,15 @@ export default function AddInventoryItemClient() {
         >
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
             <div>
-              <Label htmlFor="item-id" className={fieldLabelClass}>
-                ID <span className="text-red-500">*</span>
+              <Label htmlFor="item-sku" className={fieldLabelClass}>
+                SKU <span className="text-red-500">*</span>
               </Label>
               <Input
-                id="item-id"
+                id="item-sku"
                 type="text"
-                value={itemForm.id}
-                onChange={(event) => setItemForm((current) => ({ ...current, id: event.target.value }))}
-                placeholder="Enter inventory item ID"
+                value={itemForm.sku}
+                onChange={(event) => setItemForm((current) => ({ ...current, sku: event.target.value }))}
+                placeholder="Enter custom SKU (e.g. ITEM-001)"
                 className={inputClass}
                 required
               />

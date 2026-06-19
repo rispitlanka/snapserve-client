@@ -319,8 +319,9 @@ export default function ManageCustomersClient() {
                           startIcon={<EyeIcon className="size-4" />}
                           onClick={() => {
                             const customerName = getValue(row, ["name", "customerName"]);
-                            setCustomerBreadcrumbName(record.id, customerName);
-                            router.push(`/manage-customers/${encodeURIComponent(record.id)}`);
+                            const mobile = getValue(row, ["mobileNumber", "phone", "contactNumber", "mobile"]) as string;
+                            setCustomerBreadcrumbName(mobile, customerName);
+                            router.push(`/manage-customers/${encodeURIComponent(mobile)}`);
                           }}
                         >
                           View
