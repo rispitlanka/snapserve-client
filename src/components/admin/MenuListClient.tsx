@@ -27,6 +27,7 @@ import toast from "react-hot-toast";
 
 type MenuItemRow = {
   id: string;
+  sku?: string;
   name: string;
   categoryId: string;
   categoryName: string;
@@ -140,7 +141,7 @@ const normalizeMenuItems = (
 ): MenuItemRow[] =>
   raw
     .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
-    .map((row) => {
+    .map((row): MenuItemRow | null => {
       const id = getValue(row, ["id", "menuItemId", "itemId"]);
       if (!id) return null;
 
@@ -163,9 +164,11 @@ const normalizeMenuItems = (
       const sellingPrice = getSellingPrice(row);
       const status = getBool(row, ["status", "active", "isActive"]);
       const updatedAtMs = getUpdatedMs(row);
+      const sku = getValue(row, ["sku", "menuSku", "itemSku"]);
 
       return {
         id,
+        sku,
         name,
         categoryId: categoryId || "",
         categoryName,
@@ -452,7 +455,7 @@ export default function MenuListClient() {
   };
 
   const openIngredient = (row: MenuItemRow) => {
-    router.push(`/manage-menu/list/${row.id}/ingredients`);
+    router.push(`/manage-menu/list/${encodeURIComponent(row.sku || row.id)}/ingredients`);
   };
 
   const closeIngredient = () => {
@@ -755,7 +758,7 @@ export default function MenuListClient() {
                             variant="outline"
                             startIcon={<PencilIcon className="size-4" />}
                             onClick={() =>
-                              router.push(`/manage-menu/list/${encodeURIComponent(row.id)}/edit`)
+                              router.push(`/manage-menu/list/${encodeURIComponent(row.sku || row.id)}/edit`)
                             }
                           >
                             Edit

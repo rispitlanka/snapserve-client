@@ -17,7 +17,8 @@ export type MenuVariantPricePayload = {
 };
 
 export type CreateMenuItemPayload = {
-  id: string;
+  id?: string;
+  sku: string;
   name: string;
   categoryId: string;
   menuType: MenuType[];

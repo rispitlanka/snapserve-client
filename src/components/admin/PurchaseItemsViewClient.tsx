@@ -107,6 +107,7 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
   const [outstandingTotal, setOutstandingTotal] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState("—");
   const [paymentStatus, setPaymentStatus] = useState("—");
+  const [resolvedPurchaseId, setResolvedPurchaseId] = useState("");
 
   useEffect(() => {
     const loadPurchase = async () => {
@@ -124,7 +125,11 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
       setError("");
       try {
         const purchases = await listPurchases(session.accessToken);
-        const target = purchases.find((purchase) => purchase.id === decodeURIComponent(purchaseId));
+        const decodedId = decodeURIComponent(purchaseId);
+        const target = purchases.find((purchase) => {
+          const p = purchase as Record<string, unknown>;
+          return p.id === decodedId || getField(p, ["refNo", "ref_no", "reference"]) === decodedId;
+        });
         if (!target) {
           setError("Purchase record not found.");
           setLines([]);
@@ -133,6 +138,7 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
         }
 
         const row = target as Record<string, unknown>;
+        setResolvedPurchaseId(String(row.id));
         setReference(getField(row, ["refNo", "ref_no", "reference"]));
         setPaymentMethod(getField(row, ["paymentMethod", "payment_method"]));
         setPaymentStatus(getField(row, ["paymentStatus", "payment_status"]));
@@ -198,13 +204,13 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Reference: {reference}</p>
         </div>
         <div className="flex items-center gap-2">
-          {showSettlementAction ? (
+          {showSettlementAction && resolvedPurchaseId ? (
             <Button
               type="button"
               size="sm"
               onClick={() =>
                 router.push(
-                  `/manage-purchases/settlement?purchaseId=${encodeURIComponent(decodeURIComponent(purchaseId))}`
+                  `/manage-purchases/settlement?purchaseId=${encodeURIComponent(resolvedPurchaseId)}`
                 )
               }
             >

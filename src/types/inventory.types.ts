@@ -27,6 +27,7 @@ export type InventoryBrand = {
 export type InventoryItem = {
   id: string;
   restaurantId: string;
+  sku: string | null;
   name: string;
   categoryId: string;
   subCategoryId: string;
@@ -70,7 +71,8 @@ export type CreateInventoryBrandPayload = {
 };
 
 export type CreateInventoryItemPayload = {
-  id: string;
+  id?: string;
+  sku: string;
   name: string;
   categoryId?: string;
   subCategoryId?: string;

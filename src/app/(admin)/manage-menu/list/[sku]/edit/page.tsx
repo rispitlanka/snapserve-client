@@ -2,7 +2,7 @@ import MenuItemEditClient from "@/components/admin/MenuItemEditClient";
 import type { Metadata } from "next";
 
 type PageProps = {
-  params: Promise<{ itemId: string }>;
+  params: Promise<{ sku: string }>;
 };
 
 export const metadata: Metadata = {
@@ -11,10 +11,10 @@ export const metadata: Metadata = {
 };
 
 export default async function EditMenuItemPage({ params }: PageProps) {
-  const { itemId } = await params;
+  const { sku } = await params;
   return (
     <div className="p-4 md:p-6">
-      <MenuItemEditClient itemId={itemId} />
+      <MenuItemEditClient itemId={sku} />
     </div>
   );
 }

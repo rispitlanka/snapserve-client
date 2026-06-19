@@ -107,7 +107,10 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
           getCustomerLoyaltyPoints(session.accessToken, decodedId),
         ]);
 
-        const selected = customers.find((customer) => customer.id === decodedId);
+        const selected = customers.find((customer) => {
+          const mobile = getValue(customer as Record<string, unknown>, ["mobileNumber", "phone", "contactNumber", "mobile"]);
+          return customer.id === decodedId || mobile === decodedId;
+        });
         if (selected) {
           const row = selected as Record<string, unknown>;
           const resolvedName = getValue(row, ["name", "customerName"], "Customer");

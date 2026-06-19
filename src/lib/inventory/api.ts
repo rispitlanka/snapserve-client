@@ -269,6 +269,7 @@ const mapInventoryItem = (raw: unknown): InventoryItem | null => {
   const id = getString(obj, ["id", "_id", "itemId", "item_id"]);
   const restaurantId = getString(obj, ["restaurantId", "restaurant_id", "businessId", "business_id"]);
   const name = getString(obj, ["name", "itemName", "item_name", "label", "title"]);
+  const sku = getString(obj, ["sku", "itemSku", "item_sku"]) || null;
   const categoryId = getString(obj, ["categoryId", "category_id"]);
   const subCategoryId = getString(obj, ["subCategoryId", "sub_category_id"]);
   const brandId = getString(obj, ["brandId", "brand_id"]);
@@ -290,6 +291,7 @@ const mapInventoryItem = (raw: unknown): InventoryItem | null => {
   return {
     id,
     restaurantId,
+    sku,
     name,
     categoryId,
     subCategoryId,
