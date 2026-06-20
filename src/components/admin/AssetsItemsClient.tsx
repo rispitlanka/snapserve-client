@@ -1,13 +1,13 @@
 "use client";
 
 import {
-    AdminTableFrame,
-    AdminTableSection,
-    Table,
-    TableBody,
-    TableCell,
-    TableHeader,
-    TableRow,
+  AdminTableFrame,
+  AdminTableSection,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableRow,
 } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
@@ -16,16 +16,17 @@ import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import {
-    createAssetItem,
-    createAssetTransaction,
-    deleteAssetItem,
-    deleteAssetTransaction,
-    getAssetItem,
-    listAssetCategories,
-    listAssetItems,
-    listAssetLocations,
-    updateAssetItem,
-    updateAssetTransaction,
+  createAssetItem,
+  createAssetTransaction,
+  deleteAssetItem,
+  deleteAssetTransaction,
+  getAssetItem,
+  listAssetCategories,
+  listAssetItems,
+  listAssetItemTransactions,
+  listAssetLocations,
+  updateAssetItem,
+  updateAssetTransaction,
 } from "@/lib/assets";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -35,6 +36,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 type AssetItemFormState = {
+  id: string;
   sku: string;
   name: string;
   categoryId: string;
@@ -52,6 +54,7 @@ type AssetTransactionFormState = {
 };
 
 const initialFormState: AssetItemFormState = {
+  id: "",
   sku: "",
   name: "",
   categoryId: "",
@@ -159,7 +162,7 @@ export default function AssetsItemsClient() {
     return items.filter((item) => {
       const categoryName = item.category?.name ?? "";
       const locationName = item.location?.name ?? "";
-      return [item.id, item.name, item.categoryId, categoryName, item.locationId, locationName]
+      return [item.id, item.sku ?? "", item.name, item.categoryId, categoryName, item.locationId, locationName]
         .join(" ")
         .toLowerCase()
         .includes(q);
@@ -179,7 +182,8 @@ export default function AssetsItemsClient() {
   const openEditModal = (item: AssetItem) => {
     setEditingItemId(item.id);
     setForm({
-      sku: "", // Edit uses ID for update API, not editing SKU
+      id: "",
+      sku: "",
       name: item.name,
       categoryId: item.categoryId,
       locationId: item.locationId,
@@ -207,7 +211,13 @@ export default function AssetsItemsClient() {
 
       try {
         const detail = await getAssetItem(session.accessToken, item.id);
-        setSelectedItem(detail);
+        let transactions = detail.transactions;
+
+        if (!transactions || transactions.length === 0) {
+          transactions = await listAssetItemTransactions(session.accessToken, item.id).catch(() => []);
+        }
+
+        setSelectedItem({ ...detail, transactions });
       } catch (err) {
         setDetailError(err instanceof Error ? err.message : "Failed to load asset item details.");
       } finally {
@@ -219,8 +229,16 @@ export default function AssetsItemsClient() {
 
   const reloadSelectedItem = useCallback(async (accessToken: string, itemId: string) => {
     const detail = await getAssetItem(accessToken, itemId);
-    setSelectedItem(detail);
-    return detail;
+    let transactions = detail.transactions;
+
+    if (!transactions || transactions.length === 0) {
+      transactions = await listAssetItemTransactions(accessToken, itemId).catch(() => []);
+    }
+
+    const enriched = { ...detail, transactions };
+    setSelectedItem(enriched);
+    setItems((prev) => prev.map((item) => (item.id === itemId ? { ...item, ...enriched } : item)));
+    return enriched;
   }, []);
 
   const closeDeleteModal = () => {
@@ -279,6 +297,7 @@ export default function AssetsItemsClient() {
     event?.preventDefault();
     setError("");
 
+    const assetId = form.id.trim();
     const sku = form.sku.trim();
     const name = form.name.trim();
     const categoryId = form.categoryId.trim();
@@ -315,6 +334,7 @@ export default function AssetsItemsClient() {
         toast.success("Asset item updated.");
       } else {
         await createAssetItem(session.accessToken, {
+          ...(assetId ? { id: assetId } : {}),
           sku,
           name,
           categoryId,
@@ -412,6 +432,7 @@ export default function AssetsItemsClient() {
       }
 
       await reloadSelectedItem(session.accessToken, selectedItem.id);
+      await reload(session.accessToken);
       closeTransactionModal();
     } catch (err) {
       const message = err instanceof Error ? err.message : editingTransactionId ? "Failed to update transaction." : "Failed to create transaction.";
@@ -435,6 +456,7 @@ export default function AssetsItemsClient() {
       await deleteAssetTransaction(session.accessToken, transaction.id);
       toast.success("Transaction deleted.");
       await reloadSelectedItem(session.accessToken, selectedItem.id);
+      await reload(session.accessToken);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to delete transaction.";
       toast.error(message);
@@ -505,6 +527,7 @@ export default function AssetsItemsClient() {
                 <TableHeader>
                   <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                     <TableCell isHeader className="px-3 py-3">Asset ID</TableCell>
+                    <TableCell isHeader className="px-3 py-3">SKU</TableCell>
                     <TableCell isHeader className="px-3 py-3">Name</TableCell>
                     <TableCell isHeader className="px-3 py-3">Category</TableCell>
                     <TableCell isHeader className="px-3 py-3">Location</TableCell>
@@ -521,6 +544,9 @@ export default function AssetsItemsClient() {
                     >
                       <TableCell className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
                         {item.id}
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        {item.sku ?? "—"}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-white/90">{item.name}</TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
@@ -596,17 +622,29 @@ export default function AssetsItemsClient() {
           <form className="space-y-5" onSubmit={handleSave}>
             <div className="grid gap-4 sm:grid-cols-2">
               {!editingItemId ? (
-                <div>
-                  <Label htmlFor="asset-item-sku">Asset SKU <span className="text-red-500">*</span></Label>
-                  <Input
-                    id="asset-item-sku"
-                    type="text"
-                    value={form.sku}
-                    onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))}
-                    placeholder="SKU-ASSET-001"
-                    required
-                  />
-                </div>
+                <>
+                  <div>
+                    <Label htmlFor="asset-item-id">Asset ID</Label>
+                    <Input
+                      id="asset-item-id"
+                      type="text"
+                      value={form.id}
+                      onChange={(event) => setForm((current) => ({ ...current, id: event.target.value }))}
+                      placeholder="ASSET-001 (optional)"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="asset-item-sku">Asset SKU <span className="text-red-500">*</span></Label>
+                    <Input
+                      id="asset-item-sku"
+                      type="text"
+                      value={form.sku}
+                      onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))}
+                      placeholder="SKU-ASSET-001"
+                      required
+                    />
+                  </div>
+                </>
               ) : null}
 
               <div>
@@ -639,39 +677,53 @@ export default function AssetsItemsClient() {
                 </select>
               </div>
 
-              <div>
-                <Label htmlFor="asset-item-location">Location <span className="text-red-500">*</span></Label>
-                <select
-                  id="asset-item-location"
-                  value={form.locationId}
-                  onChange={(event) => setForm((current) => ({ ...current, locationId: event.target.value }))}
-                  className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-                >
-                  <option value="" disabled>
-                    Select location
-                  </option>
-                  {locationOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
+              <div className="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="asset-item-location">Location <span className="text-red-500">*</span></Label>
+                  <select
+                    id="asset-item-location"
+                    value={form.locationId}
+                    onChange={(event) => setForm((current) => ({ ...current, locationId: event.target.value }))}
+                    className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                  >
+                    <option value="" disabled>
+                      Select location
                     </option>
-                  ))}
-                </select>
-              </div>
-
-              {!editingItemId ? (
-                <div className="sm:col-span-2">
-                  <Label htmlFor="asset-item-quantity">Current Quantity</Label>
-                  <Input
-                    id="asset-item-quantity"
-                    type="number"
-                    min="0"
-                    step={1}
-                    value={form.currentQuantity}
-                    onChange={(event) => setForm((current) => ({ ...current, currentQuantity: event.target.value }))}
-                    placeholder="3"
-                  />
+                    {locationOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ) : null}
+
+                {!editingItemId ? (
+                  <div>
+                    <Label htmlFor="asset-item-quantity">Current Quantity</Label>
+                    <Input
+                      id="asset-item-quantity"
+                      type="number"
+                      min="0"
+                      step={1}
+                      value={form.currentQuantity}
+                      onChange={(event) =>
+                        setForm((current) => ({ ...current, currentQuantity: event.target.value }))
+                      }
+                      placeholder="3"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <Label htmlFor="asset-item-quantity-readonly">Current Quantity</Label>
+                    <Input
+                      id="asset-item-quantity-readonly"
+                      type="text"
+                      value={String(items.find((item) => item.id === editingItemId)?.currentQuantity ?? "—")}
+                      disabled
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
@@ -749,6 +801,27 @@ export default function AssetsItemsClient() {
             </div>
           ) : selectedItem ? (
             <div className="space-y-5">
+              <div className="grid gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm dark:border-gray-800 dark:bg-gray-900/40 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Name</p>
+                  <p className="mt-1 font-medium text-gray-800 dark:text-white/90">{selectedItem.name}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">SKU</p>
+                  <p className="mt-1 font-medium text-gray-800 dark:text-white/90">{selectedItem.sku ?? "—"}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Current Quantity</p>
+                  <p className="mt-1 font-medium tabular-nums text-gray-800 dark:text-white/90">{selectedItem.currentQuantity}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Location</p>
+                  <p className="mt-1 font-medium text-gray-800 dark:text-white/90">
+                    {selectedItem.location?.name ?? selectedItem.locationId}
+                  </p>
+                </div>
+              </div>
+
               <div className="space-y-3">
                 {selectedItem.transactions && selectedItem.transactions.length > 0 ? (
                   <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">

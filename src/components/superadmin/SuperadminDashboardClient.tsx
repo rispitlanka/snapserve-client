@@ -128,6 +128,8 @@ export default function SuperadminDashboardClient({
   const [updatingRestaurantKey, setUpdatingRestaurantKey] = useState<string | null>(null);
   const [editingRestaurant, setEditingRestaurant] = useState<Restaurant | null>(null);
   const [isSavingRestaurantEdit, setIsSavingRestaurantEdit] = useState(false);
+  const [isSavingRestaurant, setIsSavingRestaurant] = useState(false);
+  const [isSavingRestaurantAdmin, setIsSavingRestaurantAdmin] = useState(false);
   const [restaurantEditForm, setRestaurantEditForm] = useState<RestaurantEditForm>({
     displayName: "",
     restaurantType: "",
@@ -172,6 +174,7 @@ export default function SuperadminDashboardClient({
     setRestaurantLogoPreview(null);
     setIsActive(true);
     setError("");
+    setIsSavingRestaurant(false);
     setShowAddRestaurantForm(false);
   };
 
@@ -213,6 +216,7 @@ export default function SuperadminDashboardClient({
     setSelectedRestaurantId("");
     setAdminError("");
     setAdminSuccess("");
+    setIsSavingRestaurantAdmin(false);
     setShowAddAdminForm(false);
   };
 
@@ -435,6 +439,8 @@ export default function SuperadminDashboardClient({
   };
 
   const handleAddRestaurant = async () => {
+    if (isSavingRestaurant) return;
+
     const trimmedId = restaurantIdInput.trim();
     const trimmedName = displayName.trim();
     const trimmedMobile = restaurantMobile.trim();
@@ -447,6 +453,7 @@ export default function SuperadminDashboardClient({
     }
 
     setError("");
+    setIsSavingRestaurant(true);
     try {
       const session = getAuthSession();
       if (!session) throw new Error("Session not found");
@@ -469,10 +476,14 @@ export default function SuperadminDashboardClient({
       const message = err instanceof Error ? err.message : "Failed to create restaurant.";
       setError(message);
       toast.error(message);
+    } finally {
+      setIsSavingRestaurant(false);
     }
   };
 
   const handleAddRestaurantAdmin = async () => {
+    if (isSavingRestaurantAdmin) return;
+
     const trimmedAdminName = adminName.trim();
     const trimmedRestaurantId = selectedRestaurantId.trim();
 
@@ -507,6 +518,7 @@ export default function SuperadminDashboardClient({
       return;
     }
 
+    setIsSavingRestaurantAdmin(true);
     try {
       const session = getAuthSession();
       if (!session) throw new Error("Session not found");
@@ -526,6 +538,8 @@ export default function SuperadminDashboardClient({
         err instanceof Error ? err.message : "Failed to create restaurant admin.";
       setAdminError(message);
       toast.error(message);
+    } finally {
+      setIsSavingRestaurantAdmin(false);
     }
   };
 
@@ -868,6 +882,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={showAddRestaurantForm}
         onClose={closeRestaurantModal}
+        allowDismiss={!isSavingRestaurant}
         className="max-w-2xl p-5 sm:p-7 max-sm:p-4"
       >
         <div className="space-y-5">
@@ -1065,17 +1080,23 @@ export default function SuperadminDashboardClient({
             <button
               type="button"
               onClick={closeRestaurantModal}
-              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+              disabled={isSavingRestaurant}
+              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleAddRestaurant}
-              disabled={!restaurantIdInput.trim() || !displayName.trim() || !restaurantMobile.trim()}
+              disabled={
+                isSavingRestaurant ||
+                !restaurantIdInput.trim() ||
+                !displayName.trim() ||
+                !restaurantMobile.trim()
+              }
               className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Save Restaurant
+              {isSavingRestaurant ? "Saving..." : "Save Restaurant"}
             </button>
           </div>
         </div>
@@ -1340,6 +1361,7 @@ export default function SuperadminDashboardClient({
       <Modal
         isOpen={showAddAdminForm}
         onClose={closeAdminModal}
+        allowDismiss={!isSavingRestaurantAdmin}
         className="max-w-130 p-4 sm:p-6"
       >
         <div className="space-y-5">
@@ -1401,7 +1423,8 @@ export default function SuperadminDashboardClient({
             <button
               type="button"
               onClick={closeAdminModal}
-              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+              disabled={isSavingRestaurantAdmin}
+              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Cancel
             </button>
@@ -1409,6 +1432,7 @@ export default function SuperadminDashboardClient({
               type="button"
               onClick={handleAddRestaurantAdmin}
               disabled={
+                isSavingRestaurantAdmin ||
                 !selectedRestaurantId.trim() ||
                 !adminName.trim() ||
                 !adminPassword.trim() ||
@@ -1416,7 +1440,7 @@ export default function SuperadminDashboardClient({
               }
               className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Save Restaurant Admin
+              {isSavingRestaurantAdmin ? "Saving..." : "Save Restaurant Admin"}
             </button>
           </div>
         </div>

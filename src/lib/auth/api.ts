@@ -976,12 +976,28 @@ export const updateMyRestaurantProfile = async (
     | "mobileNumber"
     | "email"
     | "website"
-  >
+  >,
+  logoFile?: File
 ): Promise<RestaurantDetails | null> => {
+  const preparedPayload = prepareRestaurantUpdatePayload(payload);
+  const headers: Record<string, string> = {};
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  let body: BodyInit;
+  if (logoFile) {
+    const formData = new FormData();
+    formData.append("data", JSON.stringify(preparedPayload));
+    formData.append("logo", logoFile);
+    body = formData;
+  } else {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(preparedPayload);
+  }
+
   const response = await makeRequest(`${AUTH_API_BASE_URL}/restaurants/me/profile`, {
     method: "PATCH",
-    headers: getAuthHeaders(accessToken),
-    body: JSON.stringify(prepareRestaurantUpdatePayload(payload)),
+    headers,
+    body,
   });
 
   if (!response.ok) {

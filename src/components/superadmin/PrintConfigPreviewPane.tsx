@@ -1,11 +1,9 @@
 "use client";
 
-import Button from "@/components/ui/button/Button";
 import type { GlobalTemplateType } from "@/lib/print-templates/admin-api";
 import {
   EMPTY_PREVIEW_MESSAGE,
   GLOBAL_TEMPLATE_EMPTY_HINT,
-  GLOBAL_TEMPLATE_PREVIEW_NOTE,
 } from "@/lib/print-templates/constants";
 import { buildGlobalTemplatePreviewHtml } from "@/lib/print-templates/global-template-preview";
 import { useMemo } from "react";
@@ -23,13 +21,30 @@ const PanelSkeleton = () => (
   </div>
 );
 
+export type PrintConfigPreviewSyncStatus = "unsaved" | "saved" | "empty";
+
 export type PrintConfigPreviewPaneProps = {
   templateType: GlobalTemplateType;
   editorContent: string;
   isLoadingTemplate: boolean;
   showEmptyPlaceholder: boolean;
   previewKey: number;
-  onRefreshPreview: () => void;
+  syncStatus: PrintConfigPreviewSyncStatus;
+};
+
+const syncStatusLabel: Record<PrintConfigPreviewSyncStatus, string> = {
+  unsaved: "Unsaved",
+  saved: "Synced",
+  empty: "Not configured",
+};
+
+const syncStatusClass: Record<PrintConfigPreviewSyncStatus, string> = {
+  unsaved:
+    "bg-amber-50 text-amber-700 ring-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20",
+  saved:
+    "bg-emerald-50 text-emerald-700 ring-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20",
+  empty:
+    "bg-gray-100 text-gray-600 ring-gray-200/80 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700",
 };
 
 export default function PrintConfigPreviewPane({
@@ -38,7 +53,7 @@ export default function PrintConfigPreviewPane({
   isLoadingTemplate,
   showEmptyPlaceholder,
   previewKey,
-  onRefreshPreview,
+  syncStatus,
 }: PrintConfigPreviewPaneProps) {
   const previewResult = useMemo(
     () => buildGlobalTemplatePreviewHtml(templateType, editorContent),
@@ -54,9 +69,38 @@ export default function PrintConfigPreviewPane({
   const displayPreviewHtml =
     previewResult.mode === "error" ? "" : previewResult.html;
 
+  const previewModeHint =
+    previewResult.mode === "compiled"
+      ? "Handlebars · default settings"
+      : previewResult.mode === "raw"
+        ? "Static HTML"
+        : null;
+
   return (
     <div className="flex min-h-[min(640px,78vh)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-sm dark:border-gray-800 dark:bg-white/3">
-      <div className="min-h-0 flex-1 overflow-auto bg-[#f4f1ea] dark:bg-gray-950">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+            Live Preview (80mm Thermal)
+          </h2>
+          {previewModeHint ? (
+            <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {previewModeHint}
+            </p>
+          ) : null}
+        </div>
+        <span
+          className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${syncStatusClass[syncStatus]}`}
+          aria-live="polite"
+        >
+          {syncStatus === "saved" ? (
+            <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+          ) : null}
+          {syncStatusLabel[syncStatus]}
+        </span>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-auto bg-[#1e2430] dark:bg-gray-950">
         {previewAlertMessage ? (
           <div
             className="mx-4 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300"
@@ -66,13 +110,13 @@ export default function PrintConfigPreviewPane({
           </div>
         ) : null}
 
-        <div className="flex min-h-[min(560px,72vh)] justify-center p-6">
+        <div className="flex min-h-full justify-center p-6">
           {isLoadingTemplate ? (
             <div className="w-full max-w-[80mm]">
               <PanelSkeleton />
             </div>
           ) : showEmptyPlaceholder ? (
-            <div className="flex min-h-[320px] w-full max-w-[80mm] flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-white/90 px-6 py-10 text-center shadow-sm dark:border-gray-700 dark:bg-gray-900/80">
+            <div className="flex min-h-[320px] w-full max-w-[80mm] flex-col items-center justify-center rounded-lg border border-dashed border-gray-500/40 bg-white/95 px-6 py-10 text-center shadow-sm dark:border-gray-600 dark:bg-gray-900/80">
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 {EMPTY_PREVIEW_MESSAGE}
               </p>
@@ -81,7 +125,7 @@ export default function PrintConfigPreviewPane({
               </p>
             </div>
           ) : (
-            <div className="w-full max-w-[80mm] shrink-0 rounded-sm bg-white shadow-lg ring-1 ring-gray-200/80 dark:ring-gray-700">
+            <div className="w-full max-w-[80mm] shrink-0 rounded-sm bg-white shadow-2xl ring-1 ring-white/10">
               <iframe
                 key={`${templateType}-${previewKey}`}
                 title={`${templateType} live preview`}
@@ -95,30 +139,6 @@ export default function PrintConfigPreviewPane({
             </div>
           )}
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 p-4 dark:border-gray-800">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onRefreshPreview}
-          aria-label="Refresh preview"
-        >
-          Refresh preview
-        </Button>
-        {previewResult.mode === "compiled" ? (
-          <span className="text-xs text-emerald-600 dark:text-emerald-400">
-            Handlebars preview (default settings)
-          </span>
-        ) : previewResult.mode === "raw" ? (
-          <span className="text-xs text-gray-500 dark:text-gray-400">
-            Static HTML preview (no Handlebars detected)
-          </span>
-        ) : null}
-        <span className="w-full text-xs text-gray-500 dark:text-gray-500">
-          {GLOBAL_TEMPLATE_PREVIEW_NOTE}
-        </span>
       </div>
     </div>
   );

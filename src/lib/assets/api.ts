@@ -156,12 +156,18 @@ const mapAssetItem = (raw: unknown): AssetItem | null => {
   const id = getString(obj, ["id", "_id", "itemId", "item_id"]);
   const restaurantId = getString(obj, ["restaurantId", "restaurant_id", "businessId", "business_id"]);
   const name = getString(obj, ["name", "itemName", "item_name"]);
-  const categoryId = getString(obj, ["categoryId", "category_id"]);
-  const locationId = getString(obj, ["locationId", "location_id"]);
-  if (!id || !name || !categoryId || !locationId) return null;
+  const sku = getString(obj, ["sku", "itemSku", "item_sku"]) || undefined;
 
   const category = mapAssetCategory(obj.category ?? obj.assetCategory ?? obj.asset_category ?? null) ?? undefined;
   const location = mapAssetLocation(obj.location ?? obj.assetLocation ?? obj.asset_location ?? null) ?? undefined;
+
+  const categoryId =
+    getString(obj, ["categoryId", "category_id"]) || category?.id || "";
+  const locationId =
+    getString(obj, ["locationId", "location_id"]) || location?.id || "";
+
+  if (!id || !name || !categoryId || !locationId) return null;
+
   const transactions = Array.isArray(obj.transactions)
     ? obj.transactions.map(mapAssetTransaction).filter((transaction): transaction is AssetTransaction => transaction !== null)
     : undefined;
@@ -169,6 +175,7 @@ const mapAssetItem = (raw: unknown): AssetItem | null => {
   return {
     id,
     restaurantId,
+    sku,
     name,
     categoryId,
     locationId,

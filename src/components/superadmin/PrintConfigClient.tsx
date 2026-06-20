@@ -1,5 +1,6 @@
 "use client";
 
+import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import AppLoader from "@/components/common/AppLoader";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/print-templates/admin-api";
 import {
   DEFAULT_TEMPLATE_TYPE,
+  GLOBAL_TEMPLATE_PREVIEW_NOTE,
   MAX_TEMPLATE_SIZE_BYTES,
   SUCCESS_MESSAGE,
   TEMPLATE_TYPE_OPTIONS,
@@ -86,7 +88,6 @@ export default function PrintConfigClient() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
-  const [confirmRefreshOpen, setConfirmRefreshOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const currentEditorContent = editorContentByType[selectedType];
@@ -306,14 +307,6 @@ export default function PrintConfigClient() {
     void performSave();
   };
 
-  const handleRefreshClick = () => {
-    if (hasUnsavedChanges) {
-      setConfirmRefreshOpen(true);
-      return;
-    }
-    void loadTemplate(selectedType, { force: true });
-  };
-
   const handleResetChanges = () => {
     if (!hasUnsavedChanges) return;
     if (normalizeHtml(currentSavedContent)) {
@@ -344,42 +337,21 @@ export default function PrintConfigClient() {
     }
   };
 
-  const bumpPreview = () => {
-    setPreviewKey((k) => k + 1);
-  };
+  const previewSyncStatus: "unsaved" | "saved" | "empty" = hasUnsavedChanges
+    ? "unsaved"
+    : configuredByType[selectedType]
+      ? "saved"
+      : "empty";
 
   if (!ready) {
     return <AppLoader message="Loading print configuration..." />;
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleRefreshClick}
-            disabled={isLoadingTemplate || isSaving}
-            aria-label="Refresh template from server"
-          >
-            Refresh Template
-          </Button>
-          <Button
-            type="button"
-            onClick={handleSaveClick}
-            disabled={isLoadingTemplate || isSaving}
-            aria-label="Save or upload template"
-          >
-            {isSaving ? "Saving…" : "Save Global Template"}
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-4">
+      <div className="sticky top-0 z-20 flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-theme-sm backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/95 sm:flex-row sm:items-center sm:justify-between">
         <div
-          className="inline-flex w-full max-w-md rounded-2xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-900/60"
+          className="inline-flex w-full max-w-md rounded-xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-900/60"
           role="tablist"
           aria-label="Template type"
         >
@@ -391,7 +363,7 @@ export default function PrintConfigClient() {
               aria-selected={selectedType === option.value}
               onClick={() => void handleSwitchType(option.value)}
               disabled={isLoadingTemplate && selectedType === option.value}
-              className={`flex-1 rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+              className={`flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
                 selectedType === option.value
                   ? "bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white"
                   : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
@@ -402,22 +374,68 @@ export default function PrintConfigClient() {
           ))}
         </div>
 
-        <span
-          className={`inline-flex w-fit rounded-full px-3 py-1 text-xs font-medium ${
-            hasUnsavedChanges
-              ? "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
-              : configuredByType[selectedType]
-                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
-                : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
-          }`}
-          aria-live="polite"
-        >
-          {hasUnsavedChanges ? "Unsaved changes" : configuredByType[selectedType] ? "Saved" : "Not configured"}
-        </span>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleResetChanges}
+            disabled={!hasUnsavedChanges || isLoadingTemplate || isSaving}
+          >
+            Reset Changes
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSaveClick}
+            disabled={isLoadingTemplate || isSaving}
+            aria-label="Save template"
+          >
+            {isSaving ? "Saving…" : "Save Template"}
+          </Button>
+        </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[2fr_3fr] lg:items-stretch">
+      <div className="grid min-h-[min(640px,78vh)] gap-4 lg:grid-cols-[55fr_45fr] lg:items-stretch">
         <div className="flex min-h-[min(640px,78vh)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-sm dark:border-gray-800 dark:bg-white/3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+            <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+              Code Editor
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setUploadError(null);
+                  setAddTemplateOpen(true);
+                }}
+              >
+                Import HTML
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleFormatHtml()}
+                disabled={isLoadingTemplate}
+              >
+                Format HTML
+              </Button>
+              <button
+                type="button"
+                onClick={handleResetChanges}
+                disabled={!hasUnsavedChanges || isLoadingTemplate || isSaving}
+                aria-label="Reset editor changes"
+                title="Reset changes"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+              >
+                <RestartAltRoundedIcon sx={{ fontSize: 18 }} />
+              </button>
+            </div>
+          </div>
+
           <div className="min-h-0 flex-1">
             {isLoadingTemplate ? (
               <div className="h-full p-5 sm:p-6">
@@ -433,37 +451,6 @@ export default function PrintConfigClient() {
               />
             )}
           </div>
-
-          <div className="flex flex-wrap gap-2 border-t border-gray-200 p-4 dark:border-gray-800">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setUploadError(null);
-                setAddTemplateOpen(true);
-              }}
-            >
-              Add Template
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleResetChanges}
-              disabled={!hasUnsavedChanges}
-            >
-              Reset Changes
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleFormatHtml()}
-            >
-              Format HTML
-            </Button>
-          </div>
         </div>
 
         <PrintConfigPreviewPane
@@ -472,9 +459,13 @@ export default function PrintConfigClient() {
           isLoadingTemplate={isLoadingTemplate}
           showEmptyPlaceholder={showEmptyPlaceholder}
           previewKey={previewKey}
-          onRefreshPreview={bumpPreview}
+          syncStatus={previewSyncStatus}
         />
       </div>
+
+      <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-500">
+        {GLOBAL_TEMPLATE_PREVIEW_NOTE}
+      </p>
 
       <Modal
         isOpen={addTemplateOpen}
@@ -582,40 +573,6 @@ export default function PrintConfigClient() {
               disabled={isSaving}
             >
               {isSaving ? "Saving…" : "Replace template"}
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        isOpen={confirmRefreshOpen}
-        onClose={() => setConfirmRefreshOpen(false)}
-        className="max-w-md p-5 sm:p-6 m-4"
-      >
-        <div className="space-y-4">
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-            Discard unsaved changes?
-          </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Refreshing will reload the template from the server and discard
-            your current edits.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setConfirmRefreshOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                setConfirmRefreshOpen(false);
-                void loadTemplate(selectedType, { force: true });
-              }}
-            >
-              Refresh
             </Button>
           </div>
         </div>

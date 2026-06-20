@@ -57,6 +57,33 @@ import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import AccountCircleRoundedIcon from "@mui/icons-material/AccountCircleRounded";
 import PaidRoundedIcon from "@mui/icons-material/PaidRounded";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
+import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
+import AssessmentRoundedIcon from "@mui/icons-material/AssessmentRounded";
+import SubscriptionsRoundedIcon from "@mui/icons-material/SubscriptionsRounded";
+import AdminPanelSettingsRoundedIcon from "@mui/icons-material/AdminPanelSettingsRounded";
+import BadgeRoundedIcon from "@mui/icons-material/BadgeRounded";
+import CategoryRoundedIcon from "@mui/icons-material/CategoryRounded";
+import WarehouseRoundedIcon from "@mui/icons-material/WarehouseRounded";
+import DevicesRoundedIcon from "@mui/icons-material/DevicesRounded";
+import ShoppingBagRoundedIcon from "@mui/icons-material/ShoppingBagRounded";
+import RequestQuoteRoundedIcon from "@mui/icons-material/RequestQuoteRounded";
+import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
+import PeopleRoundedIcon from "@mui/icons-material/PeopleRounded";
+import CreditScoreRoundedIcon from "@mui/icons-material/CreditScoreRounded";
+import PointOfSaleRoundedIcon from "@mui/icons-material/PointOfSaleRounded";
+import MonetizationOnRoundedIcon from "@mui/icons-material/MonetizationOnRounded";
+import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
+import BusinessRoundedIcon from "@mui/icons-material/BusinessRounded";
+import BuildRoundedIcon from "@mui/icons-material/BuildRounded";
+import ComputerRoundedIcon from "@mui/icons-material/ComputerRounded";
+import TableRestaurantRoundedIcon from "@mui/icons-material/TableRestaurantRounded";
+import SummarizeRoundedIcon from "@mui/icons-material/SummarizeRounded";
+import AnalyticsRoundedIcon from "@mui/icons-material/AnalyticsRounded";
+import LunchDiningRoundedIcon from "@mui/icons-material/LunchDiningRounded";
+import CalculateRoundedIcon from "@mui/icons-material/CalculateRounded";
+import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
+import PlaylistAddRoundedIcon from "@mui/icons-material/PlaylistAddRounded";
+import RestaurantRoundedIcon from "@mui/icons-material/RestaurantRounded";
 
 const PlusIcon = AddRoundedIcon;
 const CloseIcon = CloseRoundedIcon;
@@ -125,6 +152,34 @@ const ChatIcon = ChatBubbleOutlineRoundedIcon;
 const MoreDotIcon = MoreHorizRoundedIcon;
 const BellIcon = NotificationsRoundedIcon;
 const PrinterIcon = PrintRoundedIcon;
+const DashboardIcon = DashboardRoundedIcon;
+const ReportsIcon = AssessmentRoundedIcon;
+const SubscriptionsIcon = SubscriptionsRoundedIcon;
+const AdminUsersIcon = AdminPanelSettingsRoundedIcon;
+const StaffIcon = BadgeRoundedIcon;
+const CategoryIcon = CategoryRoundedIcon;
+const WarehouseIcon = WarehouseRoundedIcon;
+const AssetsIcon = DevicesRoundedIcon;
+const PurchasesIcon = ShoppingBagRoundedIcon;
+const InvoiceIcon = RequestQuoteRoundedIcon;
+const WalletIcon = AccountBalanceWalletRoundedIcon;
+const SalesIcon = TrendingUpRoundedIcon;
+const CustomersIcon = PeopleRoundedIcon;
+const CreditSettlementIcon = CreditScoreRoundedIcon;
+const PosIcon = PointOfSaleRoundedIcon;
+const PettyCashIcon = MonetizationOnRoundedIcon;
+const SettingsIcon = SettingsRoundedIcon;
+const RestaurantDetailsIcon = BusinessRoundedIcon;
+const SystemControlsIcon = BuildRoundedIcon;
+const RegisterIcon = ComputerRoundedIcon;
+const DiningTableIcon = TableRestaurantRoundedIcon;
+const SummaryIcon = SummarizeRoundedIcon;
+const SalesReportIcon = AnalyticsRoundedIcon;
+const MenuSalesIcon = LunchDiningRoundedIcon;
+const ProfitLossIcon = CalculateRoundedIcon;
+const VariantIcon = ExtensionRoundedIcon;
+const AddOnIcon = PlaylistAddRoundedIcon;
+const RestaurantIcon = RestaurantRoundedIcon;
 
 export {
   DownloadIcon,
@@ -187,4 +242,32 @@ export {
   ChevronUpIcon,
   ChatIcon,
   PrinterIcon,
+  DashboardIcon,
+  ReportsIcon,
+  SubscriptionsIcon,
+  AdminUsersIcon,
+  StaffIcon,
+  CategoryIcon,
+  WarehouseIcon,
+  AssetsIcon,
+  PurchasesIcon,
+  InvoiceIcon,
+  WalletIcon,
+  SalesIcon,
+  CustomersIcon,
+  CreditSettlementIcon,
+  PosIcon,
+  PettyCashIcon,
+  SettingsIcon,
+  RestaurantDetailsIcon,
+  SystemControlsIcon,
+  RegisterIcon,
+  DiningTableIcon,
+  SummaryIcon,
+  SalesReportIcon,
+  MenuSalesIcon,
+  ProfitLossIcon,
+  VariantIcon,
+  AddOnIcon,
+  RestaurantIcon,
 };
