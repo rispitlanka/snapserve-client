@@ -394,3 +394,71 @@ export const fetchProfitAndLossReport = async (
   const raw = await fetchReportJson(accessToken, `/reports/profit-and-loss?${query.toString()}`);
   return normalizeProfitAndLossReport(raw);
 };
+
+export type PurchaseReportParams = {
+  startDate: string;
+  endDate: string;
+  itemId?: string;
+};
+
+export type PurchaseReportItem = {
+  itemName: string;
+  date: string;
+  unitPurchased: number;
+  purchaseRate: number;
+  total: number;
+};
+
+export type PurchaseReportResponse = {
+  startDate: string;
+  endDate: string;
+  itemId?: string;
+  overallTotalAmount: number;
+  items: PurchaseReportItem[];
+};
+
+const normalizePurchaseReport = (raw: unknown): PurchaseReportResponse => {
+  const body =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (unwrapPayload(raw) as Record<string, unknown>)
+      : {};
+
+  const itemsRaw = body.items;
+  const items: PurchaseReportItem[] = Array.isArray(itemsRaw)
+    ? itemsRaw.map((entry) => {
+        const row = entry as Record<string, unknown>;
+        return {
+          itemName: getString(row, ["itemName", "item_name", "name"], "Item"),
+          date: getString(row, ["date", "receiveDate", "receive_date"]),
+          unitPurchased: toNumber(row.unitPurchased ?? row.unit_purchased ?? row.quantity),
+          purchaseRate: toNumber(row.purchaseRate ?? row.purchase_rate ?? row.purchasePrice),
+          total: toNumber(row.total),
+        };
+      })
+    : [];
+
+  return {
+    startDate: getString(body, ["startDate", "start_date"]),
+    endDate: getString(body, ["endDate", "end_date"]),
+    itemId: getString(body, ["itemId", "item_id"]),
+    overallTotalAmount: toNumber(body.overallTotalAmount ?? body.overall_total_amount),
+    items,
+  };
+};
+
+/** GET /reports/purchase?startDate=&endDate=&itemId= */
+export const fetchPurchaseReport = async (
+  accessToken: string,
+  params: PurchaseReportParams
+): Promise<PurchaseReportResponse> => {
+  const query = new URLSearchParams({
+    startDate: params.startDate.trim(),
+    endDate: params.endDate.trim(),
+  });
+  if (params.itemId?.trim()) {
+    query.set("itemId", params.itemId.trim());
+  }
+
+  const raw = await fetchReportJson(accessToken, `/reports/purchase?${query.toString()}`);
+  return normalizePurchaseReport(raw);
+};
