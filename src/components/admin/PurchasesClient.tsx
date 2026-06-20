@@ -238,6 +238,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const [inventoryCategories, setInventoryCategories] = useState<InventoryCategory[]>([]);
   const [inventorySubCategories, setInventorySubCategories] = useState<InventorySubCategory[]>([]);
   const [inventoryBrands, setInventoryBrands] = useState<InventoryBrand[]>([]);
+  const [registers, setRegisters] = useState<any[]>([]);
   const [depsLoading, setDepsLoading] = useState(false);
 
   const [purchasePage, setPurchasePage] = useState(1);
@@ -279,6 +280,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const [settlementPurchaseId, setSettlementPurchaseId] = useState("");
   const [settlementAmount, setSettlementAmount] = useState("");
   const [settlementMethod, setSettlementMethod] = useState<string>("CASH");
+  const [settlementRegisterId, setSettlementRegisterId] = useState("");
   const [settlementNote, setSettlementNote] = useState("");
   const [submittingSettlement, setSubmittingSettlement] = useState(false);
 
@@ -321,18 +323,21 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     setDepsLoading(true);
     setError("");
     try {
-      const [supList, invList, categoryList, subCategoryList, brandList] = await Promise.all([
+      const { listRegisters } = await import("@/lib/auth/api");
+      const [supList, invList, categoryList, subCategoryList, brandList, registersList] = await Promise.all([
         listSuppliers(session.accessToken),
         listInventoryItems(session.accessToken),
         listInventoryCategories(session.accessToken),
         listInventorySubCategories(session.accessToken),
         listInventoryBrands(session.accessToken),
+        listRegisters(session.accessToken, session.user.restaurantId),
       ]);
       setSuppliers(supList);
       setInventoryItems(invList);
       setInventoryCategories(categoryList);
       setInventorySubCategories(subCategoryList);
       setInventoryBrands(brandList);
+      setRegisters(registersList);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load suppliers or inventory.");
     } finally {
@@ -405,6 +410,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         reference_no: String(payload.refNo ?? payload.referenceNo ?? payload.reference_no ?? "").trim(),
         payment_method: paymentMethod.toUpperCase(),
         notes: String(payload.notes ?? "").trim(),
+        registerId: String(payload.registerId ?? "").trim(),
       },
       line_items: cleanLines,
       subtotal,
@@ -456,6 +462,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         referenceNo: snapshot.purchase_details.reference_no.trim(),
         paymentMethod: snapshot.purchase_details.payment_method.trim().toUpperCase(),
         notes: snapshot.purchase_details.notes.trim(),
+        registerId: snapshot.purchase_details.registerId?.trim() || "",
       },
       lines: snapshot.line_items.map((line) => ({
         itemName: line.item_name.trim(),
@@ -805,7 +812,11 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       refNo: data.purchase_details.reference_no.trim(),
       paymentMethod,
       subTotal: data.subtotal,
+      ...(data.purchase_details.registerId ? { registerId: data.purchase_details.registerId } : {}),
       items,
+      ...(paymentMethod === "CASH" && data.purchase_details.registerId
+        ? { registerId: data.purchase_details.registerId }
+        : {}),
     };
   }, [resolveInventoryItemId]);
 
@@ -1029,6 +1040,11 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
       return;
     }
 
+    if (settlementMethod === "CASH" && !settlementRegisterId) {
+      toast.error("A register must be selected when payment method is Cash.");
+      return;
+    }
+
     setSubmittingSettlement(true);
     const purchaseId = settlementPurchaseId.trim();
     try {
@@ -1036,6 +1052,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         amount,
         method: settlementMethod.trim() || "CASH",
         note: settlementNote.trim(),
+        ...(settlementMethod === "CASH" && settlementRegisterId ? { registerId: settlementRegisterId } : {}),
       });
 
       const updatedPurchases = await listPurchases(session.accessToken);
@@ -1383,6 +1400,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
             <PurchaseInvoiceUI
               key={`invoice-form-${invoiceFormKey}`}
               suppliers={suppliers}
+              registers={registers}
               inventoryItems={inventoryItems}
               inventoryCategories={inventoryCategories}
               inventorySubCategories={inventorySubCategories}
@@ -1486,6 +1504,27 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       ))}
                     </select>
                   </div>
+                  {settlementMethod === "CASH" ? (
+                    <div className={invoiceFieldWrap}>
+                      <Label htmlFor="settle-register">
+                        Register <span className="text-red-500">*</span>
+                      </Label>
+                      <select
+                        id="settle-register"
+                        value={settlementRegisterId}
+                        onChange={(e) => setSettlementRegisterId(e.target.value)}
+                        className={invoiceSelectClass}
+                        required
+                      >
+                        <option value="">Select register</option>
+                        {registers.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name} {r.occupiedBySessionId ? "(In Use)" : "(Closed)"}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
                   <div className={invoiceFieldWrap}>
                     <Label htmlFor="settle-note">Note</Label>
                     <Input

@@ -46,6 +46,7 @@ export interface PurchaseHeaderForm {
   reference_no: string;
   payment_method: string;
   notes: string;
+  registerId?: string;
 }
 
 function normalizeReceiveDate(value: string): string {
@@ -69,6 +70,7 @@ export interface PurchaseInvoiceSubmitPayload {
 
 interface PurchaseInvoiceUIProps {
   suppliers: Array<{ id: string; name: string }>;
+  registers: Array<{ id: string; name: string; occupiedBySessionId?: string | null }>;
   inventoryItems: InventoryItem[];
   inventoryCategories: InventoryCategory[];
   inventorySubCategories: InventorySubCategory[];
@@ -93,6 +95,7 @@ interface PurchaseInvoiceUIProps {
 
 const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   suppliers,
+  registers = [],
   inventoryItems,
   inventoryCategories,
   inventorySubCategories,
@@ -116,6 +119,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     reference_no: "",
     payment_method: "CASH",
     notes: "",
+    registerId: "",
   });
 
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
@@ -154,7 +158,10 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     const query = currentLineItem.item_name.trim().toLowerCase();
     if (!query) return [];
     return inventoryItems
-      .filter((item) => item.name.trim().toLowerCase().includes(query))
+      .filter((item) => {
+        const searchable = [item.name, item.sku || ''].join(" ").toLowerCase();
+        return searchable.includes(query);
+      })
       .slice(0, 6);
   }, [currentLineItem.item_name, inventoryItems]);
 
@@ -175,6 +182,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       !isReferenceNoDuplicate &&
       isReceiveDateValid(purchaseDetails.invoice_date) &&
       Boolean(purchaseDetails.payment_method.trim()) &&
+      (purchaseDetails.payment_method.trim() !== "CASH" || Boolean(purchaseDetails.registerId)) &&
       (purchaseDetails.payment_method.trim().toUpperCase() !== "CREDIT" ||
         Boolean(purchaseDetails.credit_due_date.trim())),
     [purchaseDetails, isReferenceNoDuplicate]
@@ -209,6 +217,10 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     if (!isPurchaseDetailsValid) {
       if (!isReceiveDateValid(purchaseDetails.invoice_date)) {
         toast.error("Receive date cannot be in the future.");
+        return;
+      }
+      if (purchaseDetails.payment_method === "CASH" && !purchaseDetails.registerId) {
+        toast.error("A register must be selected when payment method is Cash.");
         return;
       }
       toast.error("Please fill in supplier, reference number, receive date, and payment method.");
@@ -274,6 +286,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
         reference_no: "",
         payment_method: "CASH",
         notes: "",
+        registerId: "",
       });
       setLineItems([]);
       setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
@@ -389,6 +402,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       reference_no: initialData.purchase_details.reference_no ?? "",
       payment_method: initialData.purchase_details.payment_method ?? "CASH",
       notes: initialData.purchase_details.notes ?? "",
+      registerId: initialData.purchase_details.registerId ?? "",
     };
 
     const nextLines: LineItem[] = (initialData.line_items ?? []).map((line, index) => ({
@@ -404,6 +418,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       Boolean(nextHeader.invoice_date.trim()) &&
       Boolean(nextHeader.reference_no.trim()) &&
       Boolean(nextHeader.payment_method.trim()) &&
+      (nextHeader.payment_method.trim() !== "CASH" || Boolean(nextHeader.registerId)) &&
       (nextHeader.payment_method.trim().toUpperCase() !== "CREDIT" ||
         Boolean(nextHeader.credit_due_date.trim()));
 
@@ -522,6 +537,28 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                       placeholder="Optional note"
                     />
                   </div>
+                  {purchaseDetails.payment_method === "CASH" ? (
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="invoice-register">
+                        Register <span className="text-red-500">*</span>
+                      </Label>
+                      <select
+                        id="invoice-register"
+                        value={purchaseDetails.registerId}
+                        onChange={(e) =>
+                          setPurchaseDetails((prev) => ({ ...prev, registerId: e.target.value }))
+                        }
+                        className={selectClass}
+                      >
+                        <option value="">Select register</option>
+                        {registers.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name} {r.occupiedBySessionId ? "(In Use)" : "(Closed)"}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
                   {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
                     <div className="flex flex-col gap-1.5">
                       <Label>
@@ -706,7 +743,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                                 setIsItemSuggestionsOpen(false);
                               }}
                             >
-                              <span className="truncate">{item.name}</span>
+                              <span className="truncate">{item.sku ? `${item.sku} - ` : ''}{item.name}</span>
                               <span className="ml-3 shrink-0 text-xs text-gray-400">{item.unit}</span>
                             </button>
                           ))}

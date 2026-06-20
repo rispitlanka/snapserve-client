@@ -19,6 +19,7 @@ export type CreatePurchasePayload = {
   paymentMethod: string;
   subTotal: number;
   items: CreatePurchaseLineItem[];
+  registerId?: string;
 };
 
 /** Body for PATCH /purchases/{id}/credit-settlement */
@@ -26,6 +27,7 @@ export type CreditSettlementPayload = {
   amount: number;
   method: string;
   note: string;
+  registerId?: string;
 };
 
 /** Shape of draft payload persisted by /purchases/drafts endpoints. */
@@ -38,6 +40,7 @@ export type PurchaseDraftPayload = {
   refNo?: string;
   subTotal?: number | string;
   items?: Array<Record<string, unknown>>;
+  registerId?: string;
 } & Record<string, unknown>;
 
 /** POST /purchases/drafts body; backend may also accept {}. */

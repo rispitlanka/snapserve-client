@@ -417,14 +417,42 @@ export const getCurrentAccount = async (accessToken: string) => {
   return (await response.json()) as unknown;
 };
 
-export const closeAccount = async (accessToken: string) => {
+export const closeAccount = async (accessToken: string, cashOutAtClose?: number) => {
   const response = await makeRequest(`${AUTH_API_BASE_URL}/registers/close-account`, {
     method: "POST",
     headers: getAuthHeaders(accessToken),
+    body: cashOutAtClose !== undefined ? JSON.stringify({ cashOutAtClose }) : undefined,
   });
 
   if (!response.ok) {
     throw new Error(await parseApiError(response, "Failed to close current account."));
+  }
+
+  return (await response.json()) as unknown;
+};
+
+export const recordCashMovement = async (accessToken: string, payload: { type: 'CASH_IN' | 'CASH_OUT'; amount: number; method: 'BANK' | 'OWNER'; note?: string }) => {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/registers/cash-movement`, {
+    method: "POST",
+    headers: getAuthHeaders(accessToken),
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to record cash movement."));
+  }
+
+  return (await response.json()) as unknown;
+};
+
+export const getCurrentAccountPaymentSummary = async (accessToken: string) => {
+  const response = await makeRequest(`${AUTH_API_BASE_URL}/registers/current-account-today-payment-summary`, {
+    method: "GET",
+    headers: getAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response, "Failed to get payment summary."));
   }
 
   return (await response.json()) as unknown;
