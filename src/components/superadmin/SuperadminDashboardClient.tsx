@@ -1,6 +1,10 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import StatusToggleControl, {
+  statusToggleKnobClass,
+  statusToggleTrackClass,
+} from "@/components/common/StatusToggleControl";
 import { Modal } from "@/components/ui/modal";
 import {
   createRestaurant,
@@ -723,43 +727,12 @@ export default function SuperadminDashboardClient({
                           {restaurant.restaurantId}
                         </td>
                         <td className="px-3 py-3 text-sm">
-                          <div className="flex flex-wrap items-center gap-3">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${restaurant.isActive
-                                  ? "bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400"
-                                  : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
-                                }`}
-                            >
-                              {restaurant.isActive ? "Active" : "Inactive"}
-                            </span>
-                            <label className="inline-flex cursor-pointer items-center gap-2">
-                              <input
-                                type="checkbox"
-                                className="peer sr-only"
-                                checked={restaurant.isActive}
-                                disabled={
-                                  updatingRestaurantKey === `${restaurant.id}:${restaurant.restaurantId}`
-                                }
-                                onChange={(event) =>
-                                  void handleToggleRestaurantActive(restaurant, event.target.checked)
-                                }
-                              />
-                              <span
-                                className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 peer-disabled:opacity-50 ${restaurant.isActive
-                                    ? "bg-brand-500"
-                                    : "bg-gray-200 dark:bg-white/15"
-                                  }`}
-                              >
-                                <span
-                                  className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${restaurant.isActive ? "translate-x-5" : "translate-x-0"
-                                    }`}
-                                />
-                              </span>
-                              <span className="text-xs text-gray-600 dark:text-gray-400">
-                                {restaurant.isActive ? "On" : "Off"}
-                              </span>
-                            </label>
-                          </div>
+                          <StatusToggleControl
+                            checked={restaurant.isActive}
+                            busy={updatingRestaurantKey === `${restaurant.id}:${restaurant.restaurantId}`}
+                            onChange={(checked) => void handleToggleRestaurantActive(restaurant, checked)}
+                            ariaLabel={`${restaurant.displayName} is ${restaurant.isActive ? "active" : "inactive"}`}
+                          />
                         </td>
                         <td className="px-3 py-3 text-right">
                           <button
@@ -1078,14 +1051,8 @@ export default function SuperadminDashboardClient({
                     checked={isActive}
                     onChange={(e) => setIsActive(e.target.checked)}
                   />
-                  <span
-                    className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 ${isActive ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-                      }`}
-                  >
-                    <span
-                      className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${isActive ? "translate-x-5" : "translate-x-0"
-                        }`}
-                    />
+                  <span className={statusToggleTrackClass(isActive)}>
+                    <span className={statusToggleKnobClass(isActive)} />
                   </span>
                   <span className="text-xs text-gray-600 dark:text-gray-400">{isActive ? "On" : "Off"}</span>
                 </label>
@@ -1336,14 +1303,8 @@ export default function SuperadminDashboardClient({
                   setRestaurantEditForm((prev) => ({ ...prev, isActive: e.target.checked }))
                 }
               />
-              <span
-                className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ease-in-out peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40 ${restaurantEditForm.isActive ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-                  }`}
-              >
-                <span
-                  className={`pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-in-out ${restaurantEditForm.isActive ? "translate-x-5" : "translate-x-0"
-                    }`}
-                />
+              <span className={statusToggleTrackClass(restaurantEditForm.isActive)}>
+                <span className={statusToggleKnobClass(restaurantEditForm.isActive)} />
               </span>
               <span className="text-xs text-gray-600 dark:text-gray-400">
                 {restaurantEditForm.isActive ? "On" : "Off"}

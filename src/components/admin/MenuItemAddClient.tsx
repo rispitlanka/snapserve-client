@@ -1,6 +1,10 @@
 "use client";
 
 import AppLoader from "@/components/common/AppLoader";
+import {
+  statusToggleButtonClass,
+  statusToggleButtonKnobClass,
+} from "@/components/common/StatusToggleControl";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
@@ -92,15 +96,8 @@ const newRowKey = () =>
 /** Menu variants in this product are always grouped under the SIZE category. */
 const VARIANT_CATEGORY_SIZE = "SIZE";
 
-const toggleSwitchClass = (on: boolean) =>
-  `relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-150 focus:outline-hidden focus:ring-2 focus:ring-brand-500/40 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
-    on ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-  }`;
-
-const toggleKnobClass = (on: boolean) =>
-  `pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition duration-150 ${
-    on ? "translate-x-5" : "translate-x-0.5"
-  }`;
+const toggleSwitchClass = statusToggleButtonClass;
+const toggleKnobClass = statusToggleButtonKnobClass;
 
 export default function MenuItemAddClient() {
   const router = useRouter();

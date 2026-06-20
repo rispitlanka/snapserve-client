@@ -7,7 +7,6 @@ import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { EyeIcon } from "@/icons";
 import { downloadCsv } from "@/lib/export/csv";
 import { buildReportPrintHtml } from "@/lib/export/reportPrint";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
@@ -69,9 +68,6 @@ const splitInvoiceDate = (raw: string): { date: string; time: string } => {
   const time = parsed.toTimeString().slice(0, 8);
   return { date, time };
 };
-
-const actionIconButtonClass =
-  "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/10";
 
 export default function MenuSalesReportClient() {
   const router = useRouter();
@@ -417,16 +413,14 @@ export default function MenuSalesReportClient() {
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right">
                           <button
                             type="button"
-                            className={actionIconButtonClass}
-                            aria-label="View sales"
-                            title="View sales"
                             onClick={() => {
                               setViewingItem(item);
                               setDetailSortKey("date");
                               setDetailSortDir("desc");
                             }}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
-                            <EyeIcon className="size-4" />
+                            View
                           </button>
                         </TableCell>
                       </TableRow>

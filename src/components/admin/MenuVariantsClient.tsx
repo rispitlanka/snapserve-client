@@ -7,7 +7,6 @@ import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { PencilIcon } from "@/icons";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
     createMenuVariant,
@@ -274,15 +273,13 @@ export default function MenuVariantsClient() {
                   <tr key={row.id}>
                     <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{row.name}</td>
                     <td className="px-3 py-3 text-right">
-                      <Button
+                      <button
                         type="button"
-                        size="sm"
-                        variant="outline"
-                        startIcon={<PencilIcon className="size-4" />}
                         onClick={() => openEditModal(row)}
+                        className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                       >
                         Edit
-                      </Button>
+                      </button>
                     </td>
                   </tr>
                 ))

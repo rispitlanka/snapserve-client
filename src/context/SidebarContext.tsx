@@ -1,6 +1,15 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 
+const SIDEBAR_EXPANDED_STORAGE_KEY = "sidebar-expanded";
+
+const readSidebarExpanded = (): boolean => {
+  if (typeof window === "undefined") return true;
+  const saved = localStorage.getItem(SIDEBAR_EXPANDED_STORAGE_KEY);
+  if (saved === null) return true;
+  return saved === "true";
+};
+
 type SidebarContextType = {
   isExpanded: boolean;
   isMobileOpen: boolean;
@@ -26,11 +35,17 @@ export const useSidebar = () => {
 export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(readSidebarExpanded);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [activeItem, setActiveItem] = useState<string | null>(null);
   const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isMobile) {
+      localStorage.setItem(SIDEBAR_EXPANDED_STORAGE_KEY, String(isExpanded));
+    }
+  }, [isExpanded, isMobile]);
 
   useEffect(() => {
     const handleResize = () => {

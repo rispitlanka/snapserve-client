@@ -7,7 +7,6 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { PencilIcon, TrashBinIcon } from "@/icons";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import {
     createExpense,
@@ -464,25 +463,21 @@ export default function ExpensesClient() {
                       </TableCell>
                       <TableCell className="px-3 py-3 text-right">
                         <div className="inline-flex items-center gap-2">
-                          <Button
+                          <button
                             type="button"
-                            size="sm"
-                            variant="outline"
-                            startIcon={<PencilIcon className="size-4" />}
                             onClick={() => openEditExpenseModal(expense)}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
                             Edit
-                          </Button>
-                          <Button
+                          </button>
+                          <button
                             type="button"
-                            size="sm"
-                            variant="outline"
-                            startIcon={<TrashBinIcon className="size-4" />}
                             onClick={() => handleDeleteExpense(expense.id)}
                             disabled={deletingExpenseId === expense.id}
+                            className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
                           >
                             {deletingExpenseId === expense.id ? "Deleting..." : "Delete"}
-                          </Button>
+                          </button>
                         </div>
                       </TableCell>
                     </TableRow>

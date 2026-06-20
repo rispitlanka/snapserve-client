@@ -1,6 +1,6 @@
 import { getAuthSession } from "@/lib/auth";
 import type { PosBillShareSnapshot } from "./pos-bill-share";
-import { resolvePosBillLink } from "./pos-bill-share";
+import { resolvePublicBillLink } from "./pos-bill-share";
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -90,6 +90,7 @@ export const buildSalesBillShareSnapshot = (args: {
   orderId: string;
   restaurantName: string;
   billNumber?: string;
+  origin?: string;
 }): PosBillShareSnapshot => {
   const lines = getOrderLineRecords(args.order);
   const totalAmount =
@@ -110,7 +111,8 @@ export const buildSalesBillShareSnapshot = (args: {
     restaurantName: args.restaurantName,
     orderSummaryLines: lines.map(formatOrderLineSummary),
     totalAmount,
-    billLink: resolvePosBillLink(args.orderId),
+    orderId: args.orderId.trim(),
+    billLink: resolvePublicBillLink(args.orderId, args.origin),
     customerPhone: resolveOrderCustomerPhone(args.order),
   };
 };

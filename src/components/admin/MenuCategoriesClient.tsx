@@ -3,11 +3,14 @@
 import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import StatusToggleControl, {
+  statusToggleButtonClass,
+  statusToggleButtonKnobClass,
+} from "@/components/common/StatusToggleControl";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { PencilIcon } from "@/icons";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
     createMenuCategory,
@@ -324,38 +327,21 @@ export default function MenuCategoriesClient() {
                     <tr key={row.id}>
                       <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{row.name}</td>
                       <td className="px-3 py-3">
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={row.status}
-                            disabled={busy}
-                            onClick={() => void handleStatusToggle(row, !row.status)}
-                            className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-150 focus:outline-hidden focus:ring-2 focus:ring-brand-500/40 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
-                              row.status ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-                            } ${busy ? "cursor-wait opacity-60" : "cursor-pointer"}`}
-                          >
-                            <span
-                              className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition duration-150 ${
-                                row.status ? "translate-x-5" : "translate-x-0.5"
-                              }`}
-                            />
-                          </button>
-                          <span className="text-sm text-gray-600 dark:text-gray-300">
-                            {row.status ? "Active" : "Inactive"}
-                          </span>
-                        </div>
+                        <StatusToggleControl
+                          checked={row.status}
+                          busy={busy}
+                          onChange={(checked) => void handleStatusToggle(row, checked)}
+                          ariaLabel={`${row.name} is ${row.status ? "active" : "inactive"}`}
+                        />
                       </td>
                       <td className="px-3 py-3 text-right">
-                        <Button
+                        <button
                           type="button"
-                          size="sm"
-                          variant="outline"
-                          startIcon={<PencilIcon className="size-4" />}
                           onClick={() => openEdit(row)}
+                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                         >
                           Edit
-                        </Button>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -420,15 +406,9 @@ export default function MenuCategoriesClient() {
                   role="switch"
                   aria-checked={form.status}
                   onClick={() => setForm((prev) => ({ ...prev, status: !prev.status }))}
-                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-150 focus:outline-hidden focus:ring-2 focus:ring-brand-500/40 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
-                    form.status ? "bg-brand-500" : "bg-gray-200 dark:bg-white/15"
-                  }`}
+                  className={statusToggleButtonClass(form.status)}
                 >
-                  <span
-                    className={`pointer-events-none inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition duration-150 ${
-                      form.status ? "translate-x-5" : "translate-x-0.5"
-                    }`}
-                  />
+                  <span className={statusToggleButtonKnobClass(form.status)} />
                 </button>
               </div>
             ) : null}

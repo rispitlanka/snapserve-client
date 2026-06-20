@@ -7,7 +7,6 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { EyeIcon } from "@/icons";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { createCustomer, listCustomers, type Customer } from "@/lib/customers";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -312,20 +311,18 @@ export default function ManageCustomersClient() {
                         {getValue(row, ["loyaltyPoints", "pointsBalance", "loyalty_points", "points"]) || "0"}
                       </td>
                       <td className="px-3 py-3 text-right">
-                        <Button
+                        <button
                           type="button"
-                          size="sm"
-                          variant="outline"
-                          startIcon={<EyeIcon className="size-4" />}
                           onClick={() => {
                             const customerName = getValue(row, ["name", "customerName"]);
                             const mobile = getValue(row, ["mobileNumber", "phone", "contactNumber", "mobile"]) as string;
                             setCustomerBreadcrumbName(mobile, customerName);
                             router.push(`/manage-customers/${encodeURIComponent(mobile)}`);
                           }}
+                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                         >
                           View
-                        </Button>
+                        </button>
                       </td>
                     </tr>
                   );

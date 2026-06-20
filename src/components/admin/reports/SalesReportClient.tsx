@@ -6,7 +6,7 @@ import ClientTablePagination from "@/components/common/ClientTablePagination";
 import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
-import { DocsIcon, DollarLineIcon, EyeIcon, PendingIcon, ReceiptIcon, ShootingStarIcon } from "@/icons";
+import { DocsIcon, DollarLineIcon, PendingIcon, ReceiptIcon, ShootingStarIcon } from "@/icons";
 import { downloadCsv } from "@/lib/export/csv";
 import { buildReportPrintHtml } from "@/lib/export/reportPrint";
 import { getAuthSession, listRegisters, ROLE_DASHBOARD_ROUTE, type Register } from "@/lib/auth";
@@ -66,9 +66,6 @@ const formatInvoiceDisplay = (rawInvoiceId: string): string => {
   const targetSegment = segments[segments.length - 1] ?? rawInvoiceId;
   return targetSegment.length > 5 ? targetSegment.slice(-5) : targetSegment;
 };
-
-const actionIconButtonClass =
-  "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/10";
 
 export default function SalesReportClient() {
   const router = useRouter();
@@ -267,7 +264,6 @@ export default function SalesReportClient() {
         formatSalesSummaryPaymentStatusCell(row),
         formatPaymentStatusLabel(row),
         formatSaleStatusLabel(row),
-        getField(row, ["remarks"]),
       ]),
     [sortedRows]
   );
@@ -283,7 +279,6 @@ export default function SalesReportClient() {
     "Payment Status",
     "Payment Method",
     "Sale Status",
-    "Remarks",
   ];
 
   const registerLabel =
@@ -451,20 +446,19 @@ export default function SalesReportClient() {
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Discount</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Net amount</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3">Payment status</TableCell>
-                  <TableCell isHeader className="min-w-32 px-3 py-3">Remarks</TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Actions</TableCell>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                    <TableCell colSpan={9} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                       Loading sales...
                     </TableCell>
                   </TableRow>
                 ) : sortedRows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                    <TableCell colSpan={9} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                       No sales found for the selected register and date range.
                     </TableCell>
                   </TableRow>
@@ -499,21 +493,16 @@ export default function SalesReportClient() {
                             {formatSalesSummaryPaymentStatusCell(row)}
                           </span>
                         </TableCell>
-                        <TableCell className="max-w-xs truncate px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {getField(row, ["remarks"])}
-                        </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right">
                           <button
                             type="button"
-                            className={actionIconButtonClass}
-                            aria-label="View invoice"
-                            title="View invoice"
                             disabled={!detailsRouteId}
                             onClick={() => {
                               if (detailsRouteId) router.push(`/manage-sales/${encodeURIComponent(detailsRouteId)}`);
                             }}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
-                            <EyeIcon className="size-4" />
+                            View
                           </button>
                         </TableCell>
                       </TableRow>
