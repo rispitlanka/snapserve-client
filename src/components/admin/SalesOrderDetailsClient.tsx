@@ -315,6 +315,9 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
   const [wasteReasonInput, setWasteReasonInput] = useState("End of day leftovers");
   const [refundItems, setRefundItems] = useState<RefundDraftItem[]>([]);
+  const [refundMethodsState, setRefundMethodsState] = useState<{ method: string; amount: number }[]>([
+    { method: "CASH", amount: 0 },
+  ]);
 
   const loadOrder = useCallback(async () => {
     const session = getAuthSession();
@@ -598,6 +601,13 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     }
 
     try {
+      const computedTotal = selectedItems.reduce((acc, item) => acc + item.returnQty * item.unitPrice, 0);
+      const providedTotal = refundMethodsState.reduce((sum, rm) => sum + Number(rm.amount || 0), 0);
+      if (Math.abs(providedTotal - computedTotal) > 0.01) {
+        toast.error(`Refund methods total (LKR ${providedTotal.toFixed(2)}) must equal returned items total (LKR ${computedTotal.toFixed(2)}).`);
+        return;
+      }
+
       setIsRefunding(true);
       await callOrderPatch(`/orders/${encodeURIComponent(orderId)}/refund`, {
         items: selectedItems.map((item) => {
@@ -609,6 +619,10 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             refundAmount: amount,
           };
         }),
+        refunds: refundMethodsState.map(rm => ({
+          method: rm.method,
+          amount: Number(rm.amount || 0)
+        })).filter(rm => rm.amount > 0),
       });
       toast.success("Refund processed successfully.");
       setIsRefundModalOpen(false);
@@ -1014,19 +1028,23 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           </div>
         </section>
 
-        {orderRow && (Array.isArray(orderRow.payments) || Array.isArray(resolveObject(orderRow.order)?.payments)) && (() => {
+        {orderRow && (Array.isArray(orderRow.payments) || Array.isArray(resolveObject(orderRow.order)?.payments) || Array.isArray(orderRow.refunds) || Array.isArray(resolveObject(orderRow.order)?.refunds)) && (() => {
           const payments = Array.isArray(orderRow.payments) 
             ? orderRow.payments 
             : (resolveObject(orderRow.order)?.payments as any[]) || [];
+            
+          const refunds = Array.isArray(orderRow.refunds) 
+            ? orderRow.refunds 
+            : (resolveObject(orderRow.order)?.refunds as any[]) || [];
           
-          if (payments.length === 0) return null;
+          if (payments.length === 0 && refunds.length === 0) return null;
           
           return (
             <section className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-              <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Payments</h2>
+              <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Payments & Refunds</h2>
               <div className="space-y-2 text-sm divide-y divide-gray-100 dark:divide-gray-800">
                 {payments.map((p: any, idx: number) => (
-                  <div key={p.id || idx} className="flex items-center justify-between pt-2 first:pt-0">
+                  <div key={`p-${p.id || idx}`} className="flex items-center justify-between pt-2 first:pt-0">
                     <div>
                       <span className="font-medium text-gray-800 dark:text-gray-200">{p.method}</span>
                       {p.createdAt && (
@@ -1037,6 +1055,21 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
                     </div>
                     <span className="font-medium text-brand-600 dark:text-brand-400">
                       LKR {formatMoney(p.amount)}
+                    </span>
+                  </div>
+                ))}
+                {refunds.map((r: any, idx: number) => (
+                  <div key={`r-${r.id || idx}`} className="flex items-center justify-between pt-2 first:pt-0">
+                    <div>
+                      <span className="font-medium text-gray-800 dark:text-gray-200">Refund ({r.method})</span>
+                      {r.createdAt && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          {formatDateTimeForDisplay(new Date(r.createdAt))}
+                        </p>
+                      )}
+                    </div>
+                    <span className="font-medium text-red-600 dark:text-red-400">
+                      - LKR {formatMoney(r.amount)}
                     </span>
                   </div>
                 ))}
@@ -1127,6 +1160,64 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
               ))
             )}
           </div>
+          
+          {refundItems.reduce((acc, item) => acc + item.returnQty * item.unitPrice, 0) > 0 && (
+            <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/50">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Refund Methods</span>
+                <span className="text-sm font-bold text-brand-600 dark:text-brand-400">
+                  Total: LKR {formatMoney(refundItems.reduce((acc, item) => acc + item.returnQty * item.unitPrice, 0))}
+                </span>
+              </div>
+              {refundMethodsState.map((rm, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <select
+                    value={rm.method}
+                    onChange={(e) => {
+                      const newArr = [...refundMethodsState];
+                      newArr[idx].method = e.target.value;
+                      setRefundMethodsState(newArr);
+                    }}
+                    className="h-9 w-1/2 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="CARD">Card</option>
+                    <option value="BANK">Bank</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    value={rm.amount || ""}
+                    onChange={(e) => {
+                      const newArr = [...refundMethodsState];
+                      newArr[idx].amount = Number(e.target.value);
+                      setRefundMethodsState(newArr);
+                    }}
+                    placeholder="Amount"
+                    className="h-9 w-1/2 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                  />
+                  {refundMethodsState.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setRefundMethodsState(refundMethodsState.filter((_, i) => i !== idx))}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 text-red-500 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-900/30"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setRefundMethodsState([...refundMethodsState, { method: "CASH", amount: 0 }])}
+                className="mt-2 text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+              >
+                + Add Payment Method
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setIsRefundModalOpen(false)} disabled={isRefunding}>
               Cancel
