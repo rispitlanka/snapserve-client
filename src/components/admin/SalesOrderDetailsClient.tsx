@@ -643,7 +643,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
     } finally {
       setIsRefunding(false);
     }
-  }, [callOrderPatch, getOrderId, loadOrder, refundItems, orderRow]);
+  }, [callOrderPatch, getOrderId, loadOrder, refundItems, orderRow, refundMethodsState]);
 
   const handleCloseBill = useCallback(async () => {
     const orderId = getOrderId();
