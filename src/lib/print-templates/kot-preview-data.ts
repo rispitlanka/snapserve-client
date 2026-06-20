@@ -37,7 +37,7 @@ export const mapKotLinesToContext = (lines: OrderItem[]): KotLineContext[] =>
       name,
       quantity,
       variantName,
-      notes: "",
+      notes: item.notes?.trim() ?? "",
       addons,
       itemName: name,
       menuItemName: name,
@@ -54,7 +54,10 @@ export const buildKotItemsHtml = (lines: KotLineContext[]): string => {
       const addons = (line.addons ?? [])
         .map((a) => `<br><small>+ ${escapeHtml(a.name)}</small>`)
         .join("");
-      return `<tr><td style="text-align:right;padding:2px 4px;">${line.quantity}</td><td style="padding:2px 4px;"><strong>${escapeHtml(line.name)}</strong>${variant}${addons}</td></tr>`;
+      const note = line.notes?.trim()
+        ? `<br><small class="item-note">Note: ${escapeHtml(line.notes.trim())}</small>`
+        : "";
+      return `<tr><td style="text-align:right;padding:2px 4px;">${line.quantity}</td><td style="padding:2px 4px;"><strong>${escapeHtml(line.name)}</strong>${variant}${addons}${note}</td></tr>`;
     })
     .join("");
   return `<table style="width:100%;border-collapse:collapse;font-size:12px;">${rows}</table>`;
@@ -75,7 +78,10 @@ export const buildLegacyKotTbodyRows = (
       const addons = (line.addons ?? [])
         .map((a) => `<br><small>+ ${escapeHtml(a.name)}</small>`)
         .join("");
-      return `<tr><td class="item-name">${escapeHtml(line.name)}${variant}${addons}</td><td class="right">${line.quantity}</td><td class="right">${timeLabel}</td></tr>`;
+      const note = line.notes?.trim()
+        ? `<br><small class="item-note">Note: ${escapeHtml(line.notes.trim())}</small>`
+        : "";
+      return `<tr><td class="item-name">${escapeHtml(line.name)}${variant}${addons}${note}</td><td class="right">${line.quantity}</td><td class="right">${timeLabel}</td></tr>`;
     })
     .join("");
 };

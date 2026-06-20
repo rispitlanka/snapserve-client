@@ -1334,7 +1334,7 @@ export default function InventoryManagementClient({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end sm:gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="manual-stock" className="mb-0">
-                    New current stock ({selectedItem.unit})
+                    Adjustment Size ({selectedItem.unit})
                   </Label>
                   <input
                     id="manual-stock"
