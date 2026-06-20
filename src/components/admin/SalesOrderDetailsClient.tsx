@@ -563,16 +563,27 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
   }, [buildRefundDraftItems, orderRow]);
 
   const updateRefundQty = useCallback((orderLineId: string, nextQty: number) => {
-    setRefundItems((prev) =>
-      prev.map((item) =>
+    setRefundItems((prev) => {
+      const nextItems = prev.map((item) =>
         item.orderLineId === orderLineId
           ? {
               ...item,
               returnQty: Math.min(item.maxQty, Math.max(0, Number.isFinite(nextQty) ? Math.floor(nextQty) : 0)),
             }
           : item
-      )
-    );
+      );
+
+      // Auto-sync refund method amount if only one method is present
+      setRefundMethodsState((prevMethods) => {
+        if (prevMethods.length === 1) {
+          const newTotal = nextItems.reduce((acc, item) => acc + item.returnQty * item.unitPrice, 0);
+          return [{ ...prevMethods[0], amount: newTotal }];
+        }
+        return prevMethods;
+      });
+
+      return nextItems;
+    });
   }, []);
 
   const handleRefund = useCallback(async () => {
