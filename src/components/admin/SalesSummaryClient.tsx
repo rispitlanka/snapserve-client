@@ -39,9 +39,12 @@ import toast from "react-hot-toast";
 const summaryHeaderSortClass =
   "h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
+const summaryInlineFieldClass =
+  "h-10! w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 md:max-w-sm";
+
 const SALES_ROLES = ["admin", "cashier"] as const;
 
-type SalesSortOption = "recent" | "oldest" | "invoice" | "total_high" | "total_low" | "net_high" | "net_low";
+type SalesSortOption = "recent" | "invoice" | "type" | "payment_status";
 
 type CompactSummaryCard = {
   title: string;
@@ -131,6 +134,8 @@ export default function SalesSummaryClient() {
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOption, setSortOption] = useState<SalesSortOption>("recent");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [isBillPreviewOpen, setIsBillPreviewOpen] = useState(false);
@@ -378,29 +383,54 @@ export default function SalesSummaryClient() {
     });
   }, [salesRows, searchQuery]);
 
+  const saleTypeOptions = useMemo(() => {
+    const types = new Set<string>();
+    for (const row of salesRows) {
+      const type = getField(row, ["type", "saleType"], "");
+      if (type && type !== "—") types.add(type);
+    }
+    return [...types].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [salesRows]);
+
+  const paymentStatusOptions = useMemo(() => {
+    const statuses = new Set<string>();
+    for (const row of salesRows) {
+      const status = formatPaymentStatusLabel(row);
+      if (status && status !== "—") statuses.add(status);
+    }
+    return [...statuses].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [salesRows]);
+
+  const categoryFiltered = useMemo(() => {
+    if (sortOption === "type" && typeFilter) {
+      return filtered.filter((row) => getField(row, ["type", "saleType"]) === typeFilter);
+    }
+    if (sortOption === "payment_status" && paymentStatusFilter) {
+      return filtered.filter((row) => formatPaymentStatusLabel(row) === paymentStatusFilter);
+    }
+    return filtered;
+  }, [filtered, paymentStatusFilter, sortOption, typeFilter]);
+
   const sorted = useMemo(() => {
-    const list = [...filtered];
+    const list = [...categoryFiltered];
 
     const rowTs = (r: Record<string, unknown>) => {
       const parsed = Date.parse(getField(r, ["invoiceDate", "createdAt"], ""));
       return Number.isFinite(parsed) ? parsed : 0;
     };
 
-    if (sortOption === "recent") list.sort((a, b) => rowTs(b) - rowTs(a));
-    else if (sortOption === "oldest") list.sort((a, b) => rowTs(a) - rowTs(b));
-    else if (sortOption === "invoice") {
+    if (sortOption === "invoice") {
       list.sort((a, b) =>
         getField(a, ["invoiceId", "id"]).localeCompare(getField(b, ["invoiceId", "id"]), undefined, {
           sensitivity: "base",
         })
       );
-    } else if (sortOption === "total_high") list.sort((a, b) => toNumber(b.totalAmount) - toNumber(a.totalAmount));
-    else if (sortOption === "total_low") list.sort((a, b) => toNumber(a.totalAmount) - toNumber(b.totalAmount));
-    else if (sortOption === "net_high") list.sort((a, b) => toNumber(b.netAmount) - toNumber(a.netAmount));
-    else if (sortOption === "net_low") list.sort((a, b) => toNumber(a.netAmount) - toNumber(b.netAmount));
+    } else {
+      list.sort((a, b) => rowTs(b) - rowTs(a));
+    }
 
     return list;
-  }, [filtered, sortOption]);
+  }, [categoryFiltered, sortOption]);
 
   const summaryCards = useMemo<CompactSummaryCard[]>(() => {
     return [
@@ -476,17 +506,16 @@ export default function SalesSummaryClient() {
                 value={sortOption}
                 onChange={(event) => {
                   setSortOption(event.target.value as SalesSortOption);
+                  setTypeFilter("");
+                  setPaymentStatusFilter("");
                   setPage(1);
                 }}
                 className={summaryHeaderSortClass}
               >
-              <option value="recent">Invoice date (newest)</option>
-              <option value="oldest">Invoice date (oldest)</option>
-              <option value="invoice">Invoice ID (A-Z)</option>
-              <option value="total_high">Total amount (high to low)</option>
-              <option value="total_low">Total amount (low to high)</option>
-              <option value="net_high">Net amount (high to low)</option>
-              <option value="net_low">Net amount (low to high)</option>
+              <option value="recent">Recent</option>
+              <option value="invoice">Invoice</option>
+              <option value="type">Type</option>
+              <option value="payment_status">Payment status</option>
             </select>
           </div>
           {activeRole === "cashier" ? (
@@ -540,17 +569,57 @@ export default function SalesSummaryClient() {
             </div>
             <p className="text-sm text-gray-500 dark:text-gray-400">{sorted.length} order(s)</p>
           </div>
-          <Input
-            id="sales-summary-search"
-            type="text"
-            value={searchQuery}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
-              setPage(1);
-            }}
-            placeholder="Invoice ID, type, payment status, amounts, remarks..."
-            className="mt-1.5 h-10! md:max-w-lg"
-          />
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <Input
+              id="sales-summary-search"
+              type="text"
+              value={searchQuery}
+              onChange={(event) => {
+                setSearchQuery(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Invoice ID, type, payment status, amounts, remarks..."
+              className={`${summaryInlineFieldClass} sm:shrink-0`}
+            />
+            {sortOption === "type" ? (
+              <select
+                id="sales-summary-type-filter"
+                value={typeFilter}
+                onChange={(event) => {
+                  setTypeFilter(event.target.value);
+                  setPage(1);
+                }}
+                className={`${summaryInlineFieldClass} sm:ml-auto`}
+                aria-label="Filter by type"
+              >
+                <option value="">All types</option>
+                {saleTypeOptions.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {sortOption === "payment_status" ? (
+              <select
+                id="sales-summary-payment-status-filter"
+                value={paymentStatusFilter}
+                onChange={(event) => {
+                  setPaymentStatusFilter(event.target.value);
+                  setPage(1);
+                }}
+                className={`${summaryInlineFieldClass} sm:ml-auto`}
+                aria-label="Filter by payment status"
+              >
+                <option value="">All statuses</option>
+                {paymentStatusOptions.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </div>
         </div>
 
         <div className="p-4">
