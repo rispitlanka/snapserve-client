@@ -918,7 +918,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             <Table className="divide-y divide-gray-200 dark:divide-gray-700">
               <TableHeader>
                 <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <TableCell isHeader className="px-3 py-3">Item ID</TableCell>
+                  <TableCell isHeader className="px-3 py-3">Item SKU</TableCell>
                   <TableCell isHeader className="px-3 py-3">Item Name</TableCell>
                   <TableCell isHeader className="px-3 py-3 text-right">Price</TableCell>
                   <TableCell isHeader className="px-3 py-3 text-right">Quantity</TableCell>
@@ -938,7 +938,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
                   itemRows.map((row, index) => (
                     <TableRow key={`${getField(row, ["id", "itemId"], `item-${index + 1}`)}-${index}`}>
                       <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
-                        {getField(row, ["menuItemId", "itemId", "id"])}
+                        {getField(row, ["menuItemSku", "menuItemId", "itemId", "id"])}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
                         <div className="font-medium">
@@ -979,8 +979,9 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
           </AdminTableFrame>
         </section>
 
-        <section className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Billing Summary</h2>
+        <div className="space-y-4">
+          <section className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+            <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Billing Summary</h2>
           <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between">
               <span className="text-gray-500 dark:text-gray-400">Bill Total</span>
@@ -1012,6 +1013,38 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             </div>
           </div>
         </section>
+
+        {orderRow && (Array.isArray(orderRow.payments) || Array.isArray(resolveObject(orderRow.order)?.payments)) && (() => {
+          const payments = Array.isArray(orderRow.payments) 
+            ? orderRow.payments 
+            : (resolveObject(orderRow.order)?.payments as any[]) || [];
+          
+          if (payments.length === 0) return null;
+          
+          return (
+            <section className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+              <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Payments</h2>
+              <div className="space-y-2 text-sm divide-y divide-gray-100 dark:divide-gray-800">
+                {payments.map((p: any, idx: number) => (
+                  <div key={p.id || idx} className="flex items-center justify-between pt-2 first:pt-0">
+                    <div>
+                      <span className="font-medium text-gray-800 dark:text-gray-200">{p.method}</span>
+                      {p.createdAt && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          {formatDateTimeForDisplay(new Date(p.createdAt))}
+                        </p>
+                      )}
+                    </div>
+                    <span className="font-medium text-brand-600 dark:text-brand-400">
+                      LKR {formatMoney(p.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
+        </div>
       </div>
 
       <Modal isOpen={isVoidModalOpen} onClose={() => setIsVoidModalOpen(false)} className="max-w-md p-5 sm:p-6">
