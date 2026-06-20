@@ -10,12 +10,15 @@ import {
   closeAccount,
   getAuthSession,
   getCurrentAccount,
+  getCurrentAccountPaymentSummary,
   listRegisters,
   logout,
+  recordCashMovement,
   Register,
   ROLE_DASHBOARD_ROUTE,
   saveAuthSession,
   selectRegister,
+  UserRole
 } from "@/lib/auth";
 import { applyRegisterSelection } from "@/lib/print";
 import { clearPosPrintCache } from "@/components/cashier/pos/domain/pos.print";
@@ -37,6 +40,19 @@ type CurrentAccountSummary = {
   paidOrders: number;
   totalSales: number;
   totalRefunds: number;
+};
+
+type PaymentSummary = {
+  openingBalance: number;
+  cashInTotal: number;
+  cashOutTotal: number;
+  totalExpenses: number;
+  totalPurchases: number;
+  pettyCashReimbursement: number;
+  cashPayment: number;
+  creditSettlement: number;
+  creditSettlementCash?: number;
+  expectedClosingBalance: number;
 };
 
 const getOccupiedCashierName = (register: Register): string | null => {
@@ -167,6 +183,14 @@ export default function CashierDashboardClient() {
   // The modal is suppressed during this window to avoid a flash.
   const [isInitializing, setIsInitializing] = useState(true);
 
+  const [paymentSummary, setPaymentSummary] = useState<PaymentSummary | null>(null);
+  const [isCashMovementModalOpen, setIsCashMovementModalOpen] = useState(false);
+  const [cashMovementType, setCashMovementType] = useState<"CASH_IN" | "CASH_OUT">("CASH_IN");
+  const [cashMovementAmount, setCashMovementAmount] = useState("");
+  const [cashMovementMethod, setCashMovementMethod] = useState<"BANK" | "OWNER">("BANK");
+  const [cashMovementNote, setCashMovementNote] = useState("");
+  const [isSubmittingCashMovement, setIsSubmittingCashMovement] = useState(false);
+
   const syncSelectedRegisterSession = useCallback(
     async (session: AuthSession, registerId: string) => {
       const selectedRegisterObj = registers.find((register) => register.id === registerId);
@@ -196,7 +220,7 @@ export default function CashierDashboardClient() {
       }
 
       if (session.user.role !== "cashier") {
-        router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
+        router.replace(ROLE_DASHBOARD_ROUTE[session.user.role as UserRole]);
         return;
       }
 
@@ -238,12 +262,14 @@ export default function CashierDashboardClient() {
     const loadCurrentAccount = async () => {
       if (!authSession || !selectedRegister) {
         setCurrentAccount(null);
+        setPaymentSummary(null);
         setCurrentAccountError(null);
         return;
       }
 
       setIsLoadingCurrentAccount(true);
       setCurrentAccount(null);
+      setPaymentSummary(null);
       setCurrentAccountError(null);
 
       try {
@@ -253,6 +279,13 @@ export default function CashierDashboardClient() {
           return;
         }
         setCurrentAccount(account);
+        
+        try {
+          const summary = await getCurrentAccountPaymentSummary(authSession.accessToken);
+          if (summary) setPaymentSummary(summary as PaymentSummary);
+        } catch (err) {
+          console.error("Failed to load payment summary", err);
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : "Failed to load current account.";
         if (message.toLowerCase().includes("cashier has not selected a register")) {
@@ -264,6 +297,13 @@ export default function CashierDashboardClient() {
             if (refreshedAccount) {
               setCurrentAccount(refreshedAccount);
               setCurrentAccountError(null);
+              
+              try {
+                const summary = await getCurrentAccountPaymentSummary(refreshedSession.accessToken);
+                if (summary) setPaymentSummary(summary as PaymentSummary);
+              } catch (err) {
+                console.error("Failed to load payment summary", err);
+              }
               return;
             }
           } catch {
@@ -325,7 +365,7 @@ export default function CashierDashboardClient() {
 
     try {
       setIsClosingAccount(true);
-      const response = await closeAccount(authSession.accessToken);
+      const response = await closeAccount(authSession.accessToken, 0);
       const closedAccount = normalizeCurrentAccount(response);
 
       if (closedAccount) {
@@ -345,6 +385,39 @@ export default function CashierDashboardClient() {
       setIsClosingAccount(false);
     }
   }, [authSession, currentAccount, handleLogout]);
+
+  const handleRecordCashMovement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authSession) return;
+
+    const amount = Number(cashMovementAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error("Please enter a valid amount greater than 0");
+      return;
+    }
+
+    try {
+      setIsSubmittingCashMovement(true);
+      await recordCashMovement(authSession.accessToken, {
+        type: cashMovementType,
+        amount,
+        method: cashMovementMethod,
+        note: cashMovementNote.trim(),
+      });
+      toast.success("Cash movement recorded successfully");
+      setIsCashMovementModalOpen(false);
+      setCashMovementAmount("");
+      setCashMovementNote("");
+      
+      // Refresh summary
+      const summary = await getCurrentAccountPaymentSummary(authSession.accessToken);
+      if (summary) setPaymentSummary(summary as PaymentSummary);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to record cash movement");
+    } finally {
+      setIsSubmittingCashMovement(false);
+    }
+  };
 
   if (!authSession) return null;
 
@@ -370,15 +443,24 @@ export default function CashierDashboardClient() {
               </h2>
             </div>
             {currentAccount && !currentAccount.closedAt && !needsRegisterSelection ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-500/10"
-                onClick={handleCloseAccount}
-                disabled={isClosingAccount}
-              >
-                {isClosingAccount ? "Closing..." : "Close Shift"}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsCashMovementModalOpen(true)}
+                >
+                  Cash Movement
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-500/10"
+                  onClick={handleCloseAccount}
+                  disabled={isClosingAccount}
+                >
+                  {isClosingAccount ? "Closing..." : "Close Shift"}
+                </Button>
+              </div>
             ) : null}
           </div>
 
@@ -455,6 +537,50 @@ export default function CashierDashboardClient() {
                     </p>
                   </article>
                 </div>
+
+                {paymentSummary && (
+                  <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-4 dark:border-gray-700 dark:bg-gray-900/20">
+                    <h3 className="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">Drawer Summary</h3>
+                    <div className="space-y-2 text-sm text-gray-700 dark:text-gray-300">
+                      <div className="flex justify-between">
+                        <span>Opening Balance:</span>
+                        <span className="font-medium text-gray-900 dark:text-white">{formatAmount(paymentSummary.openingBalance)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Total Cash Sales (+):</span>
+                        <span className="font-medium text-green-600">{formatAmount(paymentSummary.cashPayment)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Credit Settlement Cash (+):</span>
+                        <span className="font-medium text-green-600">{formatAmount(paymentSummary.creditSettlementCash ?? 0)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Cash In (+):</span>
+                        <span className="font-medium text-green-600">{formatAmount(paymentSummary.cashInTotal)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Total Cash Purchases (-):</span>
+                        <span className="font-medium text-red-600">{formatAmount(paymentSummary.totalPurchases)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Total Cash Expenses (-):</span>
+                        <span className="font-medium text-red-600">{formatAmount(paymentSummary.totalExpenses)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Petty Cash (-):</span>
+                        <span className="font-medium text-red-600">{formatAmount(paymentSummary.pettyCashReimbursement)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Cash Out (-):</span>
+                        <span className="font-medium text-red-600">{formatAmount(paymentSummary.cashOutTotal)}</span>
+                      </div>
+                      <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 font-semibold text-gray-900 dark:border-gray-700 dark:text-white">
+                        <span>Expected Closing Balance:</span>
+                        <span>{formatAmount(paymentSummary.expectedClosingBalance)}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {currentAccount.closedAt ? (
                   <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
@@ -580,6 +706,85 @@ export default function CashierDashboardClient() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={isCashMovementModalOpen}
+        onClose={() => setIsCashMovementModalOpen(false)}
+        className="max-w-md m-4 p-6"
+      >
+        <form onSubmit={handleRecordCashMovement} className="space-y-4">
+          <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+            Cash Movement
+          </h2>
+          <div className="flex gap-4">
+            <label className="flex items-center gap-2">
+              <input 
+                type="radio" 
+                name="type" 
+                value="CASH_IN" 
+                checked={cashMovementType === "CASH_IN"} 
+                onChange={() => setCashMovementType("CASH_IN")}
+                className="text-brand-500 focus:ring-brand-500"
+              />
+              <span className="text-sm font-medium text-gray-800 dark:text-white/90">Cash In</span>
+            </label>
+            <label className="flex items-center gap-2">
+              <input 
+                type="radio" 
+                name="type" 
+                value="CASH_OUT" 
+                checked={cashMovementType === "CASH_OUT"} 
+                onChange={() => setCashMovementType("CASH_OUT")}
+                className="text-brand-500 focus:ring-brand-500"
+              />
+              <span className="text-sm font-medium text-gray-800 dark:text-white/90">Cash Out</span>
+            </label>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="movement-amount">Amount</Label>
+            <input
+              id="movement-amount"
+              type="number"
+              min="0"
+              step="0.01"
+              required
+              value={cashMovementAmount}
+              onChange={(e) => setCashMovementAmount(e.target.value)}
+              className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="movement-method">Method / Source</Label>
+            <select
+              id="movement-method"
+              value={cashMovementMethod}
+              onChange={(e) => setCashMovementMethod(e.target.value as "BANK" | "OWNER")}
+              className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+            >
+              <option value="BANK">Bank</option>
+              <option value="OWNER">Owner</option>
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="movement-note">Note</Label>
+            <input
+              id="movement-note"
+              type="text"
+              value={cashMovementNote}
+              onChange={(e) => setCashMovementNote(e.target.value)}
+              className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button type="button" variant="outline" onClick={() => setIsCashMovementModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmittingCashMovement}>
+              {isSubmittingCashMovement ? "Saving..." : "Save"}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </>
   );

@@ -7,7 +7,7 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
+import { ROLE_DASHBOARD_ROUTE, getAuthSession, listRegisters, type Register } from "@/lib/auth";
 import {
     createExpense,
     deleteExpense,
@@ -31,6 +31,7 @@ type ExpenseFormState = {
   category: string;
   paymentMethod: string;
   amount: string;
+  registerId?: string;
 };
 
 const emptyExpenseForm: ExpenseFormState = {
@@ -41,6 +42,7 @@ const emptyExpenseForm: ExpenseFormState = {
   category: "DEFAULT",
   paymentMethod: "CASH",
   amount: "",
+  registerId: "",
 };
 
 const EXPENSE_CATEGORIES = [
@@ -121,6 +123,7 @@ export default function ExpensesClient() {
   const [isLoadingExpenses, setIsLoadingExpenses] = useState(false);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
   const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
+  const [registers, setRegisters] = useState<Register[]>([]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOption, setSortOption] = useState<ExpenseSortOption>("recent");
@@ -158,7 +161,12 @@ export default function ExpensesClient() {
       }
 
       setSessionReady(true);
-      await refreshExpenses();
+      await Promise.all([
+        refreshExpenses(),
+        listRegisters(session.accessToken, session.user.restaurantId)
+          .then((data: Register[]) => setRegisters(data))
+          .catch((err: unknown) => console.error("Failed to load registers", err)),
+      ]);
     };
 
     void initialize();
@@ -248,6 +256,7 @@ export default function ExpensesClient() {
         ? getField(row, ["paymentMethod", "payment_method"]) || "CASH"
         : "CASH",
       amount: getField(row, ["amount"]),
+      registerId: getField(row, ["registerId"]),
     });
     setIsExpenseModalOpen(true);
   };
@@ -289,6 +298,10 @@ export default function ExpensesClient() {
       toast.error("Amount must be greater than zero.");
       return;
     }
+    if (paymentMethod === "CASH" && !expenseForm.registerId) {
+      toast.error("A register must be selected when payment method is Cash.");
+      return;
+    }
 
     const session = getAuthSession();
     if (!session) {
@@ -306,6 +319,9 @@ export default function ExpensesClient() {
         category,
         paymentMethod,
         amount,
+        ...(paymentMethod === "CASH" && expenseForm.registerId
+          ? { registerId: expenseForm.registerId }
+          : {}),
       };
 
       if (editingExpenseId) {
@@ -457,6 +473,11 @@ export default function ExpensesClient() {
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getField(row, ["paymentMethod", "payment_method"]) || "—"}
+                        {getField(row, ["paymentMethod", "payment_method"]) === "CASH" && getField(row, ["registerId"]) ? (
+                          <div className="text-xs text-gray-500">
+                            {registers.find((r) => r.id === getField(row, ["registerId"]))?.name || "Unknown Register"}
+                          </div>
+                        ) : null}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                         {formatMoney(getField(row, ["amount"]))}
@@ -621,6 +642,32 @@ export default function ExpensesClient() {
                 </select>
               </div>
             </div>
+
+            {expenseForm.paymentMethod === "CASH" && (
+              <div>
+                <Label htmlFor="expense-register">Assign to Register <span className="text-error-500">*</span></Label>
+                <select
+                  id="expense-register"
+                  value={expenseForm.registerId}
+                  onChange={(event) =>
+                    setExpenseForm((current) => ({ ...current, registerId: event.target.value }))
+                  }
+                  className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                  required
+                >
+                  <option value="">-- Select Register --</option>
+                  {registers.map((reg) => (
+                    <option key={reg.id} value={reg.id}>
+                      {reg.name} {reg.occupiedBySessionId ? "(In Use)" : "(Closed)"}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">i</span>
+                  This cash expense will be deducted from the selected register.
+                </p>
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <Button type="button" size="sm" variant="outline" onClick={closeExpenseModal}>

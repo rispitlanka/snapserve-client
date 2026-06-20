@@ -381,6 +381,7 @@ export type DashboardPaymentSummary = {
   cardPayment: number;
   bankTransfer: number;
   creditSales: number;
+  creditSettlement: number;
 };
 
 export const toDateInputValue = (date: Date): string => {
@@ -473,6 +474,7 @@ export const fetchDashboardPaymentSummary = async (
     cardPayment: readMoneyField(data, ["cardPayment", "card_payment", "card"]),
     bankTransfer: readMoneyField(data, ["bankTransfer", "bank_transfer", "bank"]),
     creditSales: readMoneyField(data, ["creditSales", "credit_sales", "credit"]),
+    creditSettlement: readMoneyField(data, ["creditSettlement", "credit_settlement"]),
   };
 };
 
@@ -488,6 +490,7 @@ const dashboardPaymentSummaryToRecord = (
   cardPayment: summary.cardPayment,
   bankTransfer: summary.bankTransfer,
   creditSales: summary.creditSales,
+  creditSettlement: summary.creditSettlement,
 });
 
 export type FetchPaymentSummaryOptions = {

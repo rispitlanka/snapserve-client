@@ -48,6 +48,7 @@ export type CreateExpensePayload = {
   category: ExpenseCategory;
   paymentMethod: ExpensePaymentMethod;
   amount: number;
+  registerId?: string;
 };
 
 export type UpdateExpensePayload = Partial<CreateExpensePayload>;

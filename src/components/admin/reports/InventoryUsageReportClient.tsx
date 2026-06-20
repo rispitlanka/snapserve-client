@@ -280,7 +280,7 @@ export default function InventoryUsageReportClient() {
                     >
                       <span className="font-medium text-gray-800 dark:text-white/90">{item.name}</span>
                       <span className="text-xs text-gray-500 dark:text-gray-400">
-                        {item.id}
+                        {item.sku || "No SKU"}
                         {item.unit ? ` · ${item.unit}` : ""}
                       </span>
                     </button>

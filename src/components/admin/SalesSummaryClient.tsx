@@ -14,12 +14,12 @@ import { formatDateTimeForDisplay } from "@/lib/format";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
-    derivePaymentSummaryFromSalesRows,
-    fetchCurrentAccountOrders,
-    fetchOrderById,
-    fetchOrderSalesRows,
-    fetchPaymentSummary,
-    toDateInputValue,
+  derivePaymentSummaryFromSalesRows,
+  fetchCurrentAccountOrders,
+  fetchOrderById,
+  fetchOrderSalesRows,
+  fetchPaymentSummary,
+  toDateInputValue,
 } from "@/lib/sales/api";
 import { formatPaymentStatusLabel, formatSaleStatusLabel, formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
 import {
@@ -463,6 +463,13 @@ export default function SalesSummaryClient() {
         value: summaryValue(paymentSummary, ["creditSales", "credit_sales", "credit"]),
         iconClassName: "bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400",
         icon: <PendingIcon className="size-4" />,
+      }
+      ,
+      {
+        title: "Credit settlements",
+        value: summaryValue(paymentSummary, ["creditSettlement", "credit_settlement"]),
+        iconClassName: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400",
+        icon: <DollarLineIcon className="size-4" />,
       },
       {
         title: "Total voided",
@@ -501,17 +508,17 @@ export default function SalesSummaryClient() {
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-4 lg:min-w-0 lg:flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
-              <select
-                id="sales-summary-sort"
-                value={sortOption}
-                onChange={(event) => {
-                  setSortOption(event.target.value as SalesSortOption);
-                  setTypeFilter("");
-                  setPaymentStatusFilter("");
-                  setPage(1);
-                }}
-                className={summaryHeaderSortClass}
-              >
+            <select
+              id="sales-summary-sort"
+              value={sortOption}
+              onChange={(event) => {
+                setSortOption(event.target.value as SalesSortOption);
+                setTypeFilter("");
+                setPaymentStatusFilter("");
+                setPage(1);
+              }}
+              className={summaryHeaderSortClass}
+            >
               <option value="recent">Recent</option>
               <option value="invoice">Invoice</option>
               <option value="type">Type</option>
