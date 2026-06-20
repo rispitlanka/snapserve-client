@@ -3,8 +3,10 @@ export type PosBillShareSnapshot = {
   restaurantName: string;
   orderSummaryLines: string[];
   totalAmount: number;
-  /** Database order id — used to build the public /bill/{id} link at send time. */
+  /** Database order id — used internally. */
   orderId: string;
+  invoiceId?: string;
+  restaurantId?: string;
   billLink?: string;
   customerPhone?: string;
 };
@@ -27,14 +29,19 @@ const normalizePublicOrigin = (origin?: string): string => {
 };
 
 /** Public customer bill page — no auth required. */
-export const resolvePublicBillLink = (orderId?: string, origin?: string): string | undefined => {
-  const id = orderId?.trim();
-  if (!id || id.startsWith("local-")) return undefined;
+export const resolvePublicBillLink = (
+  invoiceId?: string,
+  restaurantId?: string,
+  origin?: string
+): string | undefined => {
+  const id = invoiceId?.trim();
+  const restId = restaurantId?.trim();
+  if (!id || !restId || id.startsWith("local-")) return undefined;
 
   const base = normalizePublicOrigin(origin);
   if (!base) return undefined;
 
-  return `${base}/bill/${encodeURIComponent(id)}`;
+  return `${base}/bill/${encodeURIComponent(id)}?restaurantId=${encodeURIComponent(restId)}`;
 };
 
 /** @deprecated Use resolvePublicBillLink */
@@ -63,7 +70,7 @@ export const buildPosBillWhatsAppMessage = (
   options?: { origin?: string }
 ): string => {
   const billLink =
-    resolvePublicBillLink(snapshot.orderId, options?.origin) ?? snapshot.billLink?.trim() ?? "";
+    resolvePublicBillLink(snapshot.invoiceId || snapshot.orderId, snapshot.restaurantId, options?.origin) ?? snapshot.billLink?.trim() ?? "";
 
   const lines = [
     `Thank you for your purchase at ${snapshot.restaurantName}!`,
