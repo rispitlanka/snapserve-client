@@ -152,7 +152,7 @@ export default function SalesSummaryClient() {
     const origin = typeof window !== "undefined" ? window.location.origin : undefined;
     const message = buildPosBillWhatsAppMessage(snapshot, { origin });
 
-    if (!resolvePublicBillLink(snapshot.orderId, origin)) {
+    if (!resolvePublicBillLink(snapshot.invoiceId || snapshot.orderId, snapshot.restaurantId, origin)) {
       toast.error("Could not build a public bill link for this order.");
       return;
     }
@@ -235,6 +235,7 @@ export default function SalesSummaryClient() {
         restaurantName: resolveRestaurantName(session),
         billNumber: invoiceId ? `ORD-${invoiceId.slice(0, 8)}` : undefined,
         origin: typeof window !== "undefined" ? window.location.origin : undefined,
+        restaurantId: session.user.restaurantId,
       });
 
       if (snapshot.orderSummaryLines.length === 0) {

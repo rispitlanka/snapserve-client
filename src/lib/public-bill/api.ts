@@ -153,11 +153,11 @@ export class PublicBillApiError extends Error {
 
 /**
  * Unauthenticated bill view — GET /public/orders/{orderId}/bill
- * Optional share token: ?token=...
+ * Requires restaurantId: ?restaurantId=...
  */
 export const fetchPublicBillView = async (
   orderId: string,
-  shareToken?: string
+  restaurantId?: string
 ): Promise<PublicBillViewResult> => {
   const id = orderId.trim();
   if (!id) {
@@ -169,8 +169,8 @@ export const fetchPublicBillView = async (
     throw new PublicBillApiError("API URL is not configured.", 500);
   }
 
-  const query = shareToken?.trim()
-    ? `?token=${encodeURIComponent(shareToken.trim())}`
+  const query = restaurantId?.trim()
+    ? `?restaurantId=${encodeURIComponent(restaurantId.trim())}`
     : "";
 
   const response = await fetch(

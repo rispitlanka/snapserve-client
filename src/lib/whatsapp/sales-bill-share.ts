@@ -91,6 +91,7 @@ export const buildSalesBillShareSnapshot = (args: {
   restaurantName: string;
   billNumber?: string;
   origin?: string;
+  restaurantId?: string;
 }): PosBillShareSnapshot => {
   const lines = getOrderLineRecords(args.order);
   const totalAmount =
@@ -106,13 +107,17 @@ export const buildSalesBillShareSnapshot = (args: {
   const invoiceId = pickString(args.order, ["invoiceId", "invoice_id", "id"]);
   const billNumber = args.billNumber ?? (invoiceId ? `ORD-${invoiceId.slice(0, 8)}` : `ORD-${args.orderId.slice(0, 8)}`);
 
+  const restaurantId = args.restaurantId || pickString(args.order, ["restaurantId", "restaurant_id"]);
+
   return {
     billNumber,
     restaurantName: args.restaurantName,
     orderSummaryLines: lines.map(formatOrderLineSummary),
     totalAmount,
     orderId: args.orderId.trim(),
-    billLink: resolvePublicBillLink(args.orderId, args.origin),
+    invoiceId,
+    restaurantId,
+    billLink: resolvePublicBillLink(invoiceId || args.orderId.trim(), restaurantId, args.origin),
     customerPhone: resolveOrderCustomerPhone(args.order),
   };
 };
