@@ -7,11 +7,11 @@ export const metadata: Metadata = {
 };
 
 type PageProps = {
-  params: Promise<{ purchaseId: string }>;
+  params: Promise<{ refNo: string }>;
 };
 
 export default async function PurchaseItemsPage({ params }: PageProps) {
-  const { purchaseId } = await params;
-  return <PurchaseItemsViewClient purchaseId={purchaseId} />;
+  const { refNo } = await params;
+  return <PurchaseItemsViewClient purchaseId={refNo} />;
 }
 

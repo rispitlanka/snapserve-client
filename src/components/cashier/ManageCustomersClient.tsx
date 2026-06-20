@@ -315,8 +315,9 @@ export default function ManageCustomersClient() {
                           type="button"
                           onClick={() => {
                             const customerName = getValue(row, ["name", "customerName"]);
-                            setCustomerBreadcrumbName(record.id, customerName);
-                            router.push(`/manage-customers/${encodeURIComponent(record.id)}`);
+                            const mobile = getValue(row, ["mobileNumber", "phone", "contactNumber", "mobile"]) as string;
+                            setCustomerBreadcrumbName(mobile, customerName);
+                            router.push(`/manage-customers/${encodeURIComponent(mobile)}`);
                           }}
                           className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                         >

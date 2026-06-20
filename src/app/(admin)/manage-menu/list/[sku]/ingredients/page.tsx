@@ -2,7 +2,7 @@ import MenuItemIngredientsClient from "@/components/admin/MenuItemIngredientsCli
 import type { Metadata } from "next";
 
 type PageProps = {
-  params: Promise<{ itemId: string }>;
+  params: Promise<{ sku: string }>;
 };
 
 export const metadata: Metadata = {
@@ -11,6 +11,6 @@ export const metadata: Metadata = {
 };
 
 export default async function MenuItemIngredientsPage({ params }: PageProps) {
-  const { itemId } = await params;
-  return <MenuItemIngredientsClient itemId={itemId} />;
+  const { sku } = await params;
+  return <MenuItemIngredientsClient itemId={sku} />;
 }

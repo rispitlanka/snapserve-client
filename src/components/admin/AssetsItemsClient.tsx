@@ -35,7 +35,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 type AssetItemFormState = {
-  id: string;
+  sku: string;
   name: string;
   categoryId: string;
   locationId: string;
@@ -52,7 +52,7 @@ type AssetTransactionFormState = {
 };
 
 const initialFormState: AssetItemFormState = {
-  id: "",
+  sku: "",
   name: "",
   categoryId: "",
   locationId: "",
@@ -179,7 +179,7 @@ export default function AssetsItemsClient() {
   const openEditModal = (item: AssetItem) => {
     setEditingItemId(item.id);
     setForm({
-      id: item.id,
+      sku: "", // Edit uses ID for update API, not editing SKU
       name: item.name,
       categoryId: item.categoryId,
       locationId: item.locationId,
@@ -279,7 +279,7 @@ export default function AssetsItemsClient() {
     event?.preventDefault();
     setError("");
 
-    const id = form.id.trim();
+    const sku = form.sku.trim();
     const name = form.name.trim();
     const categoryId = form.categoryId.trim();
     const locationId = form.locationId.trim();
@@ -291,8 +291,8 @@ export default function AssetsItemsClient() {
     }
 
     if (!editingItemId) {
-      if (!id) {
-        setError("Asset ID is required.");
+      if (!sku) {
+        setError("Asset SKU is required.");
         return;
       }
       if (!Number.isInteger(quantity) || quantity < 0) {
@@ -315,7 +315,7 @@ export default function AssetsItemsClient() {
         toast.success("Asset item updated.");
       } else {
         await createAssetItem(session.accessToken, {
-          id,
+          sku,
           name,
           categoryId,
           locationId,
@@ -597,13 +597,14 @@ export default function AssetsItemsClient() {
             <div className="grid gap-4 sm:grid-cols-2">
               {!editingItemId ? (
                 <div>
-                  <Label htmlFor="asset-item-id">Asset ID</Label>
+                  <Label htmlFor="asset-item-sku">Asset SKU <span className="text-red-500">*</span></Label>
                   <Input
-                    id="asset-item-id"
+                    id="asset-item-sku"
                     type="text"
-                    value={form.id}
-                    onChange={(event) => setForm((current) => ({ ...current, id: event.target.value }))}
-                    placeholder="ASSET-001"
+                    value={form.sku}
+                    onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))}
+                    placeholder="SKU-ASSET-001"
+                    required
                   />
                 </div>
               ) : null}

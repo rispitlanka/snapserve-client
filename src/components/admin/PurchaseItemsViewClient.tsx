@@ -5,7 +5,6 @@ import AppLoader from "@/components/common/AppLoader";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import { canSettlePurchaseCredit, getPurchaseOutstandingAmount, listPurchases } from "@/lib/purchases";
-import { setPurchaseBreadcrumbReference } from "@/lib/purchases/breadcrumb-label";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -107,6 +106,7 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
   const [outstandingTotal, setOutstandingTotal] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState("—");
   const [paymentStatus, setPaymentStatus] = useState("—");
+  const [resolvedPurchaseId, setResolvedPurchaseId] = useState("");
 
   useEffect(() => {
     const loadPurchase = async () => {
@@ -124,7 +124,11 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
       setError("");
       try {
         const purchases = await listPurchases(session.accessToken);
-        const target = purchases.find((purchase) => purchase.id === decodeURIComponent(purchaseId));
+        const decodedId = decodeURIComponent(purchaseId);
+        const target = purchases.find((purchase) => {
+          const p = purchase as Record<string, unknown>;
+          return p.id === decodedId || getField(p, ["refNo", "ref_no", "reference"]) === decodedId;
+        });
         if (!target) {
           setError("Purchase record not found.");
           setLines([]);
@@ -133,9 +137,8 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
         }
 
         const row = target as Record<string, unknown>;
-        const referenceNo = getField(row, ["refNo", "ref_no", "reference"]);
-        setReference(referenceNo);
-        setPurchaseBreadcrumbReference(purchaseId, referenceNo);
+        setResolvedPurchaseId(String(row.id));
+        setReference(getField(row, ["refNo", "ref_no", "reference"]));
         setPaymentMethod(getField(row, ["paymentMethod", "payment_method"]));
         setPaymentStatus(getField(row, ["paymentStatus", "payment_status"]));
         setSubTotal(toNumber(row.subTotal ?? row.sub_total ?? row.total));
@@ -200,12 +203,12 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Reference: {reference}</p>
         </div>
         <div className="flex items-center gap-2">
-          {showSettlementAction ? (
+          {showSettlementAction && resolvedPurchaseId ? (
             <button
               type="button"
               onClick={() =>
                 router.push(
-                  `/manage-purchases/settlement?purchaseId=${encodeURIComponent(decodeURIComponent(purchaseId))}`
+                  `/manage-purchases/settlement?purchaseId=${encodeURIComponent(resolvedPurchaseId)}`
                 )
               }
               className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"

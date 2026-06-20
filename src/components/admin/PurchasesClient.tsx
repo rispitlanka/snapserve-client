@@ -41,7 +41,6 @@ import {
   type Purchase,
   type PurchaseDraft,
 } from "@/lib/purchases";
-import { setPurchaseBreadcrumbReference } from "@/lib/purchases/breadcrumb-label";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -343,7 +342,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
   const handleCreateInventoryItemInline = useCallback(
     async (payload: {
-      id: string;
+      sku: string;
       name: string;
       categoryId: string;
       subCategoryId?: string;
@@ -1311,11 +1310,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setPurchaseBreadcrumbReference(
-                                      row.id,
-                                      getField(r, ["refNo", "ref_no", "reference"])
-                                    );
-                                    router.push(`/manage-purchases/summary/${encodeURIComponent(row.id)}`);
+                                    const refNo = getField(r, ["refNo", "ref_no", "reference"]);
+                                    const targetId = refNo && refNo !== "—" ? refNo : row.id;
+                                    router.push(`/manage-purchases/summary/${encodeURIComponent(targetId)}`);
                                   }}
                                   className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                                 >

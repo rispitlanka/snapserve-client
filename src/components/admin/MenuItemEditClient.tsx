@@ -139,11 +139,13 @@ const getMenuTypeFlags = (record: Record<string, unknown>) => {
   };
 };
 
-const findMenuItemRow = (items: unknown[], itemId: string): Record<string, unknown> | null => {
+const findMenuItemRow = (items: unknown[], itemIdOrSku: string): Record<string, unknown> | null => {
+  const decoded = decodeURIComponent(itemIdOrSku);
   for (const item of items) {
     if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
     const row = item as Record<string, unknown>;
-    if (getValue(row, ["id", "menuItemId", "itemId"]) === itemId) return row;
+    if (getValue(row, ["id", "menuItemId", "itemId"]) === decoded) return row;
+    if (getValue(row, ["sku", "menuSku", "itemSku"]) === decoded) return row;
   }
   return null;
 };
@@ -216,6 +218,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
   const [variants, setVariants] = useState<VariantOption[]>([]);
   const [addons, setAddons] = useState<AddonOption[]>([]);
 
+  const [resolvedItemId, setResolvedItemId] = useState("");
+  const [resolvedSku, setResolvedSku] = useState("");
+
   const [menuName, setMenuName] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [typeDineIn, setTypeDineIn] = useState(true);
@@ -286,6 +291,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
       const menuTypeFlags = getMenuTypeFlags(itemRow);
       const menuImage = getValue(itemRow, ["menuImage", "image", "imageUrl", "photo"]);
       const itemCost = getNumber(itemRow, ["cost", "baseCost"]);
+
+      setResolvedItemId(getValue(itemRow, ["id", "menuItemId", "itemId"]));
+      setResolvedSku(getValue(itemRow, ["sku", "menuSku", "itemSku"]));
 
       setCategories(categoryList);
       setVariants(variantList);
@@ -554,7 +562,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
 
     setSaving(true);
     try {
-      await updateMenuItem(session.accessToken, itemId, {
+      await updateMenuItem(session.accessToken, resolvedItemId, {
         name,
         categoryId,
         menuType,
@@ -596,8 +604,8 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
           <h1 className="text-xl font-semibold text-gray-800 dark:text-white/90">Update Menu Item</h1>
           <form className="mt-6 space-y-5" onSubmit={handleSubmit}>
             <div>
-              <Label>Menu ID</Label>
-              <Input value={itemId} disabled />
+              <Label>Menu SKU</Label>
+              <Input value={resolvedSku || resolvedItemId} disabled />
             </div>
 
             <div>

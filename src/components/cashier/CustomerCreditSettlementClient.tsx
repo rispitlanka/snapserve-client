@@ -19,7 +19,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
-const SETTLEMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER"] as const;
+const SETTLEMENT_METHODS = ["CASH", "CARD", "BANK"] as const;
 
 const selectClass =
   "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
@@ -52,10 +52,10 @@ const toNumber = (value: unknown): number => {
 const getCreditOutstanding = (credit: CustomerCredit | Record<string, unknown>): number =>
   toNumber(
     (credit as Record<string, unknown>).creditOutstanding ??
-      (credit as Record<string, unknown>).outstanding ??
-      (credit as Record<string, unknown>).outstandingAmount ??
-      (credit as Record<string, unknown>).remainingBalance ??
-      (credit as Record<string, unknown>).balance
+    (credit as Record<string, unknown>).outstanding ??
+    (credit as Record<string, unknown>).outstandingAmount ??
+    (credit as Record<string, unknown>).remainingBalance ??
+    (credit as Record<string, unknown>).balance
   );
 
 const resolveCreditOrderId = (credit: CustomerCredit | Record<string, unknown>): string =>

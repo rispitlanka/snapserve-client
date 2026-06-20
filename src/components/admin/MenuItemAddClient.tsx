@@ -108,7 +108,7 @@ export default function MenuItemAddClient() {
   const [variants, setVariants] = useState<VariantOption[]>([]);
   const [addons, setAddons] = useState<AddonOption[]>([]);
 
-  const [menuId, setMenuId] = useState("");
+  const [menuSku, setMenuSku] = useState("");
   const [menuName, setMenuName] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [typeDineIn, setTypeDineIn] = useState(true);
@@ -373,9 +373,9 @@ export default function MenuItemAddClient() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const normalizedMenuId = menuId.trim();
-    if (!normalizedMenuId) {
-      toast.error("Menu ID is required.");
+    const normalizedMenuSku = menuSku.trim();
+    if (!normalizedMenuSku) {
+      toast.error("Menu SKU is required.");
       return;
     }
     const name = menuName.trim();
@@ -408,7 +408,7 @@ export default function MenuItemAddClient() {
     }
 
     const payload: CreateMenuItemPayload = {
-      id: normalizedMenuId,
+      sku: normalizedMenuSku,
       name,
       categoryId,
       menuType,
@@ -448,11 +448,14 @@ export default function MenuItemAddClient() {
           <h1 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Menu Item</h1>
           <form className="mt-6 space-y-5" onSubmit={handleSubmit}>
             <div>
-              <Label>Menu ID</Label>
+              <Label>
+                Menu SKU <span className="text-red-500">*</span>
+              </Label>
               <Input
-                value={menuId}
-                onChange={(e) => setMenuId(e.target.value)}
-                placeholder="Enter menu ID"
+                value={menuSku}
+                onChange={(e) => setMenuSku(e.target.value)}
+                placeholder="Enter custom SKU"
+                required
               />
             </div>
 

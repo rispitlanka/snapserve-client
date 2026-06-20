@@ -75,7 +75,7 @@ interface PurchaseInvoiceUIProps {
   inventoryBrands: InventoryBrand[];
   onSubmit: (data: PurchaseInvoiceSubmitPayload) => Promise<void>;
   onCreateInventoryItem: (payload: {
-    id: string;
+    sku: string;
     name: string;
     categoryId: string;
     subCategoryId?: string;
@@ -126,7 +126,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     unit_price: "",
   });
   const [createItemForm, setCreateItemForm] = useState({
-    id: "",
+    sku: "",
     name: "",
     categoryId: "",
     subCategoryId: "",
@@ -293,7 +293,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     const prefilledName = currentLineItem.item_name.trim();
     setIsItemSuggestionsOpen(false);
     setCreateItemForm({
-      id: "",
+      sku: "",
       name: prefilledName,
       categoryId: "",
       subCategoryId: "",
@@ -312,13 +312,13 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   }, [isCreatingInventoryItem]);
 
   const handleCreateInventoryItem = useCallback(async () => {
-    const trimmedId = createItemForm.id.trim();
+    const trimmedSku = createItemForm.sku.trim();
     const trimmedName = createItemForm.name.trim();
     const trimmedMinStock = createItemForm.minStock.trim();
     const trimmedExpiryDate = createItemForm.expiryDate.trim();
 
-    if (!trimmedId) {
-      toast.error("Inventory item ID is required.");
+    if (!trimmedSku) {
+      toast.error("Inventory item SKU is required.");
       return;
     }
     if (!trimmedName) {
@@ -348,7 +348,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     setIsCreatingInventoryItem(true);
     try {
       await onCreateInventoryItem({
-        id: trimmedId,
+        sku: trimmedSku,
         name: trimmedName,
         categoryId: createItemForm.categoryId,
         ...(createItemForm.subCategoryId ? { subCategoryId: createItemForm.subCategoryId } : {}),
@@ -833,15 +833,16 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="create-item-id">
-                ID <span className="text-red-500">*</span>
+              <Label htmlFor="create-item-sku">
+                SKU <span className="text-red-500">*</span>
               </Label>
               <Input
-                id="create-item-id"
+                id="create-item-sku"
                 type="text"
-                value={createItemForm.id}
-                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, id: e.target.value }))}
-                placeholder="Inventory item ID"
+                value={createItemForm.sku}
+                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, sku: e.target.value }))}
+                placeholder="Inventory item SKU"
+                required
               />
             </div>
             <div className="flex flex-col gap-1.5">

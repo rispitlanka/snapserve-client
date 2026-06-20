@@ -8,6 +8,7 @@ import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
 import {
   createMenuAddonIngredient,
+  createMenuItemIngredient,
   createMenuVariantIngredient,
   listMenuAddons,
   listMenuItems,
@@ -34,7 +35,7 @@ type MenuVariantRow = {
 
 type AddedIngredientRow = {
   rowKey: string;
-  targetType: "variant" | "addon";
+  targetType: "item" | "variant" | "addon";
   variantId?: string;
   variantName?: string;
   addonId?: string;
@@ -121,7 +122,7 @@ const parseItemVariantRows = (row: Record<string, unknown>): MenuVariantRow[] =>
 
 const mapIngredient = (
   source: Record<string, unknown>,
-  targetType: "variant" | "addon",
+  targetType: "item" | "variant" | "addon",
   options: {
     variantId?: string;
     variantName?: string;
@@ -160,6 +161,14 @@ const resolveExistingIngredients = (
   itemVariants: MenuVariantRow[],
   addonRows: { id: string; name: string }[]
 ): AddedIngredientRow[] => {
+  const rootIngredientsRaw = Array.isArray(row.ingredients)
+    ? (row.ingredients as Record<string, unknown>[])
+    : [];
+
+  const itemIngredients = rootIngredientsRaw
+    .map((source, index) => mapIngredient(source, "item", { index }))
+    .filter((value): value is AddedIngredientRow => value !== null);
+
   const variantsRaw = Array.isArray(row.varients)
     ? (row.varients as Record<string, unknown>[])
     : Array.isArray(row.variants)
@@ -218,7 +227,7 @@ const resolveExistingIngredients = (
     }
   );
 
-  return [...variantIngredients, ...addonIngredients];
+  return [...itemIngredients, ...variantIngredients, ...addonIngredients];
 };
 
 export default function MenuItemIngredientsClient({ itemId }: Props) {
@@ -232,6 +241,8 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
   const [addons, setAddons] = useState<{ id: string; name: string }[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [existingIngredients, setExistingIngredients] = useState<AddedIngredientRow[]>([]);
+
+  const [itemIngredientDraft, setItemIngredientDraft] = useState<IngredientDraftState>(emptyIngredientDraft());
 
   const [selectedVariantId, setSelectedVariantId] = useState("");
   const [variantIngredientDrafts, setVariantIngredientDrafts] = useState<Record<string, IngredientDraftState>>({});
@@ -260,9 +271,15 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
           listInventoryItems(session.accessToken),
         ]);
 
+        const decodedId = decodeURIComponent(itemId);
         const foundRaw = (itemList as unknown[])
           .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
-          .find((row) => getValue(row, ["id", "menuItemId", "itemId"]) === itemId);
+          .find((row) => {
+            return (
+              getValue(row, ["id", "menuItemId", "itemId"]) === decodedId ||
+              getValue(row, ["sku", "menuSku", "itemSku"]) === decodedId
+            );
+          });
 
         if (!foundRaw) {
           toast.error("Menu item not found.");
@@ -303,6 +320,15 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
     void init();
   }, [itemId, router]);
 
+  const onPickItemIngredient = (id: string) => {
+    const inv = inventoryItems.find((i) => i.id === id);
+    setItemIngredientDraft((prev) => ({
+      ...prev,
+      ingredientId: id,
+      unit: inv?.unit ?? prev.unit,
+    }));
+  };
+
   const onPickVariantIngredient = (variantId: string, id: string) => {
     const inv = inventoryItems.find((i) => i.id === id);
     setVariantIngredientDrafts((prev) => ({
@@ -325,6 +351,42 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
         unit: inv?.unit ?? prev[addonId]?.unit ?? "",
       },
     }));
+  };
+
+  const addItemIngredientRow = () => {
+    const draft = itemIngredientDraft;
+
+    if (!draft.ingredientId) {
+      toast.error("Select an ingredient item.");
+      return;
+    }
+    const qty = Number(draft.quantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      toast.error("Enter a valid quantity.");
+      return;
+    }
+    const unit = draft.unit.trim();
+    if (!unit) {
+      toast.error("Select a unit.");
+      return;
+    }
+
+    const ingredientName =
+      inventoryItems.find((inv) => inv.id === draft.ingredientId)?.name ?? draft.ingredientId;
+
+    setAddedIngredients((prev) => [
+      ...prev,
+      {
+        rowKey: newRowKey(),
+        targetType: "item",
+        ingredientId: draft.ingredientId,
+        ingredientName,
+        quantity: qty,
+        unit,
+      },
+    ]);
+
+    setItemIngredientDraft(emptyIngredientDraft());
   };
 
   const addVariantIngredientRow = (variantId: string) => {
@@ -442,9 +504,11 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
         };
 
         if (row.targetType === "addon" && row.addonId) {
-          await createMenuAddonIngredient(session.accessToken, itemId, row.addonId, payload);
+          await createMenuAddonIngredient(session.accessToken, item!.id, row.addonId, payload);
         } else if (row.targetType === "variant" && row.variantId) {
-          await createMenuVariantIngredient(session.accessToken, itemId, row.variantId, payload);
+          await createMenuVariantIngredient(session.accessToken, item!.id, row.variantId, payload);
+        } else if (row.targetType === "item") {
+          await createMenuItemIngredient(session.accessToken, item!.id, payload);
         }
       }
 
@@ -530,181 +594,276 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                   </tbody>
                 </table>
               </div>
-            ) : (
-              <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">
-                No variants found on this menu item. Add variants before assigning ingredients.
-              </p>
-            )}
+            ) : null}
           </div>
 
           <div className="border-t border-gray-200 dark:border-gray-800" />
 
-          <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-            <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Variants</h4>
-            {variants.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Attach at least one variant to this menu item first.
-              </p>
-            ) : (
-              <>
+          {variants.length === 0 ? (
+            <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
+              <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Item</h4>
+              <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
                 <div>
-                  <Label>Select Variant</Label>
+                  <Label>Ingredient Item</Label>
                   <select
-                    value={selectedVariantId}
-                    onChange={(ev) => {
-                      const variantId = ev.target.value;
-                      setSelectedVariantId(variantId);
-                      if (!variantId) return;
-                      setVariantIngredientDrafts((prev) => ({
-                        ...prev,
-                        [variantId]: prev[variantId] ?? emptyIngredientDraft(),
-                      }));
-                    }}
+                    value={itemIngredientDraft.ingredientId}
+                    onChange={(ev) => onPickItemIngredient(ev.target.value)}
                     className={sortSelectClass + " w-full"}
                   >
-                    <option value="">Select Variant</option>
-                    {variants.map((variant) => (
-                      <option key={variant.id} value={variant.id}>
-                        {variant.label}
+                    <option value="">Select Item</option>
+                    {inventoryItems.map((inv) => (
+                      <option key={inv.id} value={inv.id}>
+                        {inv.name}
                       </option>
                     ))}
                   </select>
                 </div>
+                <div>
+                  <Label>Quantity</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step={0.001}
+                    value={itemIngredientDraft.quantity}
+                    onChange={(ev) =>
+                      setItemIngredientDraft((prev) => ({ ...prev, quantity: ev.target.value }))
+                    }
+                    placeholder="0"
+                    className="h-10! py-2"
+                  />
+                </div>
+                <div>
+                  <Label>Unit</Label>
+                  <select
+                    value={itemIngredientDraft.unit}
+                    onChange={(ev) =>
+                      setItemIngredientDraft((prev) => ({ ...prev, unit: ev.target.value }))
+                    }
+                    className={sortSelectClass + " w-full"}
+                  >
+                    <option value="">Select Unit</option>
+                    {[...new Set(inventoryItems.map((i) => i.unit).filter(Boolean))].map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-10 w-full"
+                    onClick={addItemIngredientRow}
+                  >
+                    Add
+                  </Button>
+                </div>
+              </div>
 
-                {variantGroupIds.length === 0 ? (
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Select a variant to add ingredients.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {variantGroupIds.map((variantId) => {
-                      const variantName = variants.find((variant) => variant.id === variantId)?.label ?? variantId;
-                      const variantDraft = variantIngredientDrafts[variantId] ?? emptyIngredientDraft();
-                      const rows = variantRows.filter((row) => row.variantId === variantId);
-
-                      return (
-                        <div key={variantId} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                          <div className="mb-3 flex items-center justify-between gap-2">
-                            <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{variantName}</h5>
-                          </div>
-
-                          <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
-                            <div>
-                              <Label>Ingredient Item</Label>
-                              <select
-                                value={variantDraft.ingredientId}
-                                onChange={(ev) => onPickVariantIngredient(variantId, ev.target.value)}
-                                className={sortSelectClass + " w-full"}
-                              >
-                                <option value="">Select Item</option>
-                                {inventoryItems.map((inv) => (
-                                  <option key={inv.id} value={inv.id}>
-                                    {inv.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            <div>
-                              <Label>Quantity</Label>
-                              <Input
-                                type="number"
-                                min="0"
-                                step={0.001}
-                                value={variantDraft.quantity}
-                                onChange={(ev) =>
-                                  setVariantIngredientDrafts((prev) => ({
-                                    ...prev,
-                                    [variantId]: {
-                                      ...(prev[variantId] ?? emptyIngredientDraft()),
-                                      quantity: ev.target.value,
-                                    },
-                                  }))
-                                }
-                                placeholder="0"
-                                className="h-10! py-2"
-                              />
-                            </div>
-                            <div>
-                              <Label>Unit</Label>
-                              <select
-                                value={variantDraft.unit}
-                                onChange={(ev) =>
-                                  setVariantIngredientDrafts((prev) => ({
-                                    ...prev,
-                                    [variantId]: {
-                                      ...(prev[variantId] ?? emptyIngredientDraft()),
-                                      unit: ev.target.value,
-                                    },
-                                  }))
-                                }
-                                className={sortSelectClass + " w-full"}
-                              >
-                                <option value="">Select Unit</option>
-                                {[...new Set(inventoryItems.map((i) => i.unit).filter(Boolean))].map((u) => (
-                                  <option key={u} value={u}>
-                                    {u}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            <div className="flex items-end">
-                              <Button
+              <div className="mt-3 overflow-x-auto">
+                <table className="min-w-full text-left text-sm">
+                  <thead>
+                    <tr className="text-gray-500 dark:text-gray-400">
+                      <th className="pb-2 pr-3 font-medium">Ingredient Name</th>
+                      <th className="pb-2 pr-3 font-medium">Quantity</th>
+                      <th className="pb-2 pr-3 font-medium">Unit</th>
+                      <th className="pb-2 font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {addedIngredients.filter(r => r.targetType === "item").length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-3 text-gray-500">
+                          No ingredients added yet
+                        </td>
+                      </tr>
+                    ) : (
+                      addedIngredients
+                        .filter(r => r.targetType === "item")
+                        .map((row) => (
+                          <tr key={row.rowKey}>
+                            <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
+                            <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
+                            <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
+                            <td className="py-2">
+                              <button
                                 type="button"
-                                size="sm"
-                                className="h-10 w-full"
-                                onClick={() => addVariantIngredientRow(variantId)}
+                                className="text-sm text-red-600 hover:underline dark:text-red-400"
+                                onClick={() =>
+                                  setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
+                                }
                               >
-                                Add
-                              </Button>
-                            </div>
-                          </div>
+                                Delete
+                              </button>
+                            </td>
+                          </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
+              <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Variants</h4>
+              <div>
+                <Label>Select Variant</Label>
+                <select
+                  value={selectedVariantId}
+                  onChange={(ev) => {
+                    const variantId = ev.target.value;
+                    setSelectedVariantId(variantId);
+                    if (!variantId) return;
+                    setVariantIngredientDrafts((prev) => ({
+                      ...prev,
+                      [variantId]: prev[variantId] ?? emptyIngredientDraft(),
+                    }));
+                  }}
+                  className={sortSelectClass + " w-full"}
+                >
+                  <option value="">Select Variant</option>
+                  {variants.map((variant) => (
+                    <option key={variant.id} value={variant.id}>
+                      {variant.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                          <div className="mt-3 overflow-x-auto">
-                            <table className="min-w-full text-left text-sm">
-                              <thead>
-                                <tr className="text-gray-500 dark:text-gray-400">
-                                  <th className="pb-2 pr-3 font-medium">Ingredient Name</th>
-                                  <th className="pb-2 pr-3 font-medium">Quantity</th>
-                                  <th className="pb-2 pr-3 font-medium">Unit</th>
-                                  <th className="pb-2 font-medium">Action</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                {rows.length === 0 ? (
-                                  <tr>
-                                    <td colSpan={4} className="py-3 text-gray-500">
-                                      No ingredients added yet
-                                    </td>
-                                  </tr>
-                                ) : (
-                                  rows.map((row) => (
-                                    <tr key={row.rowKey}>
-                                      <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
-                                      <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
-                                      <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
-                                      <td className="py-2">
-                                        <button
-                                          type="button"
-                                          className="text-sm text-red-600 hover:underline dark:text-red-400"
-                                          onClick={() =>
-                                            setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
-                                          }
-                                        >
-                                          Delete
-                                        </button>
-                                      </td>
-                                    </tr>
-                                  ))
-                                )}
-                              </tbody>
-                            </table>
+              {variantGroupIds.length === 0 ? (
+                <p className="text-sm text-gray-500 dark:text-gray-400">Select a variant to add ingredients.</p>
+              ) : (
+                <div className="space-y-3">
+                  {variantGroupIds.map((variantId) => {
+                    const variantName = variants.find((variant) => variant.id === variantId)?.label ?? variantId;
+                    const variantDraft = variantIngredientDrafts[variantId] ?? emptyIngredientDraft();
+                    const rows = variantRows.filter((row) => row.variantId === variantId);
+
+                    return (
+                      <div key={variantId} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{variantName}</h5>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
+                          <div>
+                            <Label>Ingredient Item</Label>
+                            <select
+                              value={variantDraft.ingredientId}
+                              onChange={(ev) => onPickVariantIngredient(variantId, ev.target.value)}
+                              className={sortSelectClass + " w-full"}
+                            >
+                              <option value="">Select Item</option>
+                              {inventoryItems.map((inv) => (
+                                <option key={inv.id} value={inv.id}>
+                                  {inv.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <Label>Quantity</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step={0.001}
+                              value={variantDraft.quantity}
+                              onChange={(ev) =>
+                                setVariantIngredientDrafts((prev) => ({
+                                  ...prev,
+                                  [variantId]: {
+                                    ...(prev[variantId] ?? emptyIngredientDraft()),
+                                    quantity: ev.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="0"
+                              className="h-10! py-2"
+                            />
+                          </div>
+                          <div>
+                            <Label>Unit</Label>
+                            <select
+                              value={variantDraft.unit}
+                              onChange={(ev) =>
+                                setVariantIngredientDrafts((prev) => ({
+                                  ...prev,
+                                  [variantId]: {
+                                    ...(prev[variantId] ?? emptyIngredientDraft()),
+                                    unit: ev.target.value,
+                                  },
+                                }))
+                              }
+                              className={sortSelectClass + " w-full"}
+                            >
+                              <option value="">Select Unit</option>
+                              {[...new Set(inventoryItems.map((i) => i.unit).filter(Boolean))].map((u) => (
+                                <option key={u} value={u}>
+                                  {u}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex items-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-10 w-full"
+                              onClick={() => addVariantIngredientRow(variantId)}
+                            >
+                              Add
+                            </Button>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+
+                        <div className="mt-3 overflow-x-auto">
+                          <table className="min-w-full text-left text-sm">
+                            <thead>
+                              <tr className="text-gray-500 dark:text-gray-400">
+                                <th className="pb-2 pr-3 font-medium">Ingredient Name</th>
+                                <th className="pb-2 pr-3 font-medium">Quantity</th>
+                                <th className="pb-2 pr-3 font-medium">Unit</th>
+                                <th className="pb-2 font-medium">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                              {rows.length === 0 ? (
+                                <tr>
+                                  <td colSpan={4} className="py-3 text-gray-500">
+                                    No ingredients added yet
+                                  </td>
+                                </tr>
+                              ) : (
+                                rows.map((row) => (
+                                  <tr key={row.rowKey}>
+                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
+                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
+                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
+                                    <td className="py-2">
+                                      <button
+                                        type="button"
+                                        className="text-sm text-red-600 hover:underline dark:text-red-400"
+                                        onClick={() =>
+                                          setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
+                                        }
+                                      >
+                                        Delete
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Addons</h4>
@@ -970,7 +1129,11 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                     addedIngredients.map((row) => (
                       <tr key={row.rowKey}>
                         <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">
-                          {row.targetType === "variant" ? row.variantName : row.addonName}
+                          {row.targetType === "item"
+                            ? "Menu Item"
+                            : row.targetType === "variant"
+                              ? row.variantName
+                              : row.addonName}
                         </td>
                         <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
                         <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
@@ -996,7 +1159,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
             <Button type="button" variant="outline" size="sm" onClick={() => router.push("/manage-menu/list")}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={saving || variants.length === 0}>
+            <Button type="submit" size="sm" disabled={saving || addedIngredients.length === 0}>
               {saving ? "Saving..." : "Save Ingredients"}
             </Button>
           </div>
