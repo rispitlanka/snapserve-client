@@ -116,7 +116,7 @@ export default function PurchaseReportClient() {
     if (!query) return items.slice(0, 20);
     return items
       .filter((item) => {
-        const searchable = [item.name, item.id, item.unit].join(" ").toLowerCase();
+        const searchable = [item.name, item.sku || item.id, item.unit].join(" ").toLowerCase();
         return searchable.includes(query);
       })
       .slice(0, 20);
@@ -299,7 +299,7 @@ export default function PurchaseReportClient() {
                     >
                       <span className="font-medium text-gray-800 dark:text-white/90">{item.name}</span>
                       <span className="text-xs text-gray-500 dark:text-gray-400">
-                        {item.id}
+                        {item.sku || "No SKU"}
                         {item.unit ? ` · ${item.unit}` : ""}
                       </span>
                     </button>
