@@ -463,19 +463,6 @@ export default function SalesSummaryClient() {
         value: summaryValue(paymentSummary, ["creditSales", "credit_sales", "credit"]),
         iconClassName: "bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400",
         icon: <PendingIcon className="size-4" />,
-      }
-      ,
-      {
-        title: "Credit settlements",
-        value: summaryValue(paymentSummary, ["creditSettlement", "credit_settlement"]),
-        iconClassName: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400",
-        icon: <DollarLineIcon className="size-4" />,
-      },
-      {
-        title: "Total voided",
-        value: summaryValue(paymentSummary, ["totalVoided", "total_voided", "voidAmount", "void_amount"]),
-        iconClassName: "bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400",
-        icon: <DocsIcon className="size-4" />,
       },
       {
         title: "Total refunds",
