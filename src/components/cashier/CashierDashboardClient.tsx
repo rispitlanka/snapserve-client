@@ -638,8 +638,7 @@ export default function CashierDashboardClient() {
                 {registers.map((register) => {
                   const occupiedByCurrentCashier = isOwnedByCurrentCashier(register, authSession.user.id);
                   const isDisabled =
-                    !register.isActive ||
-                    (Boolean(register.occupiedBySessionId) && !occupiedByCurrentCashier);
+                    !register.isActive || Boolean(register.occupiedBySessionId);
                   const isSelected = selectedRegister === register.id;
                   const occupiedCashierName = getOccupiedCashierName(register);
                   return (
@@ -674,7 +673,7 @@ export default function CashierDashboardClient() {
                               : register.occupiedBySessionId && !occupiedByCurrentCashier
                               ? `In use by ${occupiedCashierName || "someone"}`
                               : register.occupiedBySessionId && occupiedByCurrentCashier
-                              ? "Continue your session"
+                              ? "In use by you on another device"
                               : "Available"}
                           </p>
                         </div>
