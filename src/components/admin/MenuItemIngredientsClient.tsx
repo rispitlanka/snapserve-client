@@ -534,6 +534,10 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
     (row): row is AddedIngredientRow & { addonId: string } => row.targetType === "addon" && Boolean(row.addonId)
   );
 
+  const existingItemIngredients = existingIngredients.filter((row) => row.targetType === "item");
+  const combinedItemIngredients = [...existingItemIngredients, ...addedIngredients.filter(r => r.targetType === "item")];
+  const combinedAllIngredients = [...existingIngredients, ...addedIngredients];
+
   const variantGroupIdSet = new Set<string>();
   if (selectedVariantId) variantGroupIdSet.add(selectedVariantId);
   for (const row of variantRows) variantGroupIdSet.add(row.variantId);
@@ -672,30 +676,32 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {addedIngredients.filter(r => r.targetType === "item").length === 0 ? (
+                    {combinedItemIngredients.length === 0 ? (
                       <tr>
                         <td colSpan={4} className="py-3 text-gray-500">
                           No ingredients added yet
                         </td>
                       </tr>
                     ) : (
-                      addedIngredients
-                        .filter(r => r.targetType === "item")
-                        .map((row) => (
+                      combinedItemIngredients.map((row) => (
                           <tr key={row.rowKey}>
                             <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
                             <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
                             <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
                             <td className="py-2">
-                              <button
-                                type="button"
-                                className="text-sm text-red-600 hover:underline dark:text-red-400"
-                                onClick={() =>
-                                  setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
-                                }
-                              >
-                                Delete
-                              </button>
+                              {addedIngredients.includes(row) ? (
+                                <button
+                                  type="button"
+                                  className="text-sm text-red-600 hover:underline dark:text-red-400"
+                                  onClick={() =>
+                                    setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
+                                  }
+                                >
+                                  Delete
+                                </button>
+                              ) : (
+                                <span className="text-sm text-gray-400">Saved</span>
+                              )}
                             </td>
                           </tr>
                       ))
@@ -1106,7 +1112,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
           </div>
 
           <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-            <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Added Ingredients</h4>
+            <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Current & Added Ingredients</h4>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
                 <thead>
@@ -1119,14 +1125,14 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {addedIngredients.length === 0 ? (
+                  {combinedAllIngredients.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-3 text-gray-500">
-                        No ingredients added yet
+                        No ingredients found
                       </td>
                     </tr>
                   ) : (
-                    addedIngredients.map((row) => (
+                    combinedAllIngredients.map((row) => (
                       <tr key={row.rowKey}>
                         <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">
                           {row.targetType === "item"
@@ -1139,13 +1145,17 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                         <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
                         <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
                         <td className="py-2">
-                          <button
-                            type="button"
-                            className="text-sm text-red-600 hover:underline dark:text-red-400"
-                            onClick={() => setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))}
-                          >
-                            Delete
-                          </button>
+                          {addedIngredients.includes(row) ? (
+                            <button
+                              type="button"
+                              className="text-sm text-red-600 hover:underline dark:text-red-400"
+                              onClick={() => setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))}
+                            >
+                              Delete
+                            </button>
+                          ) : (
+                            <span className="text-sm text-gray-400">Saved</span>
+                          )}
                         </td>
                       </tr>
                     ))
