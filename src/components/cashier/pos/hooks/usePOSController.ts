@@ -1429,32 +1429,34 @@ export const usePOSController = () => {
 
       dispatch({ type: "PATCH", payload: { isSubmitting: true, finalizeState: "FINALIZING" } });
       try {
-        const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
         let orderAccessToken = session.accessToken;
-        try {
-          clearPosPrintCache();
-          const updatedSession = applyRegisterSelection(
-            selectRegisterResponse,
-            session,
-            derived.resolvedRegisterId,
-            state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim()
-          );
-          orderAccessToken = updatedSession.accessToken;
-          saveAuthSession(updatedSession);
-        } catch {
-          saveAuthSession({
-            ...session,
-            registerId: derived.resolvedRegisterId,
-            requiresRegisterSelection: false,
-            user: {
-              ...session.user,
+        if (session.user.registerId !== derived.resolvedRegisterId) {
+          const selectRegisterResponse = await selectRegister(session.accessToken, derived.resolvedRegisterId);
+          try {
+            clearPosPrintCache();
+            const updatedSession = applyRegisterSelection(
+              selectRegisterResponse,
+              session,
+              derived.resolvedRegisterId,
+              state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim()
+            );
+            orderAccessToken = updatedSession.accessToken;
+            saveAuthSession(updatedSession);
+          } catch {
+            saveAuthSession({
+              ...session,
               registerId: derived.resolvedRegisterId,
-              register:
-                state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
-                session.user.register?.trim() ||
-                derived.resolvedRegisterId,
-            },
-          });
+              requiresRegisterSelection: false,
+              user: {
+                ...session.user,
+                registerId: derived.resolvedRegisterId,
+                register:
+                  state.registerCatalog.find((register) => register.id === derived.resolvedRegisterId)?.name?.trim() ||
+                  session.user.register?.trim() ||
+                  derived.resolvedRegisterId,
+              },
+            });
+          }
         }
         const saleState = customerForSale ? { ...state, selectedCustomer: customerForSale } : state;
         const isCreditSale = derived.total - totalPaid > 0.01;
