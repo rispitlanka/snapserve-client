@@ -22,8 +22,11 @@ import {
   saveRestaurantBrandingCache,
 } from "@/lib/print-templates/restaurant-branding-storage";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useDropzone } from "react-dropzone";
 import toast from "react-hot-toast";
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
 type RestaurantFormState = {
   id: string;
@@ -88,13 +91,23 @@ const mapToForm = (details: RestaurantDetails | null, fallbackId: string): Resta
 
 const normalizeMobileDigits = (value: string): string => value.replace(/\D/g, "");
 
+const sectionCardClass =
+  "space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800";
+
 export default function RestaurantDetailsClient() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<RestaurantFormState>(DEFAULT_DETAILS);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoObjectUrl, setLogoObjectUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (logoObjectUrl) URL.revokeObjectURL(logoObjectUrl);
+    };
+  }, [logoObjectUrl]);
 
   useEffect(() => {
     const init = async () => {
@@ -115,7 +128,6 @@ export default function RestaurantDetailsClient() {
       try {
         const details = await getRestaurantDetails(session.accessToken);
         setForm(mapToForm(details, restaurantId));
-        if (details?.logoUrl) setLogoPreview(details.logoUrl);
         const branding = restaurantDetailsToBranding(restaurantId, details);
         if (branding) {
           saveRestaurantBrandingCache(branding);
@@ -130,23 +142,59 @@ export default function RestaurantDetailsClient() {
     void init();
   }, [router]);
 
-  const normalizedLogoUrl = useMemo(() => form.logoUrl.trim(), [form.logoUrl]);
+  const logoPreviewSrc = useMemo(
+    () => logoObjectUrl ?? (form.logoUrl.trim() || null),
+    [form.logoUrl, logoObjectUrl]
+  );
+
+  const applyLogoFile = useCallback(
+    (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        toast.error("Only image files are allowed.");
+        return;
+      }
+
+      if (file.size > MAX_LOGO_BYTES) {
+        toast.error("Logo must be 2 MB or smaller.");
+        return;
+      }
+
+      if (logoObjectUrl) URL.revokeObjectURL(logoObjectUrl);
+      setLogoFile(file);
+      setLogoObjectUrl(URL.createObjectURL(file));
+    },
+    [logoObjectUrl]
+  );
+
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    multiple: false,
+    maxSize: MAX_LOGO_BYTES,
+    accept: {
+      "image/png": [".png"],
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/webp": [".webp"],
+      "image/svg+xml": [".svg"],
+    },
+    onDrop: (acceptedFiles) => {
+      const file = acceptedFiles[0];
+      if (file) applyLogoFile(file);
+    },
+    onDropRejected: () => {
+      toast.error("Upload a PNG, JPG, WebP, or SVG image up to 2 MB.");
+    },
+  });
 
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+
     const session = getAuthSession();
     if (!session) {
       toast.error("Session not found.");
       return;
     }
 
-    const trimmedLogoUrl = normalizedLogoUrl;
     const trimmedWebsite = form.website.trim();
-
-    if (!isValidOptionalWebsite(trimmedLogoUrl)) {
-      toast.error("Logo URL must be a valid http/https URL.");
-      return;
-    }
 
     if (!isValidOptionalWebsite(trimmedWebsite)) {
       toast.error(WEBSITE_VALIDATION_MESSAGE);
@@ -172,13 +220,19 @@ export default function RestaurantDetailsClient() {
         mobileNumber: normalizedMobileNumber,
         email: form.email.trim(),
         website: resolveOptionalUrlForSave(trimmedWebsite),
-        logoUrl: resolveOptionalUrlForSave(trimmedLogoUrl),
+        ...(logoFile ? {} : { logoUrl: resolveOptionalUrlForSave(form.logoUrl.trim()) }),
       };
 
-      const updated = await updateMyRestaurantProfile(session.accessToken, payload);
+      const updated = await updateMyRestaurantProfile(
+        session.accessToken,
+        payload,
+        logoFile ?? undefined
+      );
       if (updated) {
         setForm(mapToForm(updated, form.id));
-        if (updated.logoUrl) setLogoPreview(updated.logoUrl);
+        if (logoObjectUrl) URL.revokeObjectURL(logoObjectUrl);
+        setLogoFile(null);
+        setLogoObjectUrl(null);
         const branding = restaurantDetailsToBranding(session.user.restaurantId, updated);
         if (branding) {
           saveRestaurantBrandingCache(branding);
@@ -196,25 +250,111 @@ export default function RestaurantDetailsClient() {
   if (loading) return <AppLoader message="Loading restaurant details..." />;
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-      <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Restaurant Details</h1>
-      <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-        Update the public profile shown across POS and reports.
-      </p>
+    <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+      <div className="sticky top-0 z-20 flex flex-col gap-4 border-b border-gray-200 bg-white/95 px-5 py-4 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/95 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+            Restaurant Details
+          </h1>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            Update the public profile shown across POS and reports.
+          </p>
+        </div>
+        <Button
+          type="submit"
+          form="restaurant-details-form"
+          size="sm"
+          disabled={saving}
+          className="shrink-0"
+        >
+          {saving ? "Saving..." : "Save Restaurant Details"}
+        </Button>
+      </div>
 
-      <form className="mt-6 space-y-5" onSubmit={onSave}>
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800 xl:col-span-2">
-            <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">Public Profile</h2>
+      <form id="restaurant-details-form" className="p-5 sm:p-6" onSubmit={onSave}>
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+          <section className={`${sectionCardClass} xl:col-span-3`}>
+            <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
+              Identity &amp; Media
+            </h2>
+
+            <div
+              {...getRootProps()}
+              className={`group relative aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border-2 border-dashed transition ${
+                isDragActive
+                  ? "border-brand-500 bg-brand-50/70 dark:bg-brand-500/10"
+                  : "border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40"
+              }`}
+            >
+              <input {...getInputProps()} aria-label="Upload restaurant logo" />
+
+              {logoPreviewSrc ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={logoPreviewSrc}
+                    alt="Restaurant logo preview"
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="border-white/40 bg-white/90 text-gray-800 hover:bg-white"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        open();
+                      }}
+                    >
+                      Update Logo
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
+                  <p className="text-sm font-medium text-gray-800 dark:text-white/90">
+                    {isDragActive ? "Drop logo here" : "Upload restaurant logo"}
+                  </p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    PNG, JPG, WebP, or SVG · max 2 MB
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      open();
+                    }}
+                  >
+                    Browse
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <Label>Display Name</Label>
+              <Input
+                value={form.displayName}
+                onChange={(e) => setForm((prev) => ({ ...prev, displayName: e.target.value }))}
+                placeholder="Restaurant display name"
+              />
+            </div>
+
+            <div>
+              <Label>Restaurant Type</Label>
+              <Input value={getRestaurantTypeLabel(form.restaurantType)} disabled />
+            </div>
+          </section>
+
+          <section className={`${sectionCardClass} xl:col-span-5`}>
+            <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
+              Contact &amp; Location
+            </h2>
+
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
-                <Label>Display Name</Label>
-                <Input
-                  value={form.displayName}
-                  onChange={(e) => setForm((prev) => ({ ...prev, displayName: e.target.value }))}
-                  placeholder="Restaurant display name"
-                />
-              </div>
               <div>
                 <Label>Mobile Number</Label>
                 <Input
@@ -232,7 +372,7 @@ export default function RestaurantDetailsClient() {
                   placeholder="contact@example.com"
                 />
               </div>
-              <div>
+              <div className="md:col-span-2">
                 <Label>Website</Label>
                 <Input
                   value={form.website}
@@ -240,108 +380,88 @@ export default function RestaurantDetailsClient() {
                   placeholder="https://example.com"
                 />
               </div>
-              <div className="md:col-span-2">
-                <Label>Logo URL</Label>
-                <Input
-                  value={form.logoUrl}
-                  onChange={(e) => {
-                    const nextLogoUrl = e.target.value;
-                    setForm((prev) => ({ ...prev, logoUrl: nextLogoUrl }));
-                    setLogoPreview(nextLogoUrl.trim() || null);
-                  }}
-                  placeholder="https://example.com/logo.png"
-                />
-              </div>
-              <div>
-                <Label>Address Line 1</Label>
-                <Input
-                  value={form.addressLine1}
-                  onChange={(e) => setForm((prev) => ({ ...prev, addressLine1: e.target.value }))}
-                  placeholder="Street address"
-                />
-              </div>
-              <div>
-                <Label>Address Line 2</Label>
-                <Input
-                  value={form.addressLine2}
-                  onChange={(e) => setForm((prev) => ({ ...prev, addressLine2: e.target.value }))}
-                  placeholder="Building, suite, landmark"
-                />
-              </div>
-              <div>
-                <Label>City</Label>
-                <Input
-                  value={form.city}
-                  onChange={(e) => setForm((prev) => ({ ...prev, city: e.target.value }))}
-                  placeholder="City"
-                />
-              </div>
-              <div>
-                <Label>Province</Label>
-                <Input
-                  value={form.province}
-                  onChange={(e) => setForm((prev) => ({ ...prev, province: e.target.value }))}
-                  placeholder="Province / State"
-                />
-              </div>
-              <div>
-                <Label>Postal Code</Label>
-                <Input
-                  value={form.postalCode}
-                  onChange={(e) => setForm((prev) => ({ ...prev, postalCode: e.target.value }))}
-                  placeholder="Postal code"
-                />
-              </div>
-              <div>
-                <Label>Country</Label>
-                <Input
-                  value={form.country}
-                  onChange={(e) => setForm((prev) => ({ ...prev, country: e.target.value }))}
-                  placeholder="Country"
-                />
-              </div>
-            </div>
-          </section>
-
-          <section className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-            <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">Business Info</h2>
-            <div>
-              <Label>Business ID</Label>
-              <Input value={form.id} disabled />
-            </div>
-            <div>
-              <Label>Restaurant Type</Label>
-              <Input value={getRestaurantTypeLabel(form.restaurantType)} disabled />
-            </div>
-            <div>
-              <Label>Business Registration Number</Label>
-              <Input value={form.businessRegistrationNumber} disabled />
-            </div>
-            <div>
-              <Label>Tax ID</Label>
-              <Input value={form.taxId} disabled />
             </div>
 
-            {logoPreview ? (
-              <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                <p className="mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">Logo Preview</p>
-                {
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={logoPreview}
-                    alt="Restaurant logo preview"
-                    className="h-24 w-24 rounded-lg border border-gray-200 object-cover dark:border-gray-700"
+            <div className="border-t border-gray-200 pt-4 dark:border-gray-800">
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Physical Address
+              </h3>
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="md:col-span-2">
+                  <Label>Address Line 1</Label>
+                  <Input
+                    value={form.addressLine1}
+                    onChange={(e) => setForm((prev) => ({ ...prev, addressLine1: e.target.value }))}
+                    placeholder="Street address"
                   />
-                }
+                </div>
+                <div className="md:col-span-2">
+                  <Label>Address Line 2</Label>
+                  <Input
+                    value={form.addressLine2}
+                    onChange={(e) => setForm((prev) => ({ ...prev, addressLine2: e.target.value }))}
+                    placeholder="Building, suite, landmark"
+                  />
+                </div>
+                <div>
+                  <Label>City</Label>
+                  <Input
+                    value={form.city}
+                    onChange={(e) => setForm((prev) => ({ ...prev, city: e.target.value }))}
+                    placeholder="City"
+                  />
+                </div>
+                <div>
+                  <Label>Province</Label>
+                  <Input
+                    value={form.province}
+                    onChange={(e) => setForm((prev) => ({ ...prev, province: e.target.value }))}
+                    placeholder="Province / State"
+                  />
+                </div>
+                <div>
+                  <Label>Postal Code</Label>
+                  <Input
+                    value={form.postalCode}
+                    onChange={(e) => setForm((prev) => ({ ...prev, postalCode: e.target.value }))}
+                    placeholder="Postal code"
+                  />
+                </div>
+                <div>
+                  <Label>Country</Label>
+                  <Input
+                    value={form.country}
+                    onChange={(e) => setForm((prev) => ({ ...prev, country: e.target.value }))}
+                    placeholder="Country"
+                  />
+                </div>
               </div>
-            ) : null}
+            </div>
           </section>
-        </div>
 
-        <div className="flex items-center justify-end">
-          <Button type="submit" size="sm" disabled={saving}>
-            {saving ? "Saving..." : "Save Restaurant Details"}
-          </Button>
+          <section className={`${sectionCardClass} xl:col-span-4`}>
+            <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
+              Legal &amp; Tax Administration
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Formal identifiers managed by your platform administrator.
+            </p>
+
+            <div className="space-y-4 border-t border-gray-200 pt-4 dark:border-gray-800">
+              <div>
+                <Label>Business ID</Label>
+                <Input value={form.id} disabled />
+              </div>
+              <div>
+                <Label>Business Registration Number</Label>
+                <Input value={form.businessRegistrationNumber} disabled />
+              </div>
+              <div>
+                <Label>Tax ID</Label>
+                <Input value={form.taxId} disabled />
+              </div>
+            </div>
+          </section>
         </div>
       </form>
     </div>

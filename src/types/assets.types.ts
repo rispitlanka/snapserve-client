@@ -50,6 +50,7 @@ export type CreateAssetLocationPayload = {
 export type AssetItem = {
   id: string;
   restaurantId?: string;
+  sku?: string;
   name: string;
   categoryId: string;
   locationId: string;

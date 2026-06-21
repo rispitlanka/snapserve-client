@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[min(560px,72vh)] items-center justify-center text-sm text-gray-500 dark:text-gray-400">
+    <div className="flex h-full min-h-[min(520px,70vh)] items-center justify-center text-sm text-gray-500 dark:text-gray-400">
       Loading editor…
     </div>
   ),
@@ -29,9 +29,9 @@ export default function PrintConfigMonacoPane({
   const themeName = theme === "dark" ? "vs-dark" : "vs";
 
   return (
-    <div className="h-[min(560px,72vh)] overflow-hidden">
+    <div className="h-full min-h-[min(520px,70vh)] overflow-hidden">
       <MonacoEditor
-        height="560px"
+        height="100%"
         language="html"
         theme={themeName}
         value={value}

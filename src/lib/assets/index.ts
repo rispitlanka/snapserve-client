@@ -2,9 +2,14 @@ export type {
     AssetCategory,
     AssetItem,
     AssetLocation,
+    AssetTransaction,
+    AssetTransactionReason,
     CreateAssetCategoryPayload,
     CreateAssetItemPayload,
-    CreateAssetLocationPayload
+    CreateAssetLocationPayload,
+    CreateAssetTransactionPayload,
+    UpdateAssetItemPayload,
+    UpdateAssetTransactionPayload,
 } from "@/types/assets.types";
 export {
     createAssetCategory,

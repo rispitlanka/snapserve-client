@@ -33,6 +33,13 @@ type InvoiceAddon = {
   totalPrice: number;
 };
 
+type OrderLedgerEntry = {
+  id?: string;
+  method?: string;
+  amount?: number;
+  createdAt?: string;
+};
+
 const SALES_BREADCRUMB_EVENT = "app:sales-breadcrumb-label-updated";
 
 const getField = (record: Record<string, unknown>, keys: string[], fallback = "—"): string => {
@@ -114,6 +121,22 @@ const resolveItemAddons = (row: Record<string, unknown>): InvoiceAddon[] => {
 const resolveObject = (value: unknown): Record<string, unknown> | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
+};
+
+const resolveLedgerEntries = (value: unknown): OrderLedgerEntry[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const row = entry as Record<string, unknown>;
+    return [
+      {
+        id: typeof row.id === "string" ? row.id : undefined,
+        method: typeof row.method === "string" ? row.method : undefined,
+        amount: toNumber(row.amount),
+        createdAt: typeof row.createdAt === "string" ? row.createdAt : undefined,
+      },
+    ];
+  });
 };
 
 const normalizeOrderShape = (row: Record<string, unknown>): Record<string, unknown> => {
@@ -1040,13 +1063,13 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
         </section>
 
         {orderRow && (Array.isArray(orderRow.payments) || Array.isArray(resolveObject(orderRow.order)?.payments) || Array.isArray(orderRow.refunds) || Array.isArray(resolveObject(orderRow.order)?.refunds)) && (() => {
-          const payments = Array.isArray(orderRow.payments) 
-            ? orderRow.payments 
-            : (resolveObject(orderRow.order)?.payments as any[]) || [];
-            
-          const refunds = Array.isArray(orderRow.refunds) 
-            ? orderRow.refunds 
-            : (resolveObject(orderRow.order)?.refunds as any[]) || [];
+          const payments = Array.isArray(orderRow.payments)
+            ? resolveLedgerEntries(orderRow.payments)
+            : resolveLedgerEntries(resolveObject(orderRow.order)?.payments);
+
+          const refunds = Array.isArray(orderRow.refunds)
+            ? resolveLedgerEntries(orderRow.refunds)
+            : resolveLedgerEntries(resolveObject(orderRow.order)?.refunds);
           
           if (payments.length === 0 && refunds.length === 0) return null;
           
@@ -1054,33 +1077,33 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
             <section className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
               <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Payments & Refunds</h2>
               <div className="space-y-2 text-sm divide-y divide-gray-100 dark:divide-gray-800">
-                {payments.map((p: any, idx: number) => (
-                  <div key={`p-${p.id || idx}`} className="flex items-center justify-between pt-2 first:pt-0">
+                {payments.map((payment, idx) => (
+                  <div key={`p-${payment.id || idx}`} className="flex items-center justify-between pt-2 first:pt-0">
                     <div>
-                      <span className="font-medium text-gray-800 dark:text-gray-200">{p.method}</span>
-                      {p.createdAt && (
+                      <span className="font-medium text-gray-800 dark:text-gray-200">{payment.method}</span>
+                      {payment.createdAt && (
                         <p className="text-xs text-gray-500 dark:text-gray-400">
-                          {formatDateTimeForDisplay(new Date(p.createdAt))}
+                          {formatDateTimeForDisplay(new Date(payment.createdAt))}
                         </p>
                       )}
                     </div>
                     <span className="font-medium text-brand-600 dark:text-brand-400">
-                      LKR {formatMoney(p.amount)}
+                      LKR {formatMoney(payment.amount)}
                     </span>
                   </div>
                 ))}
-                {refunds.map((r: any, idx: number) => (
-                  <div key={`r-${r.id || idx}`} className="flex items-center justify-between pt-2 first:pt-0">
+                {refunds.map((refund, idx) => (
+                  <div key={`r-${refund.id || idx}`} className="flex items-center justify-between pt-2 first:pt-0">
                     <div>
-                      <span className="font-medium text-gray-800 dark:text-gray-200">Refund ({r.method})</span>
-                      {r.createdAt && (
+                      <span className="font-medium text-gray-800 dark:text-gray-200">Refund ({refund.method})</span>
+                      {refund.createdAt && (
                         <p className="text-xs text-gray-500 dark:text-gray-400">
-                          {formatDateTimeForDisplay(new Date(r.createdAt))}
+                          {formatDateTimeForDisplay(new Date(refund.createdAt))}
                         </p>
                       )}
                     </div>
                     <span className="font-medium text-red-600 dark:text-red-400">
-                      - LKR {formatMoney(r.amount)}
+                      - LKR {formatMoney(refund.amount)}
                     </span>
                   </div>
                 ))}

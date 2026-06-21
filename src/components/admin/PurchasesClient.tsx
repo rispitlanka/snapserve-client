@@ -9,7 +9,7 @@ import ClientTablePagination from "@/components/common/ClientTablePagination";
 import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
-import type { Supplier } from "@/lib/auth";
+import type { Register, Supplier } from "@/lib/auth";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
 import { formatDateTimeForDisplay } from "@/lib/format";
 import type { InventoryBrand, InventoryCategory, InventoryItem, InventorySubCategory } from "@/lib/inventory";
@@ -238,7 +238,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const [inventoryCategories, setInventoryCategories] = useState<InventoryCategory[]>([]);
   const [inventorySubCategories, setInventorySubCategories] = useState<InventorySubCategory[]>([]);
   const [inventoryBrands, setInventoryBrands] = useState<InventoryBrand[]>([]);
-  const [registers, setRegisters] = useState<any[]>([]);
+  const [registers, setRegisters] = useState<Register[]>([]);
   const [depsLoading, setDepsLoading] = useState(false);
 
   const [purchasePage, setPurchasePage] = useState(1);

@@ -2,7 +2,7 @@ import SignInForm from "@/components/auth/SignInForm";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Next.js SignIn Page | SnapServe - Next.js Dashboard Template",
+  title: "Restaurent POS",
   description: "This is Next.js Signin Page SnapServe Dashboard Template",
 };
 

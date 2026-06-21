@@ -228,7 +228,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     }
     setPurchaseDetailsCompleted(true);
     toast.success("Purchase details saved. You can add line items.");
-  }, [isPurchaseDetailsValid, isReferenceNoDuplicate, purchaseDetails.invoice_date]);
+  }, [isPurchaseDetailsValid, isReferenceNoDuplicate, purchaseDetails.invoice_date, purchaseDetails.payment_method, purchaseDetails.registerId]);
 
   const handleAddLineItem = useCallback(() => {
     if (!isLineItemValid) {
