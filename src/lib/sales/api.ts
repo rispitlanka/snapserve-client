@@ -214,14 +214,7 @@ const bucketForPaymentLine = (
   const u = methodUpper.trim().toUpperCase();
   if (u === "CASH") return "cash";
   if (u === "CARD") return "card";
-  if (u === "BANK") {
-    if (paymentStatusUpper.includes("CREDIT") && !paymentStatusUpper.includes("PARTIAL")) return "credit";
-    if (paymentStatusUpper.includes("PARTIAL")) {
-      const hasCashOrCardSibling = allMethodsUpper.some((m, i) => i !== lineIndex && (m === "CASH" || m === "CARD"));
-      if (hasCashOrCardSibling) return "credit";
-    }
-    return "bank";
-  }
+  if (u === "BANK") return "bank";
   return "cash";
 };
 
@@ -892,7 +885,7 @@ export const bulkSettleOrderCredit = async (
   token: string,
   payload: { method: string; settlements: { orderId: string; amount: number }[] }
 ): Promise<void> => {
-  const response = await fetch(`${API_URL}/orders/bulk-credit-settlement`, {
+  const response = await fetch(`${AUTH_API_BASE_URL}/orders/bulk-credit-settlement`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,

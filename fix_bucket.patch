@@ -1,0 +1,17 @@
+--- src/lib/sales/api.ts
++++ src/lib/sales/api.ts
+@@ -201,13 +201,6 @@
+   const u = methodUpper.trim().toUpperCase();
+   if (u === "CASH") return "cash";
+   if (u === "CARD") return "card";
+-  if (u === "BANK") {
+-    if (paymentStatusUpper.includes("CREDIT") && !paymentStatusUpper.includes("PARTIAL")) return "credit";
+-    if (paymentStatusUpper.includes("PARTIAL")) {
+-      const hasCashOrCardSibling = allMethodsUpper.some((m, i) => i !== lineIndex && (m === "CASH" || m === "CARD"));
+-      if (hasCashOrCardSibling) return "credit";
+-    }
+-    return "bank";
+-  }
++  if (u === "BANK") return "bank";
+   return "cash";
+ };

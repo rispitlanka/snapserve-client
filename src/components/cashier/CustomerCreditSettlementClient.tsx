@@ -433,7 +433,7 @@ export default function CustomerCreditSettlementClient() {
                           <Input
                             type="number"
                             min="0"
-                            max={outstanding}
+                            max={String(outstanding)}
                             step={0.01}
                             placeholder="0"
                             value={settlementAmounts[credit.id] || ""}
