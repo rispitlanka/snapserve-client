@@ -19,7 +19,7 @@ import {
 } from "../domain/kot-print-storage";
 import { PrintOrderApiError } from "@/lib/print/print-order-api";
 import { printOrderKOT } from "@/lib/print/print-order-api";
-import { getOpenOrderByTable } from "@/lib/sales/api";
+import { getOpenOrderByTable, fetchCurrentAccountOrders } from "@/lib/sales/api";
 import {
   ensureDraftOrder,
   finalizeSaleOrder,
@@ -278,6 +278,95 @@ const normalizeOrderLabels = (orders: ActiveDraftOrder[]): ActiveDraftOrder[] =>
   });
 };
 
+const mapServerOrderToDraft = (
+  order: Record<string, unknown>,
+  tables: Array<{ id: string; name: string }>,
+  customers: Array<{ id: string; name: string; mobileNumber: string }>
+): ActiveDraftOrder => {
+  const orderId = getOrderIdFromRecord(order);
+  const restoredTableId = getTableIdFromOrder(order);
+  const restoredOrderType = resolveDraftOrderType(order);
+  const restoredItems = toRestoredOrderItems(order);
+  const restoredWaiterId = getStringFromKeys(order, ["waiterUserId", "waiter_user_id", "waiterId", "waiter_id"]);
+  const customerId = getStringFromKeys(order, ["customerId", "customer_id"]);
+  const customerName = getStringFromKeys(order, ["customerName", "customer_name"]);
+  const customerMobile = getStringFromKeys(order, ["customerMobile", "customer_mobile", "mobileNumber", "mobile_number"]);
+  const deliveryAddress = getStringFromKeys(order, ["deliveryAddress", "delivery_address", "address"]);
+  
+  const selectedCustomer =
+    customers.find((customer) =>
+      customerId
+        ? customer.id === customerId
+        : customerMobile
+          ? customer.mobileNumber.trim() === customerMobile
+          : customerName
+            ? customer.name.trim().toLowerCase() === customerName.toLowerCase()
+            : false
+    ) ?? null;
+
+  const billDiscount = asRecord(order.billDiscount);
+  const rawDiscountType = getStringFromKeys(billDiscount ?? {}, ["type"]).toUpperCase();
+  const rawDiscountValue = getNumberFromKeys(billDiscount ?? {}, ["value"]);
+  const discountType: DiscountType = rawDiscountType.includes("AMOUNT") ? "AMOUNT" : "PERCENT";
+  const discountPercent = discountType === "PERCENT" ? Math.min(Math.max(rawDiscountValue, 0), 100) : 0;
+  const discountFixedAmount = discountType === "AMOUNT" ? Math.max(rawDiscountValue, 0) : 0;
+  const discountInput = rawDiscountValue > 0 ? String(rawDiscountValue) : "";
+  const discountReason = getStringFromKeys(billDiscount ?? {}, ["reason"]);
+
+  let label = "";
+  if (restoredOrderType === "DINEIN" && restoredTableId) {
+    const tableName = tables.find((t) => t.id === restoredTableId)?.name ?? restoredTableId;
+    label = `Table ${tableName}`;
+  } else {
+    const invoiceId = getStringFromKeys(order, ["invoiceId", "invoice_id"]);
+    label = invoiceId || `Order ${orderId.slice(-4)}`;
+  }
+
+  return {
+    id: `draft-server-${orderId}`,
+    backendOrderId: orderId,
+    idempotencyKey: getStringFromKeys(order, ["idempotencyKey", "idempotency_key"]) || createIdempotencyKey(),
+    label,
+    orderType: restoredOrderType,
+    selectedTable: restoredTableId,
+    selectedWaiterId: restoredWaiterId,
+    selectedCustomer,
+    deliveryCustomerName: customerName || (selectedCustomer ? selectedCustomer.name : ""),
+    deliveryCustomerMobile: customerMobile || (selectedCustomer ? selectedCustomer.mobileNumber : ""),
+    deliveryAddress: deliveryAddress || "",
+    orderItems: restoredItems,
+    discountType,
+    discountPercent,
+    discountFixedAmount,
+    discountInput,
+    discountReason,
+  };
+};
+
+const mergeServerOrders = (
+  localOrders: ActiveDraftOrder[],
+  serverOrders: ActiveDraftOrder[]
+): ActiveDraftOrder[] => {
+  const merged: ActiveDraftOrder[] = [];
+  
+  // Keep local drafts that have items and no backendOrderId
+  for (const local of localOrders) {
+    if (!local.backendOrderId && local.orderItems.length > 0) {
+      merged.push(local);
+    }
+  }
+  
+  // Add all server orders
+  merged.push(...serverOrders);
+  
+  // If empty, add a default draft
+  if (merged.length === 0) {
+    merged.push(createFreshDraft("Order 1"));
+  }
+  
+  return normalizeOrderLabels(merged);
+};
+
 export const usePOSController = () => {
   const sidebar = useSidebar();
   const { closeMobileSidebar, toggleMobileSidebar } = sidebar;
@@ -316,6 +405,7 @@ export const usePOSController = () => {
     });
   }, []);
   const didAttemptDraftRestoreRef = useRef(false);
+  const didFetchOpenOrdersRef = useRef(false);
   /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef("");
   usePOSBootstrapData(dispatch);
@@ -342,97 +432,82 @@ export const usePOSController = () => {
   }, [state.sessionRegisterId]);
 
   useEffect(() => {
-    if (!state.isHydrated) return;
-    if (didAttemptDraftRestoreRef.current) return;
-    didAttemptDraftRestoreRef.current = true;
+    // Disabled: local storage drafts are no longer used.
+  }, []);
 
-    try {
-      const raw = globalThis.localStorage?.getItem(draftStorageKey);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as StoredPosDraft;
-      if (!parsed || !Array.isArray(parsed.activeOrders)) return;
-      if (parsed.version !== 1 && parsed.version !== DRAFT_STORAGE_VERSION) return;
-      const migratedOrders = normalizeOrderLabels(migrateActiveOrders(parsed.activeOrders));
-      const hasHeldBill = migratedOrders.some((order) => (order?.orderItems?.length ?? 0) > 0);
-      if (!hasHeldBill) return;
-
-      const activeDraftId = migratedOrders.some((order) => order.id === parsed.activeOrderId)
-        ? parsed.activeOrderId
-        : migratedOrders[0]?.id;
-      if (!activeDraftId) return;
-      const activeDraft = migratedOrders.find((order) => order.id === activeDraftId);
-      if (!activeDraft) return;
-
-      dispatch({
-        type: "PATCH",
-        payload: {
-          activeOrders: migratedOrders,
-          activeOrderId: activeDraftId,
-          orderType: activeDraft.orderType,
-          selectedTable: activeDraft.selectedTable,
-          selectedWaiterId: activeDraft.selectedWaiterId,
-          selectedCustomer: activeDraft.selectedCustomer,
-          deliveryCustomerName: activeDraft.deliveryCustomerName,
-          deliveryCustomerMobile: activeDraft.deliveryCustomerMobile,
-          deliveryAddress: activeDraft.deliveryAddress,
-          orderItems: activeDraft.orderItems,
-          discountType: activeDraft.discountType,
-          discountPercent: activeDraft.discountPercent,
-          discountFixedAmount: activeDraft.discountFixedAmount,
-          discountInput: activeDraft.discountInput,
-          finalizeState: "DRAFT",
-        },
-      });
-      toast.success("Held bill resumed.");
-    } catch {
-      // Ignore malformed draft payloads.
-    }
-  }, [draftStorageKey, state.isHydrated]);
+  useEffect(() => {
+    // Disabled: local storage drafts are no longer used.
+  }, []);
 
   useEffect(() => {
     if (!state.isHydrated) return;
-    const hasHeldBill = state.activeOrders.some((order) => order.orderItems.length > 0);
-    if (!hasHeldBill) {
-      globalThis.localStorage?.removeItem(draftStorageKey);
-      return;
-    }
+    if (didFetchOpenOrdersRef.current) return;
+    if (state.isTablesLoading || state.isCustomersLoading) return;
 
-    const payload: StoredPosDraft = {
-      version: DRAFT_STORAGE_VERSION,
-      timestamp: Date.now(),
-      activeOrders: state.activeOrders,
-      activeOrderId: state.activeOrderId,
-      orderType: state.orderType,
-      selectedTable: state.selectedTable,
-      selectedWaiterId: state.selectedWaiterId,
-      selectedCustomer: state.selectedCustomer,
-      deliveryCustomerName: state.deliveryCustomerName,
-      deliveryCustomerMobile: state.deliveryCustomerMobile,
-      deliveryAddress: state.deliveryAddress,
-      orderItems: state.orderItems,
-      discountType: state.discountType,
-      discountPercent: state.discountPercent,
-      discountFixedAmount: state.discountFixedAmount,
-      discountInput: state.discountInput,
+    const session = getAuthSession();
+    if (!session?.accessToken) return;
+
+    didFetchOpenOrdersRef.current = true;
+
+    const loadServerOpenOrders = async () => {
+      try {
+        const orders = await fetchCurrentAccountOrders(session.accessToken, { pending: true });
+        
+        if (orders.length === 0) return;
+
+        const mappedDrafts = orders.map((order) =>
+          mapServerOrderToDraft(order, state.tables, state.customers)
+        );
+
+        const nextActiveOrders = mergeServerOrders(state.activeOrders, mappedDrafts);
+        let nextActiveOrderId = state.activeOrderId;
+        const currentActiveOrder = state.activeOrders.find((o) => o.id === state.activeOrderId);
+        
+        if (
+          (!currentActiveOrder || (currentActiveOrder.orderItems.length === 0 && !currentActiveOrder.backendOrderId)) &&
+          mappedDrafts.length > 0
+        ) {
+          nextActiveOrderId = mappedDrafts[0].id;
+        } else if (!nextActiveOrders.some((o) => o.id === nextActiveOrderId)) {
+          nextActiveOrderId = nextActiveOrders[0]?.id || "";
+        }
+        
+        const activeDraft = nextActiveOrders.find((o) => o.id === nextActiveOrderId);
+        
+        dispatch({
+          type: "PATCH",
+          payload: {
+            activeOrders: nextActiveOrders,
+            activeOrderId: nextActiveOrderId,
+            orderType: activeDraft?.orderType ?? "TAKEAWAY",
+            selectedTable: activeDraft?.selectedTable ?? "",
+            selectedWaiterId: activeDraft?.selectedWaiterId ?? "",
+            selectedCustomer: activeDraft?.selectedCustomer ?? null,
+            deliveryCustomerName: activeDraft?.deliveryCustomerName ?? "",
+            deliveryCustomerMobile: activeDraft?.deliveryCustomerMobile ?? "",
+            deliveryAddress: activeDraft?.deliveryAddress ?? "",
+            orderItems: activeDraft?.orderItems ?? [],
+            discountType: activeDraft?.discountType ?? "PERCENT",
+            discountPercent: activeDraft?.discountPercent ?? 0,
+            discountFixedAmount: activeDraft?.discountFixedAmount ?? 0,
+            discountInput: activeDraft?.discountInput ?? "",
+            finalizeState: "DRAFT",
+          },
+        });
+      } catch (error) {
+        console.error("Failed to load open orders from server:", error);
+      }
     };
-    globalThis.localStorage?.setItem(draftStorageKey, JSON.stringify(payload));
+
+    void loadServerOpenOrders();
   }, [
-    draftStorageKey,
-    state.activeOrderId,
-    state.activeOrders,
-    state.discountInput,
-    state.discountType,
-    state.discountPercent,
-    state.discountFixedAmount,
     state.isHydrated,
-    state.orderItems,
-    state.orderType,
-    state.selectedCustomer,
-    state.selectedTable,
-    state.selectedWaiterId,
-    state.deliveryCustomerName,
-    state.deliveryCustomerMobile,
-    state.deliveryAddress,
+    state.isTablesLoading,
+    state.isCustomersLoading,
+    state.tables,
+    state.customers,
+    state.activeOrders,
+    state.activeOrderId,
   ]);
 
   const restoreOpenOrderForTable = useCallback(
@@ -885,29 +960,7 @@ export const usePOSController = () => {
         const nextDraft = updatedOrders[0] ?? null;
         const hasHeldBill = updatedOrders.some((order) => order.orderItems.length > 0);
 
-        if (hasHeldBill && nextDraft) {
-          const payload: StoredPosDraft = {
-            version: DRAFT_STORAGE_VERSION,
-            timestamp: Date.now(),
-            activeOrders: updatedOrders,
-            activeOrderId: nextDraft.id,
-            orderType: nextDraft.orderType,
-            selectedTable: nextDraft.selectedTable,
-            selectedWaiterId: nextDraft.selectedWaiterId,
-            selectedCustomer: nextDraft.selectedCustomer,
-            deliveryCustomerName: nextDraft.deliveryCustomerName,
-            deliveryCustomerMobile: nextDraft.deliveryCustomerMobile,
-            deliveryAddress: nextDraft.deliveryAddress,
-            orderItems: nextDraft.orderItems,
-            discountType: nextDraft.discountType,
-            discountPercent: nextDraft.discountPercent,
-            discountFixedAmount: nextDraft.discountFixedAmount,
-            discountInput: nextDraft.discountInput,
-          };
-          globalThis.localStorage?.setItem(draftStorageKey, JSON.stringify(payload));
-        } else {
-          globalThis.localStorage?.removeItem(draftStorageKey);
-        }
+        // Disabled: local storage drafts are no longer used.
 
         dispatch({
           type: "SET_ACTIVE_ORDERS",

@@ -535,9 +535,11 @@ export const fetchTodayPaymentSummary = async (
 
 /** Current cashier account orders listing: GET `/registers/current-account/orders`. */
 export const fetchCurrentAccountOrders = async (
-  accessToken: string
+  accessToken: string,
+  params?: { pending?: boolean }
 ): Promise<Array<Record<string, unknown>>> => {
-  const raw = await getJson(accessToken, "/registers/current-account/orders");
+  const query = params?.pending ? "?pending=true" : "";
+  const raw = await getJson(accessToken, `/registers/current-account/orders${query}`);
   return getListFromPayload(raw);
 };
 
