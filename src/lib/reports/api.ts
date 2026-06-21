@@ -291,6 +291,7 @@ export type InventoryUsageDay = {
   date: string;
   itemId: string;
   itemName: string;
+  itemSku?: string | null;
   quantityUsed: number;
   unit: string;
 };
@@ -298,6 +299,7 @@ export type InventoryUsageDay = {
 export type InventoryUsageReportResponse = {
   itemId: string;
   itemName: string;
+  itemSku?: string | null;
   unit: string;
   startDate: string;
   endDate: string;
@@ -327,6 +329,7 @@ const normalizeInventoryUsageReport = (raw: unknown): InventoryUsageReportRespon
   return {
     itemId: getString(body, ["itemId", "item_id"]),
     itemName: getString(body, ["itemName", "item_name", "name"], "Item"),
+    itemSku: getString(body, ["itemSku", "item_sku", "sku"]),
     unit: getString(body, ["unit"], "—"),
     startDate: getString(body, ["startDate", "start_date"]),
     endDate: getString(body, ["endDate", "end_date"]),
@@ -403,6 +406,7 @@ export type PurchaseReportParams = {
 
 export type PurchaseReportItem = {
   itemName: string;
+  itemSku?: string | null;
   date: string;
   unitPurchased: number;
   purchaseRate: number;

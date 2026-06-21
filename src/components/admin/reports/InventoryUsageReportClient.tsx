@@ -177,14 +177,12 @@ export default function InventoryUsageReportClient() {
       sortedRows.map((row, index) => [
         String(index + 1),
         row.date,
-        row.itemId,
-        row.itemName,
         formatQuantity(row.quantityUsed, row.unit),
       ]),
     [sortedRows]
   );
 
-  const exportHeaders = ["#", "Date", "Item ID", "Item Name", "Quantity Used"];
+  const exportHeaders = ["#", "Date", "Quantity Used"];
 
   const handleExportCsv = () => {
     if (!report || exportRows.length === 0) {
@@ -210,7 +208,7 @@ export default function InventoryUsageReportClient() {
       subtitle: `${itemDisplayName} · ${appliedDateFilter.startDate} to ${appliedDateFilter.endDate}`,
       columns: exportHeaders.map((header, index) => ({
         header,
-        align: index === 4 ? "right" : "left",
+        align: index === 2 ? "right" : "left",
       })),
       rows: exportRows,
       footerNote: `Total used: ${formatQuantity(totalUsed, itemUnit)} · Generated on ${new Date().toLocaleString()}`,
@@ -230,12 +228,6 @@ export default function InventoryUsageReportClient() {
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Inventory Usage Report</h1>
-          {report?.itemName ? (
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {report.itemName}
-              {report.unit ? ` · ${report.unit}` : ""}
-            </p>
-          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" onClick={handleExportCsv} disabled={!report}>
@@ -333,6 +325,9 @@ export default function InventoryUsageReportClient() {
             <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90">
               {formatQuantity(totalUsed, itemUnit)}
             </p>
+            <p className="mt-1 text-sm font-medium text-gray-600 dark:text-gray-300">
+              Item: {report.itemName} {report.itemSku ? `(SKU: ${report.itemSku})` : ""}
+            </p>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
@@ -350,15 +345,13 @@ export default function InventoryUsageReportClient() {
                     <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                       <TableCell isHeader className="whitespace-nowrap px-3 py-3">#</TableCell>
                       <TableCell isHeader className="whitespace-nowrap px-3 py-3">Date</TableCell>
-                      <TableCell isHeader className="whitespace-nowrap px-3 py-3">Item ID</TableCell>
-                      <TableCell isHeader className="whitespace-nowrap px-3 py-3">Item name</TableCell>
                       <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Quantity used</TableCell>
                     </TableRow>
                   </TableHeader>
                   <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
                     {sortedRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                        <TableCell colSpan={3} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
                           No usage recorded for the selected item and date range.
                         </TableCell>
                       </TableRow>
@@ -369,8 +362,6 @@ export default function InventoryUsageReportClient() {
                           <TableRow key={`${row.date}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
                             <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{rowNum}</TableCell>
                             <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{row.date}</TableCell>
-                            <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{row.itemId}</TableCell>
-                            <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{row.itemName}</TableCell>
                             <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm font-medium text-success-600 dark:text-success-400">
                               {formatQuantity(row.quantityUsed, row.unit)}
                             </TableCell>
