@@ -780,11 +780,6 @@ export const updateSaleOrder = async (
   orderId: string,
   payload: Record<string, unknown>
 ): Promise<unknown> => {
-  void accessToken;
-  void orderId;
-  void payload;
-  // Backend PATCH /orders/{id} is not implemented yet — re-enable when available.
-  /*
   const response = await fetch(`${AUTH_API_BASE_URL}/orders/${encodeURIComponent(orderId)}`, {
     method: "PATCH",
     credentials: "omit",
@@ -809,8 +804,6 @@ export const updateSaleOrder = async (
   } catch {
     return text;
   }
-  */
-  throw new SaleApiError("PATCH /orders/{id} is not available on the backend.", 404);
 };
 
 /**
