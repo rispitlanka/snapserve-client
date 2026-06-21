@@ -887,3 +887,21 @@ export const settleOrderCredit = async (
     return text;
   }
 };
+
+export const bulkSettleOrderCredit = async (
+  token: string,
+  payload: { method: string; settlements: { orderId: string; amount: number }[] }
+): Promise<void> => {
+  const response = await fetch(`${API_URL}/orders/bulk-credit-settlement`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || "Failed to bulk settle credit");
+  }
+};
