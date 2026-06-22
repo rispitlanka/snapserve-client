@@ -182,45 +182,7 @@ const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
     .filter((item) => item.quantity > 0);
 };
 
-const DRAFT_STORAGE_VERSION = 2;
 const ORDER_LABEL_PREFIX = "Order ";
-
-type StoredPosDraft = {
-  version: number;
-  timestamp: number;
-  activeOrders: typeof initialPOSState.activeOrders;
-  activeOrderId: string;
-  orderType: typeof initialPOSState.orderType;
-  selectedTable: string;
-  selectedWaiterId: string;
-  selectedCustomer: typeof initialPOSState.selectedCustomer;
-  deliveryCustomerName: string;
-  deliveryCustomerMobile: string;
-  deliveryAddress: string;
-  orderItems: typeof initialPOSState.orderItems;
-  discountType: typeof initialPOSState.discountType;
-  discountPercent: number;
-  discountFixedAmount: number;
-  discountInput: string;
-};
-
-const migrateActiveOrders = (orders: unknown[]): ActiveDraftOrder[] =>
-  orders
-    .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null && !Array.isArray(row))
-    .map((row) => {
-      const base = row as unknown as ActiveDraftOrder;
-      return {
-        ...base,
-        discountType: base.discountType === "AMOUNT" ? "AMOUNT" : "PERCENT",
-        discountPercent: typeof base.discountPercent === "number" && Number.isFinite(base.discountPercent) ? base.discountPercent : 0,
-        discountFixedAmount:
-          typeof base.discountFixedAmount === "number" && Number.isFinite(base.discountFixedAmount) ? base.discountFixedAmount : 0,
-        discountInput: typeof base.discountInput === "string" ? base.discountInput : "",
-        deliveryCustomerName: typeof base.deliveryCustomerName === "string" ? base.deliveryCustomerName : "",
-        deliveryCustomerMobile: typeof base.deliveryCustomerMobile === "string" ? base.deliveryCustomerMobile : "",
-        deliveryAddress: typeof base.deliveryAddress === "string" ? base.deliveryAddress : "",
-      };
-    });
 
 const parseOrderLabelNumber = (label: string): number => {
   const match = label.trim().match(/^order\s+(\d+)$/i);
@@ -404,7 +366,6 @@ export const usePOSController = () => {
       },
     });
   }, []);
-  const didAttemptDraftRestoreRef = useRef(false);
   const didFetchOpenOrdersRef = useRef(false);
   /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef("");
@@ -422,22 +383,6 @@ export const usePOSController = () => {
     const active = state.activeOrders.find((order) => order.id === state.activeOrderId);
     currentOrderIdRef.current = active?.backendOrderId?.trim() ?? "";
   }, [state.activeOrders, state.activeOrderId]);
-
-  const draftStorageKey = useMemo(() => {
-    const session = getAuthSession();
-    const cashierId =
-      (session?.user && typeof session.user === "object" ? (session.user as Record<string, unknown>).id : "") || "";
-    const terminalId = state.sessionRegisterId.trim() || session?.registerId?.trim() || "";
-    return `pos:draft:${terminalId || cashierId || "default"}`;
-  }, [state.sessionRegisterId]);
-
-  useEffect(() => {
-    // Disabled: local storage drafts are no longer used.
-  }, []);
-
-  useEffect(() => {
-    // Disabled: local storage drafts are no longer used.
-  }, []);
 
   useEffect(() => {
     if (!state.isHydrated) return;
@@ -958,9 +903,6 @@ export const usePOSController = () => {
         currentOrderIdRef.current = "";
         const updatedOrders = state.activeOrders.filter((o) => o.id !== state.activeOrderId);
         const nextDraft = updatedOrders[0] ?? null;
-        const hasHeldBill = updatedOrders.some((order) => order.orderItems.length > 0);
-
-        // Disabled: local storage drafts are no longer used.
 
         dispatch({
           type: "SET_ACTIVE_ORDERS",

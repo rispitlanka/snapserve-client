@@ -175,15 +175,6 @@ const parseMoneyAmount = (value: unknown): number => {
   return 0;
 };
 
-const getSalePaymentStatusUpper = (row: Record<string, unknown>): string => {
-  const nested = resolveObject(row.order);
-  if (nested) {
-    const s = getTrimmedString(nested, ["paymentStatus", "payment_status"]);
-    if (s) return s.toUpperCase();
-  }
-  return getTrimmedString(row, ["paymentStatus", "payment_status"]).toUpperCase();
-};
-
 type PaymentLine = { method: string; amount: number };
 
 const collectPaymentLines = (row: Record<string, unknown>): PaymentLine[] => {
@@ -205,12 +196,7 @@ const collectPaymentLines = (row: Record<string, unknown>): PaymentLine[] => {
   return [];
 };
 
-const bucketForPaymentLine = (
-  methodUpper: string,
-  lineIndex: number,
-  allMethodsUpper: string[],
-  paymentStatusUpper: string
-): "cash" | "card" | "bank" | "credit" => {
+const bucketForPaymentLine = (methodUpper: string): "cash" | "card" | "bank" | "credit" => {
   const u = methodUpper.trim().toUpperCase();
   if (u === "CASH") return "cash";
   if (u === "CARD") return "card";
@@ -255,15 +241,13 @@ export const derivePaymentSummaryFromSalesRows = (
     }
 
     const lines = collectPaymentLines(row);
-    const ps = getSalePaymentStatusUpper(row);
 
     if (lines.length > 0) {
-      const methodsUpper = lines.map((l) => l.method.toUpperCase());
       let lineSum = 0;
-      for (let i = 0; i < lines.length; i++) {
-        const { amount } = lines[i];
+      for (const line of lines) {
+        const { amount, method } = line;
         lineSum += amount;
-        const bucket = bucketForPaymentLine(methodsUpper[i], i, methodsUpper, ps);
+        const bucket = bucketForPaymentLine(method.toUpperCase());
         if (bucket === "cash") cashPayment += amount;
         else if (bucket === "card") cardPayment += amount;
         else if (bucket === "bank") bankTransfer += amount;
