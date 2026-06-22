@@ -63,7 +63,6 @@ export type AssetItem = {
 };
 
 export type CreateAssetItemPayload = {
-  id?: string;
   sku: string;
   name: string;
   categoryId: string;
