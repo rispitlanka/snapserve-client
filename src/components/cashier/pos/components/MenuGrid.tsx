@@ -29,14 +29,14 @@ export default function MenuGrid({
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 w-full">
         <Input
           id="pos-search"
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
           placeholder="Search menu items..."
-          className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
         />
       </div>
       {itemsError ? (
@@ -44,7 +44,7 @@ export default function MenuGrid({
           {itemsError}
         </div>
       ) : null}
-      <div className="grid max-h-[calc(100vh-220px)] grid-cols-2 gap-2 overflow-y-auto md:grid-cols-4 xl:grid-cols-6">
+      <div className="grid max-h-[calc(100vh-220px)] grid-cols-3 gap-1.5 overflow-y-auto sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-7">
         {isItemsLoading ? (
           <div className="col-span-full rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
             Loading menu items...
@@ -60,10 +60,10 @@ export default function MenuGrid({
             key={item.id}
             type="button"
             onClick={() => onMenuItemClick(item)}
-            className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
+            className="rounded-lg border border-gray-200 bg-gray-50 p-2 text-left transition hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
           >
             {showItemImages && item.imageUrl ? (
-              <div className="mb-2 aspect-square overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-900">
+              <div className="mb-1.5 aspect-square overflow-hidden rounded-md bg-gray-100 dark:bg-gray-900">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={item.imageUrl}
@@ -73,16 +73,16 @@ export default function MenuGrid({
                 />
               </div>
             ) : null}
-            <p className="line-clamp-2 text-sm font-medium">{item.name}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">{item.category}</p>
+            <p className="line-clamp-2 text-xs font-medium leading-snug">{item.name}</p>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">{item.category}</p>
             <p
-              className="mt-1 text-base font-semibold text-brand-600 dark:text-brand-400"
+              className="mt-0.5 text-sm font-semibold text-brand-600 dark:text-brand-400"
               style={accentStyle}
             >
               LKR {item.price.toFixed(0)}
             </p>
             {item.variants?.length || item.addons?.length ? (
-              <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400" style={accentStyle}>
+              <p className="mt-0.5 text-[10px] text-brand-600 dark:text-brand-400" style={accentStyle}>
                 Customize
               </p>
             ) : null}

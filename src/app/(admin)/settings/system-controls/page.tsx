@@ -2,7 +2,7 @@ import SystemControlsClient from "@/components/admin/SystemControlsClient";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "System Controls",
+  title: "Loyality",
   description: "Manage system-level settings",
 };
 

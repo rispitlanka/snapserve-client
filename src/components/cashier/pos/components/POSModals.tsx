@@ -1,13 +1,59 @@
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { PaperPlaneIcon, PendingIcon, PurchasesIcon, UserIcon } from "@/icons";
 import { formatPaymentMethodCode, formatSaleTypeLabel } from "@/lib/format";
+import PhoneRoundedIcon from "@mui/icons-material/PhoneRounded";
+import type { SvgIconComponent } from "@mui/icons-material";
 import { useEffect, useMemo, useState } from "react";
 import { computeOrderItemNetTotal, computePosBillBreakdown } from "../state/pos.selectors";
-import type { ActiveDraftOrder, DiscountType, PaymentMethod, PosTable, SplitPaymentLine, TableStatus } from "../state/pos.types";
+import type { ActiveDraftOrder, DiscountType, PaymentMethod, OrderType, PosTable, SplitPaymentLine, TableStatus } from "../state/pos.types";
 import type { CustomerChoice, MenuItem, OrderItem } from "../types";
 import OrderDiscountModal from "./OrderDiscountModal";
 import UnifiedItemConfigurationModal from "./UnifiedItemConfigurationModal";
+
+const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as const satisfies readonly PaymentMethod[];
+
+function createInitialPaymentAmounts(total: number): Record<PaymentMethod, string> {
+  return {
+    CASH: total > 0 ? total.toFixed(2) : "0",
+    CARD: "0",
+    BANK_TRANSFER: "0",
+    CREDIT: "0",
+  };
+}
+
+function getDraftCustomerDisplay(draft: ActiveDraftOrder) {
+  const name = draft.selectedCustomer?.name?.trim() || draft.deliveryCustomerName.trim();
+  const phone = draft.selectedCustomer?.mobileNumber?.trim() || draft.deliveryCustomerMobile.trim();
+  return { name, phone };
+}
+
+function getDraftOrderTypeMeta(draft: ActiveDraftOrder): {
+  label: string;
+  Icon: SvgIconComponent;
+  iconClassName: string;
+} {
+  if (draft.orderType === "DINEIN" && !draft.selectedTable) {
+    return {
+      label: "Take-Away (Dine-In Queue)",
+      Icon: PendingIcon,
+      iconClassName: "text-warning-600 dark:text-warning-400",
+    };
+  }
+  if (draft.orderType === "DELIVERY") {
+    return {
+      label: formatSaleTypeLabel("DELIVERY"),
+      Icon: PaperPlaneIcon,
+      iconClassName: "text-brand-600 dark:text-brand-400",
+    };
+  }
+  return {
+    label: formatSaleTypeLabel(draft.orderType as OrderType),
+    Icon: PurchasesIcon,
+    iconClassName: "text-gray-600 dark:text-gray-300",
+  };
+}
 
 type POSModalsProps = {
   isCustomerModalOpen: boolean;
@@ -119,37 +165,60 @@ export default function POSModals(props: POSModalsProps) {
   } = props;
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerMobile, setNewCustomerMobile] = useState("");
-  const [newCustomerAddress, setNewCustomerAddress] = useState("");
-  const [paymentRows, setPaymentRows] = useState<Array<{ id: string; method: PaymentMethod; amount: string }>>([]);
+  const [paymentAmounts, setPaymentAmounts] = useState<Record<PaymentMethod, string>>(() =>
+    createInitialPaymentAmounts(total)
+  );
+  const [preferredPaymentMethod, setPreferredPaymentMethod] = useState<PaymentMethod>("CASH");
 
   useEffect(() => {
     if (!isPaymentModalOpen) return;
-    const initialRows: Array<{ id: string; method: PaymentMethod; amount: string }> = [
-      {
-        id: globalThis.crypto?.randomUUID?.() ?? `pay-${Date.now()}`,
-        method: "CASH" as PaymentMethod,
-        amount: total > 0 ? total.toFixed(2) : "0",
-      },
-    ];
-    // Defer setting state to avoid synchronous setState inside the effect
-    const handle = setTimeout(() => setPaymentRows(initialRows), 0);
+    const handle = setTimeout(() => {
+      setPaymentAmounts(createInitialPaymentAmounts(total));
+      setPreferredPaymentMethod("CASH");
+    }, 0);
     return () => clearTimeout(handle);
   }, [isPaymentModalOpen, total]);
 
   const paymentSummary = useMemo(() => {
-    const parsedRows = paymentRows.map((row) => {
-      const amount = Number(row.amount);
+    const parsedRows = PAYMENT_METHODS.map((method) => {
+      const amount = Number(paymentAmounts[method]);
       return {
-        ...row,
+        method,
         amountValue: Number.isFinite(amount) ? Math.max(0, amount) : 0,
       };
     });
-    const collectedRows = parsedRows.filter((row) => row.method !== "CREDIT");
+    const collectedRows = parsedRows.filter((row) => row.method !== "CREDIT" && row.amountValue > 0);
     const totalPaid = collectedRows.reduce((sum, row) => sum + row.amountValue, 0);
     const outstanding = Math.max(0, total - totalPaid);
     const overPaid = Math.max(0, totalPaid - total);
     return { parsedRows, collectedRows, totalPaid, outstanding, overPaid };
-  }, [paymentRows, total]);
+  }, [paymentAmounts, total]);
+
+  const selectPreferredPaymentMethod = (method: PaymentMethod) => {
+    setPreferredPaymentMethod(method);
+    if (method === "CREDIT") {
+      setPaymentAmounts({
+        CASH: "0",
+        CARD: "0",
+        BANK_TRANSFER: "0",
+        CREDIT: "0",
+      });
+      return;
+    }
+    setPaymentAmounts({
+      CASH: method === "CASH" ? (total > 0 ? total.toFixed(2) : "0") : "0",
+      CARD: method === "CARD" ? (total > 0 ? total.toFixed(2) : "0") : "0",
+      BANK_TRANSFER: method === "BANK_TRANSFER" ? (total > 0 ? total.toFixed(2) : "0") : "0",
+      CREDIT: "0",
+    });
+  };
+
+  const updatePaymentAmount = (method: PaymentMethod, amount: string) => {
+    setPaymentAmounts((prev) => ({ ...prev, [method]: amount }));
+    if (Number(amount) > 0) {
+      setPreferredPaymentMethod(method);
+    }
+  };
 
   return (
     <>
@@ -160,27 +229,33 @@ export default function POSModals(props: POSModalsProps) {
             {customersError}
           </div>
         ) : null}
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 space-y-2">
           <Input
             id="customer-search"
             type="text"
             value={customerSearch}
             onChange={(e) => onCustomerSearchChange(e.target.value)}
             placeholder="Search by name or phone..."
-            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           />
-          <Button size="sm" type="button" onClick={() => filteredCustomers[0] && onSelectCustomer(filteredCustomers[0])} disabled={isCustomersLoading || filteredCustomers.length === 0}>
+          <Button
+            size="sm"
+            type="button"
+            onClick={() => filteredCustomers[0] && onSelectCustomer(filteredCustomers[0])}
+            disabled={isCustomersLoading || filteredCustomers.length === 0}
+            className="h-10 w-full"
+          >
             Select
           </Button>
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700 sm:grid-cols-2">
+        <div className="mt-3 space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
           <Input
             id="new-customer-name"
             type="text"
             value={newCustomerName}
             onChange={(e) => setNewCustomerName(e.target.value)}
             placeholder="New customer name"
-            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           />
           <Input
             id="new-customer-mobile"
@@ -188,27 +263,18 @@ export default function POSModals(props: POSModalsProps) {
             value={newCustomerMobile}
             onChange={(e) => setNewCustomerMobile(e.target.value)}
             placeholder="Mobile number"
-            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-          />
-          <Input
-            id="new-customer-address"
-            type="text"
-            value={newCustomerAddress}
-            onChange={(e) => setNewCustomerAddress(e.target.value)}
-            placeholder="Address (optional)"
-            className="h-10! border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 sm:col-span-2"
+            className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           />
           <Button
             size="sm"
             type="button"
             onClick={() => {
-              onCreateCustomer(newCustomerName, newCustomerMobile, newCustomerAddress);
+              onCreateCustomer(newCustomerName, newCustomerMobile, "");
               setNewCustomerName("");
               setNewCustomerMobile("");
-              setNewCustomerAddress("");
             }}
             disabled={isCreatingCustomer}
-            className="h-10 sm:col-span-2"
+            className="h-10 w-full"
           >
             {isCreatingCustomer ? "Adding..." : "Add"}
           </Button>
@@ -308,6 +374,10 @@ export default function POSModals(props: POSModalsProps) {
                   discountPercent: draft.discountPercent,
                   discountFixedAmount: draft.discountFixedAmount,
                 });
+                const { name: customerName, phone: customerPhone } = getDraftCustomerDisplay(draft);
+                const orderTypeMeta = getDraftOrderTypeMeta(draft);
+                const OrderTypeIcon = orderTypeMeta.Icon;
+
                 return (
               <button
                 key={draft.id}
@@ -316,25 +386,53 @@ export default function POSModals(props: POSModalsProps) {
                   onSwitchDraftOrder(draft.id);
                   onCloseOrdersModal();
                 }}
-                className={`w-full rounded-lg border px-3 py-2.5 text-left ${
+                className={`w-full rounded-lg border px-3 py-3 text-left ${
                   draft.id === activeOrderId
                     ? "border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15"
                     : "border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{draft.label}</p>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">{draft.orderItems.length} items</span>
+                <div className="flex items-start gap-3">
+                  <span
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
+                  >
+                    <OrderTypeIcon fontSize="small" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{draft.label}</p>
+                        <p className="mt-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">{orderTypeMeta.label}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                        {draft.orderItems.length} items
+                      </span>
+                    </div>
+
+                    {customerName || customerPhone ? (
+                      <div className="mt-2 space-y-1 rounded-lg border border-gray-200 bg-white px-2.5 py-2 dark:border-gray-600 dark:bg-gray-900/60">
+                        {customerName ? (
+                          <p className="flex items-center gap-1.5 text-sm font-medium text-gray-800 dark:text-gray-100">
+                            <UserIcon fontSize="inherit" className="shrink-0 text-gray-500 dark:text-gray-400" />
+                            <span className="truncate">{customerName}</span>
+                          </p>
+                        ) : null}
+                        {customerPhone ? (
+                          <p className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
+                            <PhoneRoundedIcon sx={{ fontSize: 16 }} className="shrink-0 text-gray-500 dark:text-gray-400" />
+                            <span className="truncate">{customerPhone}</span>
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs italic text-gray-400 dark:text-gray-500">No customer assigned</p>
+                    )}
+
+                    <p className="mt-2 text-sm font-semibold text-brand-600 dark:text-brand-300">
+                      Total: LKR {breakdown.total.toFixed(2)}
+                    </p>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {draft.orderType === "DINEIN" && !draft.selectedTable
-                    ? "Take-Away (Dine-In Queue)"
-                    : formatSaleTypeLabel(draft.orderType)}
-                  {draft.selectedCustomer ? ` | Customer: ${draft.selectedCustomer.name}` : ""}
-                </p>
-                <p className="mt-1 text-xs font-medium text-brand-600 dark:text-brand-300">
-                  Total: LKR {breakdown.total.toFixed(2)}
-                </p>
               </button>
                 );
               })()
@@ -376,75 +474,46 @@ export default function POSModals(props: POSModalsProps) {
         />
       ) : null}
 
-      <Modal isOpen={isPaymentModalOpen} onClose={onClosePaymentModal} className="mx-4 max-w-md p-5 dark:bg-gray-900">
+      <Modal isOpen={isPaymentModalOpen} onClose={onClosePaymentModal} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Payment</h3>
         <p className="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-100">Total: LKR {total.toFixed(2)}</p>
-        <div className="mt-4 space-y-2">
-          {paymentRows.map((row) => (
-            <div key={row.id} className="grid grid-cols-[140px_1fr_auto] items-center gap-2">
-              <select
-                value={row.method}
-                onChange={(event) => {
-                  const method = event.target.value as PaymentMethod;
-                  setPaymentRows((prev) => prev.map((entry) => (entry.id === row.id ? { ...entry, method } : entry)));
-                }}
-                className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-              >
-                {(["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as PaymentMethod[]).map((method) => (
-                  <option key={method} value={method}>
+        <div className="mt-4 space-y-3">
+          <p className="text-xs text-gray-500 dark:text-gray-400">Tap a method to use it for the full amount, or enter split amounts below.</p>
+          <div className="grid grid-cols-4 gap-2">
+            {PAYMENT_METHODS.map((method) => {
+              const selected = preferredPaymentMethod === method;
+              return (
+                <div key={method} className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => selectPreferredPaymentMethod(method)}
+                    className={`mb-2 flex min-h-11 w-full items-center justify-center rounded-lg border px-1 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm ${
+                      selected
+                        ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                        : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                    }`}
+                  >
                     {formatPaymentMethodCode(method)}
-                  </option>
-                ))}
-              </select>
-              <Input
-                type="number"
-                min="0"
-                step={0.01}
-                value={row.amount}
-                onChange={(event) => {
-                  const amount = event.target.value;
-                  setPaymentRows((prev) => prev.map((entry) => (entry.id === row.id ? { ...entry, amount } : entry)));
-                }}
-                placeholder="Amount"
-                className="h-10!"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setPaymentRows((prev) => prev.filter((entry) => entry.id !== row.id))}
-                disabled={paymentRows.length === 1 || isSubmitting}
-              >
-                Remove
-              </Button>
-            </div>
-          ))}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              setPaymentRows((prev) => {
-                const usedMethods = prev.map((r) => r.method);
-                const order: PaymentMethod[] = ["CASH", "CARD", "BANK_TRANSFER", "CREDIT"];
-                const nextMethod = order.find((m) => !usedMethods.includes(m)) || "CASH";
-                
-                return [
-                  ...prev,
-                  {
-                    id: globalThis.crypto?.randomUUID?.() ?? `pay-${Date.now()}-${prev.length + 1}`,
-                    method: nextMethod,
-                    amount: Math.max(0, total - prev.reduce((sum, row) => {
-                      const parsed = Number(row.amount);
-                      return sum + (Number.isFinite(parsed) ? Math.max(parsed, 0) : 0);
-                    }, 0)).toFixed(2),
-                  },
-                ];
-              })
-            }
-            disabled={isSubmitting || paymentRows.length >= 4}
-          >
-            + Add Payment Method
-          </Button>
+                  </button>
+                  {method === "CREDIT" ? (
+                    <div className="flex h-10 items-center justify-center rounded-lg border border-dashed border-amber-300 bg-amber-50 px-2 text-center text-xs font-semibold text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+                      {paymentSummary.outstanding > 0 ? paymentSummary.outstanding.toFixed(2) : "0.00"}
+                    </div>
+                  ) : (
+                    <Input
+                      type="number"
+                      min="0"
+                      step={0.01}
+                      value={paymentAmounts[method]}
+                      onChange={(event) => updatePaymentAmount(method, event.target.value)}
+                      placeholder="0.00"
+                      className="h-10! px-2 text-center text-sm!"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
           <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
             <div className="flex items-center justify-between">
               <span className="text-gray-500 dark:text-gray-400">Total Paid</span>

@@ -1,6 +1,7 @@
 import Handlebars from "handlebars";
 import { humanizeCodeLabel } from "@/lib/format/displayLabel";
 import type { BillPrintSettings, KotPrintSettings } from "@/lib/print";
+import { formatPrintDateTime, formatPrintTime } from "./format-print-datetime";
 
 const templateCache = new Map<string, HandlebarsTemplateDelegate>();
 
@@ -19,9 +20,12 @@ const registerPrintHelpers = (): void => {
 
   Handlebars.registerHelper("formatDate", (value: unknown) => {
     if (typeof value !== "string" || !value.trim()) return "";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleString();
+    return formatPrintDateTime(value);
+  });
+
+  Handlebars.registerHelper("formatTime", (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) return "";
+    return formatPrintTime(value);
   });
 
   Handlebars.registerHelper("eq", (a: unknown, b: unknown) => a === b);

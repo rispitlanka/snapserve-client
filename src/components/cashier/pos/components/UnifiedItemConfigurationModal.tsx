@@ -15,7 +15,7 @@ import {
   type ItemConfigurationSubmit,
 } from "../domain/item-configuration";
 import { VAT_PERCENT } from "../state/pos.types";
-import type { MenuItem, MenuItemAddon } from "../types";
+import type { MenuItem } from "../types";
 
 type UnifiedItemConfigurationModalProps = {
   isOpen: boolean;
@@ -43,7 +43,6 @@ export default function UnifiedItemConfigurationModal(props: UnifiedItemConfigur
   } = props;
 
   const isEditMode = Boolean(editingItemLineId);
-  const [addonSearch, setAddonSearch] = useState("");
   const [variantId, setVariantId] = useState(selectedVariantId);
   const [selectedAddonIds, setSelectedAddonIds] = useState(initialAddonIds ?? []);
   const [quantity, setQuantity] = useState(editQuantity);
@@ -56,22 +55,7 @@ export default function UnifiedItemConfigurationModal(props: UnifiedItemConfigur
     [selectedMenuItem, selectedAddonIds]
   );
 
-  const groupedAddons = useMemo(() => {
-    const addons = selectedMenuItem?.addons ?? [];
-    const query = addonSearch.trim().toLowerCase();
-    const filtered =
-      query.length === 0 ? addons : addons.filter((addon) => addon.name.toLowerCase().includes(query));
-
-    const groups = filtered.reduce<Record<string, MenuItemAddon[]>>((acc, addon) => {
-      const addonMeta = addon as MenuItemAddon & { group?: string; category?: string; type?: string };
-      const groupName = (addonMeta.group || addonMeta.category || addonMeta.type || "Extras").trim();
-      if (!acc[groupName]) acc[groupName] = [];
-      acc[groupName].push(addon);
-      return acc;
-    }, {});
-
-    return Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [selectedMenuItem, addonSearch]);
+  const menuAddons = selectedMenuItem?.addons ?? [];
 
   const currentLineTotal = getConfigurationLineTotal(selectedMenuItem, selectedVariant, selectedAddons, quantity);
   const baseMenuPrice = getBaseMenuPrice(selectedMenuItem);
@@ -208,49 +192,28 @@ export default function UnifiedItemConfigurationModal(props: UnifiedItemConfigur
               </section>
             ) : null}
 
-            {(selectedMenuItem?.addons?.length ?? 0) > 0 ? (
+            {(menuAddons.length > 0) ? (
               <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Add-ons</p>
-                <Input
-                  type="text"
-                  value={addonSearch}
-                  onChange={(e) => setAddonSearch(e.target.value)}
-                  placeholder="Search add-ons"
-                  className="mt-3 h-11!"
-                />
-                <div className="mt-3 space-y-3">
-                  {groupedAddons.map(([groupName, addons]) => (
-                    <div key={groupName}>
-                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{groupName}</p>
-                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                        {addons.map((addon) => {
-                          const checked = selectedAddonIds.includes(addon.id);
-                          return (
-                            <button
-                              key={addon.id}
-                              type="button"
-                              onClick={() => toggleAddon(addon.id)}
-                              className={`relative min-h-12 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
-                                checked
-                                  ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
-                                  : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-                              }`}
-                            >
-                              <span className="line-clamp-2 block pr-5 font-medium">{addon.name}</span>
-                              <span className="mt-0.5 block text-xs text-gray-500">LKR {addon.price.toFixed(2)}</span>
-                              {checked ? (
-                                <span className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-500 text-white">
-                                  <svg viewBox="0 0 20 20" className="h-3 w-3 fill-current" aria-hidden="true">
-                                    <path d="M7.6 13.2 4.4 10l-1.4 1.4 4.6 4.6L17 6.6l-1.4-1.4z" />
-                                  </svg>
-                                </span>
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                  {menuAddons.map((addon) => {
+                    const selected = selectedAddonIds.includes(addon.id);
+                    return (
+                      <button
+                        key={addon.id}
+                        type="button"
+                        onClick={() => toggleAddon(addon.id)}
+                        className={`min-h-12 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
+                          selected
+                            ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+                            : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                        }`}
+                      >
+                        <span className="block font-medium">{addon.name}</span>
+                        <span className="mt-0.5 block text-xs text-gray-500">LKR {addon.price.toFixed(2)}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             ) : null}

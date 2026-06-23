@@ -1,4 +1,5 @@
 import type { OrderItem } from "@/components/cashier/pos/types";
+import { formatPrintTime } from "@/lib/print-templates/format-print-datetime";
 import {
   ORDER_TYPE_TO_API,
   orderTypeLabel,
@@ -222,7 +223,7 @@ export const buildKotPreviewContext = (
   const orderType = state.orderType as OrderType;
 
   const invoiceNumber = options?.invoiceNumber ?? `POS-${Date.now()}`;
-  const orderTime = createdDate.toLocaleTimeString();
+  const orderTime = formatPrintTime(createdDate);
 
   return {
     invoiceNumber,

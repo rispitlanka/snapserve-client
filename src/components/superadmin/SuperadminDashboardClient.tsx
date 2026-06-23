@@ -8,30 +8,30 @@ import RestaurantProfileFormFields from "@/components/restaurant/RestaurantProfi
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import {
-  createRestaurant,
-  createRestaurantAdmin,
-  deleteRestaurantAdmin,
-  getAuthSession,
-  listRestaurantAdmins,
-  listRestaurants,
-  updateRestaurant,
-  updateRestaurantAdmin,
+    createRestaurant,
+    createRestaurantAdmin,
+    deleteRestaurantAdmin,
+    getAuthSession,
+    listRestaurantAdmins,
+    listRestaurants,
+    updateRestaurant,
+    updateRestaurantAdmin,
 } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
-  mapSuperadminRestaurantList,
-  type SuperadminRestaurant,
-  type SuperadminRestaurantEditForm,
-} from "@/lib/superadmin/restaurant-list";
-import {
-  WEBSITE_VALIDATION_MESSAGE,
-  isValidOptionalWebsite,
-  normalizeRestaurantType,
-  optionalUrlForPatch,
-  resolveOptionalUrlForSave,
+    WEBSITE_VALIDATION_MESSAGE,
+    isValidOptionalWebsite,
+    normalizeRestaurantType,
+    optionalUrlForPatch,
+    resolveOptionalUrlForSave,
 } from "@/lib/restaurant-types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+    mapSuperadminRestaurantList,
+    type SuperadminRestaurant,
+    type SuperadminRestaurantEditForm,
+} from "@/lib/superadmin/restaurant-list";
 import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 type Restaurant = SuperadminRestaurant;
