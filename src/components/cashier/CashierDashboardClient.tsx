@@ -653,9 +653,13 @@ export default function CashierDashboardClient() {
             {!isLoadingRegisters && registers.length > 0 ? (
               <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {registers.map((register) => {
+                  const openAccount = register.accounts?.[0];
+                  const isOccupiedByOtherCashier = openAccount && openAccount.openedByUserId !== authSession.user.id;
                   const occupiedByCurrentCashier = isOwnedByCurrentCashier(register, authSession.user.id);
                   const isDisabled =
-                    !register.isActive || Boolean(register.occupiedBySessionId);
+                    !register.isActive ||
+                    Boolean(register.occupiedBySessionId) ||
+                    Boolean(isOccupiedByOtherCashier);
                   const isSelected = selectedRegister === register.id;
                   const occupiedCashierName = getOccupiedCashierName(register);
                   return (
@@ -691,6 +695,8 @@ export default function CashierDashboardClient() {
                               ? `In use by ${occupiedCashierName || "someone"}`
                               : register.occupiedBySessionId && occupiedByCurrentCashier
                               ? "In use by you on another device"
+                              : isOccupiedByOtherCashier
+                              ? `Shift opened by ${openAccount.openedBy?.name || "another cashier"}`
                               : "Available"}
                           </p>
                         </div>

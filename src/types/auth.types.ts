@@ -64,6 +64,10 @@ export type Register = {
   createdAt: string;
   updatedAt: string;
   occupiedBySession?: OccupiedBySession | null;
+  accounts?: Array<{
+    openedByUserId: string;
+    openedBy?: { name: string } | null;
+  }> | null;
 };
 
 export type DashboardSummary = {

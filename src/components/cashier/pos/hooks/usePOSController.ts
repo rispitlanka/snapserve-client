@@ -684,6 +684,18 @@ export const usePOSController = () => {
         toast.error("Add items before printing KOT.");
         return;
       }
+      if (state.orderType === "TAKEAWAY") {
+        const name = state.deliveryCustomerName.trim();
+        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
+        if (!name) {
+          toast.error("Customer name is required for take-away orders.");
+          return;
+        }
+        if (!/^[0-9]{10,15}$/.test(mobile)) {
+          toast.error("Customer mobile number must be 10-15 digits for take-away orders.");
+          return;
+        }
+      }
       if (!hasKotEligibleItems(state.orderItems)) {
         toast.error("No kitchen (KOT) items in this order.");
         return;
@@ -785,6 +797,18 @@ export const usePOSController = () => {
       if (state.orderItems.length === 0) {
         toast.error("Add items before printing the bill.");
         return;
+      }
+      if (state.orderType === "TAKEAWAY") {
+        const name = state.deliveryCustomerName.trim();
+        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
+        if (!name) {
+          toast.error("Customer name is required for take-away orders.");
+          return;
+        }
+        if (!/^[0-9]{10,15}$/.test(mobile)) {
+          toast.error("Customer mobile number must be 10-15 digits for take-away orders.");
+          return;
+        }
       }
 
       const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
@@ -1079,6 +1103,14 @@ export const usePOSController = () => {
     },
     saveCurrentAsDraftAndClear: () => {
       if (state.orderItems.length === 0) return toast.error("Add items before submitting draft.");
+      if (state.orderType === "TAKEAWAY") {
+        const name = state.deliveryCustomerName.trim();
+        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
+        if (!name) return toast.error("Customer name is required for take-away orders.");
+        if (!/^[0-9]{10,15}$/.test(mobile)) {
+          return toast.error("Customer mobile number must be 10-15 digits for take-away orders.");
+        }
+      }
 
       const session = getAuthSession();
       const submittedDraftId = state.activeOrderId;
@@ -1387,6 +1419,14 @@ export const usePOSController = () => {
           return toast.error("Customer mobile number must be 10-15 digits for delivery orders.");
         }
         if (!address) return toast.error("Delivery address is required for delivery orders.");
+      }
+      if (state.orderType === "TAKEAWAY") {
+        const name = state.deliveryCustomerName.trim();
+        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, "");
+        if (!name) return toast.error("Customer name is required for take-away orders.");
+        if (!/^[0-9]{10,15}$/.test(mobile)) {
+          return toast.error("Customer mobile number must be 10-15 digits for take-away orders.");
+        }
       }
       if (hasOutstandingBalance && !customerForSale && !state.deliveryCustomerName.trim()) {
         dispatch({ type: "PATCH", payload: { isCustomerModalOpen: true } });
