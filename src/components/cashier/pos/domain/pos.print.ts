@@ -1,3 +1,4 @@
+import { formatPaymentMethodCode } from "@/lib/format/displayLabel";
 import { getAuthSession, getRestaurantDetails } from "@/lib/auth";
 import type { BillPrintSettings, KotPrintSettings } from "@/lib/print";
 import { sanitizePreviewPlaceholderUrls } from "@/lib/print-templates/bill-preview";
@@ -148,7 +149,7 @@ export const clearPosPrintCache = (): void => {
   clearPosKotPrintCache();
 };
 
-export type PosBillPaymentLine = { method: string; amount: number };
+export type PosBillPaymentLine = { method: string; methodLabel: string; amount: number };
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -219,7 +220,7 @@ const resolveOrderPayments = (order: Record<string, unknown>): PosBillPaymentLin
       const method = pickString(record, ["method", "type", "paymentMethod", "payment_method"]);
       const amount = pickNumber(record, ["amount", "paidAmount", "paid_amount"]);
       if (!method || amount <= 0) return null;
-      return { method, amount };
+      return { method, methodLabel: formatPaymentMethodCode(method), amount };
     })
     .filter((payment): payment is PosBillPaymentLine => Boolean(payment));
 };

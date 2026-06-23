@@ -1,9 +1,10 @@
 "use client";
 
 import AppLoader from "@/components/common/AppLoader";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
+import RestaurantProfileFormFields, {
+  type RestaurantProfileFormValues,
+} from "@/components/restaurant/RestaurantProfileFormFields";
 import {
   getAuthSession,
   getRestaurantDetails,
@@ -12,7 +13,6 @@ import {
   type RestaurantDetails,
 } from "@/lib/auth";
 import {
-  getRestaurantTypeLabel,
   isValidOptionalWebsite,
   resolveOptionalUrlForSave,
   WEBSITE_VALIDATION_MESSAGE,
@@ -23,31 +23,12 @@ import {
 } from "@/lib/print-templates/restaurant-branding-storage";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useDropzone } from "react-dropzone";
 import toast from "react-hot-toast";
 
-const MAX_LOGO_BYTES = 2 * 1024 * 1024;
-
-type RestaurantFormState = {
-  id: string;
-  restaurantType: string;
-  businessRegistrationNumber: string;
-  taxId: string;
-  displayName: string;
-  logoUrl: string;
-  addressLine1: string;
-  addressLine2: string;
-  city: string;
-  province: string;
-  postalCode: string;
-  country: string;
-  mobileNumber: string;
-  email: string;
-  website: string;
-};
+type RestaurantFormState = RestaurantProfileFormValues;
 
 const DEFAULT_DETAILS: RestaurantFormState = {
-  id: "rispit-downtown-01",
+  businessId: "rispit-downtown-01",
   restaurantType: "Food Stall",
   businessRegistrationNumber: "—",
   taxId: "—",
@@ -66,11 +47,11 @@ const DEFAULT_DETAILS: RestaurantFormState = {
 
 const mapToForm = (details: RestaurantDetails | null, fallbackId: string): RestaurantFormState => {
   if (!details) {
-    return { ...DEFAULT_DETAILS, id: fallbackId || DEFAULT_DETAILS.id };
+    return { ...DEFAULT_DETAILS, businessId: fallbackId || DEFAULT_DETAILS.businessId };
   }
 
   return {
-    id: details.id || fallbackId || DEFAULT_DETAILS.id,
+    businessId: details.id || fallbackId || DEFAULT_DETAILS.businessId,
     restaurantType: details.restaurantType || DEFAULT_DETAILS.restaurantType,
     businessRegistrationNumber:
       details.businessRegistrationNumber || details.brn || DEFAULT_DETAILS.businessRegistrationNumber,
@@ -90,9 +71,6 @@ const mapToForm = (details: RestaurantDetails | null, fallbackId: string): Resta
 };
 
 const normalizeMobileDigits = (value: string): string => value.replace(/\D/g, "");
-
-const sectionCardClass =
-  "space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800";
 
 export default function RestaurantDetailsClient() {
   const router = useRouter();
@@ -121,7 +99,7 @@ export default function RestaurantDetailsClient() {
         return;
       }
 
-      const restaurantId = session.user.restaurantId || DEFAULT_DETAILS.id;
+      const restaurantId = session.user.restaurantId || DEFAULT_DETAILS.businessId;
       setReady(true);
       setLoading(true);
 
@@ -133,7 +111,7 @@ export default function RestaurantDetailsClient() {
           saveRestaurantBrandingCache(branding);
         }
       } catch {
-        setForm({ ...DEFAULT_DETAILS, id: restaurantId });
+        setForm({ ...DEFAULT_DETAILS, businessId: restaurantId });
       } finally {
         setLoading(false);
       }
@@ -149,40 +127,12 @@ export default function RestaurantDetailsClient() {
 
   const applyLogoFile = useCallback(
     (file: File) => {
-      if (!file.type.startsWith("image/")) {
-        toast.error("Only image files are allowed.");
-        return;
-      }
-
-      if (file.size > MAX_LOGO_BYTES) {
-        toast.error("Logo must be 2 MB or smaller.");
-        return;
-      }
-
       if (logoObjectUrl) URL.revokeObjectURL(logoObjectUrl);
       setLogoFile(file);
       setLogoObjectUrl(URL.createObjectURL(file));
     },
     [logoObjectUrl]
   );
-
-  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    multiple: false,
-    maxSize: MAX_LOGO_BYTES,
-    accept: {
-      "image/png": [".png"],
-      "image/jpeg": [".jpg", ".jpeg"],
-      "image/webp": [".webp"],
-      "image/svg+xml": [".svg"],
-    },
-    onDrop: (acceptedFiles) => {
-      const file = acceptedFiles[0];
-      if (file) applyLogoFile(file);
-    },
-    onDropRejected: () => {
-      toast.error("Upload a PNG, JPG, WebP, or SVG image up to 2 MB.");
-    },
-  });
 
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -229,7 +179,7 @@ export default function RestaurantDetailsClient() {
         logoFile ?? undefined
       );
       if (updated) {
-        setForm(mapToForm(updated, form.id));
+        setForm(mapToForm(updated, form.businessId));
         if (logoObjectUrl) URL.revokeObjectURL(logoObjectUrl);
         setLogoFile(null);
         setLogoObjectUrl(null);
@@ -272,197 +222,12 @@ export default function RestaurantDetailsClient() {
       </div>
 
       <form id="restaurant-details-form" className="p-5 sm:p-6" onSubmit={onSave}>
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <section className={`${sectionCardClass} xl:col-span-3`}>
-            <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
-              Identity &amp; Media
-            </h2>
-
-            <div
-              {...getRootProps()}
-              className={`group relative aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border-2 border-dashed transition ${
-                isDragActive
-                  ? "border-brand-500 bg-brand-50/70 dark:bg-brand-500/10"
-                  : "border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40"
-              }`}
-            >
-              <input {...getInputProps()} aria-label="Upload restaurant logo" />
-
-              {logoPreviewSrc ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={logoPreviewSrc}
-                    alt="Restaurant logo preview"
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="border-white/40 bg-white/90 text-gray-800 hover:bg-white"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        open();
-                      }}
-                    >
-                      Update Logo
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
-                  <p className="text-sm font-medium text-gray-800 dark:text-white/90">
-                    {isDragActive ? "Drop logo here" : "Upload restaurant logo"}
-                  </p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    PNG, JPG, WebP, or SVG · max 2 MB
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      open();
-                    }}
-                  >
-                    Browse
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <Label>Display Name</Label>
-              <Input
-                value={form.displayName}
-                onChange={(e) => setForm((prev) => ({ ...prev, displayName: e.target.value }))}
-                placeholder="Restaurant display name"
-              />
-            </div>
-
-            <div>
-              <Label>Restaurant Type</Label>
-              <Input value={getRestaurantTypeLabel(form.restaurantType)} disabled />
-            </div>
-          </section>
-
-          <section className={`${sectionCardClass} xl:col-span-5`}>
-            <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
-              Contact &amp; Location
-            </h2>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
-                <Label>Mobile Number</Label>
-                <Input
-                  value={form.mobileNumber}
-                  onChange={(e) => setForm((prev) => ({ ...prev, mobileNumber: e.target.value }))}
-                  placeholder="+94 ..."
-                />
-              </div>
-              <div>
-                <Label>Email</Label>
-                <Input
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
-                  placeholder="contact@example.com"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <Label>Website</Label>
-                <Input
-                  value={form.website}
-                  onChange={(e) => setForm((prev) => ({ ...prev, website: e.target.value }))}
-                  placeholder="https://example.com"
-                />
-              </div>
-            </div>
-
-            <div className="border-t border-gray-200 pt-4 dark:border-gray-800">
-              <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">
-                Physical Address
-              </h3>
-              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="md:col-span-2">
-                  <Label>Address Line 1</Label>
-                  <Input
-                    value={form.addressLine1}
-                    onChange={(e) => setForm((prev) => ({ ...prev, addressLine1: e.target.value }))}
-                    placeholder="Street address"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <Label>Address Line 2</Label>
-                  <Input
-                    value={form.addressLine2}
-                    onChange={(e) => setForm((prev) => ({ ...prev, addressLine2: e.target.value }))}
-                    placeholder="Building, suite, landmark"
-                  />
-                </div>
-                <div>
-                  <Label>City</Label>
-                  <Input
-                    value={form.city}
-                    onChange={(e) => setForm((prev) => ({ ...prev, city: e.target.value }))}
-                    placeholder="City"
-                  />
-                </div>
-                <div>
-                  <Label>Province</Label>
-                  <Input
-                    value={form.province}
-                    onChange={(e) => setForm((prev) => ({ ...prev, province: e.target.value }))}
-                    placeholder="Province / State"
-                  />
-                </div>
-                <div>
-                  <Label>Postal Code</Label>
-                  <Input
-                    value={form.postalCode}
-                    onChange={(e) => setForm((prev) => ({ ...prev, postalCode: e.target.value }))}
-                    placeholder="Postal code"
-                  />
-                </div>
-                <div>
-                  <Label>Country</Label>
-                  <Input
-                    value={form.country}
-                    onChange={(e) => setForm((prev) => ({ ...prev, country: e.target.value }))}
-                    placeholder="Country"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className={`${sectionCardClass} xl:col-span-4`}>
-            <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
-              Legal &amp; Tax Administration
-            </h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Formal identifiers managed by your platform administrator.
-            </p>
-
-            <div className="space-y-4 border-t border-gray-200 pt-4 dark:border-gray-800">
-              <div>
-                <Label>Business ID</Label>
-                <Input value={form.id} disabled />
-              </div>
-              <div>
-                <Label>Business Registration Number</Label>
-                <Input value={form.businessRegistrationNumber} disabled />
-              </div>
-              <div>
-                <Label>Tax ID</Label>
-                <Input value={form.taxId} disabled />
-              </div>
-            </div>
-          </section>
-        </div>
+        <RestaurantProfileFormFields
+          values={form}
+          onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+          logoPreviewSrc={logoPreviewSrc}
+          onLogoFileSelect={applyLogoFile}
+        />
       </form>
     </div>
   );

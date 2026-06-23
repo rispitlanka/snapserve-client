@@ -11,7 +11,7 @@ import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import type { Register, Supplier } from "@/lib/auth";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, formatPaymentMethodCode, humanizeCodeLabel } from "@/lib/format";
 import type { InventoryBrand, InventoryCategory, InventoryItem, InventorySubCategory } from "@/lib/inventory";
 import {
   createInventoryItem,
@@ -97,28 +97,6 @@ function formatMoney(v: unknown): string {
     return Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
   }
   return "—";
-}
-
-/** Turns API codes like PARTIAL_SETTLED or pending into readable labels. */
-function humanizeCodeLabel(raw: string): string {
-  if (raw === "—") return raw;
-  const s = raw.trim();
-  if (!s) return "—";
-  if (!s.includes("_") && s === s.toUpperCase() && s.length <= 24) {
-    return s
-      .toLowerCase()
-      .split(/[\s_]+/)
-      .filter(Boolean)
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(" ");
-  }
-  if (s.includes("_")) {
-    return s
-      .split("_")
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-      .join(" ");
-  }
-  return s;
 }
 
 function nestedRecordName(
@@ -1294,7 +1272,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                               {resolveSupplierDisplay(r, supplierNameById)}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                              {getField(r, ["paymentMethod", "payment_method"])}
+                              {formatPaymentMethodCode(getField(r, ["paymentMethod", "payment_method"]))}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                               <div className="flex items-center gap-1.5">
@@ -1499,7 +1477,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     >
                       {settlementMethods.map((m) => (
                         <option key={m} value={m}>
-                          {m}
+                          {formatPaymentMethodCode(m)}
                         </option>
                       ))}
                     </select>
@@ -1525,7 +1503,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       </select>
                     </div>
                   ) : null}
-                  <div className={invoiceFieldWrap}>
+                  <div className={`${invoiceFieldWrap} sm:col-span-2`}>
                     <Label htmlFor="settle-note">Note</Label>
                     <Input
                       id="settle-note"

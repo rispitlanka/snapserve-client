@@ -81,7 +81,7 @@ export default function OrderPanel(props: OrderPanelProps) {
         : `Order discount (LKR ${discountFixedAmount.toFixed(2)})`;
 
   return (
-    <section className="flex h-full min-h-0 flex-col rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+    <section className="flex h-full max-h-[calc(100dvh-6rem)] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
       <div className="shrink-0">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="truncate text-base font-semibold">Current Order {activeOrder ? `- ${activeOrder.label}` : ""}</h2>
@@ -97,7 +97,7 @@ export default function OrderPanel(props: OrderPanelProps) {
         ) : null}
       </div>
 
-      <div className="mb-2 min-h-0 flex-1 space-y-2 overflow-y-auto">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
         {orderItems.length === 0 ? (
           <div className="rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
             No items in order
@@ -164,36 +164,6 @@ export default function OrderPanel(props: OrderPanelProps) {
             );
           })
         )}
-      </div>
-
-      <div className="mt-auto shrink-0 space-y-2 border-t border-gray-200 pt-2 dark:border-gray-700">
-        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
-          <div className="mb-1 flex justify-between">
-            <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
-            <span>LKR {subtotal.toFixed(2)}</span>
-          </div>
-          <div className="mb-1 flex justify-between text-error-500">
-            <span>{discountLabel}</span>
-            <span>-LKR {discountAmount.toFixed(2)}</span>
-          </div>
-          {discountReason ? (
-            <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">Reason: {discountReason}</p>
-          ) : null}
-          <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
-            <span>Total</span>
-            <span className="text-brand-600 dark:text-brand-400">LKR {total.toFixed(2)}</span>
-          </div>
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-10 w-full border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-          onClick={onOpenDiscountModal}
-          disabled={orderItems.length === 0}
-        >
-          Discount
-        </Button>
 
         {orderType === "DELIVERY" ? (
           <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
@@ -232,6 +202,36 @@ export default function OrderPanel(props: OrderPanelProps) {
             </datalist>
           </div>
         ) : null}
+      </div>
+
+      <div className="mt-2 shrink-0 space-y-2 border-t border-gray-200 pt-2 dark:border-gray-700">
+        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+          <div className="mb-1 flex justify-between">
+            <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
+            <span>LKR {subtotal.toFixed(2)}</span>
+          </div>
+          <div className="mb-1 flex justify-between text-error-500">
+            <span>{discountLabel}</span>
+            <span>-LKR {discountAmount.toFixed(2)}</span>
+          </div>
+          {discountReason ? (
+            <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">Reason: {discountReason}</p>
+          ) : null}
+          <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
+            <span>Total</span>
+            <span className="text-brand-600 dark:text-brand-400">LKR {total.toFixed(2)}</span>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-10 w-full border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+          onClick={onOpenDiscountModal}
+          disabled={orderItems.length === 0}
+        >
+          Discount
+        </Button>
 
         {!resolvedRegisterId && orderType !== "DINEIN" ? (
           <div className="rounded-lg border border-warning-300 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400">

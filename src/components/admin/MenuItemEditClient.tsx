@@ -10,6 +10,7 @@ import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { formatVariantCategoryLabel } from "@/lib/format";
 import type { MenuType } from "@/lib/menu";
 import {
   createMenuAddon,
@@ -24,6 +25,9 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
+
+const formatVariantOptionLabel = (categoryLabel: string, name: string) =>
+  `${formatVariantCategoryLabel(categoryLabel)}: ${name}`;
 
 type CategoryOption = { id: string; name: string; status: boolean };
 type VariantOption = { id: string; name: string; categoryLabel: string };
@@ -171,7 +175,9 @@ const parseItemVariantRows = (row: Record<string, unknown>, variantOptions: Vari
       const nestedName = nested
         ? getValue(nested, ["name", "variantName", "varientName"])
         : getValue(record, ["name", "variantName", "varientName"]);
-      const label = option ? `${option.categoryLabel}: ${option.name}` : nestedName || variantId;
+      const label = option
+        ? formatVariantOptionLabel(option.categoryLabel, option.name)
+        : nestedName || variantId;
       return { rowKey: newRowKey(), variantId, label, price };
     })
     .filter((item): item is VariantRow => item !== null);
@@ -408,7 +414,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
       {
         rowKey: newRowKey(),
         variantId: variantDraftId,
-        label: selected ? `${selected.categoryLabel}: ${selected.name}` : variantDraftId,
+        label: selected ? formatVariantOptionLabel(selected.categoryLabel, selected.name) : variantDraftId,
         price,
       },
     ]);
@@ -782,7 +788,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   <option value="">Select Variant</option>
                   {variants.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.categoryLabel}: {v.name}
+                      {formatVariantOptionLabel(v.categoryLabel, v.name)}
                     </option>
                   ))}
                 </select>

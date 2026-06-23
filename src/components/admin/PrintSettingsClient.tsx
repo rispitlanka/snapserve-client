@@ -19,15 +19,12 @@ import { billSettingsEqual } from "@/lib/print-templates/bill-print-storage";
 import {
   RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE,
   RESTAURANT_EMPTY_KOT_TEMPLATE_MESSAGE,
-  RESTAURANT_LEGACY_IMPORT_HINT,
-  RESTAURANT_PRINT_LOCAL_ONLY_HINT,
   RESTAURANT_SETTINGS_LOCAL_MESSAGE,
   RESTAURANT_SETTINGS_SUCCESS_MESSAGE,
 } from "@/lib/print-templates/constants";
 import { buildKotPreviewHtml } from "@/lib/print-templates/kot-preview";
 import {
   loadBillPrintConfig,
-  type LoadedBillPrintConfig,
 } from "@/lib/print-templates/load-bill-print-config";
 import { loadKotPrintTemplate } from "@/lib/print-templates/load-kot-print-template";
 import { fetchKotPrintSettings } from "@/lib/print-templates/print-settings-api";
@@ -68,11 +65,6 @@ export default function PrintSettingsClient() {
   const [confirmRefreshOpen, setConfirmRefreshOpen] = useState(false);
   const [logoUrl, setLogoUrl] = useState("");
   const [previewStore, setPreviewStore] = useState<BillPreviewStoreInfo | undefined>();
-  const [loadMeta, setLoadMeta] = useState<Pick<
-    LoadedBillPrintConfig,
-    "settingsSource" | "templateSource"
-  > | null>(null);
-  const [settingsPersistedOnServer, setSettingsPersistedOnServer] = useState(true);
 
   const billPreviewHtml = useMemo(() => {
     if (!baseTemplate.trim()) return "";
@@ -111,11 +103,6 @@ export default function PrintSettingsClient() {
       setBaseTemplate(loadedConfig.baseTemplate);
       setKotTemplate(loadedKot.baseTemplate);
       setKotSettings(loadedKotSettings);
-      setLoadMeta({
-        settingsSource: loadedConfig.settingsSource,
-        templateSource: loadedConfig.templateSource,
-      });
-      setSettingsPersistedOnServer(loadedConfig.settingsSource === "api");
       setLoaded(true);
 
       try {
@@ -184,13 +171,8 @@ export default function PrintSettingsClient() {
       setPreviewKey((k) => k + 1);
 
       if (result.mode === "settings-api") {
-        setSettingsPersistedOnServer(true);
-        setLoadMeta((prev) =>
-          prev ? { ...prev, settingsSource: "api" } : { settingsSource: "api", templateSource: "none" }
-        );
         toast.success(RESTAURANT_SETTINGS_SUCCESS_MESSAGE);
       } else {
-        setSettingsPersistedOnServer(false);
         toast.success(result.message || RESTAURANT_SETTINGS_LOCAL_MESSAGE);
       }
     } catch (error) {
@@ -234,10 +216,6 @@ export default function PrintSettingsClient() {
     return <AppLoader message="Loading print configuration..." />;
   }
 
-  const showLegacyImportHint =
-    loadMeta?.settingsSource === "legacy-html" ||
-    loadMeta?.templateSource === "legacy-restaurant-html";
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -275,24 +253,6 @@ export default function PrintSettingsClient() {
           </Button>
         </div>
       </div>
-
-      {showLegacyImportHint ? (
-        <div
-          role="status"
-          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
-        >
-          {RESTAURANT_LEGACY_IMPORT_HINT}
-        </div>
-      ) : null}
-
-      {!settingsPersistedOnServer ? (
-        <div
-          role="status"
-          className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-100"
-        >
-          {RESTAURANT_PRINT_LOCAL_ONLY_HINT}
-        </div>
-      ) : null}
 
       <div className="grid gap-5 lg:grid-cols-[2fr_3fr] lg:items-stretch">
         <div className="flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-sm dark:border-gray-800 dark:bg-white/3">

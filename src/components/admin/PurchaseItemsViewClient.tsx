@@ -3,7 +3,7 @@
 import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, formatPaymentMethodCode, humanizeCodeLabel } from "@/lib/format";
 import { canSettlePurchaseCredit, getPurchaseOutstandingAmount, listPurchases } from "@/lib/purchases";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -30,17 +30,6 @@ type PurchasePayment = {
 
 const formatMoney = (value: number): string =>
   value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-const humanizeCodeLabel = (raw: string): string => {
-  if (!raw || raw === "—") return "—";
-  return raw
-    .trim()
-    .toLowerCase()
-    .split(/[\s_]+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-};
 
 const parsePurchasePayments = (row: Record<string, unknown>): PurchasePayment[] => {
   const rawPayments = row.payments ?? row.paymentHistory ?? row.payment_history;
@@ -296,7 +285,7 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
           <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
             <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Payment Method</p>
             <p className="mt-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
-              {humanizeCodeLabel(paymentMethod)}
+              {formatPaymentMethodCode(paymentMethod)}
             </p>
           </div>
           <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
@@ -344,7 +333,7 @@ export default function PurchaseItemsViewClient({ purchaseId }: PurchaseItemsVie
                       {payment.createdAt ? formatDateTimeForDisplay(payment.createdAt) : "—"}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
-                      {humanizeCodeLabel(payment.method)}
+                      {formatPaymentMethodCode(payment.method)}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-right text-sm font-medium text-gray-800 dark:text-gray-100">
                       {formatMoney(payment.amount)}

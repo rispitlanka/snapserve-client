@@ -1,5 +1,6 @@
 "use client";
 
+import RestaurantAdminSetupGate from "@/components/admin/RestaurantAdminSetupGate";
 import AppLoader from "@/components/common/AppLoader";
 import { useSidebar } from "@/context/SidebarContext";
 import AppHeader from "@/layout/AppHeader";
@@ -98,6 +99,7 @@ export default function AdminLayout({
         {/* Page Content */}
         <div className={PAGE_CONTENT_SHELL_CLASS}>{children}</div>
       </div>
+      {authorizedRole === "admin" ? <RestaurantAdminSetupGate /> : null}
     </div>
   );
 }

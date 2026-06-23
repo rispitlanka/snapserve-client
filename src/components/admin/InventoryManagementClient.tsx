@@ -14,6 +14,7 @@ import ClientTablePagination from "@/components/common/ClientTablePagination";
 import MetricCard from "@/components/common/MetricCard";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
+import SearchableSelect from "@/components/form/SearchableSelect";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { BrandIcon, FolderIcon, SubcategoryIcon, TableIcon } from "@/icons";
@@ -381,6 +382,11 @@ export default function InventoryManagementClient({
       return accumulator;
     }, {});
   }, [categories]);
+
+  const categorySelectOptions = useMemo(
+    () => categories.map((category) => ({ value: category.id, label: category.name })),
+    [categories]
+  );
 
   const purchaseUnitPriceLookup = useMemo(
     () => buildLatestPurchaseUnitPriceLookup(purchases),
@@ -1174,7 +1180,7 @@ export default function InventoryManagementClient({
                       {itemPaged.slice.map((item) => (
                         <TableRow key={item.id} className="cursor-pointer" onClick={() => openItemDetailModal(item.id)}>
                           <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{item.name}</TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.category?.name ?? item.categoryId}</TableCell>
+                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.category?.name ?? categoryNameById[item.categoryId] ?? "—"}</TableCell>
                           <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.currentStock}</TableCell>
                           <TableCell className="px-3 py-3 text-right text-sm tabular-nums text-gray-800 dark:text-gray-100">
                             {formatPriceDisplay(resolveItemCurrentPriceRaw(item, purchaseUnitPriceLookup))}
@@ -1230,7 +1236,7 @@ export default function InventoryManagementClient({
         </div>
       </Modal>
 
-      <Modal isOpen={isSubCategoryModalOpen} onClose={closeSubCategoryModal} className="max-w-130 p-4 sm:p-6">
+      <Modal isOpen={isSubCategoryModalOpen} onClose={closeSubCategoryModal} className="w-full max-w-md p-4 sm:p-6">
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Sub-category</h3>
@@ -1238,6 +1244,22 @@ export default function InventoryManagementClient({
           </div>
 
           <form className="space-y-4" onSubmit={handleSubCategorySave}>
+            <div>
+              <Label htmlFor="subcategory-category">Category</Label>
+              <SearchableSelect
+                id="subcategory-category"
+                options={categorySelectOptions}
+                value={subCategoryForm.categoryId}
+                onChange={(value) =>
+                  setSubCategoryForm((current) => ({ ...current, categoryId: value }))
+                }
+                placeholder="Select category"
+                searchPlaceholder="Search categories..."
+                emptyMessage="No categories found."
+                disabled={isCreatingSubCategory || categorySelectOptions.length === 0}
+              />
+            </div>
+
             <div>
               <Label htmlFor="subcategory-name">Name</Label>
               <Input
@@ -1247,21 +1269,6 @@ export default function InventoryManagementClient({
                 onChange={(event) => setSubCategoryForm((current) => ({ ...current, name: event.target.value }))}
                 placeholder="Leafy"
               />
-            </div>
-
-            <div>
-              <Label htmlFor="subcategory-category">Category</Label>
-              <select
-                id="subcategory-category"
-                value={subCategoryForm.categoryId}
-                onChange={(event) => setSubCategoryForm((current) => ({ ...current, categoryId: event.target.value }))}
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              >
-                <option value="" disabled>Select category</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>{category.name}</option>
-                ))}
-              </select>
             </div>
 
             <div className="flex items-center justify-end gap-3">

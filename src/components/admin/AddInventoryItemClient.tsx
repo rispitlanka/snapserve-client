@@ -8,6 +8,7 @@ import {
 import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
+import SearchableSelect from "@/components/form/SearchableSelect";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { PlusIcon } from "@/icons";
@@ -162,6 +163,11 @@ export default function AddInventoryItemClient() {
     if (!itemForm.categoryId) return subCategories;
     return subCategories.filter((subCategory) => subCategory.categoryId === itemForm.categoryId);
   }, [itemForm.categoryId, subCategories]);
+
+  const categorySelectOptions = useMemo(
+    () => categories.map((category) => ({ value: category.id, label: category.name })),
+    [categories]
+  );
 
   const itemNameSuggestions = useMemo(() => {
     const query = itemForm.name.trim().toLowerCase();
@@ -721,7 +727,7 @@ export default function AddInventoryItemClient() {
         </div>
       </Modal>
 
-      <Modal isOpen={isSubCategoryModalOpen} onClose={() => setIsSubCategoryModalOpen(false)} className="max-w-md p-4 sm:p-5">
+      <Modal isOpen={isSubCategoryModalOpen} onClose={() => setIsSubCategoryModalOpen(false)} className="w-full max-w-md p-4 sm:p-5">
         <div className="space-y-4">
           <div>
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Add Sub-category</h3>
@@ -729,6 +735,22 @@ export default function AddInventoryItemClient() {
           </div>
 
           <form className="space-y-3" onSubmit={handleCreateSubCategory}>
+            <div>
+              <Label htmlFor="new-sub-category-category">Category</Label>
+              <SearchableSelect
+                id="new-sub-category-category"
+                options={categorySelectOptions}
+                value={subCategoryCreateForm.categoryId}
+                onChange={(value) =>
+                  setSubCategoryCreateForm((current) => ({ ...current, categoryId: value }))
+                }
+                placeholder="Select category"
+                searchPlaceholder="Search categories..."
+                emptyMessage="No categories found."
+                disabled={isCreatingSubCategory || categorySelectOptions.length === 0}
+              />
+            </div>
+
             <div>
               <Label htmlFor="new-sub-category-name">Name</Label>
               <Input
@@ -739,21 +761,6 @@ export default function AddInventoryItemClient() {
                 placeholder="Leafy"
                 className={inputClass}
               />
-            </div>
-
-            <div>
-              <Label htmlFor="new-sub-category-category">Category</Label>
-              <select
-                id="new-sub-category-category"
-                value={subCategoryCreateForm.categoryId}
-                onChange={(event) => setSubCategoryCreateForm((current) => ({ ...current, categoryId: event.target.value }))}
-                className={selectClass}
-              >
-                <option value="" disabled>Select category</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>{category.name}</option>
-                ))}
-              </select>
             </div>
 
             <div className="flex items-center justify-end gap-3">

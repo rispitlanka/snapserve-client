@@ -10,6 +10,7 @@ import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { formatPaymentMethodCode } from "@/lib/format";
 import type { InventoryBrand, InventoryCategory, InventoryItem, InventorySubCategory } from "@/lib/inventory";
 import { FC, useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -612,7 +613,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                     {purchaseDetails.reference_no}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{purchaseDetails.invoice_date}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{purchaseDetails.payment_method}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{formatPaymentMethodCode(purchaseDetails.payment_method)}</td>
                   {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums">
                       {purchaseDetails.credit_due_date.trim() ? purchaseDetails.credit_due_date : "—"}

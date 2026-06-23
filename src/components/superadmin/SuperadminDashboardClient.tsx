@@ -1,10 +1,11 @@
 "use client";
 
 import ClientTablePagination from "@/components/common/ClientTablePagination";
-import StatusToggleControl, {
-  statusToggleKnobClass,
-  statusToggleTrackClass,
-} from "@/components/common/StatusToggleControl";
+import StatusToggleControl from "@/components/common/StatusToggleControl";
+import Label from "@/components/form/Label";
+import SearchableSelect from "@/components/form/SearchableSelect";
+import RestaurantProfileFormFields from "@/components/restaurant/RestaurantProfileFormFields";
+import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import {
   createRestaurant,
@@ -15,11 +16,10 @@ import {
   listRestaurants,
   updateRestaurant,
   updateRestaurantAdmin,
+  updateRestaurantDetails,
 } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
-  LOGO_URL_VALIDATION_MESSAGE,
-  RESTAURANT_TYPE_OPTIONS,
   WEBSITE_VALIDATION_MESSAGE,
   isValidOptionalWebsite,
   normalizeRestaurantType,
@@ -51,6 +51,7 @@ type Restaurant = {
 };
 
 type RestaurantEditForm = {
+  businessId: string;
   displayName: string;
   restaurantType: string;
   logoUrl: string;
@@ -66,6 +67,30 @@ type RestaurantEditForm = {
   businessRegistrationNumber: string;
   taxId: string;
   isActive: boolean;
+};
+
+const normalizeMobileDigits = (value: string): string => value.replace(/\D/g, "");
+
+const isValidEmail = (value: string): boolean =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+
+const DEFAULT_RESTAURANT_ADD_FORM: RestaurantEditForm = {
+  businessId: "",
+  displayName: "",
+  restaurantType: "FOOD_STALL",
+  logoUrl: "",
+  addressLine1: "",
+  addressLine2: "",
+  city: "",
+  province: "",
+  postalCode: "",
+  country: "",
+  mobileNumber: "",
+  email: "",
+  website: "",
+  businessRegistrationNumber: "",
+  taxId: "",
+  isActive: true,
 };
 
 type CreatedAdmin = {
@@ -89,18 +114,10 @@ export default function SuperadminDashboardClient({
 }: SuperadminDashboardClientProps) {
   const [activeTab, setActiveTab] = useState<ManagementTab>(defaultActiveTab);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [displayName, setDisplayName] = useState("");
-  const [restaurantIdInput, setRestaurantIdInput] = useState("");
-  const [restaurantType, setRestaurantType] = useState("FOOD_STALL");
-  const [restaurantAddress, setRestaurantAddress] = useState("");
-  const [restaurantMobile, setRestaurantMobile] = useState("");
-  const [restaurantEmail, setRestaurantEmail] = useState("");
-  const [restaurantWebsite, setRestaurantWebsite] = useState("");
-  const [restaurantBrn, setRestaurantBrn] = useState("");
-  const [restaurantTaxId, setRestaurantTaxId] = useState("");
-  const [restaurantLogoFile, setRestaurantLogoFile] = useState<File | null>(null);
-  const [restaurantLogoPreview, setRestaurantLogoPreview] = useState<string | null>(null);
-  const [isActive, setIsActive] = useState(true);
+  const [restaurantAddForm, setRestaurantAddForm] =
+    useState<RestaurantEditForm>(DEFAULT_RESTAURANT_ADD_FORM);
+  const [restaurantAddLogoFile, setRestaurantAddLogoFile] = useState<File | null>(null);
+  const [restaurantAddLogoObjectUrl, setRestaurantAddLogoObjectUrl] = useState<string | null>(null);
   const [restaurantSearch, setRestaurantSearch] = useState("");
   const [showAddRestaurantForm, setShowAddRestaurantForm] = useState(false);
   const [error, setError] = useState("");
@@ -131,6 +148,7 @@ export default function SuperadminDashboardClient({
   const [isSavingRestaurant, setIsSavingRestaurant] = useState(false);
   const [isSavingRestaurantAdmin, setIsSavingRestaurantAdmin] = useState(false);
   const [restaurantEditForm, setRestaurantEditForm] = useState<RestaurantEditForm>({
+    businessId: "",
     displayName: "",
     restaurantType: "",
     logoUrl: "",
@@ -147,6 +165,10 @@ export default function SuperadminDashboardClient({
     taxId: "",
     isActive: true,
   });
+  const [restaurantEditLogoFile, setRestaurantEditLogoFile] = useState<File | null>(null);
+  const [restaurantEditLogoObjectUrl, setRestaurantEditLogoObjectUrl] = useState<string | null>(
+    null
+  );
   const [adminPage, setAdminPage] = useState(1);
   const [adminPageSize, setAdminPageSize] = useState(10);
 
@@ -161,26 +183,41 @@ export default function SuperadminDashboardClient({
   };
 
   const closeRestaurantModal = () => {
-    setDisplayName("");
-    setRestaurantIdInput("");
-    setRestaurantType("FOOD_STALL");
-    setRestaurantAddress("");
-    setRestaurantMobile("");
-    setRestaurantEmail("");
-    setRestaurantWebsite("");
-    setRestaurantBrn("");
-    setRestaurantTaxId("");
-    setRestaurantLogoFile(null);
-    setRestaurantLogoPreview(null);
-    setIsActive(true);
+    if (restaurantAddLogoObjectUrl) URL.revokeObjectURL(restaurantAddLogoObjectUrl);
+    setRestaurantAddForm(DEFAULT_RESTAURANT_ADD_FORM);
+    setRestaurantAddLogoFile(null);
+    setRestaurantAddLogoObjectUrl(null);
     setError("");
     setIsSavingRestaurant(false);
     setShowAddRestaurantForm(false);
   };
 
+  const applyRestaurantAddLogoFile = useCallback(
+    (file: File) => {
+      if (restaurantAddLogoObjectUrl) URL.revokeObjectURL(restaurantAddLogoObjectUrl);
+      setRestaurantAddLogoFile(file);
+      setRestaurantAddLogoObjectUrl(URL.createObjectURL(file));
+    },
+    [restaurantAddLogoObjectUrl]
+  );
+
+  const restaurantAddLogoPreviewSrc = useMemo(
+    () => restaurantAddLogoObjectUrl ?? (restaurantAddForm.logoUrl.trim() || null),
+    [restaurantAddForm.logoUrl, restaurantAddLogoObjectUrl]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (restaurantAddLogoObjectUrl) URL.revokeObjectURL(restaurantAddLogoObjectUrl);
+    };
+  }, [restaurantAddLogoObjectUrl]);
+
   const openEditRestaurantModal = (restaurant: Restaurant) => {
     setEditingRestaurant(restaurant);
+    setRestaurantEditLogoFile(null);
+    setRestaurantEditLogoObjectUrl(null);
     setRestaurantEditForm({
+      businessId: restaurant.restaurantId,
       displayName: restaurant.displayName,
       restaurantType: normalizeRestaurantType(restaurant.restaurantType),
       logoUrl: restaurant.logoUrl ?? "",
@@ -200,9 +237,32 @@ export default function SuperadminDashboardClient({
   };
 
   const closeEditRestaurantModal = () => {
+    if (restaurantEditLogoObjectUrl) URL.revokeObjectURL(restaurantEditLogoObjectUrl);
+    setRestaurantEditLogoFile(null);
+    setRestaurantEditLogoObjectUrl(null);
     setEditingRestaurant(null);
     setIsSavingRestaurantEdit(false);
   };
+
+  const applyRestaurantEditLogoFile = useCallback(
+    (file: File) => {
+      if (restaurantEditLogoObjectUrl) URL.revokeObjectURL(restaurantEditLogoObjectUrl);
+      setRestaurantEditLogoFile(file);
+      setRestaurantEditLogoObjectUrl(URL.createObjectURL(file));
+    },
+    [restaurantEditLogoObjectUrl]
+  );
+
+  const restaurantEditLogoPreviewSrc = useMemo(
+    () => restaurantEditLogoObjectUrl ?? (restaurantEditForm.logoUrl.trim() || null),
+    [restaurantEditForm.logoUrl, restaurantEditLogoObjectUrl]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (restaurantEditLogoObjectUrl) URL.revokeObjectURL(restaurantEditLogoObjectUrl);
+    };
+  }, [restaurantEditLogoObjectUrl]);
 
   const openAdminModal = () => {
     setAdminError("");
@@ -381,16 +441,22 @@ export default function SuperadminDashboardClient({
     }
   };
 
-  const handleSaveRestaurantEdit = async () => {
-    if (!editingRestaurant) return;
+  const handleSaveRestaurantEdit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!editingRestaurant || isSavingRestaurantEdit) return;
 
     const trimmedDisplayName = restaurantEditForm.displayName.trim();
     const trimmedRestaurantType = restaurantEditForm.restaurantType.trim();
-    const trimmedMobile = restaurantEditForm.mobileNumber.trim();
     const trimmedWebsite = restaurantEditForm.website.trim();
-    const trimmedLogoUrl = restaurantEditForm.logoUrl.trim();
-    if (!trimmedDisplayName || !trimmedMobile) {
-      toast.error("Display name and mobile number are required.");
+    const normalizedMobileNumber = normalizeMobileDigits(restaurantEditForm.mobileNumber);
+
+    if (!trimmedDisplayName) {
+      toast.error("Display name is required.");
+      return;
+    }
+
+    if (normalizedMobileNumber.length < 10 || normalizedMobileNumber.length > 15) {
+      toast.error("Mobile number must contain 10 to 15 digits.");
       return;
     }
 
@@ -399,33 +465,37 @@ export default function SuperadminDashboardClient({
       return;
     }
 
-    if (!isValidOptionalWebsite(trimmedLogoUrl)) {
-      toast.error(LOGO_URL_VALIDATION_MESSAGE);
-      return;
-    }
-
     setIsSavingRestaurantEdit(true);
     try {
       const session = getAuthSession();
       if (!session) throw new Error("Session not found");
 
-      await updateRestaurant(session.accessToken, editingRestaurant.restaurantId, {
+      const payload = {
         displayName: trimmedDisplayName,
         restaurantType: normalizeRestaurantType(trimmedRestaurantType),
-        logoUrl: resolveOptionalUrlForSave(trimmedLogoUrl),
         addressLine1: restaurantEditForm.addressLine1.trim(),
         addressLine2: restaurantEditForm.addressLine2.trim(),
         city: restaurantEditForm.city.trim(),
         province: restaurantEditForm.province.trim(),
         postalCode: restaurantEditForm.postalCode.trim(),
         country: restaurantEditForm.country.trim(),
-        mobileNumber: trimmedMobile,
+        mobileNumber: normalizedMobileNumber,
         email: restaurantEditForm.email.trim(),
         website: resolveOptionalUrlForSave(trimmedWebsite),
         businessRegistrationNumber: restaurantEditForm.businessRegistrationNumber.trim(),
         taxId: restaurantEditForm.taxId.trim(),
         isActive: restaurantEditForm.isActive,
-      });
+        ...(restaurantEditLogoFile
+          ? {}
+          : { logoUrl: resolveOptionalUrlForSave(restaurantEditForm.logoUrl.trim()) }),
+      };
+
+      await updateRestaurantDetails(
+        session.accessToken,
+        editingRestaurant.restaurantId,
+        payload,
+        restaurantEditLogoFile ?? undefined
+      );
 
       toast.success("Restaurant updated successfully.");
       closeEditRestaurantModal();
@@ -438,16 +508,51 @@ export default function SuperadminDashboardClient({
     }
   };
 
-  const handleAddRestaurant = async () => {
+  const handleAddRestaurant = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (isSavingRestaurant) return;
 
-    const trimmedId = restaurantIdInput.trim();
-    const trimmedName = displayName.trim();
-    const trimmedMobile = restaurantMobile.trim();
-    const trimmedWebsite = restaurantWebsite.trim();
-    if (!trimmedId || !trimmedName || !trimmedMobile) return;
+    const trimmedId = restaurantAddForm.businessId.trim();
+    const trimmedName = restaurantAddForm.displayName.trim();
+    const trimmedRestaurantType = restaurantAddForm.restaurantType.trim();
+    const trimmedAddress = restaurantAddForm.addressLine1.trim();
+    const trimmedEmail = restaurantAddForm.email.trim();
+    const trimmedWebsite = restaurantAddForm.website.trim();
+    const trimmedBrn = restaurantAddForm.businessRegistrationNumber.trim();
+    const trimmedTaxId = restaurantAddForm.taxId.trim();
+    const normalizedMobileNumber = normalizeMobileDigits(restaurantAddForm.mobileNumber);
 
-    if (!isValidOptionalWebsite(trimmedWebsite)) {
+    if (!trimmedId) {
+      toast.error("Business ID is required.");
+      return;
+    }
+
+    if (!trimmedName) {
+      toast.error("Display name is required.");
+      return;
+    }
+
+    if (!trimmedRestaurantType) {
+      toast.error("Restaurant type is required.");
+      return;
+    }
+
+    if (!trimmedAddress) {
+      toast.error("Address is required.");
+      return;
+    }
+
+    if (normalizedMobileNumber && normalizedMobileNumber.length !== 10) {
+      toast.error("Mobile number must contain exactly 10 digits.");
+      return;
+    }
+
+    if (trimmedEmail && !isValidEmail(trimmedEmail)) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+
+    if (trimmedWebsite && !isValidOptionalWebsite(trimmedWebsite)) {
       toast.error(WEBSITE_VALIDATION_MESSAGE);
       return;
     }
@@ -457,18 +562,27 @@ export default function SuperadminDashboardClient({
     try {
       const session = getAuthSession();
       if (!session) throw new Error("Session not found");
-      await createRestaurant(session.accessToken, {
-        id: trimmedId,
-        displayName: trimmedName,
-        restaurantType: normalizeRestaurantType(restaurantType),
-        addressLine1: restaurantAddress.trim(),
-        mobileNumber: trimmedMobile,
-        email: restaurantEmail.trim(),
-        ...(trimmedWebsite ? { website: trimmedWebsite } : {}),
-        businessRegistrationNumber: restaurantBrn.trim(),
-        taxId: restaurantTaxId.trim(),
-        isActive,
-      }, restaurantLogoFile ?? undefined);
+      await createRestaurant(
+        session.accessToken,
+        {
+          id: trimmedId,
+          displayName: trimmedName,
+          restaurantType: normalizeRestaurantType(trimmedRestaurantType),
+          addressLine1: trimmedAddress,
+          addressLine2: restaurantAddForm.addressLine2.trim(),
+          city: restaurantAddForm.city.trim(),
+          province: restaurantAddForm.province.trim(),
+          postalCode: restaurantAddForm.postalCode.trim(),
+          country: restaurantAddForm.country.trim(),
+          mobileNumber: normalizedMobileNumber,
+          email: trimmedEmail || undefined,
+          website: resolveOptionalUrlForSave(trimmedWebsite) ?? undefined,
+          businessRegistrationNumber: trimmedBrn || undefined,
+          taxId: trimmedTaxId || undefined,
+          isActive: restaurantAddForm.isActive,
+        },
+        restaurantAddLogoFile ?? undefined
+      );
       toast.success("Restaurant created successfully.");
       closeRestaurantModal();
       await loadRestaurants();
@@ -616,6 +730,15 @@ export default function SuperadminDashboardClient({
     const restaurant = restaurants.find((item) => item.restaurantId === restaurantId);
     return restaurant?.displayName || "Unknown Restaurant";
   }, [restaurants]);
+
+  const restaurantSelectOptions = useMemo(
+    () =>
+      restaurants.map((restaurant) => ({
+        value: restaurant.restaurantId,
+        label: `${restaurant.displayName} (${restaurant.restaurantId})`,
+      })),
+    [restaurants]
+  );
 
   const filteredRestaurants = useMemo(() => {
     const query = restaurantSearch.trim().toLowerCase();
@@ -883,478 +1006,101 @@ export default function SuperadminDashboardClient({
         isOpen={showAddRestaurantForm}
         onClose={closeRestaurantModal}
         allowDismiss={!isSavingRestaurant}
-        className="max-w-2xl p-5 sm:p-7 max-sm:p-4"
+        className="max-w-6xl p-0 sm:p-0"
       >
-        <div className="space-y-5">
-          {/* Header */}
-          <div className="border-b border-gray-100 pb-4 dark:border-gray-800">
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              Add Restaurant
-            </h3>
-          </div>
-
-          {/* Row 1 — Restaurant ID + Name */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Restaurant ID <span className="text-error-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={restaurantIdInput}
-                onChange={(e) => setRestaurantIdInput(e.target.value)}
-                placeholder="e.g. rispit-downtown-01"
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Display Name <span className="text-error-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Restaurant name"
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-              />
-            </div>
-          </div>
-
-          {/* Row 2 — Type + Mobile */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Restaurant Type
-              </label>
-              <select
-                value={restaurantType}
-                onChange={(e) => setRestaurantType(e.target.value)}
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-              >
-                {RESTAURANT_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Mobile Number <span className="text-error-500">*</span>
-              </label>
-              <input
-                type="tel"
-                value={restaurantMobile}
-                onChange={(e) => setRestaurantMobile(e.target.value)}
-                placeholder="9876543210"
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-              />
-            </div>
-          </div>
-
-          {/* Row 3 — Email + Website */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Email
-              </label>
-              <input
-                type="email"
-                value={restaurantEmail}
-                onChange={(e) => setRestaurantEmail(e.target.value)}
-                placeholder="contact@example.com"
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Website <span className="font-normal text-gray-500 dark:text-gray-400">(optional)</span>
-              </label>
-              <input
-                type="text"
-                inputMode="url"
-                autoComplete="url"
-                value={restaurantWebsite}
-                onChange={(e) => setRestaurantWebsite(e.target.value)}
-                placeholder="https://example.com"
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-              />
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                Leave blank if not available. Enter a full URL when provided.
+        <div className="overflow-hidden">
+          <div className="sticky top-0 z-20 flex flex-col gap-4 border-b border-gray-200 bg-white/95 px-5 py-4 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/95 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+            <div className="min-w-0 pr-10">
+              <h3 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+                Add Restaurant
+              </h3>
+              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                Create a new restaurant profile for POS and reports. Fields marked with{" "}
+                <span className="text-error-500">*</span> are required.
               </p>
             </div>
-          </div>
-
-          {/* Row 4 — BRN + Tax ID */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                BRN
-              </label>
-              <input
-                type="text"
-                value={restaurantBrn}
-                onChange={(e) => setRestaurantBrn(e.target.value)}
-                placeholder="BRN-XXXX"
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Tax ID
-              </label>
-              <input
-                type="text"
-                value={restaurantTaxId}
-                onChange={(e) => setRestaurantTaxId(e.target.value)}
-                placeholder="TIN-XXXX"
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-              />
-            </div>
-          </div>
-
-          {/* Row 5 — Address (full width) */}
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Address
-            </label>
-            <textarea
-              value={restaurantAddress}
-              onChange={(e) => setRestaurantAddress(e.target.value)}
-              rows={2}
-              placeholder="Restaurant address"
-              className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
-            />
-          </div>
-
-          {/* Row 6 — Logo + Is Active side-by-side */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Logo
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const next = e.target.files?.[0] ?? null;
-                  setRestaurantLogoFile(next);
-                  setRestaurantLogoPreview(next ? URL.createObjectURL(next) : null);
-                }}
-                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-brand-500 file:px-3 file:py-1.5 file:text-white dark:border-gray-700 dark:text-gray-200"
-              />
-              {restaurantLogoPreview ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={restaurantLogoPreview}
-                  alt="Restaurant logo preview"
-                  className="mt-2 h-14 w-14 rounded-lg border border-gray-200 object-cover dark:border-gray-700"
-                />
-              ) : null}
-            </div>
-            <div className="flex flex-col justify-end">
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-800">
-                <label htmlFor="isActive" className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Is Active
-                </label>
-                <label htmlFor="isActive" className="inline-flex cursor-pointer items-center gap-2">
-                  <input
-                    id="isActive"
-                    type="checkbox"
-                    className="peer sr-only"
-                    checked={isActive}
-                    onChange={(e) => setIsActive(e.target.checked)}
-                  />
-                  <span className={statusToggleTrackClass(isActive)}>
-                    <span className={statusToggleKnobClass(isActive)} />
-                  </span>
-                  <span className="text-xs text-gray-600 dark:text-gray-400">{isActive ? "On" : "Off"}</span>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
-            <button
-              type="button"
-              onClick={closeRestaurantModal}
+            <Button
+              type="submit"
+              form="superadmin-restaurant-add-form"
+              size="sm"
               disabled={isSavingRestaurant}
-              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleAddRestaurant}
-              disabled={
-                isSavingRestaurant ||
-                !restaurantIdInput.trim() ||
-                !displayName.trim() ||
-                !restaurantMobile.trim()
-              }
-              className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="shrink-0"
             >
               {isSavingRestaurant ? "Saving..." : "Save Restaurant"}
-            </button>
+            </Button>
           </div>
+
+          <form
+            id="superadmin-restaurant-add-form"
+            className="p-5 sm:p-6"
+            onSubmit={handleAddRestaurant}
+          >
+            <RestaurantProfileFormFields
+              values={restaurantAddForm}
+              onChange={(patch) => setRestaurantAddForm((prev) => ({ ...prev, ...patch }))}
+              logoPreviewSrc={restaurantAddLogoPreviewSrc}
+              onLogoFileSelect={applyRestaurantAddLogoFile}
+              businessIdAccess="editable"
+              restaurantTypeAccess="editable"
+              businessRegistrationNumberAccess="editable"
+              taxIdAccess="editable"
+              isActive={restaurantAddForm.isActive}
+              onIsActiveChange={(value) =>
+                setRestaurantAddForm((prev) => ({ ...prev, isActive: value }))
+              }
+              legalSectionDescription="Set the business ID, legal identifiers, and activation status."
+              showRequiredMarks
+            />
+          </form>
         </div>
       </Modal>
 
       <Modal
         isOpen={Boolean(editingRestaurant)}
         onClose={closeEditRestaurantModal}
-        className="max-w-180 p-4 sm:p-6 max-sm:p-4"
+        className="max-w-6xl p-0 sm:p-0"
       >
-        <div className="space-y-5">
-          <div>
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              Edit Restaurant
-            </h3>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Display Name <span className="text-error-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.displayName}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, displayName: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
+        <div className="overflow-hidden">
+          <div className="sticky top-0 z-20 flex flex-col gap-4 border-b border-gray-200 bg-white/95 px-5 py-4 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/95 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+            <div className="min-w-0 pr-10">
+              <h3 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+                Edit Restaurant
+              </h3>
+              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                Update the public profile shown across POS and reports.
+              </p>
             </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Restaurant Type
-              </label>
-              <select
-                value={restaurantEditForm.restaurantType}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, restaurantType: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              >
-                {RESTAURANT_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Logo URL
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.logoUrl}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, logoUrl: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Mobile Number <span className="text-error-500">*</span>
-              </label>
-              <input
-                type="tel"
-                value={restaurantEditForm.mobileNumber}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, mobileNumber: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Address Line 1
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.addressLine1}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, addressLine1: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Address Line 2
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.addressLine2}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, addressLine2: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                City
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.city}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, city: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Province
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.province}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, province: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Postal Code
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.postalCode}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, postalCode: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Country
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.country}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, country: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Email
-              </label>
-              <input
-                type="email"
-                value={restaurantEditForm.email}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, email: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Website <span className="font-normal text-gray-500 dark:text-gray-400">(optional)</span>
-              </label>
-              <input
-                type="text"
-                inputMode="url"
-                autoComplete="url"
-                value={restaurantEditForm.website}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, website: e.target.value }))
-                }
-                placeholder="https://example.com"
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Business Registration Number
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.businessRegistrationNumber}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({
-                    ...prev,
-                    businessRegistrationNumber: e.target.value,
-                  }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Tax ID
-              </label>
-              <input
-                type="text"
-                value={restaurantEditForm.taxId}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, taxId: e.target.value }))
-                }
-                className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
-            <label htmlFor="editRestaurantIsActive" className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Is Active
-            </label>
-            <label htmlFor="editRestaurantIsActive" className="inline-flex cursor-pointer items-center gap-2">
-              <input
-                id="editRestaurantIsActive"
-                type="checkbox"
-                className="peer sr-only"
-                checked={restaurantEditForm.isActive}
-                onChange={(e) =>
-                  setRestaurantEditForm((prev) => ({ ...prev, isActive: e.target.checked }))
-                }
-              />
-              <span className={statusToggleTrackClass(restaurantEditForm.isActive)}>
-                <span className={statusToggleKnobClass(restaurantEditForm.isActive)} />
-              </span>
-              <span className="text-xs text-gray-600 dark:text-gray-400">
-                {restaurantEditForm.isActive ? "On" : "Off"}
-              </span>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={closeEditRestaurantModal}
+            <Button
+              type="submit"
+              form="superadmin-restaurant-edit-form"
+              size="sm"
               disabled={isSavingRestaurantEdit}
-              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+              className="shrink-0"
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveRestaurantEdit}
-              disabled={
-                isSavingRestaurantEdit ||
-                !restaurantEditForm.displayName.trim() ||
-                !restaurantEditForm.mobileNumber.trim()
-              }
-              className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSavingRestaurantEdit ? "Saving..." : "Save Changes"}
-            </button>
+              {isSavingRestaurantEdit ? "Saving..." : "Save Restaurant Details"}
+            </Button>
           </div>
+
+          <form
+            id="superadmin-restaurant-edit-form"
+            className="p-5 sm:p-6"
+            onSubmit={handleSaveRestaurantEdit}
+          >
+            <RestaurantProfileFormFields
+              values={restaurantEditForm}
+              onChange={(patch) => setRestaurantEditForm((prev) => ({ ...prev, ...patch }))}
+              logoPreviewSrc={restaurantEditLogoPreviewSrc}
+              onLogoFileSelect={applyRestaurantEditLogoFile}
+              restaurantTypeAccess="editable"
+              businessRegistrationNumberAccess="editable"
+              taxIdAccess="editable"
+              isActive={restaurantEditForm.isActive}
+              onIsActiveChange={(value) =>
+                setRestaurantEditForm((prev) => ({ ...prev, isActive: value }))
+              }
+              legalSectionDescription="Manage legal identifiers and restaurant activation status."
+            />
+          </form>
         </div>
       </Modal>
 
@@ -1375,21 +1121,19 @@ export default function SuperadminDashboardClient({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <Label htmlFor="add-restaurant-admin-restaurant">
               Restaurant <span className="text-error-500">*</span>
-            </label>
-            <select
+            </Label>
+            <SearchableSelect
+              id="add-restaurant-admin-restaurant"
+              options={restaurantSelectOptions}
               value={selectedRestaurantId}
-              onChange={(e) => setSelectedRestaurantId(e.target.value)}
-              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-            >
-              <option value="">Select restaurant</option>
-              {restaurants.map((restaurant) => (
-                <option key={restaurant.id} value={restaurant.restaurantId}>
-                  {restaurant.displayName} ({restaurant.restaurantId})
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedRestaurantId}
+              placeholder="Select restaurant"
+              searchPlaceholder="Search by name or ID..."
+              emptyMessage="No restaurants found."
+              disabled={loading || restaurantSelectOptions.length === 0}
+            />
           </div>
 
           <div>

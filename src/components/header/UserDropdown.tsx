@@ -5,6 +5,8 @@ import {
     logout,
     UserRole,
 } from "@/lib/auth";
+import { resolveProfileDisplayName } from "@/lib/auth/profile-display";
+import { formatUserRoleLabel } from "@/lib/format";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
@@ -30,13 +32,15 @@ export default function UserDropdown() {
   useEffect(() => {
     const session = getAuthSession();
     if (!session) return;
-    // Schedule state updates asynchronously to avoid synchronous setState in effect.
-    Promise.resolve().then(() => {
-      if (session.user?.name) {
-        setUserName(session.user.name);
-      } else if (session.user?.restaurantId) {
-        setUserName(session.user.restaurantId);
-      }
+
+    let cancelled = false;
+
+    void (async () => {
+      const label = await resolveProfileDisplayName(session);
+      if (cancelled) return;
+
+      setUserName(label);
+
       if (session.user?.role) {
         const role = session.user.role as UserRole;
         setUserRole(role);
@@ -49,7 +53,11 @@ export default function UserDropdown() {
       } else if (userWithImage.avatar) {
         setAvatarSrc(userWithImage.avatar);
       }
-    });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
 function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
@@ -60,6 +68,7 @@ function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
   function closeDropdown() {
     setIsOpen(false);
   }
+
   return (
     <div className="relative">
       <button
@@ -114,7 +123,7 @@ function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
             {userName}
           </span>
           <span className="mt-0.5 block text-theme-xs text-gray-500 dark:text-gray-400">
-            {userRole ? `${userRole} user` : "Logged in user"}
+            {userRole ? `${formatUserRoleLabel(userRole)} user` : "Logged in user"}
           </span>
         </div>
 

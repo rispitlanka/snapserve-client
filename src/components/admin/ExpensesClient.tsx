@@ -10,12 +10,11 @@ import { Modal } from "@/components/ui/modal";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession, listRegisters, type Register } from "@/lib/auth";
 import {
     createExpense,
-    deleteExpense,
     listExpenses,
     updateExpense,
     type Expense,
 } from "@/lib/expenses";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, formatExpenseCategoryLabel, formatPaymentMethodCode } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -122,7 +121,6 @@ export default function ExpensesClient() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [isLoadingExpenses, setIsLoadingExpenses] = useState(false);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
-  const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
   const [registers, setRegisters] = useState<Register[]>([]);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -341,27 +339,6 @@ export default function ExpensesClient() {
     }
   };
 
-  const handleDeleteExpense = async (expenseId: string) => {
-    if (!window.confirm("Delete this expense?")) return;
-
-    const session = getAuthSession();
-    if (!session) {
-      toast.error("Session not found. Please sign in again.");
-      return;
-    }
-
-    setDeletingExpenseId(expenseId);
-    try {
-      await deleteExpense(session.accessToken, expenseId);
-      setExpenses((prev) => prev.filter((row) => row.id !== expenseId));
-      toast.success("Expense deleted.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete expense.");
-    } finally {
-      setDeletingExpenseId(null);
-    }
-  };
-
   if (!sessionReady) {
     return <AppLoader message="Loading expenses..." />;
   }
@@ -469,10 +446,10 @@ export default function ExpensesClient() {
                         {getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]) || "—"}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {getField(row, ["category"]) || "—"}
+                        {formatExpenseCategoryLabel(getField(row, ["category"])) || "—"}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {getField(row, ["paymentMethod", "payment_method"]) || "—"}
+                        {formatPaymentMethodCode(getField(row, ["paymentMethod", "payment_method"])) || "—"}
                         {getField(row, ["paymentMethod", "payment_method"]) === "CASH" && getField(row, ["registerId"]) ? (
                           <div className="text-xs text-gray-500">
                             {registers.find((r) => r.id === getField(row, ["registerId"]))?.name || "Unknown Register"}
@@ -483,23 +460,13 @@ export default function ExpensesClient() {
                         {formatMoney(getField(row, ["amount"]))}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditExpenseModal(expense)}
-                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteExpense(expense.id)}
-                            disabled={deletingExpenseId === expense.id}
-                            className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
-                          >
-                            {deletingExpenseId === expense.id ? "Deleting..." : "Delete"}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openEditExpenseModal(expense)}
+                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                        >
+                          Edit
+                        </button>
                       </TableCell>
                     </TableRow>
                   );
@@ -615,7 +582,7 @@ export default function ExpensesClient() {
                 >
                   {EXPENSE_CATEGORIES.map((category) => (
                     <option key={category} value={category}>
-                      {category}
+                      {formatExpenseCategoryLabel(category)}
                     </option>
                   ))}
                 </select>
@@ -632,11 +599,7 @@ export default function ExpensesClient() {
                 >
                   {PAYMENT_METHODS.map((method) => (
                     <option key={method} value={method}>
-                      {method === "CASH"
-                        ? "Cash"
-                        : method === "CARD"
-                          ? "Card"
-                          : "Bank Transfer"}
+                      {formatPaymentMethodCode(method)}
                     </option>
                   ))}
                 </select>

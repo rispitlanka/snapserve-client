@@ -12,7 +12,7 @@ import { downloadCsv } from "@/lib/export/csv";
 import { buildReportPrintHtml } from "@/lib/export/reportPrint";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { listCustomers, type Customer } from "@/lib/customers";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, formatPaymentMethodCode, formatSaleTypeLabel } from "@/lib/format";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { fetchCustomerSalesReport, type CustomerSalesReportResponse } from "@/lib/reports/api";
@@ -68,7 +68,7 @@ const formatInvoiceDisplay = (rawInvoiceId: string): string => {
 
 const formatPaymentMethods = (row: Record<string, unknown>): string => {
   const direct = getField(row, ["paymentMethod", "payment_method"], "");
-  if (direct !== "—") return direct;
+  if (direct !== "—") return formatPaymentMethodCode(direct);
 
   const payments = row.payments;
   if (!Array.isArray(payments)) return "—";
@@ -80,7 +80,7 @@ const formatPaymentMethods = (row: Record<string, unknown>): string => {
     })
     .filter((method) => method && method !== "—");
 
-  return methods.length > 0 ? [...new Set(methods)].join(", ") : "—";
+  return methods.length > 0 ? [...new Set(methods)].map(formatPaymentMethodCode).join(", ") : "—";
 };
 
 const actionIconButtonClass =
@@ -293,7 +293,7 @@ export default function CustomerSalesReportClient() {
         String(index + 1),
         getField(row, ["invoiceId", "id"]),
         formatDateTimeForDisplay(getField(row, ["invoiceDate", "createdAt", "orderDate", "date"], "")),
-        getField(row, ["saleType", "type"]),
+        formatSaleTypeLabel(getField(row, ["saleType", "type"])),
         formatMoney(row.netAmount ?? row.totalAmount),
         formatSalesSummaryPaymentStatusCell(row),
         formatPaymentMethods(row),
@@ -546,7 +546,7 @@ export default function CustomerSalesReportClient() {
                               {formatDateTimeForDisplay(getField(row, ["invoiceDate", "createdAt"], ""))}
                             </TableCell>
                             <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                              {getField(row, ["saleType", "type"])}
+                              {formatSaleTypeLabel(getField(row, ["saleType", "type"]))}
                             </TableCell>
                             <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                               {formatMoney(row.netAmount ?? row.totalAmount)}

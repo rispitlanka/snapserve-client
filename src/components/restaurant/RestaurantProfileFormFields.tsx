@@ -1,0 +1,357 @@
+"use client";
+
+import Input from "@/components/form/input/InputField";
+import Label from "@/components/form/Label";
+import Button from "@/components/ui/button/Button";
+import {
+  statusToggleKnobClass,
+  statusToggleTrackClass,
+} from "@/components/common/StatusToggleControl";
+import {
+  getRestaurantTypeLabel,
+  RESTAURANT_TYPE_OPTIONS,
+} from "@/lib/restaurant-types";
+import { useCallback } from "react";
+import { useDropzone } from "react-dropzone";
+import toast from "react-hot-toast";
+
+export const MAX_RESTAURANT_LOGO_BYTES = 2 * 1024 * 1024;
+
+export const restaurantProfileSectionCardClass =
+  "space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800";
+
+export type RestaurantProfileFormValues = {
+  businessId: string;
+  restaurantType: string;
+  businessRegistrationNumber: string;
+  taxId: string;
+  displayName: string;
+  logoUrl: string;
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  province: string;
+  postalCode: string;
+  country: string;
+  mobileNumber: string;
+  email: string;
+  website: string;
+};
+
+type FieldAccess = "readonly" | "editable";
+
+type RestaurantProfileFormFieldsProps = {
+  values: RestaurantProfileFormValues;
+  onChange: (patch: Partial<RestaurantProfileFormValues>) => void;
+  logoPreviewSrc: string | null;
+  onLogoFileSelect: (file: File) => void;
+  businessIdAccess?: FieldAccess;
+  restaurantTypeAccess?: FieldAccess;
+  businessRegistrationNumberAccess?: FieldAccess;
+  taxIdAccess?: FieldAccess;
+  isActive?: boolean;
+  onIsActiveChange?: (value: boolean) => void;
+  legalSectionDescription?: string;
+  /** Super admin create flow: show required markers on mandatory fields. */
+  showRequiredMarks?: boolean;
+};
+
+export default function RestaurantProfileFormFields({
+  values,
+  onChange,
+  logoPreviewSrc,
+  onLogoFileSelect,
+  businessIdAccess = "readonly",
+  restaurantTypeAccess = "readonly",
+  businessRegistrationNumberAccess = "readonly",
+  taxIdAccess = "readonly",
+  isActive,
+  onIsActiveChange,
+  legalSectionDescription = "Formal identifiers managed by your platform administrator.",
+  showRequiredMarks = false,
+}: RestaurantProfileFormFieldsProps) {
+  const markRequired = showRequiredMarks;
+  const applyLogoFile = useCallback(
+    (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        toast.error("Only image files are allowed.");
+        return;
+      }
+
+      if (file.size > MAX_RESTAURANT_LOGO_BYTES) {
+        toast.error("Logo must be 2 MB or smaller.");
+        return;
+      }
+
+      onLogoFileSelect(file);
+    },
+    [onLogoFileSelect]
+  );
+
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    multiple: false,
+    maxSize: MAX_RESTAURANT_LOGO_BYTES,
+    accept: {
+      "image/png": [".png"],
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/webp": [".webp"],
+      "image/svg+xml": [".svg"],
+    },
+    onDrop: (acceptedFiles) => {
+      const file = acceptedFiles[0];
+      if (file) applyLogoFile(file);
+    },
+    onDropRejected: () => {
+      toast.error("Upload a PNG, JPG, WebP, or SVG image up to 2 MB.");
+    },
+  });
+
+  return (
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+      <section className={`${restaurantProfileSectionCardClass} xl:col-span-3`}>
+        <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
+          Identity &amp; Media
+        </h2>
+
+        <div
+          {...getRootProps()}
+          className={`group relative aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border-2 border-dashed transition ${
+            isDragActive
+              ? "border-brand-500 bg-brand-50/70 dark:bg-brand-500/10"
+              : "border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40"
+          }`}
+        >
+          <input {...getInputProps()} aria-label="Upload restaurant logo" />
+
+          {logoPreviewSrc ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={logoPreviewSrc}
+                alt="Restaurant logo preview"
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="border-white/40 bg-white/90 text-gray-800 hover:bg-white"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    open();
+                  }}
+                >
+                  Update Logo
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
+              <p className="text-sm font-medium text-gray-800 dark:text-white/90">
+                {isDragActive ? "Drop logo here" : "Upload restaurant logo"}
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                PNG, JPG, WebP, or SVG · max 2 MB
+                {markRequired ? " · Optional" : ""}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  open();
+                }}
+              >
+                Browse
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <Label required={markRequired}>Display Name</Label>
+          <Input
+            value={values.displayName}
+            onChange={(e) => onChange({ displayName: e.target.value })}
+            placeholder="Restaurant display name"
+          />
+        </div>
+
+        <div>
+          <Label required={markRequired}>Restaurant Type</Label>
+          {restaurantTypeAccess === "editable" ? (
+            <select
+              value={values.restaurantType}
+              onChange={(e) => onChange({ restaurantType: e.target.value })}
+              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+            >
+              {RESTAURANT_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <Input value={getRestaurantTypeLabel(values.restaurantType)} disabled />
+          )}
+        </div>
+      </section>
+
+      <section className={`${restaurantProfileSectionCardClass} xl:col-span-5`}>
+        <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
+          Contact &amp; Location
+        </h2>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <Label>Mobile Number</Label>
+            <Input
+              value={values.mobileNumber}
+              onChange={(e) => onChange({ mobileNumber: e.target.value })}
+              placeholder="+94 ..."
+            />
+          </div>
+          <div>
+            <Label>Email</Label>
+            <Input
+              type="email"
+              value={values.email}
+              onChange={(e) => onChange({ email: e.target.value })}
+              placeholder="contact@example.com"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <Label>Website</Label>
+            <Input
+              value={values.website}
+              onChange={(e) => onChange({ website: e.target.value })}
+              placeholder="https://example.com"
+            />
+          </div>
+        </div>
+
+        <div className="border-t border-gray-200 pt-4 dark:border-gray-800">
+          <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+            Physical Address
+          </h3>
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="md:col-span-2">
+              <Label required={markRequired}>Address Line 1</Label>
+              <Input
+                value={values.addressLine1}
+                onChange={(e) => onChange({ addressLine1: e.target.value })}
+                placeholder="Street address"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <Label>Address Line 2</Label>
+              <Input
+                value={values.addressLine2}
+                onChange={(e) => onChange({ addressLine2: e.target.value })}
+                placeholder="Building, suite, landmark"
+              />
+            </div>
+            <div>
+              <Label>City</Label>
+              <Input
+                value={values.city}
+                onChange={(e) => onChange({ city: e.target.value })}
+                placeholder="City"
+              />
+            </div>
+            <div>
+              <Label>Province</Label>
+              <Input
+                value={values.province}
+                onChange={(e) => onChange({ province: e.target.value })}
+                placeholder="Province / State"
+              />
+            </div>
+            <div>
+              <Label>Postal Code</Label>
+              <Input
+                value={values.postalCode}
+                onChange={(e) => onChange({ postalCode: e.target.value })}
+                placeholder="Postal code"
+              />
+            </div>
+            <div>
+              <Label>Country</Label>
+              <Input
+                value={values.country}
+                onChange={(e) => onChange({ country: e.target.value })}
+                placeholder="Country"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className={`${restaurantProfileSectionCardClass} xl:col-span-4`}>
+        <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
+          Legal &amp; Tax Administration
+        </h2>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{legalSectionDescription}</p>
+
+        <div className="space-y-4 border-t border-gray-200 pt-4 dark:border-gray-800">
+          <div>
+            <Label required={markRequired}>Business ID</Label>
+            <Input
+              value={values.businessId}
+              onChange={(e) => onChange({ businessId: e.target.value })}
+              disabled={businessIdAccess === "readonly"}
+              placeholder="e.g. rispit-downtown-01"
+            />
+          </div>
+          <div>
+            <Label>Business Registration Number</Label>
+            <Input
+              value={values.businessRegistrationNumber}
+              onChange={(e) => onChange({ businessRegistrationNumber: e.target.value })}
+              disabled={businessRegistrationNumberAccess === "readonly"}
+            />
+          </div>
+          <div>
+            <Label>Tax ID</Label>
+            <Input
+              value={values.taxId}
+              onChange={(e) => onChange({ taxId: e.target.value })}
+              disabled={taxIdAccess === "readonly"}
+            />
+          </div>
+
+          {typeof isActive === "boolean" && onIsActiveChange ? (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
+              <label
+                htmlFor="restaurantProfileIsActive"
+                className="text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                Is Active
+              </label>
+              <label
+                htmlFor="restaurantProfileIsActive"
+                className="inline-flex cursor-pointer items-center gap-2"
+              >
+                <input
+                  id="restaurantProfileIsActive"
+                  type="checkbox"
+                  className="peer sr-only"
+                  checked={isActive}
+                  onChange={(e) => onIsActiveChange(e.target.checked)}
+                />
+                <span className={statusToggleTrackClass(isActive)}>
+                  <span className={statusToggleKnobClass(isActive)} />
+                </span>
+                <span className="text-xs text-gray-600 dark:text-gray-400">
+                  {isActive ? "On" : "Off"}
+                </span>
+              </label>
+            </div>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}

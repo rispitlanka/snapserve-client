@@ -70,47 +70,51 @@ function POSNewBillScreen() {
             onMenuItemClick={handlers.handleMenuItemClick}
           />
 
-          <OrderPanel
-            activeOrder={derived.activeOrder}
-            orderItems={state.orderItems}
-            subtotal={derived.subtotal}
-            discountType={state.discountType}
-            discountPercent={state.discountPercent}
-            discountFixedAmount={state.discountFixedAmount}
-            discountAmount={derived.discountAmount}
-            discountReason={state.discountReason}
-            vatAmount={derived.vatAmount}
-            total={derived.total}
-            isHydrated={state.isHydrated}
-            isSubmitting={state.isSubmitting}
-            orderType={state.orderType}
-            resolvedRegisterId={derived.resolvedRegisterId}
-            selectedCustomer={state.selectedCustomer}
-            customers={state.customers}
-            deliveryCustomerName={state.deliveryCustomerName}
-            deliveryCustomerMobile={state.deliveryCustomerMobile}
-            deliveryAddress={state.deliveryAddress}
-            onDeliveryCustomerNameChange={handlers.setDeliveryCustomerName}
-            onDeliveryCustomerMobileChange={handlers.setDeliveryCustomerMobile}
-            onDeliveryAddressChange={handlers.setDeliveryAddress}
-            onUpdateQty={handlers.updateQty}
-            onItemEditClick={handlers.handleItemEditClick}
-            onOpenDiscountModal={handlers.openDiscountModal}
-            onSaveDraft={handlers.saveCurrentAsDraftAndClear}
-            onPrintKOT={handlers.printKOT}
-            onPrintBill={handlers.printBill}
-            canPrintKOT={derived.canPrintKOT}
-            onClearOrder={handlers.clearOrder}
-            onOpenPaymentModal={handlers.openPaymentModal}
-          />
+          <div className="lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-hidden">
+            <OrderPanel
+              activeOrder={derived.activeOrder}
+              orderItems={state.orderItems}
+              subtotal={derived.subtotal}
+              discountType={state.discountType}
+              discountPercent={state.discountPercent}
+              discountFixedAmount={state.discountFixedAmount}
+              discountAmount={derived.discountAmount}
+              discountReason={state.discountReason}
+              vatAmount={derived.vatAmount}
+              total={derived.total}
+              isHydrated={state.isHydrated}
+              isSubmitting={state.isSubmitting}
+              orderType={state.orderType}
+              resolvedRegisterId={derived.resolvedRegisterId}
+              selectedCustomer={state.selectedCustomer}
+              customers={state.customers}
+              deliveryCustomerName={state.deliveryCustomerName}
+              deliveryCustomerMobile={state.deliveryCustomerMobile}
+              deliveryAddress={state.deliveryAddress}
+              onDeliveryCustomerNameChange={handlers.setDeliveryCustomerName}
+              onDeliveryCustomerMobileChange={handlers.setDeliveryCustomerMobile}
+              onDeliveryAddressChange={handlers.setDeliveryAddress}
+              onUpdateQty={handlers.updateQty}
+              onItemEditClick={handlers.handleItemEditClick}
+              onOpenDiscountModal={handlers.openDiscountModal}
+              onSaveDraft={handlers.saveCurrentAsDraftAndClear}
+              onPrintKOT={handlers.printKOT}
+              onPrintBill={handlers.printBill}
+              canPrintKOT={derived.canPrintKOT}
+              onClearOrder={handlers.clearOrder}
+              onOpenPaymentModal={handlers.openPaymentModal}
+            />
+          </div>
         </div>
       </div>
 
       <ReceiptPreviewModal
         isOpen={state.isReceiptPreviewModalOpen}
-        title={state.receiptPreviewKind === "kot" ? "KOT Preview" : "Bill Preview"}
+        title={state.receiptPreviewKind === "kot" ? "Print KOT" : "Print Bill"}
         html={state.receiptPreviewHtml}
         isPrinting={isPrintingReceipt}
+        showPreview={false}
+        cancelLabel="Cancel"
         onClose={handlers.closeReceiptPreviewModal}
         onPrint={handlers.printReceiptPreview}
       />

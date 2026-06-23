@@ -5,7 +5,7 @@ import AppLoader from "@/components/common/AppLoader";
 import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { getCustomerLoyaltyPoints, listCustomerCredits, listCustomers, listCustomerSales } from "@/lib/customers";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, humanizeCodeLabel } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -431,7 +431,8 @@ export default function CustomerDetailsClient({ customerId }: CustomerDetailsCli
                       {formatDateTimeForDisplay(getValue(row, ["createdAt", "created_at", "date"], ""))}
                     </td>
                     <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
-                      {getValue(row, ["invoiceNo", "invoice_id", "reference", "description", "type"])}
+                      {getValue(row, ["invoiceNo", "invoice_id", "reference", "description"], "") ||
+                        humanizeCodeLabel(getValue(row, ["type"], ""))}
                     </td>
                     <td className="px-3 py-3 text-right text-sm font-medium text-gray-800 dark:text-gray-100">
                       {formatMoney(row.points ?? row.pointsAdded ?? row.pointsDelta ?? row.amount)}

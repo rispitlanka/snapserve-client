@@ -6,7 +6,7 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
 import { listCustomers } from "@/lib/customers";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, formatPaymentMethodCode } from "@/lib/format";
 import { closeOrderBill, fetchOrderByInvoiceId } from "@/lib/sales/api";
 import { formatOrderStatusLabel, formatPaymentMethodLabel, formatPaymentStatusLabel, getSalePaymentStatusUpper, isCreditSaleOrder } from "@/lib/sales/format";
 import { useRouter } from "next/navigation";
@@ -1080,7 +1080,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
                 {payments.map((payment, idx) => (
                   <div key={`p-${payment.id || idx}`} className="flex items-center justify-between pt-2 first:pt-0">
                     <div>
-                      <span className="font-medium text-gray-800 dark:text-gray-200">{payment.method}</span>
+                      <span className="font-medium text-gray-800 dark:text-gray-200">{formatPaymentMethodCode(payment.method ?? "")}</span>
                       {payment.createdAt && (
                         <p className="text-xs text-gray-500 dark:text-gray-400">
                           {formatDateTimeForDisplay(new Date(payment.createdAt))}
@@ -1095,7 +1095,7 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
                 {refunds.map((refund, idx) => (
                   <div key={`r-${refund.id || idx}`} className="flex items-center justify-between pt-2 first:pt-0">
                     <div>
-                      <span className="font-medium text-gray-800 dark:text-gray-200">Refund ({refund.method})</span>
+                      <span className="font-medium text-gray-800 dark:text-gray-200">Refund ({formatPaymentMethodCode(refund.method ?? "")})</span>
                       {refund.createdAt && (
                         <p className="text-xs text-gray-500 dark:text-gray-400">
                           {formatDateTimeForDisplay(new Date(refund.createdAt))}

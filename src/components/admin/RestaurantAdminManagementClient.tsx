@@ -15,6 +15,7 @@ import {
   ROLE_DASHBOARD_ROUTE,
   updateStaff,
 } from "@/lib/auth";
+import { formatStaffRoleLabel } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -66,12 +67,7 @@ const createdAtMs = (value: string) => {
 const sortByCreatedAtDesc = <T extends { createdAt: string }>(a: T, b: T) =>
   createdAtMs(b.createdAt) - createdAtMs(a.createdAt);
 
-const formatStaffRole = (role: string) =>
-  role
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+const formatStaffRole = formatStaffRoleLabel;
 
 export default function RestaurantAdminManagementClient({
   defaultActiveTab = "staff",
