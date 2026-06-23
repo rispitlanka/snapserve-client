@@ -202,6 +202,37 @@ export default function OrderPanel(props: OrderPanelProps) {
             </datalist>
           </div>
         ) : null}
+
+        {orderType === "TAKEAWAY" ? (
+          <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Take-Away Details</p>
+            <Input
+              list="takeaway-customer-name-options"
+              type="text"
+              value={deliveryCustomerName}
+              onChange={(e) => onDeliveryCustomerNameChange(e.target.value)}
+              placeholder="Customer name or choose from customers"
+              autoComplete="off"
+              className="h-10!"
+            />
+            <Input
+              type="tel"
+              value={deliveryCustomerMobile}
+              onChange={(e) => onDeliveryCustomerMobileChange(e.target.value)}
+              placeholder="Customer mobile number"
+              className="h-10!"
+            />
+            <datalist id="takeaway-customer-name-options">
+              {customers.map((customer) => (
+                <option
+                  key={customer.id}
+                  value={customer.name}
+                  label={customer.mobileNumber}
+                />
+              ))}
+            </datalist>
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-2 shrink-0 space-y-2 border-t border-gray-200 pt-2 dark:border-gray-700">
