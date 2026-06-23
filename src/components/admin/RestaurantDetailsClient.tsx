@@ -21,6 +21,10 @@ import {
   restaurantDetailsToBranding,
   saveRestaurantBrandingCache,
 } from "@/lib/print-templates/restaurant-branding-storage";
+import {
+  restaurantDetailsToPosSettings,
+  saveRestaurantPosSettingsCache,
+} from "@/lib/restaurant/restaurant-pos-settings-storage";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -43,6 +47,8 @@ const DEFAULT_DETAILS: RestaurantFormState = {
   mobileNumber: "+94 775 921 581",
   email: "contact@rispitdowntown.lk",
   website: "https://www.rispitdowntown.lk",
+  brandColor: "",
+  imagePreviewOnPosScreen: true,
 };
 
 const mapToForm = (details: RestaurantDetails | null, fallbackId: string): RestaurantFormState => {
@@ -67,6 +73,8 @@ const mapToForm = (details: RestaurantDetails | null, fallbackId: string): Resta
     mobileNumber: details.mobileNumber || DEFAULT_DETAILS.mobileNumber,
     email: details.email || DEFAULT_DETAILS.email,
     website: details.website || DEFAULT_DETAILS.website,
+    brandColor: details.brandColor || "",
+    imagePreviewOnPosScreen: details.imagePreviewOnPosScreen ?? true,
   };
 };
 
@@ -170,6 +178,8 @@ export default function RestaurantDetailsClient() {
         mobileNumber: normalizedMobileNumber,
         email: form.email.trim(),
         website: resolveOptionalUrlForSave(trimmedWebsite),
+        brandColor: form.brandColor.trim() || null,
+        imagePreviewOnPosScreen: form.imagePreviewOnPosScreen,
         ...(logoFile ? {} : { logoUrl: resolveOptionalUrlForSave(form.logoUrl.trim()) }),
       };
 
@@ -186,6 +196,10 @@ export default function RestaurantDetailsClient() {
         const branding = restaurantDetailsToBranding(session.user.restaurantId, updated);
         if (branding) {
           saveRestaurantBrandingCache(branding);
+        }
+        const posSettings = restaurantDetailsToPosSettings(session.user.restaurantId, updated);
+        if (posSettings) {
+          saveRestaurantPosSettingsCache(posSettings);
         }
       }
       toast.success("Restaurant details saved.");
@@ -227,6 +241,7 @@ export default function RestaurantDetailsClient() {
           onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
           logoPreviewSrc={logoPreviewSrc}
           onLogoFileSelect={applyLogoFile}
+          showPosSettings
         />
       </form>
     </div>

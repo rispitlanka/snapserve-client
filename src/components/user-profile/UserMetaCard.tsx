@@ -15,7 +15,7 @@ export default function UserMetaCard() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900">
-          <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Admin Name</p>
+          <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Name</p>
           <p className="mt-2 text-sm font-medium text-gray-800 dark:text-gray-100">{userName}</p>
         </div>
 

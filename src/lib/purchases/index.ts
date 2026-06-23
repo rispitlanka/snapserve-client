@@ -8,6 +8,11 @@ export {
 } from "./draft-expiry";
 
 export {
+  buildPurchaseCreditSummaries,
+  type PurchaseCreditSummaryRecord,
+} from "./credit-summary";
+
+export {
   canSettlePurchaseCredit,
   getPurchaseOutstandingAmount,
   isCreditPurchasePayment,

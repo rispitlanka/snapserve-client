@@ -81,6 +81,8 @@ export type POSState = {
   sessionRegisterName: string;
   sessionRegisterId: string;
   registerCatalog: Register[];
+  imagePreviewOnPosScreen: boolean;
+  brandColor: string | null;
   isHydrated: boolean;
   finalizeState: "DRAFT" | "FINALIZING" | "FINALIZED" | "FAILED";
   activeOrders: ActiveDraftOrder[];
@@ -188,6 +190,8 @@ export const initialPOSState: POSState = {
   sessionRegisterName: "",
   sessionRegisterId: "",
   registerCatalog: [],
+  imagePreviewOnPosScreen: true,
+  brandColor: null,
   isHydrated: false,
   finalizeState: "DRAFT",
   activeOrders: [createInitialDraft()],

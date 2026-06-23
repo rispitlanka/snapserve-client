@@ -263,8 +263,9 @@ export const parseAuthSession = (raw: unknown): AuthSession => {
     getString(root, ["id", "userId", "user_id", "staffId", "staff_id"]) ||
     getString(jwtPayload, ["sub", "id", "userId", "user_id", "staffId", "staff_id"]);
   const name =
-    getString(userObj, ["name", "username", "userName", "fullName"]) ||
-    getString(root, ["name", "username", "userName", "fullName"]);
+    getString(userObj, ["name", "username", "userName", "fullName", "displayName"]) ||
+    getString(root, ["name", "username", "userName", "fullName", "displayName"]) ||
+    getString(jwtPayload, ["name", "username", "userName", "fullName", "displayName"]);
   const rawRole =
     userObj.role ??
     root.role ??
@@ -286,7 +287,7 @@ export const parseAuthSession = (raw: unknown): AuthSession => {
     "requiresRegisterSelection",
     "requires_register_selection",
   ]);
-  const resolvedName = name || role;
+  const resolvedName = name;
 
   if (!accessToken || !refreshToken) {
     throw new Error("Unexpected login response.");
@@ -574,6 +575,12 @@ const mapRestaurantDetails = (raw: unknown): RestaurantDetails | null => {
     taxId: getString(obj, ["taxId", "tin", "taxID"]),
     isActive: getBoolean(obj, ["isActive", "status"], true),
     logoUrl: getString(obj, ["logoUrl", "logo", "image", "photo"]) || null,
+    brandColor: getString(obj, ["brandColor", "brand_color"]) || null,
+    imagePreviewOnPosScreen: getBoolean(
+      obj,
+      ["imagePreviewOnPosScreen", "image_preview_on_pos_screen"],
+      true
+    ),
     createdAt: getString(obj, ["createdAt", "created_at"]),
     updatedAt: getString(obj, ["updatedAt", "updated_at"]),
   };
@@ -806,6 +813,8 @@ export const createRestaurant = async (
     businessRegistrationNumber?: string;
     taxId?: string;
     isActive: boolean;
+    brandColor?: string | null;
+    imagePreviewOnPosScreen?: boolean;
   },
   logoFile?: File
 ) => {
@@ -884,6 +893,16 @@ const prepareRestaurantUpdatePayload = (
   payload: UpdateRestaurantPayload
 ): UpdateRestaurantPayload => {
   const next = { ...payload };
+
+  if ("brandColor" in next) {
+    const raw = next.brandColor;
+    if (raw === null) {
+      next.brandColor = null;
+    } else if (typeof raw === "string") {
+      const trimmed = raw.trim();
+      next.brandColor = trimmed || null;
+    }
+  }
 
   for (const key of ["website", "logoUrl"] as const) {
     if (!(key in next)) continue;
@@ -976,6 +995,8 @@ export const updateMyRestaurantProfile = async (
     | "mobileNumber"
     | "email"
     | "website"
+    | "brandColor"
+    | "imagePreviewOnPosScreen"
   >,
   logoFile?: File
 ): Promise<RestaurantDetails | null> => {

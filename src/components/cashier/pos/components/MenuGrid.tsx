@@ -1,4 +1,5 @@
 import Input from "@/components/form/input/InputField";
+import type { CSSProperties } from "react";
 import type { MenuItem } from "../types";
 
 type MenuGridProps = {
@@ -6,6 +7,8 @@ type MenuGridProps = {
   itemsError: string;
   isItemsLoading: boolean;
   filteredItems: MenuItem[];
+  showItemImages: boolean;
+  brandColor?: string | null;
   onSearchQueryChange: (value: string) => void;
   onMenuItemClick: (item: MenuItem) => void;
 };
@@ -15,9 +18,15 @@ export default function MenuGrid({
   itemsError,
   isItemsLoading,
   filteredItems,
+  showItemImages,
+  brandColor,
   onSearchQueryChange,
   onMenuItemClick,
 }: MenuGridProps) {
+  const accentStyle = brandColor?.trim()
+    ? ({ color: brandColor.trim() } as CSSProperties)
+    : undefined;
+
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
       <div className="mb-3 flex items-center gap-2">
@@ -53,11 +62,29 @@ export default function MenuGrid({
             onClick={() => onMenuItemClick(item)}
             className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
           >
+            {showItemImages && item.imageUrl ? (
+              <div className="mb-2 aspect-square overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-900">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={item.imageUrl}
+                  alt={item.name}
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                />
+              </div>
+            ) : null}
             <p className="line-clamp-2 text-sm font-medium">{item.name}</p>
             <p className="text-xs text-gray-500 dark:text-gray-400">{item.category}</p>
-            <p className="mt-1 text-base font-semibold text-brand-600 dark:text-brand-400">LKR {item.price.toFixed(0)}</p>
+            <p
+              className="mt-1 text-base font-semibold text-brand-600 dark:text-brand-400"
+              style={accentStyle}
+            >
+              LKR {item.price.toFixed(0)}
+            </p>
             {item.variants?.length || item.addons?.length ? (
-              <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">Customize</p>
+              <p className="mt-1 text-[11px] text-brand-600 dark:text-brand-400" style={accentStyle}>
+                Customize
+              </p>
             ) : null}
           </button>
         ))}

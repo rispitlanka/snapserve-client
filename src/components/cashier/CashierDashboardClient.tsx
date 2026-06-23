@@ -20,6 +20,7 @@ import {
   selectRegister,
   UserRole
 } from "@/lib/auth";
+import { fetchAndCacheRestaurantPosSettings } from "@/lib/restaurant/restaurant-pos-settings-storage";
 import { applyRegisterSelection } from "@/lib/print";
 import { clearPosPrintCache } from "@/components/cashier/pos/domain/pos.print";
 import { useRouter } from "next/navigation";
@@ -229,6 +230,13 @@ export default function CashierDashboardClient() {
       if (session.user.registerId && !selectedRegister) {
         setSelectedRegister(session.user.registerId);
       }
+
+      void fetchAndCacheRestaurantPosSettings(
+        session.accessToken,
+        session.user.restaurantId
+      ).catch(() => {
+        /* keep cached settings from login if refresh fails */
+      });
 
       setIsLoadingRegisters(true);
       try {

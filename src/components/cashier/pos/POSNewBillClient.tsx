@@ -66,6 +66,8 @@ function POSNewBillScreen() {
             itemsError={state.itemsError}
             isItemsLoading={state.isItemsLoading}
             filteredItems={derived.filteredItems}
+            showItemImages={state.imagePreviewOnPosScreen}
+            brandColor={state.brandColor}
             onSearchQueryChange={handlers.setSearchQuery}
             onMenuItemClick={handlers.handleMenuItemClick}
           />
