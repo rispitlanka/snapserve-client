@@ -8,6 +8,9 @@ type ReceiptPreviewModalProps = {
   title: string;
   html: string;
   isPrinting?: boolean;
+  /** POS: compact print dialog. Admin/sales: full receipt preview. */
+  showPreview?: boolean;
+  cancelLabel?: string;
   onClose: () => void;
   onPrint: () => void;
 };
@@ -17,10 +20,41 @@ export default function ReceiptPreviewModal({
   title,
   html,
   isPrinting = false,
+  showPreview = true,
+  cancelLabel = "Close",
   onClose,
   onPrint,
 }: ReceiptPreviewModalProps) {
   const previewHtml = html.trim();
+
+  if (!showPreview) {
+    return (
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        showCloseButton={false}
+        className="max-w-md m-4 p-6 sm:p-8"
+      >
+        <div className="space-y-5">
+          <div>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">{title}</h3>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+              Click Print to send this to the printer, or {cancelLabel.toLowerCase()} to return to POS.
+            </p>
+          </div>
+
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={onClose} disabled={isPrinting}>
+              {cancelLabel}
+            </Button>
+            <Button type="button" onClick={onPrint} disabled={isPrinting || !previewHtml}>
+              {isPrinting ? "Printing…" : "Print"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -38,7 +72,7 @@ export default function ReceiptPreviewModal({
         </div>
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={isPrinting}>
-            Close
+            {cancelLabel}
           </Button>
           <Button type="button" onClick={onPrint} disabled={isPrinting || !previewHtml}>
             {isPrinting ? "Printing…" : "Print"}

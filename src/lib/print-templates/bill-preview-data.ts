@@ -34,7 +34,7 @@ export const SAMPLE_BILL_PREVIEW_DATA = {
   tax: 205,
   total: 2255,
   currency: "LKR",
-  payments: [{ method: "CASH", amount: 2255 }],
+  payments: [{ method: "CASH", methodLabel: "Cash", amount: 2255 }],
 } as const;
 
 export type BillPreviewTransactionData = typeof SAMPLE_BILL_PREVIEW_DATA;

@@ -10,7 +10,7 @@ import { DocsIcon, DollarLineIcon, PendingIcon, ReceiptIcon, ShootingStarIcon } 
 import { downloadCsv } from "@/lib/export/csv";
 import { buildReportPrintHtml } from "@/lib/export/reportPrint";
 import { getAuthSession, listRegisters, ROLE_DASHBOARD_ROUTE, type Register } from "@/lib/auth";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, formatSaleTypeLabel } from "@/lib/format";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { fetchSalesReport, type SalesReportResponse } from "@/lib/reports/api";
@@ -257,7 +257,7 @@ export default function SalesReportClient() {
         String(index + 1),
         getField(row, ["invoiceId", "id"]),
         formatDateTimeForDisplay(getField(row, ["invoiceDate", "createdAt"], "")),
-        getField(row, ["type", "saleType"]),
+        formatSaleTypeLabel(getField(row, ["type", "saleType"])),
         formatMoney(row.totalAmount),
         formatMoney(row.discount),
         formatMoney(row.netAmount),
@@ -477,7 +477,7 @@ export default function SalesReportClient() {
                           {formatDateTimeForDisplay(getField(row, ["invoiceDate", "createdAt"], ""))}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {getField(row, ["type", "saleType"])}
+                          {formatSaleTypeLabel(getField(row, ["type", "saleType"]))}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                           {formatMoney(row.totalAmount)}

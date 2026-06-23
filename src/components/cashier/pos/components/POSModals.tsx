@@ -1,6 +1,7 @@
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { formatPaymentMethodCode, formatSaleTypeLabel } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import { computeOrderItemNetTotal, computePosBillBreakdown } from "../state/pos.selectors";
 import type { ActiveDraftOrder, DiscountType, PaymentMethod, PosTable, SplitPaymentLine, TableStatus } from "../state/pos.types";
@@ -326,7 +327,9 @@ export default function POSModals(props: POSModalsProps) {
                   <span className="text-xs text-gray-500 dark:text-gray-400">{draft.orderItems.length} items</span>
                 </div>
                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {draft.orderType === "DINEIN" && !draft.selectedTable ? "TAKEAWAY (DINE-IN QUEUE)" : draft.orderType}
+                  {draft.orderType === "DINEIN" && !draft.selectedTable
+                    ? "Take-Away (Dine-In Queue)"
+                    : formatSaleTypeLabel(draft.orderType)}
                   {draft.selectedCustomer ? ` | Customer: ${draft.selectedCustomer.name}` : ""}
                 </p>
                 <p className="mt-1 text-xs font-medium text-brand-600 dark:text-brand-300">
@@ -389,7 +392,7 @@ export default function POSModals(props: POSModalsProps) {
               >
                 {(["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as PaymentMethod[]).map((method) => (
                   <option key={method} value={method}>
-                    {method.replace("_", " ")}
+                    {formatPaymentMethodCode(method)}
                   </option>
                 ))}
               </select>

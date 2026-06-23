@@ -14,7 +14,7 @@ import {
   type Customer,
   type CustomerCredit,
 } from "@/lib/customers";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, formatPaymentMethodCode } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import { bulkSettleOrderCredit } from "@/lib/sales/api";
 import { useRouter } from "next/navigation";
@@ -459,7 +459,7 @@ export default function CustomerCreditSettlementClient() {
               >
                 {SETTLEMENT_METHODS.map((method) => (
                   <option key={method} value={method}>
-                    {method}
+                    {formatPaymentMethodCode(method)}
                   </option>
                 ))}
               </select>

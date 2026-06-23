@@ -10,7 +10,7 @@ import { clearPosBillPrintCache, renderOrderBillHtml } from "@/components/cashie
 import WhatsAppPhoneModal from "@/components/common/WhatsAppPhoneModal";
 import { DocsIcon, DollarLineIcon, EyeIcon, PendingIcon, PlusIcon, PrinterIcon, ReceiptIcon, ShootingStarIcon } from "@/icons";
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
-import { formatDateTimeForDisplay } from "@/lib/format";
+import { formatDateTimeForDisplay, formatSaleTypeLabel } from "@/lib/format";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
@@ -590,7 +590,7 @@ export default function SalesSummaryClient() {
                 <option value="">All types</option>
                 {saleTypeOptions.map((type) => (
                   <option key={type} value={type}>
-                    {type}
+                    {formatSaleTypeLabel(type)}
                   </option>
                 ))}
               </select>
@@ -670,7 +670,7 @@ export default function SalesSummaryClient() {
                           {formatDateTimeForDisplay(getField(row, ["invoiceDate", "createdAt"], ""))}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {getField(row, ["type", "saleType"])}
+                          {formatSaleTypeLabel(getField(row, ["type", "saleType"]))}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                           {formatMoney(row.totalAmount)}

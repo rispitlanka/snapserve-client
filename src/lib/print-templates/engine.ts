@@ -1,4 +1,5 @@
 import Handlebars from "handlebars";
+import { humanizeCodeLabel } from "@/lib/format/displayLabel";
 import type { BillPrintSettings, KotPrintSettings } from "@/lib/print";
 
 const templateCache = new Map<string, HandlebarsTemplateDelegate>();
@@ -24,6 +25,11 @@ const registerPrintHelpers = (): void => {
   });
 
   Handlebars.registerHelper("eq", (a: unknown, b: unknown) => a === b);
+
+  Handlebars.registerHelper("formatLabel", (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) return "";
+    return humanizeCodeLabel(value);
+  });
 };
 
 const cacheKey = (source: string): string => {

@@ -3,7 +3,7 @@
 import MetricCard from "@/components/common/MetricCard";
 import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
 import Button from "@/components/ui/button/Button";
-import { AlertIcon, BoxCubeIcon, CalenderIcon, DollarLineIcon, ReceiptIcon, SupplierIcon, UserIcon } from "@/icons";
+import { AlertIcon, CalenderIcon, DollarLineIcon, ReceiptIcon, SupplierIcon, UserIcon } from "@/icons";
 import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
 import { listExpenses } from "@/lib/expenses";
 import { formatDateTimeForDisplay } from "@/lib/format";
@@ -209,7 +209,6 @@ export default function RestaurantAdminSummaryCards() {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     const loadSummary = async () => {
@@ -488,7 +487,6 @@ export default function RestaurantAdminSummaryCards() {
           recentOrders,
           topSellingItems,
         });
-        setLastUpdatedAt(new Date());
       } catch (err) {
         setError(
           err instanceof Error
@@ -1007,21 +1005,8 @@ export default function RestaurantAdminSummaryCards() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600 shadow-theme-xs dark:border-gray-800 dark:bg-white/3 dark:text-gray-300">
-        <div className="flex items-center gap-2">
-          <BoxCubeIcon className="size-4" />
-          <span className="font-medium">Last Updated:</span>
-          <span>
-            {lastUpdatedAt
-              ? lastUpdatedAt.toLocaleString("en-LK", {
-                  day: "2-digit",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : "Waiting for first data sync..."}
-          </span>
-        </div>
+      <div className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-center text-sm text-gray-600 shadow-theme-xs dark:border-gray-800 dark:bg-white/3 dark:text-gray-300">
+        Snapserve - A product of Rispit | Made in Jaffna with {'<3'}
       </div>
     </section>
   );

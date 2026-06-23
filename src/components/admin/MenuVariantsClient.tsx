@@ -8,6 +8,7 @@ import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { formatVariantCategoryLabel } from "@/lib/format";
 import {
     createMenuVariant,
     listMenuVariants,
@@ -313,7 +314,7 @@ export default function MenuVariantsClient() {
               {isEditMode ? "Edit variant" : "Add variant"}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Sizes only — category is fixed as {VARIANT_CATEGORY_SIZE}. Enter the label (e.g. Small, Large).
+              Sizes only — category is fixed as {formatVariantCategoryLabel(VARIANT_CATEGORY_SIZE)}. Enter the label (e.g. Small, Large).
             </p>
           </div>
 

@@ -13,16 +13,7 @@ const resolveObject = (value: unknown): Record<string, unknown> | null => {
   return value as Record<string, unknown>;
 };
 
-const humanizeCodeLabel = (raw: string): string => {
-  if (!raw) return "";
-  const normalized = raw.trim().replace(/[_-]+/g, " ");
-  if (!normalized) return "";
-  return normalized
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(" ");
-};
+import { formatPaymentMethodCode, humanizeCodeLabel } from "@/lib/format/displayLabel";
 
 /** True for on-account / house credit tenders (not credit cards). */
 const isCreditTenderMethod = (raw: string): boolean => {
@@ -346,5 +337,5 @@ const formatPaymentMethodValue = (raw: string, ctx?: PaymentMethodFormatCtx): st
     return "📱 Wallet";
   }
 
-  return humanizeCodeLabel(raw);
+  return formatPaymentMethodCode(raw);
 };

@@ -10,6 +10,7 @@ import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { formatVariantCategoryLabel } from "@/lib/format";
 import type { CreateMenuItemPayload, MenuType } from "@/lib/menu";
 import {
   createMenuAddon,
@@ -23,6 +24,9 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
+
+const formatVariantOptionLabel = (categoryLabel: string, name: string) =>
+  `${formatVariantCategoryLabel(categoryLabel)}: ${name}`;
 
 type CategoryOption = { id: string; name: string; status: boolean };
 type VariantOption = { id: string; name: string; categoryLabel: string };
@@ -252,7 +256,7 @@ export default function MenuItemAddClient() {
       {
         rowKey: newRowKey(),
         variantId: variantDraftId,
-        label: v ? `${v.categoryLabel}: ${v.name}` : variantDraftId,
+        label: v ? formatVariantOptionLabel(v.categoryLabel, v.name) : variantDraftId,
         price,
       },
     ]);
@@ -618,7 +622,7 @@ export default function MenuItemAddClient() {
                   <option value="">Select Variant</option>
                   {variants.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.categoryLabel}: {v.name}
+                      {formatVariantOptionLabel(v.categoryLabel, v.name)}
                     </option>
                   ))}
                 </select>

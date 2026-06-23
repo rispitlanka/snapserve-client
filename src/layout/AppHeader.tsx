@@ -11,12 +11,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, { useCallback, useMemo, useSyncExternalStore } from "react";
 
-const roleLabel: Record<UserRole, string> = {
-  superadmin: "Super Admin",
-  admin: "Admin",
-  cashier: "Cashier",
-};
-
 const toTitle = (value: string) =>
   value
     .split(/[-_\s]+/)
@@ -157,7 +151,7 @@ const AppHeader: React.FC = () => {
 
   const breadcrumbs = useMemo(() => {
     void breadcrumbLabelSnapshot;
-    const first = currentRole ? roleLabel[currentRole] : "User";
+    const first = "Dashboard";
     const dashboardPath = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "";
     const visibleNavItems = navItems.filter(
       (item) => !item.roles || (!!currentRole && item.roles.includes(currentRole))

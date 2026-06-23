@@ -5,6 +5,7 @@ import {
   selectRegister,
 } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
+import { formatPaymentMethodCode } from "@/lib/format";
 import { applyRegisterSelection } from "@/lib/print";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import {
@@ -874,6 +875,15 @@ export const usePOSController = () => {
         }
 
         openPrintWindow(html, state.receiptPreviewKind === "kot" ? "KOT" : "Bill");
+        kotPreviewPendingRef.current = null;
+        dispatch({
+          type: "PATCH",
+          payload: {
+            isReceiptPreviewModalOpen: false,
+            receiptPreviewHtml: "",
+            receiptPreviewKind: "bill",
+          },
+        });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to print receipt.");
       } finally {
@@ -1518,10 +1528,17 @@ export const usePOSController = () => {
             const billPayments = [
               ...normalizedPayments.map((payment) => ({
                 method: PAYMENT_METHOD_TO_API[payment.method],
+                methodLabel: formatPaymentMethodCode(PAYMENT_METHOD_TO_API[payment.method]),
                 amount: payment.amount,
               })),
               ...(hasOutstandingBalance
-                ? [{ method: "CREDIT", amount: Math.max(derived.total - totalPaid, 0) }]
+                ? [
+                    {
+                      method: "CREDIT",
+                      methodLabel: formatPaymentMethodCode("CREDIT"),
+                      amount: Math.max(derived.total - totalPaid, 0),
+                    },
+                  ]
                 : []),
             ];
             clearPosBillPrintCache();

@@ -4,6 +4,7 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
+import { formatPettyCashTypeLabel } from "@/lib/format";
 import {
     createPettyCashEntry,
     deletePettyCashEntry,
@@ -367,7 +368,7 @@ export default function PettyCashSection({
                   <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
                     {typeof row.date === "string" ? row.date.slice(0, 10) : "—"}
                   </td>
-                  <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">{row.type ?? "—"}</td>
+                  <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">{formatPettyCashTypeLabel(String(row.type ?? "")) || "—"}</td>
                   <td className="py-2.5 pr-4 font-medium text-gray-900 dark:text-white">
                     <span
                       className={

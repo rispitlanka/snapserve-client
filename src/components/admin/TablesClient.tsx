@@ -34,6 +34,11 @@ export default function TablesClient() {
   const [nameError, setNameError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
+  const [editingTable, setEditingTable] = useState<RestaurantTable | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editNameError, setEditNameError] = useState("");
+  const [isEditSaving, setIsEditSaving] = useState(false);
+
   const loadTables = useCallback(async (accessToken: string, restaurantId: string) => {
     setIsLoading(true);
     try {
@@ -69,6 +74,19 @@ export default function TablesClient() {
     return tables.filter((t) => t.name.toLowerCase().includes(q));
   }, [tables, search]);
 
+  const openEditModal = (table: RestaurantTable) => {
+    setEditingTable(table);
+    setEditName(table.name);
+    setEditNameError("");
+  };
+
+  const closeEditModal = () => {
+    if (isEditSaving) return;
+    setEditingTable(null);
+    setEditName("");
+    setEditNameError("");
+  };
+
   const handleToggle = async (table: RestaurantTable) => {
     const session = getAuthSession();
     if (!session) return;
@@ -84,6 +102,40 @@ export default function TablesClient() {
       toast.error(err instanceof Error ? err.message : "Failed to update table.");
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleRename = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!editingTable) return;
+
+    const trimmed = editName.trim();
+    if (!trimmed) {
+      setEditNameError("Table name is required.");
+      return;
+    }
+
+    const session = getAuthSession();
+    if (!session) {
+      toast.error("Session expired. Please sign in again.");
+      return;
+    }
+
+    setIsEditSaving(true);
+    setEditNameError("");
+    try {
+      const updated = await updateTable(session.accessToken, editingTable.id, {
+        name: trimmed,
+      });
+      setTables((prev) => prev.map((t) => (t.id === editingTable.id ? updated : t)));
+      toast.success(`Table renamed to "${updated.name}".`);
+      setEditingTable(null);
+      setEditName("");
+      setEditNameError("");
+    } catch (err) {
+      setEditNameError(err instanceof Error ? err.message : "Failed to update table.");
+    } finally {
+      setIsEditSaving(false);
     }
   };
 
@@ -162,7 +214,7 @@ export default function TablesClient() {
               <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                 <th className="px-3 py-3">Name</th>
                 <th className="px-3 py-3">Status</th>
-                <th className="px-3 py-3">Created</th>
+                <th className="px-3 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -183,36 +235,35 @@ export default function TablesClient() {
               ) : (
                 filtered.map((table) => {
                   const isUpdating = updatingId === table.id;
-                  const createdDate = table.createdAt
-                    ? new Date(table.createdAt).toLocaleDateString(undefined, {
-                        year: "numeric",
-                        month: "short",
-                        day: "numeric",
-                      })
-                    : "—";
 
                   return (
-                    <tr
-                      key={table.id}
-                      className="transition-colors hover:bg-gray-50/70 dark:hover:bg-white/5"
-                    >
-                      <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
-                        {table.name}
-                      </td>
+                  <tr
+                    key={table.id}
+                    className="transition-colors hover:bg-gray-50/70 dark:hover:bg-white/5"
+                  >
+                    <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
+                      {table.name}
+                    </td>
 
-                      <td className="px-3 py-3 text-sm">
-                        <StatusToggleControl
-                          checked={table.isActive}
-                          busy={isUpdating}
-                          onChange={() => void handleToggle(table)}
-                          ariaLabel={`${table.name} is ${table.isActive ? "active" : "inactive"}`}
-                        />
-                      </td>
+                    <td className="px-3 py-3 text-sm">
+                      <StatusToggleControl
+                        checked={table.isActive}
+                        busy={isUpdating}
+                        onChange={() => void handleToggle(table)}
+                        ariaLabel={`${table.name} is ${table.isActive ? "active" : "inactive"}`}
+                      />
+                    </td>
 
-                      <td className="px-3 py-3 text-sm text-gray-500 dark:text-gray-400">
-                        {createdDate}
-                      </td>
-                    </tr>
+                    <td className="px-3 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(table)}
+                        className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
                   );
                 })
               )}
@@ -254,6 +305,56 @@ export default function TablesClient() {
               </Button>
               <Button type="submit" size="sm" disabled={isSaving}>
                 {isSaving ? "Creating..." : "Create Table"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(editingTable)}
+        onClose={closeEditModal}
+        allowDismiss={!isEditSaving}
+        className="max-w-[480px] p-4 sm:p-6"
+      >
+        <div className="space-y-5">
+          <div>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Rename Table</h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Update the table name shown in POS and reports.
+            </p>
+          </div>
+
+          <form className="space-y-4" onSubmit={handleRename}>
+            <div>
+              <Label>Table Name</Label>
+              <Input
+                type="text"
+                value={editName}
+                onChange={(e) => {
+                  setEditName(e.target.value);
+                  setEditNameError("");
+                }}
+                placeholder="e.g. Table 1, Window Seat"
+                disabled={isEditSaving}
+              />
+              {editNameError ? (
+                <p className="mt-1 text-sm text-error-600 dark:text-error-400">{editNameError}</p>
+              ) : null}
+            </div>
+
+            <div className="flex items-center justify-end gap-3">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeEditModal}
+                disabled={isEditSaving}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={isEditSaving}>
+                {isEditSaving ? "Saving..." : "Save Name"}
               </Button>
             </div>
           </form>

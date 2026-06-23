@@ -11,15 +11,19 @@ import {
 } from "@/components/admin/AdminTable";
 import AppLoader from "@/components/common/AppLoader";
 import ClientTablePagination from "@/components/common/ClientTablePagination";
+import SearchableSelect from "@/components/form/SearchableSelect";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import {
+  formatAssetTransactionReasonLabel,
+  formatAssetTransactionTypeLabel,
+} from "@/lib/format";
+import {
   createAssetItem,
   createAssetTransaction,
   deleteAssetItem,
-  deleteAssetTransaction,
   getAssetItem,
   listAssetCategories,
   listAssetItems,
@@ -28,7 +32,7 @@ import {
   updateAssetItem,
   updateAssetTransaction,
 } from "@/lib/assets";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { getAuthSession, getRestaurantDetails, listStaff, ROLE_DASHBOARD_ROUTE, type Staff } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import type { AssetCategory, AssetItem, AssetLocation, AssetTransaction, AssetTransactionReason } from "@/types/assets.types";
 import { useRouter } from "next/navigation";
@@ -70,6 +74,41 @@ const formatDateTimeLocalValue = (value?: string) => {
   )}`;
 };
 
+const TRANSACTION_REASONS = ["PURCHASED", "BROKEN", "LOST", "RETURNED"] as const;
+
+const isGenericAdminLabel = (value: string) => value.trim().toLowerCase() === "admin";
+
+const resolveRestaurantAdminHandledByName = (
+  sessionName: string | undefined,
+  restaurantDisplayName: string
+) => {
+  const displayName = restaurantDisplayName.trim();
+  if (displayName) return displayName;
+
+  const trimmedName = sessionName?.trim() ?? "";
+  if (trimmedName && !isGenericAdminLabel(trimmedName)) return trimmedName;
+
+  return "Restaurant Admin";
+};
+
+const resolveHandledByDisplay = (value: string | undefined, restaurantDisplayName: string) => {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return "-";
+  if (isGenericAdminLabel(trimmed)) {
+    return restaurantDisplayName.trim() || trimmed;
+  }
+  return trimmed;
+};
+
+const resolveHandledByFormValue = (value: string | undefined, restaurantDisplayName: string) => {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return "";
+  if (isGenericAdminLabel(trimmed)) {
+    return restaurantDisplayName.trim() || trimmed;
+  }
+  return trimmed;
+};
+
 const createInitialTransactionForm = (): AssetTransactionFormState => ({
   type: "ADD",
   quantityChanged: "1",
@@ -85,6 +124,8 @@ export default function AssetsItemsClient() {
   const [items, setItems] = useState<AssetItem[]>([]);
   const [categories, setCategories] = useState<AssetCategory[]>([]);
   const [locations, setLocations] = useState<AssetLocation[]>([]);
+  const [staff, setStaff] = useState<Staff[]>([]);
+  const [restaurantDisplayName, setRestaurantDisplayName] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -101,7 +142,6 @@ export default function AssetsItemsClient() {
   const [transactionError, setTransactionError] = useState("");
   const [form, setForm] = useState<AssetItemFormState>(initialFormState);
   const [transactionForm, setTransactionForm] = useState<AssetTransactionFormState>(createInitialTransactionForm());
-  const [transactionActionId, setTransactionActionId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const [page, setPage] = useState(1);
@@ -127,14 +167,18 @@ export default function AssetsItemsClient() {
   }, [router]);
 
   const reload = useCallback(async (accessToken: string) => {
-    const [nextItems, nextCategories, nextLocations] = await Promise.all([
+    const [nextItems, nextCategories, nextLocations, nextStaff, restaurantDetails] = await Promise.all([
       listAssetItems(accessToken).catch(() => [] as AssetItem[]),
       listAssetCategories(accessToken).catch(() => [] as AssetCategory[]),
       listAssetLocations(accessToken).catch(() => [] as AssetLocation[]),
+      listStaff(accessToken).catch(() => [] as Staff[]),
+      getRestaurantDetails(accessToken).catch(() => null),
     ]);
     setItems(nextItems);
     setCategories(nextCategories);
     setLocations(nextLocations);
+    setStaff(nextStaff);
+    setRestaurantDisplayName(restaurantDetails?.displayName?.trim() ?? "");
   }, []);
 
   useEffect(() => {
@@ -169,6 +213,25 @@ export default function AssetsItemsClient() {
 
   const paged = useClientPagedSlice(filtered, page, pageSize);
   const currentPage = paged.safePage;
+
+  const handledByOptions = useMemo(() => {
+    const names = new Set<string>();
+    const session = getAuthSession();
+    const adminHandledByName = resolveRestaurantAdminHandledByName(
+      session?.user?.name,
+      restaurantDisplayName
+    );
+    if (adminHandledByName) names.add(adminHandledByName);
+
+    for (const member of staff) {
+      const memberName = member.name?.trim();
+      if (memberName && !isGenericAdminLabel(memberName)) names.add(memberName);
+    }
+
+    return Array.from(names)
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+      .map((name) => ({ value: name, label: name }));
+  }, [restaurantDisplayName, staff]);
 
   const openCreateModal = () => {
     setEditingItemId(null);
@@ -269,7 +332,7 @@ export default function AssetsItemsClient() {
       quantityChanged: String(transaction.quantityChanged),
       reason: transaction.reason ?? "",
       date: formatDateTimeLocalValue(transaction.date ?? transaction.createdAt),
-      handledBy: transaction.handledBy ?? "",
+      handledBy: resolveHandledByFormValue(transaction.handledBy, restaurantDisplayName),
       notes: transaction.notes ?? "",
     });
     setTransactionError("");
@@ -394,11 +457,31 @@ export default function AssetsItemsClient() {
       return;
     }
 
+    const transactionDate = new Date(dateValue);
+    if (Number.isNaN(transactionDate.getTime())) {
+      setTransactionError("Enter a valid transaction date.");
+      return;
+    }
+
+    if (transactionDate.getTime() > Date.now()) {
+      setTransactionError("Transaction date cannot be in the future.");
+      return;
+    }
+
     const reasonValue = transactionForm.reason.trim();
-    const allowedReasons = ["BROKEN", "LOST", "PURCHASED", "RETURNED"];
-    if (reasonValue && !allowedReasons.includes(reasonValue)) {
+    if (!reasonValue) {
+      setTransactionError("Reason is required.");
+      return;
+    }
+
+    if (!TRANSACTION_REASONS.includes(reasonValue as (typeof TRANSACTION_REASONS)[number])) {
       setTransactionError("Reason must be one of: BROKEN, LOST, PURCHASED, RETURNED.");
-      setIsTransactionSaving(false);
+      return;
+    }
+
+    const handledByValue = transactionForm.handledBy.trim();
+    if (!handledByValue) {
+      setTransactionError("Handled by is required.");
       return;
     }
 
@@ -408,9 +491,9 @@ export default function AssetsItemsClient() {
         await updateAssetTransaction(session.accessToken, editingTransactionId, {
           type,
           quantityChanged,
-          reason: (reasonValue || undefined) as unknown as AssetTransactionReason | undefined,
-          date: new Date(dateValue).toISOString(),
-          handledBy: transactionForm.handledBy.trim() || undefined,
+          reason: reasonValue as AssetTransactionReason,
+          date: transactionDate.toISOString(),
+          handledBy: handledByValue,
           notes: transactionForm.notes.trim() || undefined,
         });
         toast.success("Transaction updated.");
@@ -418,9 +501,9 @@ export default function AssetsItemsClient() {
         await createAssetTransaction(session.accessToken, selectedItem.id, {
           type,
           quantityChanged,
-          reason: (reasonValue || undefined) as unknown as AssetTransactionReason | undefined,
-          date: new Date(dateValue).toISOString(),
-          handledBy: transactionForm.handledBy.trim() || undefined,
+          reason: reasonValue as AssetTransactionReason,
+          date: transactionDate.toISOString(),
+          handledBy: handledByValue,
           notes: transactionForm.notes.trim() || undefined,
         });
         toast.success("Transaction added.");
@@ -438,32 +521,15 @@ export default function AssetsItemsClient() {
     }
   };
 
-  const handleDeleteTransaction = async (transaction: AssetTransaction) => {
-    const session = getScopedAdminSession();
-    if (!session || !selectedItem) return;
-
-    if (!window.confirm("Delete this transaction? This action cannot be undone.")) {
-      return;
-    }
-
-    setTransactionActionId(transaction.id);
-    try {
-      await deleteAssetTransaction(session.accessToken, transaction.id);
-      toast.success("Transaction deleted.");
-      await reloadSelectedItem(session.accessToken, selectedItem.id);
-      await reload(session.accessToken);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to delete transaction.";
-      toast.error(message);
-    } finally {
-      setTransactionActionId(null);
-    }
-  };
-
   if (!sessionReady) return <AppLoader message="Loading asset items..." />;
 
   const categoryOptions = categories.map((category) => ({ value: category.id, label: category.name }));
   const locationOptions = locations.map((location) => ({ value: location.id, label: location.name }));
+  const reasonOptions = TRANSACTION_REASONS.map((reason) => ({
+    value: reason,
+    label: formatAssetTransactionReasonLabel(reason),
+  }));
+  const maxTransactionDateTime = formatDateTimeLocalValue();
 
   return (
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
@@ -541,10 +607,10 @@ export default function AssetsItemsClient() {
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-white/90">{item.name}</TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {item.category?.name ?? item.categoryId}
+                        {item.category?.name ?? "—"}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {item.location?.name ?? item.locationId}
+                        {item.location?.name ?? "—"}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-right text-sm tabular-nums text-gray-800 dark:text-gray-100">
                         {item.currentQuantity}
@@ -806,7 +872,7 @@ export default function AssetsItemsClient() {
                 <div>
                   <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Location</p>
                   <p className="mt-1 font-medium text-gray-800 dark:text-white/90">
-                    {selectedItem.location?.name ?? selectedItem.locationId}
+                    {selectedItem.location?.name ?? "—"}
                   </p>
                 </div>
               </div>
@@ -844,35 +910,27 @@ export default function AssetsItemsClient() {
                               {transaction.date ? new Date(transaction.date).toLocaleString() : transaction.createdAt ?? "-"}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
-                              {transaction.type}
+                              {formatAssetTransactionTypeLabel(transaction.type)}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-white/90">
                               {transaction.quantityChanged}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
-                              {transaction.reason ?? "-"}
+                              {transaction.reason
+                                ? formatAssetTransactionReasonLabel(transaction.reason)
+                                : "-"}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
-                              {transaction.handledBy ?? "-"}
+                              {resolveHandledByDisplay(transaction.handledBy, restaurantDisplayName)}
                             </TableCell>
-                            <TableCell className="px-3 py-3">
-                              <div className="flex items-center justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditTransactionModal(transaction)}
-                                  className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteTransaction(transaction)}
-                                  disabled={transactionActionId === transaction.id}
-                                  className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
-                                >
-                                  {transactionActionId === transaction.id ? "Deleting..." : "Delete"}
-                                </button>
-                              </div>
+                            <TableCell className="px-3 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openEditTransactionModal(transaction)}
+                                className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                              >
+                                Edit
+                              </button>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -913,8 +971,8 @@ export default function AssetsItemsClient() {
                   onChange={(event) => setTransactionForm((current) => ({ ...current, type: event.target.value }))}
                   className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 >
-                  <option value="ADD">ADD</option>
-                  <option value="DEDUCT">DEDUCT</option>
+                  <option value="ADD">{formatAssetTransactionTypeLabel("ADD")}</option>
+                  <option value="DEDUCT">{formatAssetTransactionTypeLabel("DEDUCT")}</option>
                 </select>
               </div>
 
@@ -932,51 +990,57 @@ export default function AssetsItemsClient() {
               </div>
 
               <div>
-                <Label htmlFor="asset-transaction-reason">Reason</Label>
-                <select
+                <Label htmlFor="asset-transaction-reason" required>
+                  Reason
+                </Label>
+                <SearchableSelect
                   id="asset-transaction-reason"
+                  options={reasonOptions}
                   value={transactionForm.reason}
-                  onChange={(event) => setTransactionForm((current) => ({ ...current, reason: event.target.value }))}
-                  className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-                >
-                  <option value="">(optional) Select reason</option>
-                  <option value="PURCHASED">PURCHASED</option>
-                  <option value="BROKEN">BROKEN</option>
-                  <option value="LOST">LOST</option>
-                  <option value="RETURNED">RETURNED</option>
-                </select>
+                  onChange={(value) => setTransactionForm((current) => ({ ...current, reason: value }))}
+                  placeholder="Select reason"
+                  searchPlaceholder="Search reasons..."
+                  emptyMessage="No reasons found."
+                />
               </div>
 
               <div>
-                <Label htmlFor="asset-transaction-date">Date</Label>
+                <Label htmlFor="asset-transaction-date" required>
+                  Date
+                </Label>
                 <Input
                   id="asset-transaction-date"
                   type="datetime-local"
                   value={transactionForm.date}
+                  max={maxTransactionDateTime}
                   onChange={(event) => setTransactionForm((current) => ({ ...current, date: event.target.value }))}
                 />
               </div>
 
-              <div>
-                <Label htmlFor="asset-transaction-handled-by">Handled By</Label>
-                <Input
+              <div className="sm:col-span-2">
+                <Label htmlFor="asset-transaction-handled-by" required>
+                  Handled By
+                </Label>
+                <SearchableSelect
                   id="asset-transaction-handled-by"
-                  type="text"
+                  options={handledByOptions}
                   value={transactionForm.handledBy}
-                  onChange={(event) => setTransactionForm((current) => ({ ...current, handledBy: event.target.value }))}
-                  placeholder="John Doe"
+                  onChange={(value) => setTransactionForm((current) => ({ ...current, handledBy: value }))}
+                  placeholder="Select person"
+                  searchPlaceholder="Search staff..."
+                  emptyMessage={handledByOptions.length === 0 ? "No staff found." : "No matches found."}
                 />
               </div>
 
-              <div>
+              <div className="sm:col-span-2">
                 <Label htmlFor="asset-transaction-notes">Notes</Label>
                 <textarea
                   id="asset-transaction-notes"
                   value={transactionForm.notes}
                   onChange={(event) => setTransactionForm((current) => ({ ...current, notes: event.target.value }))}
                   placeholder="Additional transaction notes"
-                  rows={1}
-                  className="h-11 w-full resize-none rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+                  rows={3}
+                  className="w-full resize-y rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 />
               </div>
             </div>

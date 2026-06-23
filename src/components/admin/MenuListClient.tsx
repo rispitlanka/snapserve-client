@@ -8,6 +8,7 @@ import Label from "@/components/form/Label";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { formatVariantCategoryLabel } from "@/lib/format";
 import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
 import {
   addAddonPriceToMenuItem,
@@ -791,7 +792,7 @@ export default function MenuListClient() {
                 <option value="">Select variant</option>
                 {variants.map((variant) => (
                   <option key={variant.id} value={variant.id}>
-                    {variant.categoryLabel}: {variant.name}
+                    {formatVariantCategoryLabel(variant.categoryLabel)}: {variant.name}
                   </option>
                 ))}
               </select>
