@@ -36,6 +36,8 @@ export type RestaurantProfileFormValues = {
   mobileNumber: string;
   email: string;
   website: string;
+  brandColor: string;
+  imagePreviewOnPosScreen: boolean;
 };
 
 type FieldAccess = "readonly" | "editable";
@@ -54,6 +56,8 @@ type RestaurantProfileFormFieldsProps = {
   legalSectionDescription?: string;
   /** Super admin create flow: show required markers on mandatory fields. */
   showRequiredMarks?: boolean;
+  /** Show POS branding controls (brand color, menu image preview toggle). */
+  showPosSettings?: boolean;
 };
 
 export default function RestaurantProfileFormFields({
@@ -69,6 +73,7 @@ export default function RestaurantProfileFormFields({
   onIsActiveChange,
   legalSectionDescription = "Formal identifiers managed by your platform administrator.",
   showRequiredMarks = false,
+  showPosSettings = false,
 }: RestaurantProfileFormFieldsProps) {
   const markRequired = showRequiredMarks;
   const applyLogoFile = useCallback(
@@ -107,6 +112,7 @@ export default function RestaurantProfileFormFields({
   });
 
   return (
+    <>
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
       <section className={`${restaurantProfileSectionCardClass} xl:col-span-3`}>
         <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
@@ -353,5 +359,69 @@ export default function RestaurantProfileFormFields({
         </div>
       </section>
     </div>
+
+    {showPosSettings ? (
+      <section className={`${restaurantProfileSectionCardClass} mt-5`}>
+        <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
+          POS &amp; Branding
+        </h2>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <Label>Brand Color</Label>
+            <div className="flex items-center gap-3">
+              <input
+                type="color"
+                value={values.brandColor || "#f59e0b"}
+                onChange={(e) => onChange({ brandColor: e.target.value })}
+                className="h-11 w-14 cursor-pointer rounded-lg border border-gray-300 bg-transparent p-1 dark:border-gray-700"
+                aria-label="Brand color picker"
+              />
+              <Input
+                value={values.brandColor}
+                onChange={(e) => onChange({ brandColor: e.target.value })}
+                placeholder="#f59e0b"
+              />
+            </div>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              Optional accent color for POS highlights. Leave empty to use the default theme.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
+            <div>
+              <label
+                htmlFor="restaurantImagePreviewOnPos"
+                className="text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                Show menu images on POS
+              </label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                When enabled, cashiers see item photos in the menu grid.
+              </p>
+            </div>
+            <label
+              htmlFor="restaurantImagePreviewOnPos"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-2"
+            >
+              <input
+                id="restaurantImagePreviewOnPos"
+                type="checkbox"
+                className="peer sr-only"
+                checked={values.imagePreviewOnPosScreen}
+                onChange={(e) => onChange({ imagePreviewOnPosScreen: e.target.checked })}
+              />
+              <span className={statusToggleTrackClass(values.imagePreviewOnPosScreen)}>
+                <span className={statusToggleKnobClass(values.imagePreviewOnPosScreen)} />
+              </span>
+              <span className="text-xs text-gray-600 dark:text-gray-400">
+                {values.imagePreviewOnPosScreen ? "On" : "Off"}
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+    ) : null}
+  </>
   );
 }

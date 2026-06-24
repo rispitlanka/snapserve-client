@@ -13,6 +13,7 @@ import {
     saveAuthSession,
     UserRole,
 } from "@/lib/auth";
+import { fetchAndCacheRestaurantPosSettings } from "@/lib/restaurant/restaurant-pos-settings-storage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
@@ -65,12 +66,37 @@ export default function SignInForm() {
         password,
       });
 
-      const session = parseAuthSession(response);
+      let session = parseAuthSession(response);
+      if (hasBothRestaurantAndName) {
+        const loginName = name.trim();
+        const parsedName = session.user.name?.trim() ?? "";
+        if (!parsedName || parsedName.toLowerCase() === session.user.role) {
+          session = {
+            ...session,
+            user: {
+              ...session.user,
+              name: loginName,
+            },
+          };
+        }
+      }
       if (!(session.user.role in ROLE_DASHBOARD_ROUTE)) {
         clearAuthSession();
         throw new Error("This account does not have a web dashboard in SnapServe.");
       }
       saveAuthSession(session);
+
+      if (session.user.role === "cashier") {
+        try {
+          await fetchAndCacheRestaurantPosSettings(
+            session.accessToken,
+            session.user.restaurantId
+          );
+        } catch {
+          /* POS falls back to defaults until next refresh */
+        }
+      }
+
       toast.success("Signed in successfully.");
 
       // Redirect based on user role to their respective dashboard

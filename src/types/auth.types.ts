@@ -43,6 +43,8 @@ export type RestaurantDetails = {
   taxId: string;
   isActive: boolean;
   logoUrl?: string | null;
+  brandColor?: string | null;
+  imagePreviewOnPosScreen?: boolean;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -189,6 +191,8 @@ export type UpdateRestaurantPayload = {
   businessRegistrationNumber?: string;
   taxId?: string;
   logoUrl?: string | null;
+  brandColor?: string | null;
+  imagePreviewOnPosScreen?: boolean;
   isActive?: boolean;
 };
 

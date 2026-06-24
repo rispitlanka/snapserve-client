@@ -6,8 +6,6 @@ import { computeOrderItemDiscountAmount, computeOrderItemNetTotal, computePosBil
 import type { DiscountType } from "../state/pos.types";
 import type { OrderItem } from "../types";
 
-const QUICK_PERCENT = [5, 10, 15, 20] as const;
-
 type DiscountScope = "ORDER" | "ITEM";
 
 type OrderDiscountModalProps = {
@@ -157,21 +155,6 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
           placeholder={mode === "PERCENT" ? "Enter %" : "Enter LKR amount"}
           className="h-11!"
         />
-
-        {mode === "PERCENT" ? (
-          <div className="flex flex-wrap gap-2">
-            {QUICK_PERCENT.map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                onClick={() => setValueInput(String(pct))}
-                className="min-h-9 rounded-lg border px-3 text-sm"
-              >
-                {pct}%
-              </button>
-            ))}
-          </div>
-        ) : null}
 
         <Input
           type="text"

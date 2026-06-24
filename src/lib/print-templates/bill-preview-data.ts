@@ -1,4 +1,5 @@
 import type { BillPrintSettings } from "@/lib/print";
+import { formatPrintDateTime } from "./format-print-datetime";
 
 /** Sample order payload for admin preview only (POS supplies real data when printing). */
 export const SAMPLE_BILL_PREVIEW_DATA = {
@@ -58,12 +59,14 @@ export const buildBillPreviewContext = (
 ): Record<string, unknown> => {
   const logoUrl = options?.logoUrl ?? "";
   const store = options?.store ?? {};
+  const createdAt = String(data.createdAt ?? "");
   return {
     ...settings,
     ...data,
     ...store,
     storeName: store.displayName ?? "",
     logoUrl,
+    createdAtDisplay: createdAt ? formatPrintDateTime(createdAt) : "",
     headerText: settings.billHeaderText,
     footerText: settings.billFooterText,
     showTax: settings.showTaxBreakdown,

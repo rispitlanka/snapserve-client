@@ -357,14 +357,48 @@ export type ProfitAndLossReportParams = {
   endDate: string;
 };
 
+export type ProfitAndLossPurchaseCreditSummary = {
+  id: string;
+  supplierName: string;
+  amount: number;
+  date: string;
+  referenceNo?: string;
+};
+
 export type ProfitAndLossReportResponse = {
   startDate: string;
   endDate: string;
   totalSales: number;
   creditSettlement: number;
+  creditFutureSettlement: number;
   totalPurchases: number;
   totalExpenses: number;
   netProfit: number;
+  purchaseCreditSummaries: ProfitAndLossPurchaseCreditSummary[];
+};
+
+const normalizePurchaseCreditSummaries = (raw: unknown): ProfitAndLossPurchaseCreditSummary[] => {
+  if (!Array.isArray(raw)) return [];
+
+  return raw
+    .map((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+      const row = entry as Record<string, unknown>;
+      const id = getString(row, ["id", "purchaseId", "purchase_id"]);
+      const supplierName = getString(row, ["supplierName", "supplier_name", "supplier"]);
+      const amount = toNumber(row.amount ?? row.outstanding ?? row.outstandingAmount ?? row.outstanding_amount);
+      const date = getString(row, ["date", "receiveDate", "receive_date", "createdAt", "created_at"]);
+      const referenceNo = getString(row, ["referenceNo", "reference_no", "refNo", "ref_no", "reference"]);
+      if (!id && !supplierName) return null;
+      return {
+        id: id || `${supplierName}-${date}`,
+        supplierName: supplierName || "Unknown Supplier",
+        amount,
+        date,
+        ...(referenceNo ? { referenceNo } : {}),
+      };
+    })
+    .filter((entry): entry is ProfitAndLossPurchaseCreditSummary => entry !== null);
 };
 
 const normalizeProfitAndLossReport = (raw: unknown): ProfitAndLossReportResponse => {
@@ -378,9 +412,18 @@ const normalizeProfitAndLossReport = (raw: unknown): ProfitAndLossReportResponse
     endDate: getString(body, ["endDate", "end_date"]),
     totalSales: toNumber(body.totalSales ?? body.total_sales),
     creditSettlement: toNumber(body.creditSettlement ?? body.credit_settlement),
+    creditFutureSettlement: toNumber(
+      body.creditFutureSettlement ??
+        body.credit_future_settlement ??
+        body.totalCreditFutureSettlement ??
+        body.total_credit_future_settlement
+    ),
     totalPurchases: toNumber(body.totalPurchases ?? body.total_purchases),
     totalExpenses: toNumber(body.totalExpenses ?? body.total_expenses),
     netProfit: toNumber(body.netProfit ?? body.net_profit),
+    purchaseCreditSummaries: normalizePurchaseCreditSummaries(
+      body.purchaseCreditSummaries ?? body.purchase_credit_summaries
+    ),
   };
 };
 

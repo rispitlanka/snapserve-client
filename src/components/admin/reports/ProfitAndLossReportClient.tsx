@@ -7,10 +7,15 @@ import Button from "@/components/ui/button/Button";
 import { DollarLineIcon, PendingIcon, ReceiptIcon, ShootingStarIcon, SupplierIcon } from "@/icons";
 import { downloadCsv } from "@/lib/export/csv";
 import { buildReportPrintHtml } from "@/lib/export/reportPrint";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { getAuthSession, listSuppliers, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
-import { fetchProfitAndLossReport, type ProfitAndLossReportResponse } from "@/lib/reports/api";
-import { toDateInputValue } from "@/lib/sales/api";
+import { buildPurchaseCreditSummaries, listPurchases } from "@/lib/purchases";
+import {
+  fetchProfitAndLossReport,
+  type ProfitAndLossPurchaseCreditSummary,
+  type ProfitAndLossReportResponse,
+} from "@/lib/reports/api";
+import { fetchDashboardSummary, toDateInputValue } from "@/lib/sales/api";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -40,6 +45,55 @@ const toNumber = (value: unknown): number => {
 const formatMoney = (value: unknown) =>
   toNumber(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const formatCurrency = (value: unknown) =>
+  new Intl.NumberFormat("en-LK", {
+    style: "currency",
+    currency: "LKR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(toNumber(value));
+
+const mapPurchaseCreditSummaries = (
+  records: ReturnType<typeof buildPurchaseCreditSummaries>
+): ProfitAndLossPurchaseCreditSummary[] =>
+  records.map((record) => ({
+    id: record.id,
+    supplierName: record.supplierName,
+    amount: record.amount,
+    date: record.dateLabel,
+    referenceNo: record.referenceNo,
+  }));
+
+const enrichProfitAndLossReport = async (
+  accessToken: string,
+  range: DateRangeFilter,
+  baseReport: ProfitAndLossReportResponse
+): Promise<ProfitAndLossReportResponse> => {
+  const [dashboardStats, purchases, suppliers] = await Promise.all([
+    fetchDashboardSummary(accessToken, range),
+    listPurchases(accessToken),
+    listSuppliers(accessToken),
+  ]);
+
+  const supplierNameById = Object.fromEntries(suppliers.map((supplier) => [supplier.id, supplier.name]));
+
+  const purchaseCreditSummaries =
+    baseReport.purchaseCreditSummaries.length > 0
+      ? baseReport.purchaseCreditSummaries
+      : mapPurchaseCreditSummaries(buildPurchaseCreditSummaries(purchases, supplierNameById));
+
+  const creditFutureSettlement =
+    baseReport.creditFutureSettlement > 0
+      ? baseReport.creditFutureSettlement
+      : (dashboardStats?.totalCreditFutureSettlement ?? 0);
+
+  return {
+    ...baseReport,
+    creditFutureSettlement,
+    purchaseCreditSummaries,
+  };
+};
+
 export default function ProfitAndLossReportClient() {
   const router = useRouter();
   const today = toDateInputValue(new Date());
@@ -61,12 +115,11 @@ export default function ProfitAndLossReportClient() {
     setIsLoading(true);
     setError("");
     try {
-      setReport(
-        await fetchProfitAndLossReport(accessToken, {
-          startDate: range.startDate,
-          endDate: range.endDate,
-        })
-      );
+      const baseReport = await fetchProfitAndLossReport(accessToken, {
+        startDate: range.startDate,
+        endDate: range.endDate,
+      });
+      setReport(await enrichProfitAndLossReport(accessToken, range, baseReport));
     } catch (loadError) {
       setReport(null);
       setError(loadError instanceof Error ? loadError.message : "Failed to load profit and loss report.");
@@ -138,6 +191,17 @@ export default function ProfitAndLossReportClient() {
     [summaryRows]
   );
 
+  const purchaseCreditRows = useMemo(
+    () =>
+      (report?.purchaseCreditSummaries ?? []).map((row) => [
+        row.supplierName,
+        row.referenceNo ?? "—",
+        row.date || "—",
+        formatMoney(row.amount),
+      ]),
+    [report?.purchaseCreditSummaries]
+  );
+
   const applyFilters = async () => {
     if (!dateFilter.startDate || !dateFilter.endDate) {
       setFilterError("Start date and end date are required.");
@@ -163,10 +227,21 @@ export default function ProfitAndLossReportClient() {
       toast.error("No data to export.");
       return;
     }
+
+    const rows = [
+      ...tableRows,
+      [],
+      ["Credit Future Settlement", formatMoney(report.creditFutureSettlement)],
+      [],
+      ["Purchase Credit Summary"],
+      ["Supplier", "Reference", "Date", "Outstanding"],
+      ...purchaseCreditRows,
+    ];
+
     downloadCsv(
       `profit-and-loss-${appliedDateFilter.startDate}-to-${appliedDateFilter.endDate}`,
       exportHeaders,
-      tableRows
+      rows
     );
     toast.success("CSV exported.");
   };
@@ -177,14 +252,42 @@ export default function ProfitAndLossReportClient() {
       return;
     }
 
+    const sections = [
+      {
+        title: "Summary",
+        columns: [
+          { header: "Item", align: "left" as const },
+          { header: "Amount", align: "right" as const },
+        ],
+        rows: tableRows,
+      },
+      {
+        title: "Credit Future Settlement",
+        columns: [
+          { header: "Description", align: "left" as const },
+          { header: "Amount", align: "right" as const },
+        ],
+        rows: [["Outstanding credit expected to be settled", formatMoney(report.creditFutureSettlement)]],
+      },
+      {
+        title: "Purchase Credit Summary",
+        columns: [
+          { header: "Supplier", align: "left" as const },
+          { header: "Reference", align: "left" as const },
+          { header: "Date", align: "left" as const },
+          { header: "Outstanding", align: "right" as const },
+        ],
+        rows:
+          purchaseCreditRows.length > 0
+            ? purchaseCreditRows
+            : [["No pending purchase credits", "—", "—", "—"]],
+      },
+    ];
+
     const html = buildReportPrintHtml({
       title: "Profit & Loss Report",
       subtitle: `${appliedDateFilter.startDate} to ${appliedDateFilter.endDate}`,
-      columns: [
-        { header: "Item", align: "left" },
-        { header: "Amount", align: "right" },
-      ],
-      rows: tableRows,
+      sections,
       footerNote: `Generated on ${new Date().toLocaleString()}`,
     });
 
@@ -329,6 +432,87 @@ export default function ProfitAndLossReportClient() {
               </TableBody>
             </Table>
           </AdminTableFrame>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+          <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
+              <PendingIcon className="size-5 text-warning-600 dark:text-warning-400" />
+              Credit Future Settlement
+            </h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Outstanding credit expected to be settled in the future
+            </p>
+          </div>
+          <div className="p-4">
+            {isLoading ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">Loading credit future settlement...</p>
+            ) : (
+              <p className="text-2xl font-semibold text-brand-700 dark:text-brand-300">
+                {formatCurrency(report?.creditFutureSettlement ?? 0)}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+          <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
+              <SupplierIcon className="size-5 text-brand-600 dark:text-brand-400" />
+              Purchase Credit Summary
+            </h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Unsettled credit purchases with an outstanding balance
+            </p>
+          </div>
+          <div className="p-4">
+            <AdminTableFrame>
+              <Table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <TableHeader>
+                  <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    <TableCell isHeader className="whitespace-nowrap px-3 py-3">Supplier</TableCell>
+                    <TableCell isHeader className="whitespace-nowrap px-3 py-3">Reference</TableCell>
+                    <TableCell isHeader className="whitespace-nowrap px-3 py-3">Date</TableCell>
+                    <TableCell isHeader className="whitespace-nowrap px-3 py-3 text-right">Outstanding</TableCell>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {isLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                        Loading purchase credits...
+                      </TableCell>
+                    </TableRow>
+                  ) : (report?.purchaseCreditSummaries.length ?? 0) === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                        No pending purchase credits.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    report?.purchaseCreditSummaries.map((row) => (
+                      <TableRow key={row.id} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
+                        <TableCell className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
+                          {row.supplierName}
+                        </TableCell>
+                        <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {row.referenceNo ?? "—"}
+                        </TableCell>
+                        <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {row.date || "—"}
+                        </TableCell>
+                        <TableCell className="px-3 py-3 text-right text-sm font-semibold text-brand-700 dark:text-brand-300">
+                          {formatCurrency(row.amount)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </AdminTableFrame>
+          </div>
         </div>
       </div>
     </section>

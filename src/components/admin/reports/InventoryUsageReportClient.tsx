@@ -155,7 +155,9 @@ export default function InventoryUsageReportClient() {
 
   const sortedRows = useMemo(() => {
     const rows = report?.usage ?? [];
-    return [...rows].sort((a, b) => a.date.localeCompare(b.date));
+    return [...rows]
+      .filter((row) => toNumber(row.quantityUsed) !== 0)
+      .sort((a, b) => a.date.localeCompare(b.date));
   }, [report?.usage]);
 
   const totalUsed = useMemo(

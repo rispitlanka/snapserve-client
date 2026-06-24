@@ -91,6 +91,19 @@ export const navItems: NavItem[] = [
     roles: ["admin"],
   },
   {
+    icon: SalesIcon,
+    name: "Sales",
+    path: "/manage-sales",
+    roles: ["admin"],
+  },
+  {
+    icon: WalletIcon,
+    name: "Expenses",
+    path: "/manage-expenses",
+    roles: ["admin"],
+  },
+  
+  {
     icon: StaffIcon,
     name: "Staffs",
     path: "/manage-staff",
@@ -110,6 +123,30 @@ export const navItems: NavItem[] = [
       { name: "Brands", path: "/manage-inventory/brands", icon: BrandIcon },
       { name: "Categories", path: "/manage-inventory/categories", icon: CategoryIcon },
       { name: "Sub-categories", path: "/manage-inventory/sub-categories", icon: SubcategoryIcon },
+    ],
+    roles: ["admin"],
+  },
+    {
+    icon: MenuFoodIcon,
+    name: "Menu",
+    subItems: [
+      { name: "Menu List", path: "/manage-menu/list", icon: MenuFoodIcon },
+      { name: "Category", path: "/manage-menu/category", icon: CategoryIcon },
+      { name: "Variant", path: "/manage-menu/variant", icon: VariantIcon },
+      { name: "Add On", path: "/manage-menu/add-on", icon: AddOnIcon },
+    ],
+    roles: ["admin"],
+  },
+  {
+    icon: ReportsIcon,
+    name: "Reports",
+    subItems: [
+      { name: "Sales", path: "/reports/sales", icon: SalesReportIcon },
+      { name: "Customer Sales", path: "/reports/customer-sales", icon: CustomersIcon },
+      { name: "Product Summary", path: "/reports/menu-sales", icon: MenuSalesIcon },
+      { name: "Inventory Usage", path: "/reports/inventory-usage", icon: WarehouseIcon },
+      { name: "Purchase ", path: "/reports/purchase", icon: PurchasesIcon },
+      { name: "Profit & Loss", path: "/reports/profit-and-loss", icon: ProfitLossIcon },
     ],
     roles: ["admin"],
   },
@@ -134,42 +171,6 @@ export const navItems: NavItem[] = [
     roles: ["admin"],
   },
   {
-    icon: WalletIcon,
-    name: "Expenses",
-    path: "/manage-expenses",
-    roles: ["admin"],
-  },
-  {
-    icon: SalesIcon,
-    name: "Sales",
-    path: "/manage-sales",
-    roles: ["admin"],
-  },
-  {
-    icon: ReportsIcon,
-    name: "Reports",
-    subItems: [
-      { name: "Sales", path: "/reports/sales", icon: SalesReportIcon },
-      { name: "Customer Sales", path: "/reports/customer-sales", icon: CustomersIcon },
-      { name: "Product Summary", path: "/reports/menu-sales", icon: MenuSalesIcon },
-      { name: "Inventory Usage", path: "/reports/inventory-usage", icon: WarehouseIcon },
-      { name: "Purchase Report", path: "/reports/purchase", icon: PurchasesIcon },
-      { name: "Profit & Loss", path: "/reports/profit-and-loss", icon: ProfitLossIcon },
-    ],
-    roles: ["admin"],
-  },
-  {
-    icon: MenuFoodIcon,
-    name: "Menu",
-    subItems: [
-      { name: "Menu List", path: "/manage-menu/list", icon: MenuFoodIcon },
-      { name: "Category", path: "/manage-menu/category", icon: CategoryIcon },
-      { name: "Variant", path: "/manage-menu/variant", icon: VariantIcon },
-      { name: "Add On", path: "/manage-menu/add-on", icon: AddOnIcon },
-    ],
-    roles: ["admin"],
-  },
-  {
     icon: CustomersIcon,
     name: "Customers",
     subItems: [
@@ -190,11 +191,11 @@ export const navItems: NavItem[] = [
     icon: SettingsIcon,
     name: "Settings",
     subItems: [
-      { name: "Restaurant Details", path: "/settings/restaurant-details", icon: RestaurantDetailsIcon },
-      { name: "System Controls", path: "/settings/system-controls", icon: SystemControlsIcon },
-      { name: "Registers", path: "/settings/registers", icon: RegisterIcon },
       { name: "Tables", path: "/settings/tables", icon: DiningTableIcon },
-      { name: "Bill Print Settings", path: "/settings/printing", icon: PrinterIcon },
+      { name: "Registers", path: "/settings/registers", icon: RegisterIcon },
+      { name: "Loyality", path: "/settings/system-controls", icon: SystemControlsIcon },
+      { name: "Print Settings", path: "/settings/printing", icon: PrinterIcon },
+      { name: "Restaurant Details", path: "/settings/restaurant-details", icon: RestaurantDetailsIcon },
     ],
     roles: ["admin"],
   },
@@ -205,20 +206,20 @@ export const navItems: NavItem[] = [
     roles: ["cashier"],
   },
   {
-    icon: CustomersIcon,
-    name: "Customers",
-    subItems: [
-      { name: "Manage Customers", path: "/manage-customers", icon: CustomersIcon },
-      { name: "Credit Settlement", path: "/manage-customers/credit-settlement", icon: CreditSettlementIcon },
-    ],
-    roles: ["cashier"],
-  },
-  {
     icon: PosIcon,
     name: "Main Sales",
     subItems: [
       { name: "Sales Summary", path: "/manage-sales", icon: SalesReportIcon },
       { name: "New Bill", path: "/pos", icon: InvoiceIcon },
+    ],
+    roles: ["cashier"],
+  },
+  {
+    icon: CustomersIcon,
+    name: "Customers",
+    subItems: [
+      { name: "Manage Customers", path: "/manage-customers", icon: CustomersIcon },
+      { name: "Credit Settlement", path: "/manage-customers/credit-settlement", icon: CreditSettlementIcon },
     ],
     roles: ["cashier"],
   },

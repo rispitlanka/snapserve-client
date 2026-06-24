@@ -1,4 +1,5 @@
 import type { KotPrintSettings } from "@/lib/print";
+import { formatPrintTime } from "@/lib/print-templates/format-print-datetime";
 import {
   buildKotItemsHtml,
   buildLegacyKotTbodyRows,
@@ -33,7 +34,7 @@ const SAMPLE_KOT_LINES: KotLineContext[] = mapKotLinesToContext([
   },
 ]);
 
-const SAMPLE_ORDER_TIME = new Date().toLocaleTimeString();
+const SAMPLE_ORDER_TIME = formatPrintTime(new Date());
 
 export const SAMPLE_KOT_PREVIEW_DATA = {
   invoiceNumber: "INV-20260430-001",

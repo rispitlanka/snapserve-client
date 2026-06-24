@@ -20,6 +20,7 @@ import {
   selectRegister,
   UserRole
 } from "@/lib/auth";
+import { fetchAndCacheRestaurantPosSettings } from "@/lib/restaurant/restaurant-pos-settings-storage";
 import { applyRegisterSelection } from "@/lib/print";
 import { clearPosPrintCache } from "@/components/cashier/pos/domain/pos.print";
 import { useRouter } from "next/navigation";
@@ -229,6 +230,13 @@ export default function CashierDashboardClient() {
       if (session.user.registerId && !selectedRegister) {
         setSelectedRegister(session.user.registerId);
       }
+
+      void fetchAndCacheRestaurantPosSettings(
+        session.accessToken,
+        session.user.restaurantId
+      ).catch(() => {
+        /* keep cached settings from login if refresh fails */
+      });
 
       setIsLoadingRegisters(true);
       try {
@@ -442,24 +450,33 @@ export default function CashierDashboardClient() {
                 Current Account Summary
               </h2>
             </div>
-            {currentAccount && !currentAccount.closedAt && !needsRegisterSelection ? (
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsCashMovementModalOpen(true)}
-                >
-                  Cash Movement
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-500/10"
-                  onClick={handleCloseAccount}
-                  disabled={isClosingAccount}
-                >
-                  {isClosingAccount ? "Closing..." : "Close Shift"}
-                </Button>
+            {!needsRegisterSelection ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {currentAccount && !currentAccount.closedAt ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsCashMovementModalOpen(true)}
+                  >
+                    Cash Movement
+                  </Button>
+                ) : null}
+                <div className="flex items-center gap-2">
+                  {currentAccount && !currentAccount.closedAt ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-500/10"
+                      onClick={handleCloseAccount}
+                      disabled={isClosingAccount}
+                    >
+                      {isClosingAccount ? "Closing..." : "Close Shift"}
+                    </Button>
+                  ) : null}
+                  <Button type="button" variant="outline" onClick={handleLogout}>
+                    Log out
+                  </Button>
+                </div>
               </div>
             ) : null}
           </div>
@@ -696,7 +713,7 @@ export default function CashierDashboardClient() {
             ) : null}
           </div>
 
-          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
             <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" onClick={handleLogout}>
               Log out
             </Button>

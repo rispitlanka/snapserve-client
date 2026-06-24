@@ -8,66 +8,34 @@ import RestaurantProfileFormFields from "@/components/restaurant/RestaurantProfi
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import {
-  createRestaurant,
-  createRestaurantAdmin,
-  deleteRestaurantAdmin,
-  getAuthSession,
-  listRestaurantAdmins,
-  listRestaurants,
-  updateRestaurant,
-  updateRestaurantAdmin,
-  updateRestaurantDetails,
+    createRestaurant,
+    createRestaurantAdmin,
+    deleteRestaurantAdmin,
+    getAuthSession,
+    listRestaurantAdmins,
+    listRestaurants,
+    updateRestaurant,
+    updateRestaurantAdmin,
 } from "@/lib/auth";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
 import {
-  WEBSITE_VALIDATION_MESSAGE,
-  isValidOptionalWebsite,
-  normalizeRestaurantType,
-  optionalUrlForPatch,
-  resolveOptionalUrlForSave,
+    WEBSITE_VALIDATION_MESSAGE,
+    isValidOptionalWebsite,
+    normalizeRestaurantType,
+    optionalUrlForPatch,
+    resolveOptionalUrlForSave,
 } from "@/lib/restaurant-types";
+import {
+    mapSuperadminRestaurantList,
+    type SuperadminRestaurant,
+    type SuperadminRestaurantEditForm,
+} from "@/lib/superadmin/restaurant-list";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
-type Restaurant = {
-  id: string;
-  restaurantId: string;
-  displayName: string;
-  restaurantType: string;
-  address: string;
-  addressLine1: string;
-  addressLine2: string;
-  city: string;
-  province: string;
-  postalCode: string;
-  country: string;
-  mobileNumber: string;
-  email: string;
-  website: string;
-  brn: string;
-  taxId: string;
-  isActive: boolean;
-  logoUrl?: string | null;
-};
-
-type RestaurantEditForm = {
-  businessId: string;
-  displayName: string;
-  restaurantType: string;
-  logoUrl: string;
-  addressLine1: string;
-  addressLine2: string;
-  city: string;
-  province: string;
-  postalCode: string;
-  country: string;
-  mobileNumber: string;
-  email: string;
-  website: string;
-  businessRegistrationNumber: string;
-  taxId: string;
-  isActive: boolean;
-};
+type Restaurant = SuperadminRestaurant;
+type RestaurantEditForm = SuperadminRestaurantEditForm;
 
 const normalizeMobileDigits = (value: string): string => value.replace(/\D/g, "");
 
@@ -91,6 +59,8 @@ const DEFAULT_RESTAURANT_ADD_FORM: RestaurantEditForm = {
   businessRegistrationNumber: "",
   taxId: "",
   isActive: true,
+  brandColor: "",
+  imagePreviewOnPosScreen: true,
 };
 
 type CreatedAdmin = {
@@ -143,32 +113,8 @@ export default function SuperadminDashboardClient({
   const [restaurantPage, setRestaurantPage] = useState(1);
   const [restaurantPageSize, setRestaurantPageSize] = useState(10);
   const [updatingRestaurantKey, setUpdatingRestaurantKey] = useState<string | null>(null);
-  const [editingRestaurant, setEditingRestaurant] = useState<Restaurant | null>(null);
-  const [isSavingRestaurantEdit, setIsSavingRestaurantEdit] = useState(false);
   const [isSavingRestaurant, setIsSavingRestaurant] = useState(false);
   const [isSavingRestaurantAdmin, setIsSavingRestaurantAdmin] = useState(false);
-  const [restaurantEditForm, setRestaurantEditForm] = useState<RestaurantEditForm>({
-    businessId: "",
-    displayName: "",
-    restaurantType: "",
-    logoUrl: "",
-    addressLine1: "",
-    addressLine2: "",
-    city: "",
-    province: "",
-    postalCode: "",
-    country: "",
-    mobileNumber: "",
-    email: "",
-    website: "",
-    businessRegistrationNumber: "",
-    taxId: "",
-    isActive: true,
-  });
-  const [restaurantEditLogoFile, setRestaurantEditLogoFile] = useState<File | null>(null);
-  const [restaurantEditLogoObjectUrl, setRestaurantEditLogoObjectUrl] = useState<string | null>(
-    null
-  );
   const [adminPage, setAdminPage] = useState(1);
   const [adminPageSize, setAdminPageSize] = useState(10);
 
@@ -211,58 +157,6 @@ export default function SuperadminDashboardClient({
       if (restaurantAddLogoObjectUrl) URL.revokeObjectURL(restaurantAddLogoObjectUrl);
     };
   }, [restaurantAddLogoObjectUrl]);
-
-  const openEditRestaurantModal = (restaurant: Restaurant) => {
-    setEditingRestaurant(restaurant);
-    setRestaurantEditLogoFile(null);
-    setRestaurantEditLogoObjectUrl(null);
-    setRestaurantEditForm({
-      businessId: restaurant.restaurantId,
-      displayName: restaurant.displayName,
-      restaurantType: normalizeRestaurantType(restaurant.restaurantType),
-      logoUrl: restaurant.logoUrl ?? "",
-      addressLine1: restaurant.addressLine1,
-      addressLine2: restaurant.addressLine2,
-      city: restaurant.city,
-      province: restaurant.province,
-      postalCode: restaurant.postalCode,
-      country: restaurant.country,
-      mobileNumber: restaurant.mobileNumber,
-      email: restaurant.email,
-      website: restaurant.website,
-      businessRegistrationNumber: restaurant.brn,
-      taxId: restaurant.taxId,
-      isActive: restaurant.isActive,
-    });
-  };
-
-  const closeEditRestaurantModal = () => {
-    if (restaurantEditLogoObjectUrl) URL.revokeObjectURL(restaurantEditLogoObjectUrl);
-    setRestaurantEditLogoFile(null);
-    setRestaurantEditLogoObjectUrl(null);
-    setEditingRestaurant(null);
-    setIsSavingRestaurantEdit(false);
-  };
-
-  const applyRestaurantEditLogoFile = useCallback(
-    (file: File) => {
-      if (restaurantEditLogoObjectUrl) URL.revokeObjectURL(restaurantEditLogoObjectUrl);
-      setRestaurantEditLogoFile(file);
-      setRestaurantEditLogoObjectUrl(URL.createObjectURL(file));
-    },
-    [restaurantEditLogoObjectUrl]
-  );
-
-  const restaurantEditLogoPreviewSrc = useMemo(
-    () => restaurantEditLogoObjectUrl ?? (restaurantEditForm.logoUrl.trim() || null),
-    [restaurantEditForm.logoUrl, restaurantEditLogoObjectUrl]
-  );
-
-  useEffect(() => {
-    return () => {
-      if (restaurantEditLogoObjectUrl) URL.revokeObjectURL(restaurantEditLogoObjectUrl);
-    };
-  }, [restaurantEditLogoObjectUrl]);
 
   const openAdminModal = () => {
     setAdminError("");
@@ -313,46 +207,7 @@ export default function SuperadminDashboardClient({
       const session = getAuthSession();
       if (!session) throw new Error("Session not found");
       const rawData = await listRestaurants(session.accessToken);
-      const list = (
-        Array.isArray(rawData)
-          ? rawData
-          : Array.isArray((rawData as { data?: unknown[] })?.data)
-            ? (rawData as { data: unknown[] }).data
-            : []
-      ) as Array<Record<string, unknown>>;
-
-      const mapped = list.map((item, index) => ({
-        id: String(item.id ?? item.restaurantId ?? `restaurant-${index}`),
-        restaurantId:
-          (item.restaurantId as string) ||
-          (item.id as string) ||
-          `RST${String(index + 1).padStart(3, "0")}`,
-        displayName: String(item.displayName ?? item.name ?? "Restaurant").trim(),
-        restaurantType: normalizeRestaurantType(String(item.restaurantType ?? item.type ?? "")),
-        address: String(item.address ?? "").trim(),
-        addressLine1: String(item.addressLine1 ?? item.address_line1 ?? "").trim(),
-        addressLine2: String(item.addressLine2 ?? item.address_line2 ?? "").trim(),
-        city: String(item.city ?? "").trim(),
-        province: String(item.province ?? item.state ?? "").trim(),
-        postalCode: String(item.postalCode ?? item.postal_code ?? item.zipCode ?? "").trim(),
-        country: String(item.country ?? "").trim(),
-        mobileNumber: String(
-          item.mobileNumber ?? item.mobile_number ?? item.mobile ?? ""
-        ).trim(),
-        email: String(item.email ?? "").trim(),
-        website: String(item.website ?? "").trim(),
-        brn: String(item.brn ?? item.businessRegistrationNumber ?? "").trim(),
-        taxId: String(item.taxId ?? item.tin ?? "").trim(),
-        isActive: Boolean(item.isActive),
-        logoUrl: String(item.logoUrl ?? item.logo ?? item.image ?? "").trim() || null,
-      }));
-
-      const normalized = mapped.map((restaurant) => ({
-        ...restaurant,
-        addressLine1: restaurant.addressLine1 || restaurant.address || "",
-      }));
-
-      setRestaurants(normalized);
+      setRestaurants(mapSuperadminRestaurantList(rawData));
     } catch {
       setError("Failed to load restaurants.");
     } finally {
@@ -441,73 +296,6 @@ export default function SuperadminDashboardClient({
     }
   };
 
-  const handleSaveRestaurantEdit = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!editingRestaurant || isSavingRestaurantEdit) return;
-
-    const trimmedDisplayName = restaurantEditForm.displayName.trim();
-    const trimmedRestaurantType = restaurantEditForm.restaurantType.trim();
-    const trimmedWebsite = restaurantEditForm.website.trim();
-    const normalizedMobileNumber = normalizeMobileDigits(restaurantEditForm.mobileNumber);
-
-    if (!trimmedDisplayName) {
-      toast.error("Display name is required.");
-      return;
-    }
-
-    if (normalizedMobileNumber.length < 10 || normalizedMobileNumber.length > 15) {
-      toast.error("Mobile number must contain 10 to 15 digits.");
-      return;
-    }
-
-    if (!isValidOptionalWebsite(trimmedWebsite)) {
-      toast.error(WEBSITE_VALIDATION_MESSAGE);
-      return;
-    }
-
-    setIsSavingRestaurantEdit(true);
-    try {
-      const session = getAuthSession();
-      if (!session) throw new Error("Session not found");
-
-      const payload = {
-        displayName: trimmedDisplayName,
-        restaurantType: normalizeRestaurantType(trimmedRestaurantType),
-        addressLine1: restaurantEditForm.addressLine1.trim(),
-        addressLine2: restaurantEditForm.addressLine2.trim(),
-        city: restaurantEditForm.city.trim(),
-        province: restaurantEditForm.province.trim(),
-        postalCode: restaurantEditForm.postalCode.trim(),
-        country: restaurantEditForm.country.trim(),
-        mobileNumber: normalizedMobileNumber,
-        email: restaurantEditForm.email.trim(),
-        website: resolveOptionalUrlForSave(trimmedWebsite),
-        businessRegistrationNumber: restaurantEditForm.businessRegistrationNumber.trim(),
-        taxId: restaurantEditForm.taxId.trim(),
-        isActive: restaurantEditForm.isActive,
-        ...(restaurantEditLogoFile
-          ? {}
-          : { logoUrl: resolveOptionalUrlForSave(restaurantEditForm.logoUrl.trim()) }),
-      };
-
-      await updateRestaurantDetails(
-        session.accessToken,
-        editingRestaurant.restaurantId,
-        payload,
-        restaurantEditLogoFile ?? undefined
-      );
-
-      toast.success("Restaurant updated successfully.");
-      closeEditRestaurantModal();
-      await loadRestaurants();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to update restaurant.";
-      toast.error(message);
-    } finally {
-      setIsSavingRestaurantEdit(false);
-    }
-  };
-
   const handleAddRestaurant = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (isSavingRestaurant) return;
@@ -580,6 +368,8 @@ export default function SuperadminDashboardClient({
           businessRegistrationNumber: trimmedBrn || undefined,
           taxId: trimmedTaxId || undefined,
           isActive: restaurantAddForm.isActive,
+          brandColor: restaurantAddForm.brandColor.trim() || null,
+          imagePreviewOnPosScreen: restaurantAddForm.imagePreviewOnPosScreen,
         },
         restaurantAddLogoFile ?? undefined
       );
@@ -872,13 +662,12 @@ export default function SuperadminDashboardClient({
                           />
                         </td>
                         <td className="px-3 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openEditRestaurantModal(restaurant)}
-                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                          <Link
+                            href={`/manage-restaurent/${encodeURIComponent(restaurant.restaurantId)}/edit`}
+                            className="inline-flex rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
                             Edit
-                          </button>
+                          </Link>
                         </td>
                       </tr>
                     ))
@@ -1050,55 +839,7 @@ export default function SuperadminDashboardClient({
               }
               legalSectionDescription="Set the business ID, legal identifiers, and activation status."
               showRequiredMarks
-            />
-          </form>
-        </div>
-      </Modal>
-
-      <Modal
-        isOpen={Boolean(editingRestaurant)}
-        onClose={closeEditRestaurantModal}
-        className="max-w-6xl p-0 sm:p-0"
-      >
-        <div className="overflow-hidden">
-          <div className="sticky top-0 z-20 flex flex-col gap-4 border-b border-gray-200 bg-white/95 px-5 py-4 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/95 sm:flex-row sm:items-start sm:justify-between sm:px-6">
-            <div className="min-w-0 pr-10">
-              <h3 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
-                Edit Restaurant
-              </h3>
-              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Update the public profile shown across POS and reports.
-              </p>
-            </div>
-            <Button
-              type="submit"
-              form="superadmin-restaurant-edit-form"
-              size="sm"
-              disabled={isSavingRestaurantEdit}
-              className="shrink-0"
-            >
-              {isSavingRestaurantEdit ? "Saving..." : "Save Restaurant Details"}
-            </Button>
-          </div>
-
-          <form
-            id="superadmin-restaurant-edit-form"
-            className="p-5 sm:p-6"
-            onSubmit={handleSaveRestaurantEdit}
-          >
-            <RestaurantProfileFormFields
-              values={restaurantEditForm}
-              onChange={(patch) => setRestaurantEditForm((prev) => ({ ...prev, ...patch }))}
-              logoPreviewSrc={restaurantEditLogoPreviewSrc}
-              onLogoFileSelect={applyRestaurantEditLogoFile}
-              restaurantTypeAccess="editable"
-              businessRegistrationNumberAccess="editable"
-              taxIdAccess="editable"
-              isActive={restaurantEditForm.isActive}
-              onIsActiveChange={(value) =>
-                setRestaurantEditForm((prev) => ({ ...prev, isActive: value }))
-              }
-              legalSectionDescription="Manage legal identifiers and restaurant activation status."
+              showPosSettings
             />
           </form>
         </div>

@@ -6,14 +6,14 @@ import ClientTablePagination from "@/components/common/ClientTablePagination";
 import StatusToggleControl from "@/components/common/StatusToggleControl";
 import type { Staff, Supplier } from "@/lib/auth";
 import {
-  createStaff,
-  createSupplier,
-  deleteStaff,
-  getAuthSession,
-  listStaff,
-  listSuppliers,
-  ROLE_DASHBOARD_ROUTE,
-  updateStaff,
+    createStaff,
+    createSupplier,
+    deleteStaff,
+    getAuthSession,
+    listStaff,
+    listSuppliers,
+    ROLE_DASHBOARD_ROUTE,
+    updateStaff,
 } from "@/lib/auth";
 import { formatStaffRoleLabel } from "@/lib/format";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";

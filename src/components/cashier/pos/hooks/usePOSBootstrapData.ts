@@ -2,6 +2,10 @@ import { useEffect } from "react";
 import { getAuthSession, listRegisters, listStaff, listTables } from "@/lib/auth";
 import { listCustomers } from "@/lib/customers";
 import { listMenuItems } from "@/lib/menu";
+import {
+  fetchAndCacheRestaurantPosSettings,
+  loadRestaurantPosSettingsCache,
+} from "@/lib/restaurant/restaurant-pos-settings-storage";
 import { normalizePosCustomers, normalizePosMenuItems, normalizePosWaiters, mapRestaurantTables } from "../domain/pos.normalizers";
 import type { POSDispatch } from "../state/pos.reducer";
 
@@ -12,6 +16,7 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
       const businessId = session?.user?.restaurantId?.trim();
       const sessionRegisterName = session?.user?.register?.trim() || "";
       const sessionRegisterId = session?.user?.registerId?.trim() || session?.registerId?.trim() || "";
+      const cachedPosSettings = businessId ? loadRestaurantPosSettingsCache(businessId) : null;
 
       dispatch({
         type: "PATCH",
@@ -20,10 +25,27 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
           businessId: businessId || "RESTAURANT",
           sessionRegisterName,
           sessionRegisterId,
+          imagePreviewOnPosScreen: cachedPosSettings?.imagePreviewOnPosScreen ?? true,
+          brandColor: cachedPosSettings?.brandColor ?? null,
         },
       });
 
       if (!session?.accessToken) return;
+
+      void fetchAndCacheRestaurantPosSettings(session.accessToken, session.user.restaurantId)
+        .then((settings) => {
+          if (!settings) return;
+          dispatch({
+            type: "PATCH",
+            payload: {
+              imagePreviewOnPosScreen: settings.imagePreviewOnPosScreen,
+              brandColor: settings.brandColor,
+            },
+          });
+        })
+        .catch(() => {
+          /* keep localStorage values when refresh fails */
+        });
 
       dispatch({ type: "PATCH", payload: { isItemsLoading: true, itemsError: "" } });
       try {

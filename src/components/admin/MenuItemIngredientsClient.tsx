@@ -3,6 +3,7 @@
 import AppLoader from "@/components/common/AppLoader";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
+import SearchableSelect from "@/components/form/SearchableSelect";
 import Button from "@/components/ui/button/Button";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
@@ -14,7 +15,7 @@ import {
   listMenuItems,
 } from "@/lib/menu";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 type Props = {
@@ -31,6 +32,7 @@ type MenuVariantRow = {
   id: string;
   label: string;
   price: number;
+  isDefault: boolean;
 };
 
 type AddedIngredientRow = {
@@ -88,6 +90,51 @@ const getNumber = (record: Record<string, unknown>, keys: string[]): number => {
 const formatMoney = (n: number) =>
   n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const getBool = (record: Record<string, unknown>, keys: string[]): boolean => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "boolean") return value;
+    if (value === 1 || value === "1" || value === "true") return true;
+  }
+  return false;
+};
+
+const getItemIngredientVariants = (variantRows: MenuVariantRow[]): MenuVariantRow[] =>
+  variantRows.filter((variant) => !variant.isDefault);
+
+const parseItemAddonRows = (
+  row: Record<string, unknown>,
+  addonOptions: { id: string; name: string }[]
+): { id: string; name: string }[] => {
+  const raw = row.addons ?? row.addOns ?? row.add_on;
+  if (!Array.isArray(raw)) return [];
+
+  return raw
+    .map((entry) => {
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+      const record = entry as Record<string, unknown>;
+      const nested =
+        record.addon && typeof record.addon === "object" && !Array.isArray(record.addon)
+          ? (record.addon as Record<string, unknown>)
+          : null;
+      const relation =
+        record.menuAddon && typeof record.menuAddon === "object" && !Array.isArray(record.menuAddon)
+          ? (record.menuAddon as Record<string, unknown>)
+          : null;
+      const addonId =
+        (nested ? getValue(nested, ["id", "addonId"]) : "") ||
+        (relation ? getValue(relation, ["addonId", "addonsId"]) : "") ||
+        getValue(record, ["addonId", "addonsId", "masterAddonId"]) ||
+        getValue(record, ["id"]);
+      if (!addonId) return null;
+
+      const nestedName = nested ? getValue(nested, ["name", "addonName"]) : getValue(record, ["name", "addonName"]);
+      const name = addonOptions.find((option) => option.id === addonId)?.name ?? nestedName ?? addonId;
+      return { id: addonId, name };
+    })
+    .filter((addon): addon is { id: string; name: string } => addon !== null);
+};
+
 const parseItemVariantRows = (row: Record<string, unknown>): MenuVariantRow[] => {
   const raw = row.varients ?? row.variants;
   if (!Array.isArray(raw)) return [];
@@ -114,8 +161,11 @@ const parseItemVariantRows = (row: Record<string, unknown>): MenuVariantRow[] =>
         ? getValue(nested, ["variantCategory", "category", "variant_category"])
         : getValue(record, ["variantCategory", "category", "variant_category"]);
       const label = category && nestedName ? `${category}: ${nestedName}` : nestedName || variantId;
+      const isDefault =
+        getBool(record, ["isDefault", "default", "is_default"]) ||
+        (nested ? getBool(nested, ["isDefault", "default", "is_default"]) : false);
 
-      return { id: variantId, label, price };
+      return { id: variantId, label, price, isDefault };
     })
     .filter((item): item is MenuVariantRow => item !== null);
 };
@@ -244,9 +294,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
 
   const [itemIngredientDraft, setItemIngredientDraft] = useState<IngredientDraftState>(emptyIngredientDraft());
 
-  const [selectedVariantId, setSelectedVariantId] = useState("");
   const [variantIngredientDrafts, setVariantIngredientDrafts] = useState<Record<string, IngredientDraftState>>({});
-  const [selectedAddonId, setSelectedAddonId] = useState("");
   const [addonIngredientDrafts, setAddonIngredientDrafts] = useState<Record<string, IngredientDraftState>>({});
   const [addedIngredients, setAddedIngredients] = useState<AddedIngredientRow[]>([]);
 
@@ -295,7 +343,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
 
         const itemVariants = parseItemVariantRows(foundRaw);
 
-        const addonRows = (addonList as unknown[])
+        const addonCatalog = (addonList as unknown[])
           .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
           .map((row) => {
             const id = getValue(row, ["id", "addonId"]);
@@ -305,10 +353,12 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
           })
           .filter((a): a is { id: string; name: string } => a !== null);
 
+        const itemAddons = parseItemAddonRows(foundRaw, addonCatalog);
+
         setItem(found);
         setVariants(itemVariants);
-        setAddons(addonRows);
-        setExistingIngredients(resolveExistingIngredients(foundRaw, itemVariants, addonRows));
+        setAddons(itemAddons);
+        setExistingIngredients(resolveExistingIngredients(foundRaw, itemVariants, itemAddons));
         setInventoryItems(invList);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to load ingredient page.");
@@ -538,17 +588,19 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
   const combinedItemIngredients = [...existingItemIngredients, ...addedIngredients.filter(r => r.targetType === "item")];
   const combinedAllIngredients = [...existingIngredients, ...addedIngredients];
 
-  const variantGroupIdSet = new Set<string>();
-  if (selectedVariantId) variantGroupIdSet.add(selectedVariantId);
-  for (const row of variantRows) variantGroupIdSet.add(row.variantId);
+  const itemIngredientVariants = getItemIngredientVariants(variants);
+  const showVariantSections = itemIngredientVariants.length > 0;
+  const showAddonSections = addons.length > 0;
+  const showItemIngredientSection = !showVariantSections;
 
-  const variantGroupIds = variants.map((variant) => variant.id).filter((variantId) => variantGroupIdSet.has(variantId));
-
-  const addonGroupIdSet = new Set<string>();
-  if (selectedAddonId) addonGroupIdSet.add(selectedAddonId);
-  for (const row of addonRows) addonGroupIdSet.add(row.addonId);
-
-  const addonGroupIds = addons.map((addon) => addon.id).filter((addonId) => addonGroupIdSet.has(addonId));
+  const inventoryIngredientOptions = useMemo(
+    () =>
+      inventoryItems.map((inv) => ({
+        value: inv.id,
+        label: inv.name,
+      })),
+    [inventoryItems]
+  );
 
   if (!ready) return <AppLoader message="Loading ingredients..." />;
 
@@ -577,7 +629,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                 <Input value={formatMoney(item.cost)} disabled />
               </div>
             </div>
-            {variants.length > 0 ? (
+            {showVariantSections ? (
               <div className="mt-4 overflow-x-auto">
                 <table className="min-w-full text-left text-sm">
                   <thead>
@@ -587,7 +639,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {variants.map((variant) => (
+                    {itemIngredientVariants.map((variant) => (
                       <tr key={variant.id}>
                         <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{variant.label}</td>
                         <td className="py-2 pr-3 text-right text-gray-800 dark:text-gray-200">
@@ -603,24 +655,21 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
 
           <div className="border-t border-gray-200 dark:border-gray-800" />
 
-          {variants.length === 0 ? (
+          {showItemIngredientSection ? (
             <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Item</h4>
               <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
                 <div>
                   <Label>Ingredient Item</Label>
-                  <select
+                  <SearchableSelect
+                    options={inventoryIngredientOptions}
                     value={itemIngredientDraft.ingredientId}
-                    onChange={(ev) => onPickItemIngredient(ev.target.value)}
-                    className={sortSelectClass + " w-full"}
-                  >
-                    <option value="">Select Item</option>
-                    {inventoryItems.map((inv) => (
-                      <option key={inv.id} value={inv.id}>
-                        {inv.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={onPickItemIngredient}
+                    placeholder="Select item"
+                    searchPlaceholder="Search inventory items..."
+                    emptyMessage="No inventory items found."
+                    disabled={inventoryIngredientOptions.length === 0}
+                  />
                 </div>
                 <div>
                   <Label>Quantity</Label>
@@ -710,223 +759,33 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                 </table>
               </div>
             </div>
-          ) : (
+          ) : showVariantSections ? (
             <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
               <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Variants</h4>
-              <div>
-                <Label>Select Variant</Label>
-                <select
-                  value={selectedVariantId}
-                  onChange={(ev) => {
-                    const variantId = ev.target.value;
-                    setSelectedVariantId(variantId);
-                    if (!variantId) return;
-                    setVariantIngredientDrafts((prev) => ({
-                      ...prev,
-                      [variantId]: prev[variantId] ?? emptyIngredientDraft(),
-                    }));
-                  }}
-                  className={sortSelectClass + " w-full"}
-                >
-                  <option value="">Select Variant</option>
-                  {variants.map((variant) => (
-                    <option key={variant.id} value={variant.id}>
-                      {variant.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {variantGroupIds.length === 0 ? (
-                <p className="text-sm text-gray-500 dark:text-gray-400">Select a variant to add ingredients.</p>
-              ) : (
-                <div className="space-y-3">
-                  {variantGroupIds.map((variantId) => {
-                    const variantName = variants.find((variant) => variant.id === variantId)?.label ?? variantId;
-                    const variantDraft = variantIngredientDrafts[variantId] ?? emptyIngredientDraft();
-                    const rows = variantRows.filter((row) => row.variantId === variantId);
-
-                    return (
-                      <div key={variantId} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                        <div className="mb-3 flex items-center justify-between gap-2">
-                          <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{variantName}</h5>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
-                          <div>
-                            <Label>Ingredient Item</Label>
-                            <select
-                              value={variantDraft.ingredientId}
-                              onChange={(ev) => onPickVariantIngredient(variantId, ev.target.value)}
-                              className={sortSelectClass + " w-full"}
-                            >
-                              <option value="">Select Item</option>
-                              {inventoryItems.map((inv) => (
-                                <option key={inv.id} value={inv.id}>
-                                  {inv.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <Label>Quantity</Label>
-                            <Input
-                              type="number"
-                              min="0"
-                              step={0.001}
-                              value={variantDraft.quantity}
-                              onChange={(ev) =>
-                                setVariantIngredientDrafts((prev) => ({
-                                  ...prev,
-                                  [variantId]: {
-                                    ...(prev[variantId] ?? emptyIngredientDraft()),
-                                    quantity: ev.target.value,
-                                  },
-                                }))
-                              }
-                              placeholder="0"
-                              className="h-10! py-2"
-                            />
-                          </div>
-                          <div>
-                            <Label>Unit</Label>
-                            <select
-                              value={variantDraft.unit}
-                              onChange={(ev) =>
-                                setVariantIngredientDrafts((prev) => ({
-                                  ...prev,
-                                  [variantId]: {
-                                    ...(prev[variantId] ?? emptyIngredientDraft()),
-                                    unit: ev.target.value,
-                                  },
-                                }))
-                              }
-                              className={sortSelectClass + " w-full"}
-                            >
-                              <option value="">Select Unit</option>
-                              {[...new Set(inventoryItems.map((i) => i.unit).filter(Boolean))].map((u) => (
-                                <option key={u} value={u}>
-                                  {u}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="flex items-end">
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-10 w-full"
-                              onClick={() => addVariantIngredientRow(variantId)}
-                            >
-                              Add
-                            </Button>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 overflow-x-auto">
-                          <table className="min-w-full text-left text-sm">
-                            <thead>
-                              <tr className="text-gray-500 dark:text-gray-400">
-                                <th className="pb-2 pr-3 font-medium">Ingredient Name</th>
-                                <th className="pb-2 pr-3 font-medium">Quantity</th>
-                                <th className="pb-2 pr-3 font-medium">Unit</th>
-                                <th className="pb-2 font-medium">Action</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                              {rows.length === 0 ? (
-                                <tr>
-                                  <td colSpan={4} className="py-3 text-gray-500">
-                                    No ingredients added yet
-                                  </td>
-                                </tr>
-                              ) : (
-                                rows.map((row) => (
-                                  <tr key={row.rowKey}>
-                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
-                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
-                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
-                                    <td className="py-2">
-                                      <button
-                                        type="button"
-                                        className="text-sm text-red-600 hover:underline dark:text-red-400"
-                                        onClick={() =>
-                                          setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
-                                        }
-                                      >
-                                        Delete
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-            <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Addons</h4>
-            <div>
-              <Label>Select Addon</Label>
-              <select
-                value={selectedAddonId}
-                onChange={(ev) => {
-                  const addonId = ev.target.value;
-                  setSelectedAddonId(addonId);
-                  if (!addonId) return;
-                  setAddonIngredientDrafts((prev) => ({
-                    ...prev,
-                    [addonId]: prev[addonId] ?? emptyIngredientDraft(),
-                  }));
-                }}
-                className={sortSelectClass + " w-full"}
-              >
-                <option value="">Select Addon</option>
-                {addons.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {addonGroupIds.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Select an add-on to add ingredients.</p>
-            ) : (
               <div className="space-y-3">
-                {addonGroupIds.map((addonId) => {
-                  const addonName = addons.find((a) => a.id === addonId)?.name ?? addonId;
-                  const addonDraft = addonIngredientDrafts[addonId] ?? emptyIngredientDraft();
-                  const rows = addonRows.filter((row) => row.addonId === addonId);
+                {itemIngredientVariants.map((variant) => {
+                  const variantDraft = variantIngredientDrafts[variant.id] ?? emptyIngredientDraft();
+                  const rows = variantRows.filter((row) => row.variantId === variant.id);
 
                   return (
-                    <div key={addonId} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                    <div key={variant.id} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                       <div className="mb-3 flex items-center justify-between gap-2">
-                        <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{addonName}</h5>
+                        <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{variant.label}</h5>
                       </div>
 
                       <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
                         <div>
                           <Label>Ingredient Item</Label>
-                          <select
-                            value={addonDraft.ingredientId}
-                            onChange={(ev) => onPickAddonIngredient(addonId, ev.target.value)}
-                            className={sortSelectClass + " w-full"}
-                          >
-                            <option value="">Select Item</option>
-                            {inventoryItems.map((inv) => (
-                              <option key={inv.id} value={inv.id}>
-                                {inv.name}
-                              </option>
-                            ))}
-                          </select>
+                          <SearchableSelect
+                            id={`variant-${variant.id}-ingredient`}
+                            options={inventoryIngredientOptions}
+                            value={variantDraft.ingredientId}
+                            onChange={(value) => onPickVariantIngredient(variant.id, value)}
+                            placeholder="Select item"
+                            searchPlaceholder="Search inventory items..."
+                            emptyMessage="No inventory items found."
+                            disabled={inventoryIngredientOptions.length === 0}
+                          />
                         </div>
                         <div>
                           <Label>Quantity</Label>
@@ -934,12 +793,12 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                             type="number"
                             min="0"
                             step={0.001}
-                            value={addonDraft.quantity}
+                            value={variantDraft.quantity}
                             onChange={(ev) =>
-                              setAddonIngredientDrafts((prev) => ({
+                              setVariantIngredientDrafts((prev) => ({
                                 ...prev,
-                                [addonId]: {
-                                  ...(prev[addonId] ?? emptyIngredientDraft()),
+                                [variant.id]: {
+                                  ...(prev[variant.id] ?? emptyIngredientDraft()),
                                   quantity: ev.target.value,
                                 },
                               }))
@@ -951,12 +810,12 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                         <div>
                           <Label>Unit</Label>
                           <select
-                            value={addonDraft.unit}
+                            value={variantDraft.unit}
                             onChange={(ev) =>
-                              setAddonIngredientDrafts((prev) => ({
+                              setVariantIngredientDrafts((prev) => ({
                                 ...prev,
-                                [addonId]: {
-                                  ...(prev[addonId] ?? emptyIngredientDraft()),
+                                [variant.id]: {
+                                  ...(prev[variant.id] ?? emptyIngredientDraft()),
                                   unit: ev.target.value,
                                 },
                               }))
@@ -972,7 +831,12 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                           </select>
                         </div>
                         <div className="flex items-end">
-                          <Button type="button" size="sm" className="h-10 w-full" onClick={() => addAddonIngredientRow(addonId)}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-10 w-full"
+                            onClick={() => addVariantIngredientRow(variant.id)}
+                          >
                             Add
                           </Button>
                         </div>
@@ -1022,20 +886,144 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
                   );
                 })}
               </div>
-            )}
+            </div>
+          ) : null}
+
+          {showAddonSections ? (
+          <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
+            <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Addons</h4>
+            <div className="space-y-3">
+              {addons.map((addon) => {
+                const addonDraft = addonIngredientDrafts[addon.id] ?? emptyIngredientDraft();
+                const rows = addonRows.filter((row) => row.addonId === addon.id);
+
+                return (
+                  <div key={addon.id} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{addon.name}</h5>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
+                      <div>
+                        <Label>Ingredient Item</Label>
+                        <SearchableSelect
+                          id={`addon-${addon.id}-ingredient`}
+                          options={inventoryIngredientOptions}
+                          value={addonDraft.ingredientId}
+                          onChange={(value) => onPickAddonIngredient(addon.id, value)}
+                          placeholder="Select item"
+                          searchPlaceholder="Search inventory items..."
+                          emptyMessage="No inventory items found."
+                          disabled={inventoryIngredientOptions.length === 0}
+                        />
+                      </div>
+                      <div>
+                        <Label>Quantity</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step={0.001}
+                          value={addonDraft.quantity}
+                          onChange={(ev) =>
+                            setAddonIngredientDrafts((prev) => ({
+                              ...prev,
+                              [addon.id]: {
+                                ...(prev[addon.id] ?? emptyIngredientDraft()),
+                                quantity: ev.target.value,
+                              },
+                            }))
+                          }
+                          placeholder="0"
+                          className="h-10! py-2"
+                        />
+                      </div>
+                      <div>
+                        <Label>Unit</Label>
+                        <select
+                          value={addonDraft.unit}
+                          onChange={(ev) =>
+                            setAddonIngredientDrafts((prev) => ({
+                              ...prev,
+                              [addon.id]: {
+                                ...(prev[addon.id] ?? emptyIngredientDraft()),
+                                unit: ev.target.value,
+                              },
+                            }))
+                          }
+                          className={sortSelectClass + " w-full"}
+                        >
+                          <option value="">Select Unit</option>
+                          {[...new Set(inventoryItems.map((i) => i.unit).filter(Boolean))].map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex items-end">
+                        <Button type="button" size="sm" className="h-10 w-full" onClick={() => addAddonIngredientRow(addon.id)}>
+                          Add
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 overflow-x-auto">
+                      <table className="min-w-full text-left text-sm">
+                        <thead>
+                          <tr className="text-gray-500 dark:text-gray-400">
+                            <th className="pb-2 pr-3 font-medium">Ingredient Name</th>
+                            <th className="pb-2 pr-3 font-medium">Quantity</th>
+                            <th className="pb-2 pr-3 font-medium">Unit</th>
+                            <th className="pb-2 font-medium">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                          {rows.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="py-3 text-gray-500">
+                                No ingredients added yet
+                              </td>
+                            </tr>
+                          ) : (
+                            rows.map((row) => (
+                              <tr key={row.rowKey}>
+                                <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.ingredientName}</td>
+                                <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
+                                <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
+                                <td className="py-2">
+                                  <button
+                                    type="button"
+                                    className="text-sm text-red-600 hover:underline dark:text-red-400"
+                                    onClick={() =>
+                                      setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
+                                    }
+                                  >
+                                    Delete
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
+          ) : null}
 
           <div className="border-t border-gray-200 dark:border-gray-800" />
 
+          {showVariantSections ? (
           <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Existing Variant Ingredients</h4>
-            {variants.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">No variants found for this menu item.</p>
-            ) : existingVariantIngredients.length === 0 ? (
+            {existingVariantIngredients.length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">No existing variant ingredients found.</p>
             ) : (
               <div className="space-y-3">
-                {variants.map((variant) => {
+                {itemIngredientVariants.map((variant) => {
                   const rows = existingVariantIngredients.filter((row) => row.variantId === variant.id);
                   if (rows.length === 0) return null;
 
@@ -1068,12 +1056,12 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
               </div>
             )}
           </div>
+          ) : null}
 
+          {showAddonSections ? (
           <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Existing Addon Ingredients</h4>
-            {addons.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">No add-ons found for this menu item.</p>
-            ) : existingAddonIngredients.length === 0 ? (
+            {existingAddonIngredients.length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">No existing addon ingredients found.</p>
             ) : (
               <div className="space-y-3">
@@ -1110,6 +1098,7 @@ export default function MenuItemIngredientsClient({ itemId }: Props) {
               </div>
             )}
           </div>
+          ) : null}
 
           <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Current & Added Ingredients</h4>

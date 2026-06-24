@@ -599,8 +599,7 @@ export default function AssetsItemsClient() {
                   {paged.slice.map((item) => (
                     <TableRow
                       key={item.id}
-                      className="cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-900/40"
-                      onClick={() => void openDetailModal(item)}
+                      className="transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/40"
                     >
                       <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {item.sku ?? "—"}
@@ -617,24 +616,27 @@ export default function AssetsItemsClient() {
                       </TableCell>
                       <TableCell className="px-3 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <div onClick={(event) => event.stopPropagation()}>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(item)}
-                              className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                            >
-                              Edit
-                            </button>
-                          </div>
-                          <div onClick={(event) => event.stopPropagation()}>
-                            <button
-                              type="button"
-                              onClick={() => openDeleteModal(item)}
-                              className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void openDetailModal(item)}
+                            className="rounded-md border border-brand-300 px-2.5 py-1 text-xs text-brand-700 hover:bg-brand-50 dark:border-brand-500/50 dark:text-brand-300 dark:hover:bg-brand-500/10"
+                          >
+                            Transactions
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(item)}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDeleteModal(item)}
+                            className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
+                          >
+                            Delete
+                          </button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -898,6 +900,9 @@ export default function AssetsItemsClient() {
                           <TableCell isHeader className="px-3 py-3">
                             Handled By
                           </TableCell>
+                          <TableCell isHeader className="px-3 py-3">
+                            Notes
+                          </TableCell>
                           <TableCell isHeader className="px-3 py-3 text-right">
                             Actions
                           </TableCell>
@@ -922,6 +927,13 @@ export default function AssetsItemsClient() {
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
                               {resolveHandledByDisplay(transaction.handledBy, restaurantDisplayName)}
+                            </TableCell>
+                            <TableCell className="max-w-xs px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
+                              {transaction.notes?.trim() ? (
+                                <span className="line-clamp-3 whitespace-pre-wrap">{transaction.notes.trim()}</span>
+                              ) : (
+                                "—"
+                              )}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right">
                               <button

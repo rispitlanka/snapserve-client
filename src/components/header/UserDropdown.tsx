@@ -3,6 +3,7 @@ import {
     clearAuthSession,
     getAuthSession,
     logout,
+    saveAuthSession,
     UserRole,
 } from "@/lib/auth";
 import { resolveProfileDisplayName } from "@/lib/auth/profile-display";
@@ -40,6 +41,21 @@ export default function UserDropdown() {
       if (cancelled) return;
 
       setUserName(label);
+
+      if (
+        session.user.role === "cashier" &&
+        label &&
+        label !== "Cashier" &&
+        session.user.name?.trim().toLowerCase() !== label.toLowerCase()
+      ) {
+        saveAuthSession({
+          ...session,
+          user: {
+            ...session.user,
+            name: label,
+          },
+        });
+      }
 
       if (session.user?.role) {
         const role = session.user.role as UserRole;
