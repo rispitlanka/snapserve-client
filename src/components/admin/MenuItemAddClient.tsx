@@ -118,7 +118,6 @@ export default function MenuItemAddClient() {
   const [typeDineIn, setTypeDineIn] = useState(true);
   const [typeTakeaway, setTypeTakeaway] = useState(true);
   const [kotEnabled, setKotEnabled] = useState(false);
-  const [cost, setCost] = useState("");
   const [menuImageFile, setMenuImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageDragActive, setImageDragActive] = useState(false);
@@ -234,7 +233,7 @@ export default function MenuItemAddClient() {
 
   const addVariantRow = () => {
     if (!variantDraftId) {
-      toast.error("Select a variant.");
+      toast.error("Select the default variant.");
       return;
     }
     if (!variantDraftPrice.trim()) {
@@ -375,8 +374,7 @@ export default function MenuItemAddClient() {
     router.push("/manage-menu/list");
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveMenuItem = async (rows: VariantRow[]) => {
     const normalizedMenuSku = menuSku.trim();
     if (!normalizedMenuSku) {
       toast.error("Menu SKU is required.");
@@ -393,16 +391,6 @@ export default function MenuItemAddClient() {
     }
     if (!typeDineIn && !typeTakeaway) {
       toast.error("Select at least one menu type.");
-      return;
-    }
-    const trimmedCost = cost.trim();
-    if (!trimmedCost) {
-      toast.error("Cost is required.");
-      return;
-    }
-    const costNum = Number(trimmedCost);
-    if (!Number.isFinite(costNum) || costNum < 0) {
-      toast.error("Enter a valid cost (0 or greater).");
       return;
     }
 
@@ -422,12 +410,9 @@ export default function MenuItemAddClient() {
       categoryId,
       menuType,
       kotEnabled,
-      cost: costNum,
+      cost: 0,
       status: true,
-      varients:
-        variantRows.length > 0
-          ? variantRows.map((r) => ({ id: r.variantId, varientPrice: r.price }))
-          : undefined,
+      varients: rows.map((row) => ({ id: row.variantId, varientPrice: row.price })),
       addons:
         addonRows.length > 0
           ? addonRows.map((r) => ({ id: r.addonId, addonsPrice: r.price }))
@@ -444,6 +429,15 @@ export default function MenuItemAddClient() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (variantRows.length === 0) {
+      toast.error("Select the default variant.");
+      return;
+    }
+    await saveMenuItem(variantRows);
   };
 
   if (!formLoaded) {
@@ -546,21 +540,6 @@ export default function MenuItemAddClient() {
             </div>
 
             <div>
-              <Label>
-                Cost <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                type="number"
-                min="0"
-                step={0.01}
-                value={cost}
-                onChange={(e) => setCost(e.target.value)}
-                placeholder="0.00"
-                required
-              />
-            </div>
-
-            <div>
               <Label>Menu Image</Label>
               <div
                 onDragEnter={onImageDragEnter}
@@ -608,7 +587,9 @@ export default function MenuItemAddClient() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label>Variants</Label>
+                <Label>
+                  Variants <span className="text-red-500">*</span>
+                </Label>
                 <Button type="button" variant="outline" size="sm" onClick={() => setVariantModalOpen(true)}>
                   + Create Variant
                 </Button>

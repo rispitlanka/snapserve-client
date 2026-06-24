@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth";
 import { createCustomer } from "@/lib/customers";
 import { formatPaymentMethodCode } from "@/lib/format";
+import { consumePublicOrderPosImport, type PublicOrderPosImport } from "@/lib/public-orders";
 import { applyRegisterSelection } from "@/lib/print";
 import { openPrintWindow } from "@/lib/print/openPrintWindow";
 import {
@@ -36,7 +37,13 @@ import {
 } from "../domain/pos.print";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { getAddonsUnitTotal, getVariantById, resolveSelectedAddons } from "../domain/item-configuration";
+import {
+  getAddonsUnitTotal,
+  getAutoSelectedVariant,
+  getVariantById,
+  requiresItemConfigurationModal,
+  resolveSelectedAddons,
+} from "../domain/item-configuration";
 import {
   addItemConfigurationsToOrder,
   addItemToOrder,
@@ -45,6 +52,7 @@ import {
   updateOrderItemDetails,
   updateOrderQty,
 } from "../domain/pos.actions";
+import { resolvePosCustomerByMobile } from "../domain/resolve-pos-customer";
 import type { ItemConfigurationSubmit } from "../domain/item-configuration";
 import { getSessionUserId, normalizePosCustomers } from "../domain/pos.normalizers";
 import { posReducer } from "../state/pos.reducer";
@@ -330,6 +338,85 @@ const mergeServerOrders = (
   return normalizeOrderLabels(merged);
 };
 
+const applyPublicOrderImport = async (
+  pending: PublicOrderPosImport,
+  currentState: POSState,
+  accessToken: string,
+  dispatch: (action: { type: "PATCH"; payload: Partial<POSState> }) => void
+) => {
+  let selectedCustomer: typeof currentState.selectedCustomer = null;
+  let customers = currentState.customers;
+
+  try {
+    const resolved = await resolvePosCustomerByMobile(
+      accessToken,
+      currentState.customers,
+      pending.customerName,
+      pending.customerMobile
+    );
+    selectedCustomer = resolved.selectedCustomer;
+    customers = resolved.customers;
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : "Failed to resolve customer for public order.");
+  }
+
+  const importDraft: ActiveDraftOrder = {
+    ...createFreshDraft(pending.label),
+    orderType: pending.orderType,
+    selectedCustomer,
+    deliveryCustomerName: pending.customerName,
+    deliveryCustomerMobile: pending.customerMobile,
+    deliveryAddress: pending.deliveryAddress,
+    orderItems: pending.orderItems,
+    discountReason: pending.remarks ? `Public order: ${pending.remarks}` : "",
+  };
+
+  const currentActive = currentState.activeOrders.find((order) => order.id === currentState.activeOrderId) ?? null;
+  const canReplaceCurrent =
+    Boolean(currentActive) &&
+    !currentActive?.backendOrderId?.trim() &&
+    (currentActive?.orderItems.length ?? 0) === 0;
+
+  let nextActiveOrders: ActiveDraftOrder[];
+  let nextActiveOrderId: string;
+
+  if (canReplaceCurrent && currentActive) {
+    importDraft.id = currentActive.id;
+    importDraft.idempotencyKey = currentActive.idempotencyKey;
+    nextActiveOrders = currentState.activeOrders.map((order) => (order.id === currentActive.id ? importDraft : order));
+    nextActiveOrderId = currentActive.id;
+  } else {
+    importDraft.label = getNextOrderLabel(currentState.activeOrders);
+    nextActiveOrders = normalizeOrderLabels([...currentState.activeOrders, importDraft]);
+    nextActiveOrderId = importDraft.id;
+  }
+
+  dispatch({
+    type: "PATCH",
+    payload: {
+      activeOrders: nextActiveOrders,
+      activeOrderId: nextActiveOrderId,
+      customers,
+      orderType: importDraft.orderType,
+      selectedTable: "",
+      selectedWaiterId: "",
+      selectedCustomer: importDraft.selectedCustomer,
+      deliveryCustomerName: importDraft.deliveryCustomerName,
+      deliveryCustomerMobile: importDraft.deliveryCustomerMobile,
+      deliveryAddress: importDraft.deliveryAddress,
+      orderItems: importDraft.orderItems,
+      discountReason: importDraft.discountReason,
+      discountType: "PERCENT",
+      discountPercent: 0,
+      discountFixedAmount: 0,
+      discountInput: "",
+      finalizeState: "DRAFT",
+    },
+  });
+
+  toast.success("Public order loaded into POS.");
+};
+
 export const usePOSController = () => {
   const sidebar = useSidebar();
   const { closeMobileSidebar, toggleMobileSidebar } = sidebar;
@@ -395,6 +482,12 @@ export const usePOSController = () => {
 
     didFetchOpenOrdersRef.current = true;
 
+    const pendingImport = consumePublicOrderPosImport();
+    if (pendingImport) {
+      void applyPublicOrderImport(pendingImport, state, session.accessToken, dispatch);
+      return;
+    }
+
     const loadServerOpenOrders = async () => {
       try {
         const orders = await fetchCurrentAccountOrders(session.accessToken, { pending: true });
@@ -446,6 +539,8 @@ export const usePOSController = () => {
     };
 
     void loadServerOpenOrders();
+    // Bootstrap runs once after hydration; `state` is read at execution time via didFetchOpenOrdersRef guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional single-run bootstrap snapshot
   }, [
     state.isHydrated,
     state.isTablesLoading,
@@ -1004,15 +1099,11 @@ export const usePOSController = () => {
         },
       }),
     handleMenuItemClick: (item: MenuItem) => {
-      const variants = item.variants ?? [];
-      const addons = item.addons ?? [];
-      const defaultVariant = variants.find((variant) => variant.isDefault);
-      const hasVariantSelection = variants.length > 1 || (variants.length === 1 && !defaultVariant);
-      const hasAddonSelection = addons.length > 0;
-      if (!hasVariantSelection && !hasAddonSelection) {
+      const defaultVariant = getAutoSelectedVariant(item);
+      if (!requiresItemConfigurationModal(item)) {
         dispatch({
           type: "SET_ORDER_ITEMS",
-          payload: addItemToOrder(state.orderItems, item, defaultVariant ?? variants[0] ?? null, []),
+          payload: addItemToOrder(state.orderItems, item, defaultVariant, []),
         });
         return;
       }
@@ -1020,7 +1111,7 @@ export const usePOSController = () => {
         type: "PATCH",
         payload: {
           selectedMenuItem: item,
-          selectedVariantId: (defaultVariant ?? variants[0])?.id || "",
+          selectedVariantId: defaultVariant?.id || "",
           selectedAddonIds: [],
           editQuantity: 1,
           editDiscountType: "PERCENT",
@@ -1442,7 +1533,8 @@ export const usePOSController = () => {
         const matchedCustomer =
           state.customers.find(
             (customer) =>
-              customer.name.trim().toLowerCase() === customerName.toLowerCase() || customer.mobileNumber.trim() === customerMobile
+              customer.name.trim().toLowerCase() === customerName.toLowerCase() ||
+              customer.mobileNumber.replace(/\D/g, "") === customerMobile
           ) ?? null;
 
         try {
@@ -1450,20 +1542,22 @@ export const usePOSController = () => {
             customerForSale = matchedCustomer;
             dispatch({ type: "PATCH", payload: { selectedCustomer: matchedCustomer } });
           } else if (customerName) {
-            const created = await createCustomer(session.accessToken, {
-              name: customerName,
-              mobileNumber: customerMobile,
-            });
-            const normalized = normalizePosCustomers([created])[0];
-            if (!normalized) throw new Error("Failed to normalize created customer.");
+            const resolved = await resolvePosCustomerByMobile(
+              session.accessToken,
+              state.customers,
+              customerName,
+              customerMobile
+            );
+            if (!resolved.selectedCustomer) {
+              throw new Error("Failed to resolve customer.");
+            }
 
-            customerForSale = normalized;
-            const exists = state.customers.some((customer) => customer.id === normalized.id);
+            customerForSale = resolved.selectedCustomer;
             dispatch({
               type: "PATCH",
               payload: {
-                customers: exists ? state.customers : [normalized, ...state.customers],
-                selectedCustomer: normalized,
+                customers: resolved.customers,
+                selectedCustomer: resolved.selectedCustomer,
               },
             });
           }

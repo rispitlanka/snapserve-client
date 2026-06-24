@@ -1,3 +1,4 @@
+import { isDefaultVariantName } from "@/lib/menu/constants";
 import type { MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
 
 export type ItemConfigurationSubmit = {
@@ -60,3 +61,16 @@ export const getAddonSignaturePart = (addons: MenuItemAddon[]): string =>
     .map((addon) => addon.id)
     .sort()
     .join(",");
+
+export const getAutoSelectedVariant = (menuItem: MenuItem | null): MenuItemVariant | null => {
+  const variants = menuItem?.variants ?? [];
+  if (!variants.length) return null;
+  return variants.find((variant) => variant.isDefault || isDefaultVariantName(variant.name)) ?? variants[0];
+};
+
+/** POS customize modal is only needed when the cashier must pick a variant and/or add-ons. */
+export const requiresItemConfigurationModal = (menuItem: MenuItem): boolean => {
+  const variants = menuItem.variants ?? [];
+  const addons = menuItem.addons ?? [];
+  return variants.length > 1 || addons.length > 0;
+};

@@ -11,6 +11,7 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import { formatVariantCategoryLabel } from "@/lib/format";
+import { DEFAULT_VARIANT_NAME } from "@/lib/menu/constants";
 import type { MenuType } from "@/lib/menu";
 import {
   createMenuAddon,
@@ -258,6 +259,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
   const [addonModalOpen, setAddonModalOpen] = useState(false);
   const [newAddonName, setNewAddonName] = useState("");
   const [creatingAddon, setCreatingAddon] = useState(false);
+  const [defaultVariantPromptOpen, setDefaultVariantPromptOpen] = useState(false);
+  const [defaultVariantSellingPrice, setDefaultVariantSellingPrice] = useState("");
+  const [creatingDefaultVariant, setCreatingDefaultVariant] = useState(false);
 
   const activeCategories = useMemo(() => categories.filter((c) => c.status), [categories]);
 
@@ -533,8 +537,34 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
     router.push("/manage-menu/list");
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const resolveDefaultVariantRow = async (
+    accessToken: string,
+    sellingPrice: number
+  ): Promise<VariantRow | null> => {
+    let catalog = variants;
+    let defaultOption = catalog.find((variant) => variant.name.trim().toLowerCase() === DEFAULT_VARIANT_NAME);
+
+    if (!defaultOption) {
+      await createMenuVariant(accessToken, {
+        name: DEFAULT_VARIANT_NAME,
+        variantCategory: VARIANT_CATEGORY_SIZE,
+      });
+      catalog = normalizeVariants((await listMenuVariants(accessToken)) as unknown[]);
+      setVariants(catalog);
+      defaultOption = catalog.find((variant) => variant.name.trim().toLowerCase() === DEFAULT_VARIANT_NAME);
+    }
+
+    if (!defaultOption) return null;
+
+    return {
+      rowKey: newRowKey(),
+      variantId: defaultOption.id,
+      label: formatVariantOptionLabel(defaultOption.categoryLabel, defaultOption.name),
+      price: sellingPrice,
+    };
+  };
+
+  const saveMenuItem = async (rows: VariantRow[]) => {
     const name = menuName.trim();
     if (!name) {
       toast.error("Menu name is required.");
@@ -581,7 +611,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
         cost: costNum,
         menuImage,
         status,
-        varients: variantRows.map((row) => ({ id: row.variantId, varientPrice: row.price })),
+        varients: rows.map((row) => ({ id: row.variantId, varientPrice: row.price })),
         addons: addonRows.map((row) => ({ id: row.addonId, addonsPrice: row.price })),
       });
       toast.success("Menu item updated.");
@@ -590,6 +620,52 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
       toast.error(err instanceof Error ? err.message : "Failed to update menu item.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (variantRows.length === 0) {
+      setDefaultVariantSellingPrice(cost.trim() || "0");
+      setDefaultVariantPromptOpen(true);
+      return;
+    }
+    await saveMenuItem(variantRows);
+  };
+
+  const submitDefaultVariantPrompt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedPrice = defaultVariantSellingPrice.trim();
+    if (!trimmedPrice) {
+      toast.error("Default variant price is required.");
+      return;
+    }
+    const sellingPrice = Number(trimmedPrice);
+    if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
+      toast.error("Enter a valid default variant price.");
+      return;
+    }
+
+    const session = getAuthSession();
+    if (!session) {
+      toast.error("Session not found.");
+      return;
+    }
+
+    setCreatingDefaultVariant(true);
+    try {
+      const defaultRow = await resolveDefaultVariantRow(session.accessToken, sellingPrice);
+      if (!defaultRow) {
+        toast.error("Could not create the default variant.");
+        return;
+      }
+      setVariantRows([defaultRow]);
+      setDefaultVariantPromptOpen(false);
+      await saveMenuItem([defaultRow]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create default variant.");
+    } finally {
+      setCreatingDefaultVariant(false);
     }
   };
 
@@ -965,6 +1041,56 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
           </div>
         </aside>
       </div>
+
+      <Modal
+        isOpen={defaultVariantPromptOpen}
+        onClose={() => !creatingDefaultVariant && setDefaultVariantPromptOpen(false)}
+        className="max-w-md p-4 sm:p-6"
+      >
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Default variant required</h3>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+          Every menu item needs at least one variant. Create a variant named &quot;{DEFAULT_VARIANT_NAME}&quot; to
+          continue.
+        </p>
+        <form className="mt-4 space-y-4" onSubmit={submitDefaultVariantPrompt}>
+          <div>
+            <Label>Variant name</Label>
+            <Input value={DEFAULT_VARIANT_NAME} disabled />
+          </div>
+          <div>
+            <Label>
+              Selling price <span className="text-red-500">*</span>
+            </Label>
+            <Input
+              type="text"
+              inputMode="decimal"
+              pattern="^\\d*\\.?\\d{0,2}$"
+              value={defaultVariantSellingPrice}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (next === "" || DECIMAL_INPUT_RE.test(next)) {
+                  setDefaultVariantSellingPrice(next);
+                }
+              }}
+              placeholder="0.00"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDefaultVariantPromptOpen(false)}
+              disabled={creatingDefaultVariant}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={creatingDefaultVariant || saving}>
+              {creatingDefaultVariant || saving ? "Saving..." : "Create default & save"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         isOpen={categoryModalOpen}

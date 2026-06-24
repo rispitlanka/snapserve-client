@@ -7,7 +7,7 @@ import Label from "@/components/form/Label";
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import { getAuthSession, ROLE_DASHBOARD_ROUTE, type UserRole } from "@/lib/auth";
 import {
   listCustomerCredits,
   listCustomers,
@@ -81,6 +81,7 @@ const summarizeCredits = (rows: ReadonlyArray<CustomerCredit>) => {
 export default function CustomerCreditSettlementClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customerCredits, setCustomerCredits] = useState<Record<string, CustomerCredit[]>>({});
   const [customerCreditSummary, setCustomerCreditSummary] = useState<
@@ -143,6 +144,7 @@ export default function CustomerCreditSettlementClient() {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
+      setUserRole(session.user.role);
       setSessionReady(true);
       await loadData();
     };
@@ -209,6 +211,7 @@ export default function CustomerCreditSettlementClient() {
   const pagedCustomers = useClientPagedSlice(filteredSortedCustomers, effectivePage, pageSize);
 
   const activeCredits = settlingCustomer ? customerCredits[settlingCustomer.id] || [] : [];
+  const canSettleCredits = userRole === "cashier";
   
   const totalDeducted = useMemo(() => {
     return Object.values(settlementAmounts).reduce((sum, val) => {
@@ -278,7 +281,12 @@ export default function CustomerCreditSettlementClient() {
   return (
     <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Customer Credit Settlement</h1>
+        <div>
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Customer Credit Settlement</h1>
+          {userRole === "admin" ? (
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">View-only for restaurant admin.</p>
+          ) : null}
+        </div>
         <div className="flex items-center gap-2 sm:justify-end">
           <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
           <select
@@ -357,7 +365,7 @@ export default function CustomerCreditSettlementClient() {
                           disabled={summary.outstandingTotal <= 0}
                           className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                         >
-                          Settle
+                          {canSettleCredits ? "Settle" : "View"}
                         </button>
                       </td>
                     </tr>
@@ -387,6 +395,7 @@ export default function CustomerCreditSettlementClient() {
       </AdminTableSection>
 
       <Modal isOpen={isSettleModalOpen && settlingCustomer !== null} onClose={closeSettleModal} className="max-w-3xl p-4 sm:p-6">
+        {canSettleCredits ? (
         <form className="space-y-5 flex flex-col max-h-[85vh]" onSubmit={handleSettlement}>
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Bulk Credit Settlement</h3>
@@ -484,6 +493,67 @@ export default function CustomerCreditSettlementClient() {
             </Button>
           </div>
         </form>
+        ) : (
+        <div className="space-y-5 flex flex-col max-h-[85vh]">
+          <div>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Credit Details</h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {settlingCustomer ? getValue(settlingCustomer as Record<string, unknown>, ["name", "customerName"]) : "-"}
+            </p>
+          </div>
+
+          <div className="flex-1 overflow-y-auto min-h-0 border border-gray-200 dark:border-gray-700 rounded-lg">
+            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead className="bg-gray-50 dark:bg-gray-800/50 sticky top-0 z-10">
+                <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th className="px-3 py-3">Invoice</th>
+                  <th className="px-3 py-3">Date</th>
+                  <th className="px-3 py-3">Method</th>
+                  <th className="px-3 py-3 text-right">Outstanding</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-800 bg-white dark:bg-transparent">
+                {activeCredits.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                      No outstanding credits found.
+                    </td>
+                  </tr>
+                ) : (
+                  activeCredits.map((credit) => {
+                    const row = credit as Record<string, unknown>;
+                    const outstanding = getCreditOutstanding(credit);
+                    if (outstanding <= 0) return null;
+
+                    return (
+                      <tr key={credit.id}>
+                        <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-200">
+                          {getInvoiceLabel(credit)}
+                        </td>
+                        <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-400">
+                          {formatDateTimeForDisplay(getValue(row, ["createdAt", "invoiceDate"]))}
+                        </td>
+                        <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-400">
+                          {formatPaymentMethodCode(getValue(row, ["method", "paymentMethod"])) || "-"}
+                        </td>
+                        <td className="px-3 py-3 text-sm text-right font-medium text-amber-700 dark:text-amber-300">
+                          {outstanding.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+            <Button type="button" variant="outline" size="sm" onClick={closeSettleModal}>
+              Close
+            </Button>
+          </div>
+        </div>
+        )}
       </Modal>
     </div>
   );

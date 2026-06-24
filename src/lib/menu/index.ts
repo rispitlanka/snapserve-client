@@ -18,6 +18,8 @@ export {
   updateMenuVariant,
 } from "./api";
 
+export { DEFAULT_VARIANT_NAME, isDefaultVariantName } from "./constants";
+
 export type {
   CreateMenuAddonPayload,
   CreateMenuItemPayload,

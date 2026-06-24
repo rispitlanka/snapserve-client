@@ -1,4 +1,5 @@
 import { getAuthSession, type RestaurantTable, type Staff } from "@/lib/auth";
+import { isDefaultVariantName } from "@/lib/menu/constants";
 import type { PosTable, WaiterOption } from "../state/pos.types";
 import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
 
@@ -64,9 +65,14 @@ const normalizeVariants = (row: Record<string, unknown>): MenuItemVariant[] => {
         (nestedVariant ? textField(nestedVariant, ["name", "variantName", "varientName"]) : "") ||
         id;
       const price = numberField(entry, ["varientPrice", "variantPrice", "price", "sellingPrice"]);
-      const isDefault = boolField(entry, ["isDefault", "default", "is_default"], false);
+      const isDefault =
+        boolField(entry, ["isDefault", "default", "is_default"], false) || isDefaultVariantName(name);
       return { id, name, price, isDefault };
-    });
+    })
+    .map((variant, _index, all) => ({
+      ...variant,
+      isDefault: variant.isDefault || all.length === 1,
+    }));
 };
 
 const normalizeAddons = (row: Record<string, unknown>): MenuItemAddon[] => {

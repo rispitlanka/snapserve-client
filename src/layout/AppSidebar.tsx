@@ -151,13 +151,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
         const isPrimaryRouteMatch =
           Boolean(nav.path) && firstPathIndex[nav.path as string] === index;
 
-        // Parent (main) nav is considered active only when its own path matches
-        // and none of its sub-items are active. This prevents both parent and
-        // child being highlighted when a sub-item is selected while sidebar is
-        // expanded. If the nav has no subItems, navIsActive behaves normally.
-        const navIsActive = Boolean(nav.path) && isPrimaryRouteMatch && isActive(nav.path as string) && !navHasActiveSubItem;
-
-        const subMenuActive = navHasActiveSubItem;
+        const navIsActive =
+          Boolean(nav.path) && isPrimaryRouteMatch && isActive(nav.path as string);
 
         const parentActiveClass =
           navIsActive ||
@@ -171,7 +166,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
               <button
                 type="button"
                 className={`menu-item group ${
-                  subMenuActive ? "menu-item-active" : "menu-item-inactive"
+                  parentActiveClass ? "menu-item-active" : "menu-item-inactive"
                 } relative lg:justify-center`}
                 aria-label={nav.name}
                 aria-haspopup="menu"
@@ -187,7 +182,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
               >
                 <span
                   className={
-                    subMenuActive ? "menu-item-icon-active" : "menu-item-icon-inactive"
+                    parentActiveClass ? "menu-item-icon-active" : "menu-item-icon-inactive"
                   }
                 >
                   <NavIcon />
@@ -345,14 +340,30 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
   );
   const subMenuRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  const isActive = useCallback(
-    (path: string) => pathname === path || pathname.startsWith(`${path}/`),
-    [pathname]
-  );
+  const allNavPaths = useMemo(() => {
+    const paths: string[] = [];
+    for (const item of visibleNavItems) {
+      if (item.path) paths.push(item.path);
+      item.subItems?.forEach((subItem) => paths.push(subItem.path));
+    }
+    return paths;
+  }, [visibleNavItems]);
+
+  const activePath = useMemo(() => {
+    const matches = allNavPaths.filter(
+      (path) => pathname === path || pathname.startsWith(`${path}/`)
+    );
+    if (matches.length === 0) return null;
+    return matches.sort((a, b) => b.length - a.length)[0] ?? null;
+  }, [allNavPaths, pathname]);
+
+  const isActive = useCallback((path: string) => activePath === path, [activePath]);
 
   const activeSubmenu = useMemo(() => {
-    const index = visibleNavItems.findIndex(
-      (item) => item.subItems?.some((subItem) => subItem.path === pathname)
+    if (!activePath) return null;
+
+    const index = visibleNavItems.findIndex((item) =>
+      item.subItems?.some((subItem) => subItem.path === activePath)
     );
 
     if (index === -1) {
@@ -360,7 +371,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     }
 
     return { type: "main" as const, index };
-  }, [pathname, visibleNavItems]);
+  }, [activePath, visibleNavItems]);
 
   const resolvedOpenSubmenu = openSubmenu ?? activeSubmenu;
 

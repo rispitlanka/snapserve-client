@@ -6,6 +6,7 @@ import {
   createConfigurationId,
   formatAddonSummary,
   getAddonsUnitTotal,
+  getAutoSelectedVariant,
   getBaseMenuPrice,
   getConfigurationLineTotal,
   getVariantAdjustment,
@@ -76,7 +77,7 @@ export default function UnifiedItemConfigurationModal(props: UnifiedItemConfigur
   const grandTotal = pendingTotal + currentLineTotal;
 
   const resetCurrentForm = () => {
-    const defaultVariant = selectedMenuItem?.variants?.find((v) => v.isDefault) ?? selectedMenuItem?.variants?.[0];
+    const defaultVariant = getAutoSelectedVariant(selectedMenuItem);
     setVariantId(defaultVariant?.id ?? "");
     setSelectedAddonIds([]);
     setQuantity(1);

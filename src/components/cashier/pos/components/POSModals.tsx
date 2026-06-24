@@ -1,27 +1,17 @@
 import Input from "@/components/form/input/InputField";
 import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
-import { PaperPlaneIcon, PendingIcon, PurchasesIcon, UserIcon } from "@/icons";
-import { formatPaymentMethodCode, formatSaleTypeLabel } from "@/lib/format";
+import { DeliveryIcon, PendingIcon, PurchasesIcon, UserIcon } from "@/icons";
+import { formatSaleTypeLabel } from "@/lib/format";
 import PhoneRoundedIcon from "@mui/icons-material/PhoneRounded";
 import type { SvgIconComponent } from "@mui/icons-material";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { computeOrderItemNetTotal, computePosBillBreakdown } from "../state/pos.selectors";
-import type { ActiveDraftOrder, DiscountType, PaymentMethod, OrderType, PosTable, SplitPaymentLine, TableStatus } from "../state/pos.types";
+import type { ActiveDraftOrder, DiscountType, OrderType, PosTable, SplitPaymentLine, TableStatus } from "../state/pos.types";
 import type { CustomerChoice, MenuItem, OrderItem } from "../types";
 import OrderDiscountModal from "./OrderDiscountModal";
+import PaymentModal from "./PaymentModal";
 import UnifiedItemConfigurationModal from "./UnifiedItemConfigurationModal";
-
-const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as const satisfies readonly PaymentMethod[];
-
-function createInitialPaymentAmounts(total: number): Record<PaymentMethod, string> {
-  return {
-    CASH: total > 0 ? total.toFixed(2) : "0",
-    CARD: "0",
-    BANK_TRANSFER: "0",
-    CREDIT: "0",
-  };
-}
 
 function getDraftCustomerDisplay(draft: ActiveDraftOrder) {
   const name = draft.selectedCustomer?.name?.trim() || draft.deliveryCustomerName.trim();
@@ -44,7 +34,7 @@ function getDraftOrderTypeMeta(draft: ActiveDraftOrder): {
   if (draft.orderType === "DELIVERY") {
     return {
       label: formatSaleTypeLabel("DELIVERY"),
-      Icon: PaperPlaneIcon,
+      Icon: DeliveryIcon,
       iconClassName: "text-brand-600 dark:text-brand-400",
     };
   }
@@ -165,60 +155,6 @@ export default function POSModals(props: POSModalsProps) {
   } = props;
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerMobile, setNewCustomerMobile] = useState("");
-  const [paymentAmounts, setPaymentAmounts] = useState<Record<PaymentMethod, string>>(() =>
-    createInitialPaymentAmounts(total)
-  );
-  const [preferredPaymentMethod, setPreferredPaymentMethod] = useState<PaymentMethod>("CASH");
-
-  useEffect(() => {
-    if (!isPaymentModalOpen) return;
-    const handle = setTimeout(() => {
-      setPaymentAmounts(createInitialPaymentAmounts(total));
-      setPreferredPaymentMethod("CASH");
-    }, 0);
-    return () => clearTimeout(handle);
-  }, [isPaymentModalOpen, total]);
-
-  const paymentSummary = useMemo(() => {
-    const parsedRows = PAYMENT_METHODS.map((method) => {
-      const amount = Number(paymentAmounts[method]);
-      return {
-        method,
-        amountValue: Number.isFinite(amount) ? Math.max(0, amount) : 0,
-      };
-    });
-    const collectedRows = parsedRows.filter((row) => row.method !== "CREDIT" && row.amountValue > 0);
-    const totalPaid = collectedRows.reduce((sum, row) => sum + row.amountValue, 0);
-    const outstanding = Math.max(0, total - totalPaid);
-    const overPaid = Math.max(0, totalPaid - total);
-    return { parsedRows, collectedRows, totalPaid, outstanding, overPaid };
-  }, [paymentAmounts, total]);
-
-  const selectPreferredPaymentMethod = (method: PaymentMethod) => {
-    setPreferredPaymentMethod(method);
-    if (method === "CREDIT") {
-      setPaymentAmounts({
-        CASH: "0",
-        CARD: "0",
-        BANK_TRANSFER: "0",
-        CREDIT: "0",
-      });
-      return;
-    }
-    setPaymentAmounts({
-      CASH: method === "CASH" ? (total > 0 ? total.toFixed(2) : "0") : "0",
-      CARD: method === "CARD" ? (total > 0 ? total.toFixed(2) : "0") : "0",
-      BANK_TRANSFER: method === "BANK_TRANSFER" ? (total > 0 ? total.toFixed(2) : "0") : "0",
-      CREDIT: "0",
-    });
-  };
-
-  const updatePaymentAmount = (method: PaymentMethod, amount: string) => {
-    setPaymentAmounts((prev) => ({ ...prev, [method]: amount }));
-    if (Number(amount) > 0) {
-      setPreferredPaymentMethod(method);
-    }
-  };
 
   return (
     <>
@@ -299,7 +235,9 @@ export default function POSModals(props: POSModalsProps) {
             >
               <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{customer.name}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">{customer.mobileNumber || "No mobile"}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{customer.address?.trim() || "No address"}</p>
+              {customer.address?.trim() ? (
+                <p className="text-xs text-gray-500 dark:text-gray-400">{customer.address.trim()}</p>
+              ) : null}
             </button>
           ))}
         </div>
@@ -474,78 +412,13 @@ export default function POSModals(props: POSModalsProps) {
         />
       ) : null}
 
-      <Modal isOpen={isPaymentModalOpen} onClose={onClosePaymentModal} className="mx-4 max-w-2xl p-5 dark:bg-gray-900">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Payment</h3>
-        <p className="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-100">Total: LKR {total.toFixed(2)}</p>
-        <div className="mt-4 space-y-3">
-          <p className="text-xs text-gray-500 dark:text-gray-400">Tap a method to use it for the full amount, or enter split amounts below.</p>
-          <div className="grid grid-cols-4 gap-2">
-            {PAYMENT_METHODS.map((method) => {
-              const selected = preferredPaymentMethod === method;
-              return (
-                <div key={method} className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => selectPreferredPaymentMethod(method)}
-                    className={`mb-2 flex min-h-11 w-full items-center justify-center rounded-lg border px-1 py-2 text-center text-xs font-semibold leading-tight transition sm:text-sm ${
-                      selected
-                        ? "border-brand-400 bg-brand-50 text-brand-700 ring-2 ring-brand-300/60 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
-                        : "border-gray-300 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-                    }`}
-                  >
-                    {formatPaymentMethodCode(method)}
-                  </button>
-                  {method === "CREDIT" ? (
-                    <div className="flex h-10 items-center justify-center rounded-lg border border-dashed border-amber-300 bg-amber-50 px-2 text-center text-xs font-semibold text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
-                      {paymentSummary.outstanding > 0 ? paymentSummary.outstanding.toFixed(2) : "0.00"}
-                    </div>
-                  ) : (
-                    <Input
-                      type="number"
-                      min="0"
-                      step={0.01}
-                      value={paymentAmounts[method]}
-                      onChange={(event) => updatePaymentAmount(method, event.target.value)}
-                      placeholder="0.00"
-                      className="h-10! px-2 text-center text-sm!"
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
-            <div className="flex items-center justify-between">
-              <span className="text-gray-500 dark:text-gray-400">Total Paid</span>
-              <span className="font-medium text-gray-800 dark:text-gray-100">LKR {paymentSummary.totalPaid.toFixed(2)}</span>
-            </div>
-            <div className="mt-1 flex items-center justify-between">
-              <span className="text-gray-500 dark:text-gray-400">Outstanding / Credit</span>
-              <span className="font-medium text-gray-800 dark:text-gray-100">LKR {paymentSummary.outstanding.toFixed(2)}</span>
-            </div>
-            {paymentSummary.outstanding > 0 ? (
-              <p className="mt-2 text-xs text-amber-600 dark:text-amber-300">
-                The unpaid amount will be saved as a credit balance.
-              </p>
-            ) : null}
-            {paymentSummary.overPaid > 0 ? (
-              <p className="mt-2 text-xs text-error-500">Paid amount exceeds total by LKR {paymentSummary.overPaid.toFixed(2)}.</p>
-            ) : null}
-          </div>
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClosePaymentModal} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={() => onPay(paymentSummary.collectedRows.map((row) => ({ method: row.method, amount: row.amountValue })))}
-              disabled={isSubmitting || paymentSummary.overPaid > 0}
-            >
-              {isSubmitting ? "Saving..." : paymentSummary.outstanding > 0 ? "Complete Sale as Credit" : "Complete Sale"}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      <PaymentModal
+        isOpen={isPaymentModalOpen}
+        total={total}
+        isSubmitting={isSubmitting}
+        onClose={onClosePaymentModal}
+        onPay={onPay}
+      />
 
     </>
   );

@@ -84,6 +84,7 @@ import CalculateRoundedIcon from "@mui/icons-material/CalculateRounded";
 import ExtensionRoundedIcon from "@mui/icons-material/ExtensionRounded";
 import PlaylistAddRoundedIcon from "@mui/icons-material/PlaylistAddRounded";
 import RestaurantRoundedIcon from "@mui/icons-material/RestaurantRounded";
+import DeliveryDiningRoundedIcon from "@mui/icons-material/DeliveryDiningRounded";
 
 const PlusIcon = AddRoundedIcon;
 const CloseIcon = CloseRoundedIcon;
@@ -115,6 +116,8 @@ const CloseLineIcon = HorizontalRuleRoundedIcon;
 const ChevronDownIcon = ChevronDownRoundedIcon;
 const ChevronUpIcon = ChevronUpRoundedIcon;
 const PaperPlaneIcon = SendRoundedIcon;
+/** Food / order delivery */
+const DeliveryIcon = DeliveryDiningRoundedIcon;
 const LockIcon = LockRoundedIcon;
 const EnvelopeIcon = EmailRoundedIcon;
 const UserIcon = PersonRoundedIcon;
@@ -213,6 +216,7 @@ export {
   CloseLineIcon,
   ChevronDownIcon,
   PaperPlaneIcon,
+  DeliveryIcon,
   EnvelopeIcon,
   LockIcon,
   UserIcon,

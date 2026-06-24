@@ -13,6 +13,7 @@ import {
   MenuFoodIcon,
   MenuSalesIcon,
   PettyCashIcon,
+  PendingIcon,
   PosIcon,
   PrinterIcon,
   ProfitLossIcon,
@@ -93,7 +94,10 @@ export const navItems: NavItem[] = [
   {
     icon: SalesIcon,
     name: "Sales",
-    path: "/manage-sales",
+    subItems: [
+      { name: "Sales Summary", path: "/manage-sales", icon: SalesReportIcon },
+      { name: "Pending Summary", path: "/public-orders", icon: PendingIcon },
+    ],
     roles: ["admin"],
   },
   {
@@ -211,6 +215,7 @@ export const navItems: NavItem[] = [
     subItems: [
       { name: "Sales Summary", path: "/manage-sales", icon: SalesReportIcon },
       { name: "New Bill", path: "/pos", icon: InvoiceIcon },
+      { name: "Public Orders", path: "/public-orders", icon: PendingIcon },
     ],
     roles: ["cashier"],
   },

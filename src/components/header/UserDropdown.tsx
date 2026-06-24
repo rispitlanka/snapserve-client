@@ -15,20 +15,13 @@ import toast from "react-hot-toast";
 import { Dropdown } from "../ui/dropdown/Dropdown";
 import { DropdownItem } from "../ui/dropdown/DropdownItem";
 
-const ROLE_AVATAR_MAP: Record<UserRole, string> = {
-  superadmin: "/images/user/owner.jpg",
-  admin: "/images/user/user-11.jpg",
-  cashier: "/images/user/user-21.jpg",
-};
-
-const DEFAULT_AVATAR = "/images/user/user-01.jpg";
+const USER_AVATAR = "/images/user/common.webp";
 
 export default function UserDropdown() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [userName, setUserName] = useState("Guest User");
   const [userRole, setUserRole] = useState<UserRole | null>(null);
-  const [avatarSrc, setAvatarSrc] = useState(DEFAULT_AVATAR);
 
   useEffect(() => {
     const session = getAuthSession();
@@ -58,16 +51,7 @@ export default function UserDropdown() {
       }
 
       if (session.user?.role) {
-        const role = session.user.role as UserRole;
-        setUserRole(role);
-        setAvatarSrc(ROLE_AVATAR_MAP[role] ?? DEFAULT_AVATAR);
-      }
-
-      const userWithImage = session.user as { image?: string; avatar?: string };
-      if (userWithImage.image) {
-        setAvatarSrc(userWithImage.image);
-      } else if (userWithImage.avatar) {
-        setAvatarSrc(userWithImage.avatar);
+        setUserRole(session.user.role as UserRole);
       }
     })();
 
@@ -95,14 +79,9 @@ function toggleDropdown(e: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
           <Image
             width={44}
             height={44}
-            src={avatarSrc}
+            src={USER_AVATAR}
             alt={`${userName} profile`}
             loading="eager"
-            onError={() => {
-              if (avatarSrc !== DEFAULT_AVATAR) {
-                setAvatarSrc(DEFAULT_AVATAR);
-              }
-            }}
             className="h-11 w-11 rounded-full object-cover"
           />
         </span>

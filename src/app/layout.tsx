@@ -3,6 +3,7 @@ import "flatpickr/dist/flatpickr.css";
 import { SidebarProvider } from '@/context/SidebarContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import AppToaster from '@/components/common/AppToaster';
+import CashierPublicOrderNotifier from '@/components/cashier/public-orders/CashierPublicOrderNotifier';
 
 export default function RootLayout({
   children,
@@ -19,6 +20,7 @@ export default function RootLayout({
           <SidebarProvider>
             {children}
             <AppToaster />
+            <CashierPublicOrderNotifier />
           </SidebarProvider>
         </ThemeProvider>
       </body>

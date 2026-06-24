@@ -1,5 +1,6 @@
 import { hasKotPrintDelta } from "../domain/kot-print-storage";
 import { hasKotEligibleItems } from "@/lib/print/order-line";
+import { isDefaultVariantName } from "@/lib/menu/constants";
 import type { MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
 import {
     SERVICE_CHARGE_PERCENT,
@@ -75,7 +76,7 @@ export const getSelectedVariant = (item: MenuItem, variantId?: string): MenuItem
     const byId = variants.find((variant) => variant.id === variantId);
     if (byId) return byId;
   }
-  return variants.find((variant) => variant.isDefault) ?? variants[0];
+  return variants.find((variant) => variant.isDefault || isDefaultVariantName(variant.name)) ?? variants[0];
 };
 
 export const derivePOSState = (state: POSState): POSDerived => {

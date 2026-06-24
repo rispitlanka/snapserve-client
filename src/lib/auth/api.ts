@@ -479,7 +479,7 @@ const mapRegister = (raw: unknown): Register | null => {
     createdAt: getString(obj, ["createdAt", "created_at"]),
     updatedAt: getString(obj, ["updatedAt", "updated_at"]),
     occupiedBySession: getObject(obj, ["occupiedBySession", "occupied_by_session"]) ?? null,
-    accounts: (obj.accounts as any) ?? null,
+    accounts: Array.isArray(obj.accounts) ? (obj.accounts as NonNullable<Register["accounts"]>) : null,
   };
 };
 
