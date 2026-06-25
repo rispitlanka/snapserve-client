@@ -433,10 +433,18 @@ export default function CashierDashboardClient() {
   // never sees it flash on a refresh when they already have a register saved.
   const needsRegisterSelection =
     !isInitializing && (authSession.requiresRegisterSelection || !selectedRegister);
+  const currentCashierActiveRegister = registers.find(
+    (r) => r.accounts?.[0]?.openedByUserId === authSession.user.id
+  );
   const availableRegisters = registers.filter((register) => {
     if (!register.isActive) return false;
-    if (!register.occupiedBySessionId) return true;
-    return isOwnedByCurrentCashier(register, authSession.user.id);
+    if (currentCashierActiveRegister) {
+      return register.id === currentCashierActiveRegister.id;
+    }
+    const openAccount = register.accounts?.[0];
+    const isOccupiedByOtherCashier = openAccount && openAccount.openedByUserId !== authSession.user.id;
+    const occupiedByCurrentCashier = isOwnedByCurrentCashier(register, authSession.user.id);
+    return (!register.occupiedBySessionId || occupiedByCurrentCashier) && !isOccupiedByOtherCashier;
   });
 
   return (
@@ -656,10 +664,16 @@ export default function CashierDashboardClient() {
                   const openAccount = register.accounts?.[0];
                   const isOccupiedByOtherCashier = openAccount && openAccount.openedByUserId !== authSession.user.id;
                   const occupiedByCurrentCashier = isOwnedByCurrentCashier(register, authSession.user.id);
-                  const isDisabled =
-                    !register.isActive ||
-                    Boolean(register.occupiedBySessionId) ||
-                    Boolean(isOccupiedByOtherCashier);
+                  let isDisabled = !register.isActive;
+                  if (!isDisabled) {
+                    if (currentCashierActiveRegister) {
+                      isDisabled = register.id !== currentCashierActiveRegister.id;
+                    } else {
+                      isDisabled =
+                        (Boolean(register.occupiedBySessionId) && !occupiedByCurrentCashier) ||
+                        Boolean(isOccupiedByOtherCashier);
+                    }
+                  }
                   const isSelected = selectedRegister === register.id;
                   const occupiedCashierName = getOccupiedCashierName(register);
                   return (
