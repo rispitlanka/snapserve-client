@@ -10,6 +10,7 @@ import { formatSaleTypeLabel } from "@/lib/format";
 import {
   fetchPublicPendingOrders,
   queuePublicOrderForPos,
+  declinePublicOrder,
   type PublicOrder,
 } from "@/lib/public-orders";
 import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
@@ -39,9 +40,30 @@ export default function PublicOrdersClient() {
   const [orders, setOrders] = useState<PublicOrder[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [addingOrderId, setAddingOrderId] = useState<string | null>(null);
+  const [decliningOrderId, setDecliningOrderId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [viewOrder, setViewOrder] = useState<PublicOrder | null>(null);
+
+  const handleDecline = async (order: PublicOrder) => {
+    const session = getAuthSession();
+    if (!session?.accessToken) return;
+
+    const confirmDecline = window.confirm("Are you sure you want to decline this order?");
+    if (!confirmDecline) return;
+
+    setDecliningOrderId(order.id);
+    try {
+      await declinePublicOrder(session.accessToken, order.id);
+      toast.success("Order declined successfully.");
+      setViewOrder(null);
+      void refreshOrders();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to decline order.");
+    } finally {
+      setDecliningOrderId(null);
+    }
+  };
 
   const canAddToPos = userRole === "cashier";
   const pagedOrders = useClientPagedSlice(orders, page, pageSize);
@@ -160,14 +182,24 @@ export default function PublicOrdersClient() {
                           View
                         </button>
                         {canAddToPos ? (
-                          <button
-                            type="button"
-                            onClick={() => handleAddToPos(order)}
-                            disabled={addingOrderId === order.id}
-                            className="rounded-md border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
-                          >
-                            {addingOrderId === order.id ? "Opening..." : "Add to POS"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleDecline(order)}
+                              disabled={addingOrderId === order.id || decliningOrderId === order.id}
+                              className="rounded-md border border-red-200 bg-red-50/50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-900/40 dark:bg-red-950/10 dark:text-red-400 dark:hover:bg-red-950/20"
+                            >
+                              {decliningOrderId === order.id ? "Declining..." : "Decline"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAddToPos(order)}
+                              disabled={addingOrderId === order.id || decliningOrderId === order.id}
+                              className="rounded-md border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
+                            >
+                              {addingOrderId === order.id ? "Opening..." : "Add to POS"}
+                            </button>
+                          </>
                         ) : null}
                       </div>
                     </td>
@@ -215,14 +247,26 @@ export default function PublicOrdersClient() {
                 Close
               </Button>
               {canAddToPos ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => handleAddToPos(viewOrder)}
-                  disabled={addingOrderId === viewOrder.id}
-                >
-                  {addingOrderId === viewOrder.id ? "Opening POS..." : "Add to POS"}
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDecline(viewOrder)}
+                    disabled={addingOrderId === viewOrder.id || decliningOrderId === viewOrder.id}
+                    className="!text-red-600 hover:!bg-red-50 dark:!text-red-400 dark:hover:!bg-red-950/20"
+                  >
+                    {decliningOrderId === viewOrder.id ? "Declining..." : "Decline"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => handleAddToPos(viewOrder)}
+                    disabled={addingOrderId === viewOrder.id || decliningOrderId === viewOrder.id}
+                  >
+                    {addingOrderId === viewOrder.id ? "Opening POS..." : "Add to POS"}
+                  </Button>
+                </>
               ) : null}
             </div>
           </>

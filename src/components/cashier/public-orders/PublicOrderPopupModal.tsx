@@ -9,8 +9,10 @@ type PublicOrderPopupModalProps = {
   order: PublicOrder | null;
   isOpen: boolean;
   isAddingToPos?: boolean;
+  isDeclining?: boolean;
   onClose: () => void;
   onAddToPos: (order: PublicOrder) => void;
+  onDecline: (order: PublicOrder) => void;
   onViewAll: () => void;
 };
 
@@ -18,8 +20,10 @@ export default function PublicOrderPopupModal({
   order,
   isOpen,
   isAddingToPos = false,
+  isDeclining = false,
   onClose,
   onAddToPos,
+  onDecline,
   onViewAll,
 }: PublicOrderPopupModalProps) {
   if (!order) return null;
@@ -44,10 +48,20 @@ export default function PublicOrderPopupModal({
         <Button type="button" variant="outline" size="sm" onClick={onViewAll}>
           View all public orders
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onDecline(order)}
+          disabled={isAddingToPos || isDeclining}
+          className="!text-red-600 hover:!bg-red-50 dark:!text-red-400 dark:hover:!bg-red-950/20"
+        >
+          {isDeclining ? "Declining..." : "Decline"}
+        </Button>
         <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Dismiss
         </Button>
-        <Button type="button" size="sm" onClick={() => onAddToPos(order)} disabled={isAddingToPos}>
+        <Button type="button" size="sm" onClick={() => onAddToPos(order)} disabled={isAddingToPos || isDeclining}>
           {isAddingToPos ? "Opening POS..." : "Add to POS"}
         </Button>
       </div>

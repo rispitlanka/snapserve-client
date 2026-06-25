@@ -142,3 +142,31 @@ export const fetchPublicPendingOrders = async (accessToken: string): Promise<Pub
     .map(mapPublicOrder)
     .filter((order): order is PublicOrder => Boolean(order));
 };
+
+export const declinePublicOrder = async (accessToken: string, orderId: string): Promise<void> => {
+  const base = apiBaseUrl();
+  if (!base) throw new Error("API URL is not configured.");
+
+  const response = await fetch(`${base}/orders/public/${encodeURIComponent(orderId)}/decline`, {
+    method: "PATCH",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    credentials: "omit",
+  });
+
+  if (!response.ok) {
+    const text = (await response.text()).trim();
+    let message = `Failed to decline public order (${response.status})`;
+    if (text) {
+      try {
+        const parsed = JSON.parse(text) as { message?: string; error?: string };
+        message = parsed.message || parsed.error || message;
+      } catch {
+        message = text;
+      }
+    }
+    throw new Error(message);
+  }
+};

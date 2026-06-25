@@ -5,10 +5,12 @@ import {
   fetchPublicPendingOrders,
   playPublicOrderNotificationSound,
   queuePublicOrderForPos,
+  declinePublicOrder,
   type PublicOrder,
 } from "@/lib/public-orders";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import toast from "react-hot-toast";
 import PublicOrderPopupModal from "./PublicOrderPopupModal";
 
 const POLL_INTERVAL_MS = 3_000;
@@ -102,6 +104,8 @@ export default function CashierPublicOrderNotifier() {
     return () => window.clearInterval(timer);
   }, [isCashier, pollOrders]);
 
+  const [isDeclining, setIsDeclining] = useState(false);
+
   const handleClosePopup = () => {
     setIsPopupOpen(false);
     setPopupOrder(null);
@@ -116,6 +120,25 @@ export default function CashierPublicOrderNotifier() {
     setIsAddingToPos(false);
   };
 
+  const handleDecline = async (order: PublicOrder) => {
+    const session = getAuthSession();
+    if (!session?.accessToken) return;
+
+    const confirmDecline = window.confirm("Are you sure you want to decline this order?");
+    if (!confirmDecline) return;
+
+    setIsDeclining(true);
+    try {
+      await declinePublicOrder(session.accessToken, order.id);
+      toast.success("Order declined successfully.");
+      handleClosePopup();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to decline order.");
+    } finally {
+      setIsDeclining(false);
+    }
+  };
+
   if (!isCashier) return null;
 
   return (
@@ -123,8 +146,10 @@ export default function CashierPublicOrderNotifier() {
       order={popupOrder}
       isOpen={isPopupOpen}
       isAddingToPos={isAddingToPos}
+      isDeclining={isDeclining}
       onClose={handleClosePopup}
       onAddToPos={handleAddToPos}
+      onDecline={handleDecline}
       onViewAll={() => {
         handleClosePopup();
         router.push("/public-orders");
