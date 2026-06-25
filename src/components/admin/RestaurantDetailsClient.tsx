@@ -49,6 +49,9 @@ const DEFAULT_DETAILS: RestaurantFormState = {
   website: "https://www.rispitdowntown.lk",
   brandColor: "",
   imagePreviewOnPosScreen: true,
+  serviceChargeEnabled: false,
+  serviceChargeType: "PERCENTAGE",
+  serviceChargeValue: 0,
 };
 
 const mapToForm = (details: RestaurantDetails | null, fallbackId: string): RestaurantFormState => {
@@ -75,6 +78,9 @@ const mapToForm = (details: RestaurantDetails | null, fallbackId: string): Resta
     website: details.website || DEFAULT_DETAILS.website,
     brandColor: details.brandColor || "",
     imagePreviewOnPosScreen: details.imagePreviewOnPosScreen ?? true,
+    serviceChargeEnabled: details.serviceChargeEnabled ?? false,
+    serviceChargeType: details.serviceChargeType || "PERCENTAGE",
+    serviceChargeValue: details.serviceChargeValue !== undefined ? Number(details.serviceChargeValue) : 0,
   };
 };
 
@@ -180,6 +186,9 @@ export default function RestaurantDetailsClient() {
         website: resolveOptionalUrlForSave(trimmedWebsite),
         brandColor: form.brandColor.trim() || null,
         imagePreviewOnPosScreen: form.imagePreviewOnPosScreen,
+        serviceChargeEnabled: form.serviceChargeEnabled,
+        serviceChargeType: form.serviceChargeType,
+        serviceChargeValue: form.serviceChargeValue,
         ...(logoFile ? {} : { logoUrl: resolveOptionalUrlForSave(form.logoUrl.trim()) }),
       };
 

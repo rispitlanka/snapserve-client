@@ -244,6 +244,25 @@ const resolveOrderAddons = (row: Record<string, unknown>) => {
     .filter((addon): addon is { name: string; quantity: number } => Boolean(addon));
 };
 
+const getOrderExtraCharges = (order: Record<string, unknown>): Array<{ reason: string; amount: number }> => {
+  const roots = [order, asRecord(order.order), asRecord(order.data), asRecord(asRecord(order.data)?.order)].filter(
+    (node): node is Record<string, unknown> => Boolean(node)
+  );
+  for (const root of roots) {
+    const candidate = root.extraCharges ?? root.extra_charges;
+    if (Array.isArray(candidate)) {
+      return candidate.map((ec) => {
+        const rec = asRecord(ec);
+        return {
+          reason: pickString(rec ?? {}, ["reason", "name", "description"]) || "Extra Charge",
+          amount: pickNumber(rec ?? {}, ["amount", "value"]),
+        };
+      });
+    }
+  }
+  return [];
+};
+
 export const buildBillDataFromOrder = (
   order: Record<string, unknown>,
   options?: {
@@ -275,9 +294,12 @@ export const buildBillDataFromOrder = (
   const subtotal = pickNumber(order, ["billTotal", "subtotal", "totalAmount", "total_amount"]) || itemsSubtotal;
   const discount = pickNumber(order, ["discount", "billDiscountValue", "billDiscount", "bill_discount"]);
   const tax = pickNumber(order, ["vatAmount", "vat_amount", "vat", "tax"]);
+  const serviceCharge = pickNumber(order, ["serviceCharge", "serviceChargeAmount", "service_charge_amount", "service_charge"]);
+  const extraCharge = pickNumber(order, ["extraCharge", "extraChargeAmount", "extra_charge_amount", "extra_charge"]);
+  const extraCharges = getOrderExtraCharges(order);
   const total =
     pickNumber(order, ["netAmount", "net_amount", "total", "grandTotal", "grand_total"]) ||
-    Math.max(0, subtotal - discount + tax);
+    Math.max(0, subtotal - discount + tax + serviceCharge + extraCharge);
 
   const invoiceFromOrder = pickString(order, ["invoiceId", "invoice_id", "id"]);
   const createdAt =
@@ -296,6 +318,9 @@ export const buildBillDataFromOrder = (
     subtotal,
     discount,
     tax,
+    serviceCharge,
+    extraCharge,
+    extraCharges,
     total,
     currency: "LKR",
     payments: options?.payments ?? resolveOrderPayments(order),
@@ -333,6 +358,12 @@ export const buildBillDataFromPos = (
   subtotal: derived.subtotal,
   discount: derived.discountAmount,
   tax: derived.vatAmount,
+  serviceCharge: derived.serviceChargeAmount,
+  extraCharge: derived.extraChargesAmount,
+  extraCharges: state.extraCharges.map((ec) => ({
+    reason: ec.reason,
+    amount: ec.amount,
+  })),
   total: derived.total,
   currency: "LKR",
   payments: options?.payments ?? [],

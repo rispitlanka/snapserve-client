@@ -37,6 +37,10 @@ type OrderPanelProps = {
   canPrintKOT: boolean;
   onClearOrder: () => void;
   onOpenPaymentModal: () => void;
+  extraCharges?: { reason: string; amount: number }[];
+  serviceChargeAmount?: number;
+  extraChargesAmount?: number;
+  onOpenExtraChargeModal: () => void;
 };
 
 export default function OrderPanel(props: OrderPanelProps) {
@@ -49,6 +53,7 @@ export default function OrderPanel(props: OrderPanelProps) {
     discountFixedAmount,
     discountAmount,
     discountReason,
+    vatAmount,
     total,
     isHydrated,
     isSubmitting,
@@ -71,6 +76,10 @@ export default function OrderPanel(props: OrderPanelProps) {
     canPrintKOT,
     onClearOrder,
     onOpenPaymentModal,
+    extraCharges = [],
+    serviceChargeAmount = 0,
+    extraChargesAmount = 0,
+    onOpenExtraChargeModal,
   } = props;
 
   const discountLabel =
@@ -241,12 +250,37 @@ export default function OrderPanel(props: OrderPanelProps) {
             <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
             <span>LKR {subtotal.toFixed(2)}</span>
           </div>
-          <div className="mb-1 flex justify-between text-error-500">
-            <span>{discountLabel}</span>
-            <span>-LKR {discountAmount.toFixed(2)}</span>
-          </div>
+          {discountAmount > 0 ? (
+            <div className="mb-1 flex justify-between text-error-500">
+              <span>{discountLabel}</span>
+              <span>-LKR {discountAmount.toFixed(2)}</span>
+            </div>
+          ) : null}
           {discountReason ? (
             <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">Reason: {discountReason}</p>
+          ) : null}
+          {vatAmount > 0 ? (
+            <div className="mb-1 flex justify-between">
+              <span className="text-gray-500 dark:text-gray-400">VAT</span>
+              <span>LKR {vatAmount.toFixed(2)}</span>
+            </div>
+          ) : null}
+          {serviceChargeAmount > 0 ? (
+            <div className="mb-1 flex justify-between">
+              <span className="text-gray-500 dark:text-gray-400">Service Charge</span>
+              <span>LKR {serviceChargeAmount.toFixed(2)}</span>
+            </div>
+          ) : null}
+          {extraCharges.length > 0 ? (
+            <div className="mb-1 border-t border-gray-200 pt-1 mt-1 dark:border-gray-700">
+              <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">Extra Charges</span>
+              {extraCharges.map((ec, idx) => (
+                <div key={idx} className="flex justify-between pl-2 text-xs text-gray-600 dark:text-gray-300">
+                  <span>{ec.reason}</span>
+                  <span>LKR {ec.amount.toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
           ) : null}
           <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
             <span>Total</span>
@@ -254,15 +288,26 @@ export default function OrderPanel(props: OrderPanelProps) {
           </div>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-10 w-full border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-          onClick={onOpenDiscountModal}
-          disabled={orderItems.length === 0}
-        >
-          Discount
-        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-10 border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+            onClick={onOpenDiscountModal}
+            disabled={orderItems.length === 0}
+          >
+            Discount
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-10 border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+            onClick={onOpenExtraChargeModal}
+            disabled={orderItems.length === 0}
+          >
+            Extra Charge
+          </Button>
+        </div>
 
         {!resolvedRegisterId && orderType !== "DINEIN" ? (
           <div className="rounded-lg border border-warning-300 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400">

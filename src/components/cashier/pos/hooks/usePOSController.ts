@@ -292,6 +292,19 @@ const mapServerOrderToDraft = (
     const invoiceId = getStringFromKeys(order, ["invoiceId", "invoice_id"]);
     label = invoiceId || `Order ${orderId.slice(-4)}`;
   }
+  const rawExtraCharges = order.extraCharges ?? asRecord(order.order)?.extraCharges;
+  const extraCharges: Array<{ reason: string; amount: number }> = [];
+  if (Array.isArray(rawExtraCharges)) {
+    for (const ec of rawExtraCharges) {
+      const rec = asRecord(ec);
+      if (rec) {
+        extraCharges.push({
+          reason: getStringFromKeys(rec, ["reason", "name", "description"]) || "Extra Charge",
+          amount: getNumberFromKeys(rec, ["amount", "value"]),
+        });
+      }
+    }
+  }
 
   return {
     id: `draft-server-${orderId}`,
@@ -311,6 +324,7 @@ const mapServerOrderToDraft = (
     discountFixedAmount,
     discountInput,
     discountReason,
+    extraCharges,
   };
 };
 
@@ -759,6 +773,7 @@ export const usePOSController = () => {
             discountPercent: state.discountPercent,
             discountFixedAmount: state.discountFixedAmount,
             discountInput: state.discountInput,
+            extraCharges: state.extraCharges,
           }
         : order
     );
@@ -783,6 +798,7 @@ export const usePOSController = () => {
         discountPercent: freshDraft.discountPercent,
         discountFixedAmount: freshDraft.discountFixedAmount,
         discountInput: freshDraft.discountInput,
+        extraCharges: freshDraft.extraCharges ?? [],
         finalizeState: "DRAFT",
       },
     });
@@ -917,6 +933,12 @@ export const usePOSController = () => {
     closeDiscountModal: () => dispatch({ type: "PATCH", payload: { isDiscountModalOpen: false } }),
     openPaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: true } }),
     closePaymentModal: () => dispatch({ type: "PATCH", payload: { isPaymentModalOpen: false } }),
+    openExtraChargeModal: () => dispatch({ type: "PATCH", payload: { isExtraChargeModalOpen: true } }),
+    closeExtraChargeModal: () => dispatch({ type: "PATCH", payload: { isExtraChargeModalOpen: false } }),
+    applyExtraCharges: (extraCharges: { reason: string; amount: number }[]) => {
+      dispatch({ type: "PATCH", payload: { extraCharges } });
+      dispatch({ type: "SYNC_ACTIVE_DRAFT" });
+    },
     printKOT: async () => {
       const session = getAuthSession();
       if (!session?.accessToken) {
@@ -1261,6 +1283,7 @@ export const usePOSController = () => {
             discountPercent: 0,
             discountFixedAmount: 0,
             discountInput: "",
+            extraCharges: [],
             finalizeState: "DRAFT",
           },
         });
@@ -1806,6 +1829,7 @@ export const usePOSController = () => {
             discountPercent: nextDraft.discountPercent,
             discountFixedAmount: nextDraft.discountFixedAmount,
             discountInput: nextDraft.discountInput,
+            extraCharges: nextDraft.extraCharges ?? [],
             isPaymentModalOpen: false,
             finalizeState: "DRAFT",
           },

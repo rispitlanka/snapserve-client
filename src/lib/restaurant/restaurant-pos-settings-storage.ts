@@ -7,6 +7,9 @@ export type CachedRestaurantPosSettings = {
   restaurantId: string;
   imagePreviewOnPosScreen: boolean;
   brandColor: string | null;
+  serviceChargeEnabled: boolean;
+  serviceChargeType: "PERCENTAGE" | "FIXED";
+  serviceChargeValue: number;
   cachedAt: string;
 };
 
@@ -24,6 +27,9 @@ export const restaurantDetailsToPosSettings = (
     restaurantId: id,
     imagePreviewOnPosScreen: details?.imagePreviewOnPosScreen ?? true,
     brandColor: details?.brandColor?.trim() || null,
+    serviceChargeEnabled: details?.serviceChargeEnabled ?? false,
+    serviceChargeType: details?.serviceChargeType ?? "PERCENTAGE",
+    serviceChargeValue: details?.serviceChargeValue ?? 0,
     cachedAt: new Date().toISOString(),
   };
 };
@@ -57,6 +63,9 @@ export const loadRestaurantPosSettingsCache = (
         typeof parsed.brandColor === "string" && parsed.brandColor.trim()
           ? parsed.brandColor.trim()
           : null,
+      serviceChargeEnabled: parsed.serviceChargeEnabled ?? false,
+      serviceChargeType: parsed.serviceChargeType ?? "PERCENTAGE",
+      serviceChargeValue: parsed.serviceChargeValue ?? 0,
       cachedAt: String(parsed.cachedAt ?? ""),
     };
   } catch {

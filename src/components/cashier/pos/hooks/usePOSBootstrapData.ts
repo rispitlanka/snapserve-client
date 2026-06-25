@@ -27,6 +27,9 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
           sessionRegisterId,
           imagePreviewOnPosScreen: cachedPosSettings?.imagePreviewOnPosScreen ?? true,
           brandColor: cachedPosSettings?.brandColor ?? null,
+          serviceChargeEnabled: cachedPosSettings?.serviceChargeEnabled ?? false,
+          serviceChargeType: cachedPosSettings?.serviceChargeType ?? "PERCENTAGE",
+          serviceChargeValue: cachedPosSettings?.serviceChargeValue ?? 0,
         },
       });
 
@@ -40,6 +43,9 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
             payload: {
               imagePreviewOnPosScreen: settings.imagePreviewOnPosScreen,
               brandColor: settings.brandColor,
+              serviceChargeEnabled: settings.serviceChargeEnabled,
+              serviceChargeType: settings.serviceChargeType,
+              serviceChargeValue: settings.serviceChargeValue,
             },
           });
         })

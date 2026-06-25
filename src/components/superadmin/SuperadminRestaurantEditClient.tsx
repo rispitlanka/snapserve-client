@@ -143,6 +143,9 @@ export default function SuperadminRestaurantEditClient({
           isActive: form.isActive,
           brandColor: form.brandColor.trim() || null,
           imagePreviewOnPosScreen: form.imagePreviewOnPosScreen,
+          serviceChargeEnabled: form.serviceChargeEnabled,
+          serviceChargeType: form.serviceChargeType,
+          serviceChargeValue: form.serviceChargeValue,
           ...(logoFile ? {} : { logoUrl: resolveOptionalUrlForSave(form.logoUrl.trim()) }),
         },
         logoFile ?? undefined

@@ -38,6 +38,9 @@ export type RestaurantProfileFormValues = {
   website: string;
   brandColor: string;
   imagePreviewOnPosScreen: boolean;
+  serviceChargeEnabled: boolean;
+  serviceChargeType: "PERCENTAGE" | "FIXED";
+  serviceChargeValue: number;
 };
 
 type FieldAccess = "readonly" | "editable";
@@ -419,6 +422,81 @@ export default function RestaurantProfileFormFields({
               </span>
             </label>
           </div>
+
+          {/* Service Charge Enable Toggle */}
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
+            <div>
+              <label
+                htmlFor="restaurantServiceChargeEnabled"
+                className="text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                Enable Service Charge
+              </label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                When enabled, service charge is automatically added to orders.
+              </p>
+            </div>
+            <label
+              htmlFor="restaurantServiceChargeEnabled"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-2"
+            >
+              <input
+                id="restaurantServiceChargeEnabled"
+                type="checkbox"
+                className="peer sr-only"
+                checked={values.serviceChargeEnabled}
+                onChange={(e) => onChange({ serviceChargeEnabled: e.target.checked })}
+              />
+              <span className={statusToggleTrackClass(values.serviceChargeEnabled)}>
+                <span className={statusToggleKnobClass(values.serviceChargeEnabled)} />
+              </span>
+              <span className="text-xs text-gray-600 dark:text-gray-400">
+                {values.serviceChargeEnabled ? "On" : "Off"}
+              </span>
+            </label>
+          </div>
+
+          {/* Service Charge Configuration Details */}
+          {values.serviceChargeEnabled ? (
+            <div className="grid gap-4 sm:grid-cols-2 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+              <div>
+                <Label htmlFor="restaurantServiceChargeType">Service Charge Type</Label>
+                <div className="mt-1">
+                  <select
+                    id="restaurantServiceChargeType"
+                    value={values.serviceChargeType}
+                    onChange={(e) =>
+                      onChange({ serviceChargeType: e.target.value as "PERCENTAGE" | "FIXED" })
+                    }
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-500 focus:outline-hidden focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+                  >
+                    <option value="PERCENTAGE">Percentage (%)</option>
+                    <option value="FIXED">Fixed Amount (LKR)</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="restaurantServiceChargeValue">
+                  {values.serviceChargeType === "FIXED"
+                    ? "Service Charge Amount (LKR)"
+                    : "Service Charge Percentage (%)"}
+                </Label>
+                <div className="mt-1">
+                  <Input
+                    id="restaurantServiceChargeValue"
+                    type="number"
+                    min="0"
+                    step={0.01}
+                    value={values.serviceChargeValue > 0 ? String(values.serviceChargeValue) : ""}
+                    onChange={(e) =>
+                      onChange({ serviceChargeValue: Number(e.target.value) || 0 })
+                    }
+                    placeholder={values.serviceChargeType === "FIXED" ? "0.00" : "0"}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
       </section>
     ) : null}

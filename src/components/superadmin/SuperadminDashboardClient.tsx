@@ -61,6 +61,9 @@ const DEFAULT_RESTAURANT_ADD_FORM: RestaurantEditForm = {
   isActive: true,
   brandColor: "",
   imagePreviewOnPosScreen: true,
+  serviceChargeEnabled: false,
+  serviceChargeType: "PERCENTAGE",
+  serviceChargeValue: 0,
 };
 
 type CreatedAdmin = {
@@ -370,6 +373,9 @@ export default function SuperadminDashboardClient({
           isActive: restaurantAddForm.isActive,
           brandColor: restaurantAddForm.brandColor.trim() || null,
           imagePreviewOnPosScreen: restaurantAddForm.imagePreviewOnPosScreen,
+          serviceChargeEnabled: restaurantAddForm.serviceChargeEnabled,
+          serviceChargeType: restaurantAddForm.serviceChargeType,
+          serviceChargeValue: restaurantAddForm.serviceChargeValue,
         },
         restaurantAddLogoFile ?? undefined
       );

@@ -3,7 +3,6 @@ import type { POSDerived } from "../state/pos.types";
 import {
   ORDER_TYPE_TO_API,
   PAYMENT_METHOD_TO_API,
-  SERVICE_CHARGE_PERCENT,
   type PaymentMethod,
   type POSState,
   type SplitPaymentLine,
@@ -80,8 +79,17 @@ export const buildSalePayload = ({
     items: lineItems,
     billTotal: toMoney(derived.subtotal),
     vatAmount: toMoney(derived.vatAmount),
-    serviceChargePercent: SERVICE_CHARGE_PERCENT,
-    extraCharges: [],
+    serviceChargePercent:
+      state.serviceChargeEnabled && state.serviceChargeType === "PERCENTAGE"
+        ? state.serviceChargeValue
+        : 0,
+    serviceChargeType: state.serviceChargeType,
+    serviceChargeValue: state.serviceChargeEnabled ? state.serviceChargeValue : 0,
+    serviceChargeAmount: toMoney(derived.serviceChargeAmount),
+    extraCharges: (state.extraCharges ?? []).map((ec) => ({
+      reason: ec.reason.trim(),
+      amount: toMoney(ec.amount),
+    })),
     totalAmount: toMoney(derived.total),
     saleType: ORDER_TYPE_TO_API[state.orderType],
     returnedAmount: 0,

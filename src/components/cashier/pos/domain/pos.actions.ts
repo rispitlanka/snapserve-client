@@ -150,4 +150,5 @@ export const createFreshDraft = (label: string): ActiveDraftOrder => ({
   discountFixedAmount: 0,
   discountInput: "",
   discountReason: "",
+  extraCharges: [],
 });

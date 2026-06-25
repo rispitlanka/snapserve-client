@@ -105,6 +105,10 @@ function POSNewBillScreen() {
               canPrintKOT={derived.canPrintKOT}
               onClearOrder={handlers.clearOrder}
               onOpenPaymentModal={handlers.openPaymentModal}
+              extraCharges={state.extraCharges}
+              serviceChargeAmount={derived.serviceChargeAmount}
+              extraChargesAmount={derived.extraChargesAmount}
+              onOpenExtraChargeModal={handlers.openExtraChargeModal}
             />
           </div>
         </div>
@@ -173,6 +177,10 @@ function POSNewBillScreen() {
         onSubmitItemConfigurations={handlers.submitItemConfigurations}
         onClosePaymentModal={handlers.closePaymentModal}
         onPay={handlers.pay}
+        isExtraChargeModalOpen={state.isExtraChargeModalOpen}
+        extraCharges={state.extraCharges}
+        onCloseExtraChargeModal={handlers.closeExtraChargeModal}
+        onApplyExtraCharges={handlers.applyExtraCharges}
       />
     </div>
   );

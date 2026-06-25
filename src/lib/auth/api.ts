@@ -582,6 +582,20 @@ const mapRestaurantDetails = (raw: unknown): RestaurantDetails | null => {
       ["imagePreviewOnPosScreen", "image_preview_on_pos_screen"],
       true
     ),
+    serviceChargeEnabled: getBoolean(
+      obj,
+      ["serviceChargeEnabled", "service_charge_enabled"],
+      false
+    ),
+    serviceChargeType: (getString(obj, [
+      "serviceChargeType",
+      "service_charge_type",
+    ]) || "PERCENTAGE") as "PERCENTAGE" | "FIXED",
+    serviceChargeValue: getNumber(
+      obj,
+      ["serviceChargeValue", "service_charge_value"],
+      0
+    ),
     createdAt: getString(obj, ["createdAt", "created_at"]),
     updatedAt: getString(obj, ["updatedAt", "updated_at"]),
   };
@@ -816,6 +830,9 @@ export const createRestaurant = async (
     isActive: boolean;
     brandColor?: string | null;
     imagePreviewOnPosScreen?: boolean;
+    serviceChargeEnabled?: boolean;
+    serviceChargeType?: "PERCENTAGE" | "FIXED";
+    serviceChargeValue?: number;
   },
   logoFile?: File
 ) => {
