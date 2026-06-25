@@ -445,6 +445,11 @@ export const usePOSController = () => {
     serverSyncSkipped?: boolean;
   } | null>(null);
 
+  const billPreviewPendingRef = useRef<{
+    backendOrderId: string;
+    workingItems: OrderItem[];
+  } | null>(null);
+
   const openReceiptPreview = useCallback((kind: "bill" | "kot", html: string) => {
     dispatch({
       type: "PATCH",
@@ -698,6 +703,148 @@ export const usePOSController = () => {
     });
   };
 
+  const submitAndClearActiveOrder = (
+    customItems?: OrderItem[],
+    customBackendOrderId?: string
+  ) => {
+    const session = getAuthSession();
+    const submittedDraftId = state.activeOrderId;
+    const submittedOrderItems = customItems ?? state.orderItems;
+    const submittedOrderType = state.orderType;
+    const submittedTable = state.selectedTable;
+    const submittedWaiterId = state.selectedWaiterId;
+    const submittedCustomer = state.selectedCustomer;
+    const submittedDeliveryCustomerName = state.deliveryCustomerName;
+    const submittedDeliveryCustomerMobile = state.deliveryCustomerMobile;
+    const submittedDeliveryAddress = state.deliveryAddress;
+    const submittedDiscountType = state.discountType;
+    const submittedDiscountPercent = state.discountPercent;
+    const submittedDiscountFixedAmount = state.discountFixedAmount;
+    const submittedDiscountInput = state.discountInput;
+
+    const submittingDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+    const resolvedBackendOrderId =
+      customBackendOrderId?.trim() ||
+      submittingDraft?.backendOrderId?.trim() ||
+      currentOrderIdRef.current.trim() ||
+      undefined;
+
+    const currentOrderLabel = derived.activeOrder?.label?.trim() ?? "";
+    const normalizedCurrentLabel = currentOrderLabel.toLowerCase();
+    const hasDuplicateCurrentLabel = state.activeOrders.some(
+      (order) => order.id !== state.activeOrderId && order.label.trim().toLowerCase() === normalizedCurrentLabel
+    );
+    const label =
+      state.orderType === "DINEIN" && derived.selectedTableName
+        ? `Table ${derived.selectedTableName}`
+        : parseOrderLabelNumber(currentOrderLabel) > 0 && !hasDuplicateCurrentLabel
+          ? currentOrderLabel
+          : getNextOrderLabel(state.activeOrders);
+
+    const updatedOrders = state.activeOrders.map((order) =>
+      order.id === state.activeOrderId
+        ? {
+            ...order,
+            label,
+            ...(resolvedBackendOrderId ? { backendOrderId: resolvedBackendOrderId } : {}),
+            orderType: state.orderType,
+            selectedTable: state.selectedTable,
+            selectedWaiterId: state.selectedWaiterId,
+            selectedCustomer: state.selectedCustomer,
+            deliveryCustomerName: state.deliveryCustomerName,
+            deliveryCustomerMobile: state.deliveryCustomerMobile,
+            deliveryAddress: state.deliveryAddress,
+            orderItems: submittedOrderItems,
+            discountType: state.discountType,
+            discountPercent: state.discountPercent,
+            discountFixedAmount: state.discountFixedAmount,
+            discountInput: state.discountInput,
+          }
+        : order
+    );
+
+    const freshDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
+    currentOrderIdRef.current = "";
+
+    dispatch({
+      type: "PATCH",
+      payload: {
+        activeOrders: [...updatedOrders, freshDraft],
+        activeOrderId: freshDraft.id,
+        orderType: freshDraft.orderType,
+        selectedTable: freshDraft.selectedTable,
+        selectedWaiterId: freshDraft.selectedWaiterId,
+        selectedCustomer: freshDraft.selectedCustomer,
+        deliveryCustomerName: freshDraft.deliveryCustomerName,
+        deliveryCustomerMobile: freshDraft.deliveryCustomerMobile,
+        deliveryAddress: freshDraft.deliveryAddress,
+        orderItems: freshDraft.orderItems,
+        discountType: freshDraft.discountType,
+        discountPercent: freshDraft.discountPercent,
+        discountFixedAmount: freshDraft.discountFixedAmount,
+        discountInput: freshDraft.discountInput,
+        finalizeState: "DRAFT",
+      },
+    });
+
+    toast.success("Draft submitted. POS is ready for next order.");
+
+    const persistDraft = async () => {
+      if (!session?.accessToken) return;
+
+      const parkedDraft = updatedOrders.find((order) => order.id === submittedDraftId);
+      const existingId = parkedDraft?.backendOrderId?.trim() || "";
+      const priorKotOrderId = existingId || currentOrderIdRef.current.trim();
+      const submitState: POSState = {
+        ...state,
+        activeOrderId: submittedDraftId,
+        activeOrders: updatedOrders,
+        orderItems: submittedOrderItems,
+        orderType: submittedOrderType,
+        selectedTable: submittedTable,
+        selectedWaiterId: submittedWaiterId,
+        selectedCustomer: submittedCustomer,
+        deliveryCustomerName: submittedDeliveryCustomerName,
+        deliveryCustomerMobile: submittedDeliveryCustomerMobile,
+        deliveryAddress: submittedDeliveryAddress,
+        discountType: submittedDiscountType,
+        discountPercent: submittedDiscountPercent,
+        discountFixedAmount: submittedDiscountFixedAmount,
+        discountInput: submittedDiscountInput,
+      };
+
+      try {
+        const draft = await ensureDraftOrder(
+          session.accessToken,
+          submitState,
+          derivePOSState(submitState),
+          getSessionUserId(),
+          existingId || undefined
+        );
+
+        if (priorKotOrderId && priorKotOrderId !== draft.orderId) {
+          migrateKotPrintedRecord(priorKotOrderId, draft.orderId);
+        }
+
+        dispatch({
+          type: "UPDATE_PARKED_DRAFT",
+          payload: {
+            draftId: submittedDraftId,
+            backendOrderId: draft.orderId,
+            orderItems: draft.orderItems,
+            ...(draft.idempotencyKey ? { idempotencyKey: draft.idempotencyKey } : {}),
+          },
+        });
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Could not save order to server."
+        );
+      }
+    };
+
+    void persistDraft();
+  };
+
   const handlers = {
     setSelectedCategory: (selectedCategory: string) => dispatch({ type: "PATCH", payload: { selectedCategory } }),
     setOrderType: (orderType: typeof state.orderType) => dispatch({ type: "PATCH", payload: { orderType } }),
@@ -908,15 +1055,47 @@ export const usePOSController = () => {
       }
 
       const activeDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
-      const backendOrderId = activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
+      let backendOrderId = activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
+      let workingItems = state.orderItems;
 
       dispatch({ type: "PATCH", payload: { isSubmitting: true } });
       try {
         clearPosBillPrintCache();
+
+        if (!backendOrderId || workingItems.some((item) => !item.serverOrderLineId?.trim())) {
+          try {
+            const draft = await ensureDraftOrder(
+              session.accessToken,
+              state,
+              derived,
+              getSessionUserId(),
+              backendOrderId || undefined
+            );
+            backendOrderId = draft.orderId;
+            workingItems = draft.orderItems;
+            linkActiveDraftToBackendOrder(backendOrderId, workingItems, draft.idempotencyKey);
+          } catch (error) {
+            if (isKotLocalPrintFallbackError(error)) {
+              backendOrderId = backendOrderId || state.activeOrderId || `local-${Date.now()}`;
+              workingItems = state.orderItems;
+
+              linkActiveDraftToBackendOrder(backendOrderId, workingItems, createIdempotencyKey());
+            } else {
+              throw error;
+            }
+          }
+        }
+
         const html = await renderPosBillHtml(session.accessToken, state, derived, {
           cashierName: resolveCashierName(session),
           invoiceNumber: backendOrderId ? `ORD-${backendOrderId.slice(0, 8)}` : undefined,
         });
+
+        billPreviewPendingRef.current = {
+          backendOrderId,
+          workingItems,
+        };
+
         openReceiptPreview("bill", html);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to load bill preview.");
@@ -926,6 +1105,7 @@ export const usePOSController = () => {
     },
     closeReceiptPreviewModal: () => {
       kotPreviewPendingRef.current = null;
+      billPreviewPendingRef.current = null;
       dispatch({
         type: "PATCH",
         payload: {
@@ -950,12 +1130,18 @@ export const usePOSController = () => {
 
       setIsPrintingReceipt(true);
       try {
+        let finalItems = state.orderItems;
+        let finalBackendOrderId = currentOrderIdRef.current;
+
         if (state.receiptPreviewKind === "kot" && kotPreviewPendingRef.current) {
           const pending = kotPreviewPendingRef.current;
           const canSyncToServer =
             !pending.serverSyncSkipped &&
             pending.lineIds.length > 0 &&
             !pending.backendOrderId.startsWith("local-");
+
+          finalItems = pending.workingItems;
+          finalBackendOrderId = pending.backendOrderId;
 
           if (canSyncToServer) {
             try {
@@ -965,6 +1151,9 @@ export const usePOSController = () => {
               const printedLineIds =
                 response.printedLineIds.length > 0 ? response.printedLineIds : pending.lineIds;
               const updatedItems = markLinesKotPrinted(pending.workingItems, printedLineIds);
+
+              finalItems = updatedItems;
+              finalBackendOrderId = pending.backendOrderId;
 
               dispatch({ type: "SET_ORDER_ITEMS", payload: updatedItems });
               dispatch({
@@ -992,10 +1181,16 @@ export const usePOSController = () => {
             printedItems: pending.nextPrintedItems,
           });
           kotPreviewPendingRef.current = null;
+        } else if (state.receiptPreviewKind === "bill" && billPreviewPendingRef.current) {
+          const pending = billPreviewPendingRef.current;
+          finalItems = pending.workingItems;
+          finalBackendOrderId = pending.backendOrderId;
+          billPreviewPendingRef.current = null;
         }
 
         openPrintWindow(html, state.receiptPreviewKind === "kot" ? "KOT" : "Bill");
         kotPreviewPendingRef.current = null;
+        billPreviewPendingRef.current = null;
         dispatch({
           type: "PATCH",
           payload: {
@@ -1004,6 +1199,8 @@ export const usePOSController = () => {
             receiptPreviewKind: "bill",
           },
         });
+
+        submitAndClearActiveOrder(finalItems, finalBackendOrderId);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to print receipt.");
       } finally {
@@ -1204,136 +1401,7 @@ export const usePOSController = () => {
         }
       }
 
-      const session = getAuthSession();
-      const submittedDraftId = state.activeOrderId;
-      const submittedOrderItems = state.orderItems;
-      const submittedOrderType = state.orderType;
-      const submittedTable = state.selectedTable;
-      const submittedWaiterId = state.selectedWaiterId;
-      const submittedCustomer = state.selectedCustomer;
-      const submittedDeliveryCustomerName = state.deliveryCustomerName;
-      const submittedDeliveryCustomerMobile = state.deliveryCustomerMobile;
-      const submittedDeliveryAddress = state.deliveryAddress;
-      const submittedDiscountType = state.discountType;
-      const submittedDiscountPercent = state.discountPercent;
-      const submittedDiscountFixedAmount = state.discountFixedAmount;
-      const submittedDiscountInput = state.discountInput;
-      const submittingDraft = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
-      const resolvedBackendOrderId =
-        submittingDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim() || undefined;
-
-      const currentOrderLabel = derived.activeOrder?.label?.trim() ?? "";
-      const normalizedCurrentLabel = currentOrderLabel.toLowerCase();
-      const hasDuplicateCurrentLabel = state.activeOrders.some(
-        (order) => order.id !== state.activeOrderId && order.label.trim().toLowerCase() === normalizedCurrentLabel
-      );
-      const label =
-        state.orderType === "DINEIN" && derived.selectedTableName
-          ? `Table ${derived.selectedTableName}`
-          : parseOrderLabelNumber(currentOrderLabel) > 0 && !hasDuplicateCurrentLabel
-            ? currentOrderLabel
-            : getNextOrderLabel(state.activeOrders);
-      const updatedOrders = state.activeOrders.map((order) =>
-        order.id === state.activeOrderId
-          ? {
-              ...order,
-              label,
-              ...(resolvedBackendOrderId ? { backendOrderId: resolvedBackendOrderId } : {}),
-              orderType: state.orderType,
-              selectedTable: state.selectedTable,
-              selectedWaiterId: state.selectedWaiterId,
-              selectedCustomer: state.selectedCustomer,
-              deliveryCustomerName: state.deliveryCustomerName,
-              deliveryCustomerMobile: state.deliveryCustomerMobile,
-              deliveryAddress: state.deliveryAddress,
-              orderItems: state.orderItems,
-              discountType: state.discountType,
-              discountPercent: state.discountPercent,
-              discountFixedAmount: state.discountFixedAmount,
-              discountInput: state.discountInput,
-            }
-          : order
-      );
-      const freshDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
-      currentOrderIdRef.current = "";
-
-      dispatch({
-        type: "PATCH",
-        payload: {
-          activeOrders: [...updatedOrders, freshDraft],
-          activeOrderId: freshDraft.id,
-          orderType: freshDraft.orderType,
-          selectedTable: freshDraft.selectedTable,
-          selectedWaiterId: freshDraft.selectedWaiterId,
-          selectedCustomer: freshDraft.selectedCustomer,
-          deliveryCustomerName: freshDraft.deliveryCustomerName,
-          deliveryCustomerMobile: freshDraft.deliveryCustomerMobile,
-          deliveryAddress: freshDraft.deliveryAddress,
-          orderItems: freshDraft.orderItems,
-          discountType: freshDraft.discountType,
-          discountPercent: freshDraft.discountPercent,
-          discountFixedAmount: freshDraft.discountFixedAmount,
-          discountInput: freshDraft.discountInput,
-          finalizeState: "DRAFT",
-        },
-      });
-
-      toast.success("Draft submitted. POS is ready for next order.");
-
-      const persistDraft = async () => {
-        if (!session?.accessToken) return;
-
-        const parkedDraft = updatedOrders.find((order) => order.id === submittedDraftId);
-        const existingId = parkedDraft?.backendOrderId?.trim() || "";
-        const priorKotOrderId = existingId || currentOrderIdRef.current.trim();
-        const submitState: POSState = {
-          ...state,
-          activeOrderId: submittedDraftId,
-          activeOrders: updatedOrders,
-          orderItems: submittedOrderItems,
-          orderType: submittedOrderType,
-          selectedTable: submittedTable,
-          selectedWaiterId: submittedWaiterId,
-          selectedCustomer: submittedCustomer,
-          deliveryCustomerName: submittedDeliveryCustomerName,
-          deliveryCustomerMobile: submittedDeliveryCustomerMobile,
-          deliveryAddress: submittedDeliveryAddress,
-          discountType: submittedDiscountType,
-          discountPercent: submittedDiscountPercent,
-          discountFixedAmount: submittedDiscountFixedAmount,
-          discountInput: submittedDiscountInput,
-        };
-
-        try {
-          const draft = await ensureDraftOrder(
-            session.accessToken,
-            submitState,
-            derivePOSState(submitState),
-            getSessionUserId(),
-            existingId || undefined
-          );
-
-          if (priorKotOrderId && priorKotOrderId !== draft.orderId) {
-            migrateKotPrintedRecord(priorKotOrderId, draft.orderId);
-          }
-
-          dispatch({
-            type: "UPDATE_PARKED_DRAFT",
-            payload: {
-              draftId: submittedDraftId,
-              backendOrderId: draft.orderId,
-              orderItems: draft.orderItems,
-              ...(draft.idempotencyKey ? { idempotencyKey: draft.idempotencyKey } : {}),
-            },
-          });
-        } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : "Could not save order to server."
-          );
-        }
-      };
-
-      void persistDraft();
+      submitAndClearActiveOrder();
     },
     applyOrderDiscountPanel: (discountTypeArg: DiscountType, value: number, reason: string) => {
       const parsed = value;
