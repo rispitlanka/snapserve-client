@@ -12,7 +12,7 @@ const getAudioContext = (): AudioContext | null => {
 export const playPublicOrderNotificationSound = (): void => {
   if (typeof window === "undefined") return;
 
-  const audio = new Audio("/notification.mp3");
+  const audio = new Audio("/universfield-new-notification-036-485897.mp3");
   audio.play()
     .catch(() => {
       // Fallback to synthesized sound if custom file fails to play or doesn't exist
