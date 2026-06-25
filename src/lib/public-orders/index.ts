@@ -1,4 +1,4 @@
-export { fetchPublicPendingOrders } from "./api";
+export { fetchPublicPendingOrders, declinePublicOrder } from "./api";
 export {
   buildPublicOrderPosImport,
   mapPublicOrderLinesToPosItems,

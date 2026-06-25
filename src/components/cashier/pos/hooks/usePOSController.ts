@@ -369,6 +369,7 @@ const applyPublicOrderImport = async (
     deliveryAddress: pending.deliveryAddress,
     orderItems: pending.orderItems,
     discountReason: pending.remarks ? `Public order: ${pending.remarks}` : "",
+    publicOrderId: pending.publicOrderId,
   };
 
   const currentActive = currentState.activeOrders.find((order) => order.id === currentState.activeOrderId) ?? null;

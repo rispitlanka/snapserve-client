@@ -29,6 +29,7 @@ export type ActiveDraftOrder = {
   discountFixedAmount: number;
   discountInput: string;
   discountReason: string;
+  publicOrderId?: string;
 };
 
 export type POSState = {

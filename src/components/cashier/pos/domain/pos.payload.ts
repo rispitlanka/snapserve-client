@@ -141,5 +141,10 @@ export const buildSalePayload = ({
   delete payload.orderStatus;
   delete payload.order_status;
 
+  const activeOrder = state.activeOrders.find((order) => order.id === state.activeOrderId);
+  if (activeOrder?.publicOrderId) {
+    payload.publicOrderId = activeOrder.publicOrderId;
+  }
+
   return payload;
 };

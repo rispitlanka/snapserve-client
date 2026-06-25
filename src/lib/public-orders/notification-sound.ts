@@ -8,8 +8,19 @@ const getAudioContext = (): AudioContext | null => {
   return audioContext;
 };
 
-/** Short cashier alert — two quick ascending tones. */
+/** Short cashier alert — plays /notification.mp3 if present, otherwise falls back to synthesized AudioContext tones. */
 export const playPublicOrderNotificationSound = (): void => {
+  if (typeof window === "undefined") return;
+
+  const audio = new Audio("/notification.mp3");
+  audio.play()
+    .catch(() => {
+      // Fallback to synthesized sound if custom file fails to play or doesn't exist
+      playSynthesizedBeep();
+    });
+};
+
+const playSynthesizedBeep = (): void => {
   const ctx = getAudioContext();
   if (!ctx) return;
 
