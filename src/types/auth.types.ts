@@ -45,6 +45,9 @@ export type RestaurantDetails = {
   logoUrl?: string | null;
   brandColor?: string | null;
   imagePreviewOnPosScreen?: boolean;
+  serviceChargeEnabled?: boolean;
+  serviceChargeType?: "PERCENTAGE" | "FIXED";
+  serviceChargeValue?: number;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -193,6 +196,9 @@ export type UpdateRestaurantPayload = {
   logoUrl?: string | null;
   brandColor?: string | null;
   imagePreviewOnPosScreen?: boolean;
+  serviceChargeEnabled?: boolean;
+  serviceChargeType?: "PERCENTAGE" | "FIXED";
+  serviceChargeValue?: number;
   isActive?: boolean;
 };
 

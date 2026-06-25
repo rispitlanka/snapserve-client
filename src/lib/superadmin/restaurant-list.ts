@@ -23,6 +23,9 @@ export type SuperadminRestaurant = {
   logoUrl?: string | null;
   brandColor?: string | null;
   imagePreviewOnPosScreen?: boolean;
+  serviceChargeEnabled?: boolean;
+  serviceChargeType?: "PERCENTAGE" | "FIXED";
+  serviceChargeValue?: number;
 };
 
 export type SuperadminRestaurantEditForm = RestaurantProfileFormValues & {
@@ -66,6 +69,11 @@ export const mapSuperadminRestaurantList = (rawData: unknown): SuperadminRestaur
     imagePreviewOnPosScreen: Boolean(
       item.imagePreviewOnPosScreen ?? item.image_preview_on_pos_screen ?? true
     ),
+    serviceChargeEnabled: Boolean(
+      item.serviceChargeEnabled ?? item.service_charge_enabled ?? false
+    ),
+    serviceChargeType: (item.serviceChargeType as "PERCENTAGE" | "FIXED") || "PERCENTAGE",
+    serviceChargeValue: item.serviceChargeValue !== undefined ? Number(item.serviceChargeValue) : 0,
   }));
 
   return mapped.map((restaurant) => ({
@@ -108,6 +116,9 @@ export const restaurantToEditForm = (restaurant: SuperadminRestaurant): Superadm
   taxId: restaurant.taxId,
   brandColor: restaurant.brandColor ?? "",
   imagePreviewOnPosScreen: restaurant.imagePreviewOnPosScreen ?? true,
+  serviceChargeEnabled: restaurant.serviceChargeEnabled ?? false,
+  serviceChargeType: restaurant.serviceChargeType || "PERCENTAGE",
+  serviceChargeValue: restaurant.serviceChargeValue ?? 0,
   isActive: restaurant.isActive,
 });
 

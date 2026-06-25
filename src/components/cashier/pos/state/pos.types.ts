@@ -30,6 +30,7 @@ export type ActiveDraftOrder = {
   discountInput: string;
   discountReason: string;
   publicOrderId?: string;
+  extraCharges: { reason: string; amount: number }[];
 };
 
 export type POSState = {
@@ -84,6 +85,11 @@ export type POSState = {
   registerCatalog: Register[];
   imagePreviewOnPosScreen: boolean;
   brandColor: string | null;
+  serviceChargeEnabled: boolean;
+  serviceChargeType: "PERCENTAGE" | "FIXED";
+  serviceChargeValue: number;
+  extraCharges: { reason: string; amount: number }[];
+  isExtraChargeModalOpen: boolean;
   isHydrated: boolean;
   finalizeState: "DRAFT" | "FINALIZING" | "FINALIZED" | "FAILED";
   activeOrders: ActiveDraftOrder[];
@@ -139,6 +145,7 @@ export const createInitialDraft = (): ActiveDraftOrder => ({
   discountFixedAmount: 0,
   discountInput: "",
   discountReason: "",
+  extraCharges: [],
 });
 
 export const initialPOSState: POSState = {
@@ -193,6 +200,11 @@ export const initialPOSState: POSState = {
   registerCatalog: [],
   imagePreviewOnPosScreen: true,
   brandColor: null,
+  serviceChargeEnabled: false,
+  serviceChargeType: "PERCENTAGE",
+  serviceChargeValue: 0,
+  extraCharges: [],
+  isExtraChargeModalOpen: false,
   isHydrated: false,
   finalizeState: "DRAFT",
   activeOrders: [createInitialDraft()],
@@ -219,6 +231,7 @@ export type POSDerived = {
   taxable: number;
   vatAmount: number;
   serviceChargeAmount: number;
+  extraChargesAmount: number;
   total: number;
   selectedVariant: MenuItemVariant | null;
   selectedAddons: MenuItemAddon[];

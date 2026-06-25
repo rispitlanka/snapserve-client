@@ -15,6 +15,10 @@ export const computePosBillBreakdown = (args: {
   discountType: DiscountType;
   discountPercent: number;
   discountFixedAmount: number;
+  serviceChargeEnabled?: boolean;
+  serviceChargeType?: "PERCENTAGE" | "FIXED";
+  serviceChargeValue?: number;
+  extraChargesAmount?: number;
 }) => {
   const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const subtotal = roundMoney(args.subtotal);
@@ -25,9 +29,19 @@ export const computePosBillBreakdown = (args: {
   );
   const taxable = roundMoney(Math.max(subtotal - discountAmount, 0));
   const vatAmount = roundMoney(taxable * (VAT_PERCENT / 100));
-  const serviceChargeAmount = roundMoney(taxable * (SERVICE_CHARGE_PERCENT / 100));
-  const total = roundMoney(taxable + vatAmount + serviceChargeAmount);
-  return { subtotal, discountAmount, taxable, vatAmount, serviceChargeAmount, total };
+
+  let serviceChargeAmount = 0;
+  if (args.serviceChargeEnabled) {
+    if (args.serviceChargeType === "FIXED") {
+      serviceChargeAmount = roundMoney(args.serviceChargeValue ?? 0);
+    } else {
+      serviceChargeAmount = roundMoney(taxable * ((args.serviceChargeValue ?? 0) / 100));
+    }
+  }
+
+  const extraChargesAmount = roundMoney(args.extraChargesAmount ?? 0);
+  const total = roundMoney(taxable + vatAmount + serviceChargeAmount + extraChargesAmount);
+  return { subtotal, discountAmount, taxable, vatAmount, serviceChargeAmount, extraChargesAmount, total };
 };
 
 export const computeOrderItemDiscountAmount = (item: {
@@ -138,11 +152,24 @@ export const derivePOSState = (state: POSState): POSDerived => {
   ).length;
 
   const rawSubtotal = state.orderItems.reduce((sum, item) => sum + computeOrderItemNetTotal(item), 0);
-  const { subtotal, discountAmount, taxable, vatAmount, serviceChargeAmount, total } = computePosBillBreakdown({
+  const extraChargesSum = (state.extraCharges ?? []).reduce((sum, ec) => sum + ec.amount, 0);
+  const {
+    subtotal,
+    discountAmount,
+    taxable,
+    vatAmount,
+    serviceChargeAmount,
+    extraChargesAmount,
+    total,
+  } = computePosBillBreakdown({
     subtotal: rawSubtotal,
     discountType: state.discountType,
     discountPercent: state.discountPercent,
     discountFixedAmount: state.discountFixedAmount,
+    serviceChargeEnabled: state.serviceChargeEnabled,
+    serviceChargeType: state.serviceChargeType,
+    serviceChargeValue: state.serviceChargeValue,
+    extraChargesAmount: extraChargesSum,
   });
 
   const selectedVariant = state.selectedMenuItem
@@ -175,6 +202,7 @@ export const derivePOSState = (state: POSState): POSDerived => {
     taxable,
     vatAmount,
     serviceChargeAmount,
+    extraChargesAmount,
     total,
     selectedVariant,
     selectedAddons,

@@ -12,6 +12,7 @@ import type { CustomerChoice, MenuItem, OrderItem } from "../types";
 import OrderDiscountModal from "./OrderDiscountModal";
 import PaymentModal from "./PaymentModal";
 import UnifiedItemConfigurationModal from "./UnifiedItemConfigurationModal";
+import ExtraChargeModal from "./ExtraChargeModal";
 
 function getDraftCustomerDisplay(draft: ActiveDraftOrder) {
   const name = draft.selectedCustomer?.name?.trim() || draft.deliveryCustomerName.trim();
@@ -97,6 +98,10 @@ type POSModalsProps = {
   onSubmitItemConfigurations: (configs: import("../domain/item-configuration").ItemConfigurationSubmit[]) => void;
   onClosePaymentModal: () => void;
   onPay: (payments: SplitPaymentLine[]) => void;
+  isExtraChargeModalOpen: boolean;
+  extraCharges: { reason: string; amount: number }[];
+  onCloseExtraChargeModal: () => void;
+  onApplyExtraCharges: (charges: { reason: string; amount: number }[]) => void;
 };
 
 export default function POSModals(props: POSModalsProps) {
@@ -152,6 +157,10 @@ export default function POSModals(props: POSModalsProps) {
     onSubmitItemConfigurations,
     onClosePaymentModal,
     onPay,
+    isExtraChargeModalOpen,
+    extraCharges,
+    onCloseExtraChargeModal,
+    onApplyExtraCharges,
   } = props;
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerMobile, setNewCustomerMobile] = useState("");
@@ -419,6 +428,16 @@ export default function POSModals(props: POSModalsProps) {
         onClose={onClosePaymentModal}
         onPay={onPay}
       />
+
+      {isExtraChargeModalOpen ? (
+        <ExtraChargeModal
+          key={`extra-charge-${activeOrderId}`}
+          isOpen
+          onClose={onCloseExtraChargeModal}
+          extraCharges={extraCharges}
+          onApplyExtraCharges={onApplyExtraCharges}
+        />
+      ) : null}
 
     </>
   );

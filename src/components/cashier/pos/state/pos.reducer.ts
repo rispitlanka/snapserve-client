@@ -36,6 +36,7 @@ const syncActiveDraft = (state: POSState): POSState => ({
           discountFixedAmount: state.discountFixedAmount,
           discountInput: state.discountInput,
           discountReason: state.discountReason,
+          extraCharges: state.extraCharges,
         }
       : order
   ),
@@ -85,6 +86,7 @@ export const posReducer = (state: POSState, action: POSAction): POSState => {
         discountFixedAmount: action.payload.discountFixedAmount,
         discountInput: action.payload.discountInput,
         discountReason: action.payload.discountReason,
+        extraCharges: action.payload.extraCharges ?? [],
       };
     default:
       return state;
