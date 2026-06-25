@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import PublicOrderPopupModal from "./PublicOrderPopupModal";
 
-const POLL_INTERVAL_MS = 15_000;
+const POLL_INTERVAL_MS = 3_000;
 
 const subscribeAuth = (onStoreChange: () => void) => {
   const onStorage = (event: StorageEvent) => {
