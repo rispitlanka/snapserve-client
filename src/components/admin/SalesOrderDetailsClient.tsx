@@ -728,13 +728,35 @@ export default function SalesOrderDetailsClient({ invoiceId }: SalesOrderDetails
 
   const billingSummary = useMemo(() => {
     const billTotal = toNumber(orderRow?.billTotal ?? orderRow?.totalAmount ?? computedItemsNetTotal);
-    const billDiscount = toNumber(
-      orderRow?.billDiscountValue ?? orderRow?.discount ?? orderRow?.billDiscount ?? orderRow?.bill_discount
-    );
+    
+    // Calculate the bill discount dynamically if percentage/fixed properties are present
+    let billDiscount = 0;
+    if (orderRow?.billDiscountType === "PERCENTAGE" && orderRow?.billDiscountValue) {
+      billDiscount = billTotal * (toNumber(orderRow.billDiscountValue) / 100);
+    } else if (orderRow?.billDiscountType === "AMOUNT" && orderRow?.billDiscountValue) {
+      billDiscount = toNumber(orderRow.billDiscountValue);
+    } else if (orderRow?.billDiscountValue) {
+      billDiscount = toNumber(orderRow.billDiscountValue);
+    } else {
+      billDiscount = toNumber(orderRow?.discount ?? orderRow?.billDiscount ?? orderRow?.bill_discount);
+    }
+
     const vatAmount = toNumber(orderRow?.vatAmount ?? orderRow?.vat);
-    const serviceCharge = toNumber(orderRow?.serviceCharge ?? orderRow?.serviceChargePercent ?? orderRow?.service_charge);
-    const extraCharges = toNumber(orderRow?.extraCharge ?? orderRow?.extraChargesAmount ?? orderRow?.extra_charges);
-    const totalAmount = toNumber(orderRow?.totalAmount ?? orderRow?.netAmount ?? billTotal - billDiscount + vatAmount);
+    
+    const serviceCharge = toNumber(
+      orderRow?.serviceChargeAmount ??
+      orderRow?.serviceCharge ??
+      orderRow?.service_charge ??
+      (orderRow?.serviceChargePercent !== undefined
+        ? (toNumber(orderRow.serviceChargePercent) / 100) * billTotal
+        : 0)
+    );
+
+    const extraChargesList = Array.isArray(orderRow?.extraCharges) ? orderRow.extraCharges : [];
+    const extraChargesSum = extraChargesList.reduce((sum: number, ec: any) => sum + toNumber(ec?.amount ?? ec?.value), 0);
+    const extraCharges = toNumber(orderRow?.extraCharge ?? orderRow?.extraChargesAmount ?? orderRow?.extra_charges) || extraChargesSum;
+
+    const totalAmount = toNumber(orderRow?.totalAmount ?? orderRow?.netAmount ?? billTotal - billDiscount + vatAmount + serviceCharge + extraCharges);
 
     return { billTotal, billDiscount, vatAmount, serviceCharge, extraCharges, totalAmount };
   }, [computedItemsNetTotal, orderRow]);
