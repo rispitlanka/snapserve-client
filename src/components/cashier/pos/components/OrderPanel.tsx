@@ -202,6 +202,23 @@ export default function OrderPanel(props: OrderPanelProps) {
           })
         )}
 
+        {orderType === 'DINEIN' &&
+        (selectedCustomer || deliveryCustomerName.trim()) ? (
+          <div className="space-y-1 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              Customer
+            </p>
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+              {selectedCustomer?.name || deliveryCustomerName}
+            </p>
+            {selectedCustomer?.mobileNumber || deliveryCustomerMobile.trim() ? (
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                {selectedCustomer?.mobileNumber || deliveryCustomerMobile}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {orderType === 'DELIVERY' ? (
           <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
             <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">

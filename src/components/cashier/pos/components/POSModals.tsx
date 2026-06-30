@@ -6,10 +6,7 @@ import { formatSaleTypeLabel } from '@/lib/format';
 import PhoneRoundedIcon from '@mui/icons-material/PhoneRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { useState } from 'react';
-import {
-  computeOrderItemNetTotal,
-  computePosBillBreakdown,
-} from '../state/pos.selectors';
+import { computeDraftOrderNetTotal } from '../state/pos.selectors';
 import type {
   ActiveDraftOrder,
   DiscountType,
@@ -130,6 +127,9 @@ type POSModalsProps = {
   extraCharges: { reason: string; amount: number }[];
   onCloseExtraChargeModal: () => void;
   onApplyExtraCharges: (charges: { reason: string; amount: number }[]) => void;
+  serviceChargeEnabled: boolean;
+  serviceChargeType: 'PERCENTAGE' | 'FIXED';
+  serviceChargeValue: number;
 };
 
 export default function POSModals(props: POSModalsProps) {
@@ -189,6 +189,9 @@ export default function POSModals(props: POSModalsProps) {
     extraCharges,
     onCloseExtraChargeModal,
     onApplyExtraCharges,
+    serviceChargeEnabled,
+    serviceChargeType,
+    serviceChargeValue,
   } = props;
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerMobile, setNewCustomerMobile] = useState('');
@@ -376,15 +379,10 @@ export default function POSModals(props: POSModalsProps) {
           ) : (
             nonDineInOrders.map((draft) =>
               (() => {
-                const subtotal = draft.orderItems.reduce(
-                  (sum, item) => sum + computeOrderItemNetTotal(item),
-                  0,
-                );
-                const breakdown = computePosBillBreakdown({
-                  subtotal,
-                  discountType: draft.discountType,
-                  discountPercent: draft.discountPercent,
-                  discountFixedAmount: draft.discountFixedAmount,
+                const netTotal = computeDraftOrderNetTotal(draft, {
+                  serviceChargeEnabled,
+                  serviceChargeType,
+                  serviceChargeValue,
                 });
                 const { name: customerName, phone: customerPhone } =
                   getDraftCustomerDisplay(draft);
@@ -455,8 +453,30 @@ export default function POSModals(props: POSModalsProps) {
                           </p>
                         )}
 
+                        {draft.discountPercent > 0 ||
+                        draft.discountFixedAmount > 0 ? (
+                          <p className="mt-2 text-xs text-error-500">
+                            Discount:{' '}
+                            {draft.discountType === 'PERCENT'
+                              ? `${draft.discountPercent}%`
+                              : `LKR ${draft.discountFixedAmount.toFixed(2)}`}
+                          </p>
+                        ) : null}
+                        {draft.extraCharges.length > 0 ? (
+                          <div className="mt-1 space-y-0.5">
+                            {draft.extraCharges.map((ec, idx) => (
+                              <p
+                                key={`${draft.id}-ec-${idx}`}
+                                className="text-xs text-gray-500 dark:text-gray-400"
+                              >
+                                + {ec.reason}: LKR {ec.amount.toFixed(2)}
+                              </p>
+                            ))}
+                          </div>
+                        ) : null}
+
                         <p className="mt-2 text-sm font-semibold text-brand-600 dark:text-brand-300">
-                          Total: LKR {breakdown.total.toFixed(2)}
+                          Total: LKR {netTotal.toFixed(2)}
                         </p>
                       </div>
                     </div>
