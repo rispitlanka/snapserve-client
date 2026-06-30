@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KOT - Kitchen Order Ticket</title>
+
+<!--
+  SnapServe global KOT template (Handlebars)
+  Upload via Super Admin → Print Config → KOT.
+
+  Optional settings (KOT print settings / defaults):
+    showTableName, showOrderType, showToken, showTimestamp, copies
+
+  Transaction fields (POS / PATCH kot/print data):
+    invoiceNumber, orderNo, orderDate, orderTime, orderType, orderTypeLabel,
+    tableName, tokenNumber, cashierName, customerName, createdAt
+
+  Line arrays (use any one in your template):
+    lines[], orderLines[], items[]  — each with name, quantity/qty, variantName, addons, notes
+
+  Per-line notes (custom menu item note from POS):
+    {{#if notes}}...{{notes}}...{{/if}}  inside {{#each lines}}
+
+  Pre-rendered HTML shortcuts:
+    {{{itemsTbodyHtml}}}  — rows for Item | Qty | Time table
+    {{{itemsHtml}}}       — compact qty + name table
+
+  Helpers: formatDate, eq
+-->
+
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
+  html, body {
+    width: 80mm;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: "Courier New", Courier, monospace;
+    background: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 30px;
+  }
+
+  .kot {
+    width: 300px;
+    background: #fff;
+    padding: 16px 18px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 10px;
+  }
+
+  .new-order-label {
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .order-date {
+    font-size: 13px;
+    font-weight: normal;
+    margin-left: 6px;
+  }
+
+  .order-no {
+    font-size: 14px;
+    margin-top: 2px;
+  }
+
+  .order-type {
+    font-size: 26px;
+    font-weight: bold;
+    margin-top: 6px;
+    letter-spacing: 1px;
+  }
+
+  .meta {
+    font-size: 12px;
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px dashed #555;
+    margin: 10px 0;
+  }
+
+  table {
+    width: 100%;
+    font-size: 12px;
+    border-collapse: collapse;
+  }
+
+  thead tr th {
+    font-weight: bold;
+    padding: 4px 2px;
+    text-align: left;
+    border-bottom: 1px solid #000;
+  }
+
+  thead tr th.right {
+    text-align: right;
+  }
+
+  tbody tr td {
+    padding: 8px 2px;
+    font-size: 13px;
+    vertical-align: top;
+  }
+
+  tbody tr td.right {
+    text-align: right;
+  }
+
+  .item-name {
+    font-weight: bold;
+  }
+
+  .item-note {
+    font-weight: normal;
+    font-style: italic;
+    color: #444;
+  }
+
+  .footer {
+    text-align: center;
+    font-size: 11px;
+    margin-top: 12px;
+    padding-top: 6px;
+    border-top: 1px dashed #555;
+  }
+
+  @media print {
+    html, body {
+      width: 80mm;
+      margin: 0;
+      padding: 0;
+      background: #fff;
+    }
+    body {
+      background: none;
+      padding: 0;
+    }
+    .kot {
+      box-shadow: none;
+      width: 80mm;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="kot">
+
+  <div class="header">
+    <div class="new-order-label">
+      NEW ORDER <span class="order-date">{{orderDate}}</span>
+    </div>
+    <div class="order-no">Order No: <strong>{{invoiceNumber}}</strong></div>
+    <div class="order-type">{{orderTypeLabel}}</div>
+    {{#if showTableName}}
+    {{#if tableName}}
+    <div class="meta">Table: {{tableName}}</div>
+    {{/if}}
+    {{/if}}
+    {{#if showToken}}
+    {{#if tokenNumber}}
+    <div class="meta">Token: {{tokenNumber}}</div>
+    {{/if}}
+    {{/if}}
+    {{#if showTimestamp}}
+    <div class="meta">Time: {{orderTime}}</div>
+    {{/if}}
+  </div>
+
+  <hr class="divider">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Item</th>
+        <th class="right">Qty</th>
+        <th class="right">Time</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each lines}}
+      <tr>
+        <td class="item-name">
+          {{name}}
+          {{#if variantName}}<br><small>{{variantName}}</small>{{/if}}
+          {{#each addons}}<br><small>+ {{name}}</small>{{/each}}
+          {{#if notes}}<br><small class="item-note">Note: {{notes}}</small>{{/if}}
+        </td>
+        <td class="right">{{quantity}}</td>
+        <td class="right">{{../orderTime}}</td>
+      </tr>
+      {{/each}}
+    </tbody>
+  </table>
+
+  <div class="footer">KOT — Kitchen Copy</div>
+
+</div>
+</body>
+</html>
