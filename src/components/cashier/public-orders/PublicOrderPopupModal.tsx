@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import type { PublicOrder } from "@/lib/public-orders";
-import PublicOrderDetailsCard from "./PublicOrderDetailsCard";
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import type { PublicOrder } from '@/lib/public-orders';
+import PublicOrderDetailsCard from './PublicOrderDetailsCard';
 
 type PublicOrderPopupModalProps = {
   order: PublicOrder | null;
@@ -34,7 +34,9 @@ export default function PublicOrderPopupModal({
         <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">
           New public order
         </p>
-        <h2 className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">Incoming online order</h2>
+        <h2 className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
+          Incoming online order
+        </h2>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
           Review the customer and items, then add this order to POS.
         </p>
@@ -56,13 +58,18 @@ export default function PublicOrderPopupModal({
           disabled={isAddingToPos || isDeclining}
           className="!text-red-600 hover:!bg-red-50 dark:!text-red-400 dark:hover:!bg-red-950/20"
         >
-          {isDeclining ? "Declining..." : "Decline"}
+          {isDeclining ? 'Declining...' : 'Decline'}
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Dismiss
         </Button>
-        <Button type="button" size="sm" onClick={() => onAddToPos(order)} disabled={isAddingToPos || isDeclining}>
-          {isAddingToPos ? "Opening POS..." : "Add to POS"}
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => onAddToPos(order)}
+          disabled={isAddingToPos || isDeclining}
+        >
+          {isAddingToPos ? 'Opening POS...' : 'Add to POS'}
         </Button>
       </div>
     </Modal>

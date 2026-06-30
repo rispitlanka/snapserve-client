@@ -1,38 +1,41 @@
-import { formatPaymentMethodCode } from "@/lib/format/displayLabel";
-import { getAuthSession, getRestaurantDetails } from "@/lib/auth";
-import type { BillPrintSettings, KotPrintSettings } from "@/lib/print";
-import { sanitizePreviewPlaceholderUrls } from "@/lib/print-templates/bill-preview";
-import type { BillPreviewStoreInfo } from "@/lib/print-templates/bill-preview-data";
-import { buildKotPreviewContext } from "@/lib/print-templates/kot-preview-data";
-import { loadBillPrintConfig } from "@/lib/print-templates/load-bill-print-config";
-import { loadKotPrintTemplate } from "@/lib/print-templates/load-kot-print-template";
-import { fetchKotPrintSettings } from "@/lib/print-templates/print-settings-api";
-import { renderBillHtml } from "@/lib/print-templates/render-bill";
-import { renderKotHtml } from "@/lib/print-templates/render-kot";
+import { formatPaymentMethodCode } from '@/lib/format/displayLabel';
+import { getAuthSession, getRestaurantDetails } from '@/lib/auth';
+import type { BillPrintSettings, KotPrintSettings } from '@/lib/print';
+import { sanitizePreviewPlaceholderUrls } from '@/lib/print-templates/bill-preview';
+import type { BillPreviewStoreInfo } from '@/lib/print-templates/bill-preview-data';
+import { buildKotPreviewContext } from '@/lib/print-templates/kot-preview-data';
+import { loadBillPrintConfig } from '@/lib/print-templates/load-bill-print-config';
+import { loadKotPrintTemplate } from '@/lib/print-templates/load-kot-print-template';
+import { fetchKotPrintSettings } from '@/lib/print-templates/print-settings-api';
+import { renderBillHtml } from '@/lib/print-templates/render-bill';
+import { renderKotHtml } from '@/lib/print-templates/render-kot';
 import {
   billPreviewBrandingFromRestaurant,
   loadRestaurantBrandingCache,
   restaurantDetailsToBranding,
   saveRestaurantBrandingCache,
-} from "@/lib/print-templates/restaurant-branding-storage";
-import { loadRegisterPrintCache } from "@/lib/print/register-print-cache";
-import { computeOrderItemNetTotal } from "../state/pos.selectors";
-import type { POSDerived, POSState } from "../state/pos.types";
-import { orderTypeLabel } from "../state/pos.types";
-import type { OrderItem } from "../types";
+} from '@/lib/print-templates/restaurant-branding-storage';
+import { loadRegisterPrintCache } from '@/lib/print/register-print-cache';
+import { computeOrderItemNetTotal } from '../state/pos.selectors';
+import type { POSDerived, POSState } from '../state/pos.types';
+import { orderTypeLabel } from '../state/pos.types';
+import type { OrderItem } from '../types';
 
 let cachedBillTemplate: string | null = null;
 let cachedBillSettings: BillPrintSettings | null = null;
-let cachedBillBranding: { logoUrl: string; store?: BillPreviewStoreInfo } | null = null;
+let cachedBillBranding: {
+  logoUrl: string;
+  store?: BillPreviewStoreInfo;
+} | null = null;
 let cachedKotTemplate: string | null = null;
 let cachedKotSettings: KotPrintSettings | null = null;
 
 const loadPosBillBranding = async (
-  accessToken: string
+  accessToken: string,
 ): Promise<{ logoUrl: string; store?: BillPreviewStoreInfo }> => {
   if (cachedBillBranding) return cachedBillBranding;
 
-  const restaurantId = getAuthSession()?.user.restaurantId?.trim() ?? "";
+  const restaurantId = getAuthSession()?.user.restaurantId?.trim() ?? '';
 
   try {
     const restaurant = await getRestaurantDetails(accessToken);
@@ -45,15 +48,17 @@ const loadPosBillBranding = async (
     cachedBillBranding = billPreviewBrandingFromRestaurant(restaurant);
     return cachedBillBranding;
   } catch {
-    const cached = restaurantId ? loadRestaurantBrandingCache(restaurantId) : null;
+    const cached = restaurantId
+      ? loadRestaurantBrandingCache(restaurantId)
+      : null;
     if (cached) {
       cachedBillBranding = {
-        logoUrl: cached.logoUrl?.trim() ?? "",
+        logoUrl: cached.logoUrl?.trim() ?? '',
         store: cached.store,
       };
       return cachedBillBranding;
     }
-    cachedBillBranding = { logoUrl: "" };
+    cachedBillBranding = { logoUrl: '' };
     return cachedBillBranding;
   }
 };
@@ -87,7 +92,7 @@ const loadRegisterCachedKotResources = (): {
 };
 
 export const loadPosBillPrintResources = async (
-  accessToken: string
+  accessToken: string,
 ): Promise<{ template: string; settings: BillPrintSettings }> => {
   if (cachedBillTemplate && cachedBillSettings) {
     return { template: cachedBillTemplate, settings: cachedBillSettings };
@@ -107,7 +112,7 @@ export const loadPosBillPrintResources = async (
 };
 
 export const loadPosKotPrintResources = async (
-  accessToken: string
+  accessToken: string,
 ): Promise<{ template: string; settings: KotPrintSettings }> => {
   if (cachedKotTemplate) {
     return {
@@ -125,7 +130,7 @@ export const loadPosKotPrintResources = async (
 
   const [loadedTemplate, kotSettings] = await Promise.all([
     loadKotPrintTemplate(accessToken),
-    fetchKotPrintSettings(accessToken).catch(() => ({} as KotPrintSettings)),
+    fetchKotPrintSettings(accessToken).catch(() => ({}) as KotPrintSettings),
   ]);
 
   cachedKotTemplate = loadedTemplate.baseTemplate;
@@ -149,24 +154,37 @@ export const clearPosPrintCache = (): void => {
   clearPosKotPrintCache();
 };
 
-export type PosBillPaymentLine = { method: string; methodLabel: string; amount: number };
+export type PosBillPaymentLine = {
+  method: string;
+  methodLabel: string;
+  amount: number;
+};
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 
-const pickString = (record: Record<string, unknown>, keys: string[], fallback = ""): string => {
+const pickString = (
+  record: Record<string, unknown>,
+  keys: string[],
+  fallback = '',
+): string => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === 'string' && value.trim()) return value.trim();
   }
   return fallback;
 };
 
-const pickNumber = (record: Record<string, unknown>, keys: string[]): number => {
+const pickNumber = (
+  record: Record<string, unknown>,
+  keys: string[],
+): number => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.trim()) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim()) {
       const parsed = Number(value);
       if (Number.isFinite(parsed)) return parsed;
     }
@@ -174,13 +192,25 @@ const pickNumber = (record: Record<string, unknown>, keys: string[]): number => 
   return 0;
 };
 
-const getOrderLineRecords = (order: Record<string, unknown>): Record<string, unknown>[] => {
-  const roots = [order, asRecord(order.order), asRecord(order.data), asRecord(asRecord(order.data)?.order)].filter(
-    (node): node is Record<string, unknown> => Boolean(node)
-  );
+const getOrderLineRecords = (
+  order: Record<string, unknown>,
+): Record<string, unknown>[] => {
+  const roots = [
+    order,
+    asRecord(order.order),
+    asRecord(order.data),
+    asRecord(asRecord(order.data)?.order),
+  ].filter((node): node is Record<string, unknown> => Boolean(node));
   const lines: Record<string, unknown>[] = [];
   for (const root of roots) {
-    for (const key of ["orderLines", "lines", "orderLineItems", "lineItems", "items", "orderItems"]) {
+    for (const key of [
+      'orderLines',
+      'lines',
+      'orderLineItems',
+      'lineItems',
+      'items',
+      'orderItems',
+    ]) {
       const candidate = root[key];
       if (!Array.isArray(candidate)) continue;
       for (const row of candidate) {
@@ -194,22 +224,39 @@ const getOrderLineRecords = (order: Record<string, unknown>): Record<string, unk
 };
 
 const resolveOrderTypeLabel = (order: Record<string, unknown>): string => {
-  const raw = pickString(order, ["saleType", "orderType", "type"]).toUpperCase();
-  if (raw.includes("DINE")) return "dine-in";
-  if (raw.includes("DELIVERY") || raw.includes("ONLINE")) return "delivery";
-  if (raw.includes("TAKE")) return "takeaway";
-  return raw ? raw.toLowerCase() : "dine-in";
+  const raw = pickString(order, [
+    'saleType',
+    'orderType',
+    'type',
+  ]).toUpperCase();
+  if (raw.includes('DINE')) return 'dine-in';
+  if (raw.includes('DELIVERY') || raw.includes('ONLINE')) return 'delivery';
+  if (raw.includes('TAKE')) return 'takeaway';
+  return raw ? raw.toLowerCase() : 'dine-in';
 };
 
 const resolveTableName = (order: Record<string, unknown>): string => {
   const table = asRecord(order.table);
   if (table) {
-    return pickString(table, ["name", "tableName", "table_name", "number", "label"]);
+    return pickString(table, [
+      'name',
+      'tableName',
+      'table_name',
+      'number',
+      'label',
+    ]);
   }
-  return pickString(order, ["tableName", "table_name", "tableNumber", "table_number"]);
+  return pickString(order, [
+    'tableName',
+    'table_name',
+    'tableNumber',
+    'table_number',
+  ]);
 };
 
-const resolveOrderPayments = (order: Record<string, unknown>): PosBillPaymentLine[] => {
+const resolveOrderPayments = (
+  order: Record<string, unknown>,
+): PosBillPaymentLine[] => {
   const payments = order.payments;
   if (!Array.isArray(payments)) return [];
 
@@ -217,8 +264,17 @@ const resolveOrderPayments = (order: Record<string, unknown>): PosBillPaymentLin
     .map((payment) => {
       const record = asRecord(payment);
       if (!record) return null;
-      const method = pickString(record, ["method", "type", "paymentMethod", "payment_method"]);
-      const amount = pickNumber(record, ["amount", "paidAmount", "paid_amount"]);
+      const method = pickString(record, [
+        'method',
+        'type',
+        'paymentMethod',
+        'payment_method',
+      ]);
+      const amount = pickNumber(record, [
+        'amount',
+        'paidAmount',
+        'paid_amount',
+      ]);
       if (!method || amount <= 0) return null;
       return { method, methodLabel: formatPaymentMethodCode(method), amount };
     })
@@ -227,7 +283,8 @@ const resolveOrderPayments = (order: Record<string, unknown>): PosBillPaymentLin
 
 const resolveOrderAddons = (row: Record<string, unknown>) => {
   const raw = row.addons ?? row.addOns ?? row.itemAddons;
-  if (!Array.isArray(raw)) return [] as Array<{ name: string; quantity: number }>;
+  if (!Array.isArray(raw))
+    return [] as Array<{ name: string; quantity: number }>;
 
   return raw
     .map((addon) => {
@@ -235,27 +292,39 @@ const resolveOrderAddons = (row: Record<string, unknown>) => {
       if (!record) return null;
       const nested = asRecord(record.addon);
       const name =
-        pickString(record, ["name", "addonName", "title"]) ||
-        pickString(nested ?? {}, ["name", "addonName", "title"]);
+        pickString(record, ['name', 'addonName', 'title']) ||
+        pickString(nested ?? {}, ['name', 'addonName', 'title']);
       if (!name) return null;
-      const quantity = Math.max(1, Math.floor(pickNumber(record, ["quantity", "qty"]) || 1));
+      const quantity = Math.max(
+        1,
+        Math.floor(pickNumber(record, ['quantity', 'qty']) || 1),
+      );
       return { name, quantity };
     })
-    .filter((addon): addon is { name: string; quantity: number } => Boolean(addon));
+    .filter((addon): addon is { name: string; quantity: number } =>
+      Boolean(addon),
+    );
 };
 
-const getOrderExtraCharges = (order: Record<string, unknown>): Array<{ reason: string; amount: number }> => {
-  const roots = [order, asRecord(order.order), asRecord(order.data), asRecord(asRecord(order.data)?.order)].filter(
-    (node): node is Record<string, unknown> => Boolean(node)
-  );
+const getOrderExtraCharges = (
+  order: Record<string, unknown>,
+): Array<{ reason: string; amount: number }> => {
+  const roots = [
+    order,
+    asRecord(order.order),
+    asRecord(order.data),
+    asRecord(asRecord(order.data)?.order),
+  ].filter((node): node is Record<string, unknown> => Boolean(node));
   for (const root of roots) {
     const candidate = root.extraCharges ?? root.extra_charges;
     if (Array.isArray(candidate)) {
       return candidate.map((ec) => {
         const rec = asRecord(ec);
         return {
-          reason: pickString(rec ?? {}, ["reason", "name", "description"]) || "Extra Charge",
-          amount: pickNumber(rec ?? {}, ["amount", "value"]),
+          reason:
+            pickString(rec ?? {}, ['reason', 'name', 'description']) ||
+            'Extra Charge',
+          amount: pickNumber(rec ?? {}, ['amount', 'value']),
         };
       });
     }
@@ -270,50 +339,124 @@ export const buildBillDataFromOrder = (
     cashierName?: string;
     logoUrl?: string;
     payments?: PosBillPaymentLine[];
-  }
+  },
 ) => {
   const lines = getOrderLineRecords(order);
   const items = lines.map((row, index) => {
-    const quantity = Math.max(1, Math.floor(pickNumber(row, ["quantity", "qty"]) || 1));
-    const lineNet = pickNumber(row, ["netAmount", "net_amount", "total", "totalAmount", "totalPrice", "amount"]);
-    const unitPriceCandidate = pickNumber(row, ["price", "unitPrice", "unit_price", "sellingPrice", "rate"]);
-    const unitPrice = unitPriceCandidate > 0 ? unitPriceCandidate : lineNet > 0 ? lineNet / quantity : 0;
+    const quantity = Math.max(
+      1,
+      Math.floor(pickNumber(row, ['quantity', 'qty']) || 1),
+    );
+    const lineNet = pickNumber(row, [
+      'netAmount',
+      'net_amount',
+      'total',
+      'totalAmount',
+      'totalPrice',
+      'amount',
+    ]);
+    const unitPriceCandidate = pickNumber(row, [
+      'price',
+      'unitPrice',
+      'unit_price',
+      'sellingPrice',
+      'rate',
+    ]);
+    const unitPrice =
+      unitPriceCandidate > 0
+        ? unitPriceCandidate
+        : lineNet > 0
+          ? lineNet / quantity
+          : 0;
 
     return {
-      id: pickString(row, ["menuItemId", "menu_item_id", "itemId", "item_id", "id"]) || `line-${index + 1}`,
-      name: pickString(row, ["menuItemName", "itemName", "name", "productName", "title"]) || `Item ${index + 1}`,
+      id:
+        pickString(row, [
+          'menuItemId',
+          'menu_item_id',
+          'itemId',
+          'item_id',
+          'id',
+        ]) || `line-${index + 1}`,
+      name:
+        pickString(row, [
+          'menuItemName',
+          'itemName',
+          'name',
+          'productName',
+          'title',
+        ]) || `Item ${index + 1}`,
       quantity,
       unitPrice,
       totalPrice: lineNet > 0 ? lineNet : unitPrice * quantity,
-      variantName: pickString(row, ["variantName", "variant_name"]),
+      variantName: pickString(row, ['variantName', 'variant_name']),
       addons: resolveOrderAddons(row),
     };
   });
 
   const itemsSubtotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
-  const subtotal = pickNumber(order, ["billTotal", "subtotal", "totalAmount", "total_amount"]) || itemsSubtotal;
-  const discount = pickNumber(order, ["discount", "billDiscountValue", "billDiscount", "bill_discount"]);
-  const tax = pickNumber(order, ["vatAmount", "vat_amount", "vat", "tax"]);
-  const serviceCharge = pickNumber(order, ["serviceCharge", "serviceChargeAmount", "service_charge_amount", "service_charge"]);
-  const extraCharge = pickNumber(order, ["extraCharge", "extraChargeAmount", "extra_charge_amount", "extra_charge"]);
+  const subtotal =
+    pickNumber(order, [
+      'billTotal',
+      'subtotal',
+      'totalAmount',
+      'total_amount',
+    ]) || itemsSubtotal;
+  const discount = pickNumber(order, [
+    'discount',
+    'billDiscountValue',
+    'billDiscount',
+    'bill_discount',
+  ]);
+  const tax = pickNumber(order, ['vatAmount', 'vat_amount', 'vat', 'tax']);
+  const serviceCharge = pickNumber(order, [
+    'serviceCharge',
+    'serviceChargeAmount',
+    'service_charge_amount',
+    'service_charge',
+  ]);
+  const extraCharge = pickNumber(order, [
+    'extraCharge',
+    'extraChargeAmount',
+    'extra_charge_amount',
+    'extra_charge',
+  ]);
   const extraCharges = getOrderExtraCharges(order);
   const total =
-    pickNumber(order, ["netAmount", "net_amount", "total", "grandTotal", "grand_total"]) ||
-    Math.max(0, subtotal - discount + tax + serviceCharge + extraCharge);
+    pickNumber(order, [
+      'netAmount',
+      'net_amount',
+      'total',
+      'grandTotal',
+      'grand_total',
+    ]) || Math.max(0, subtotal - discount + tax + serviceCharge + extraCharge);
 
-  const invoiceFromOrder = pickString(order, ["invoiceId", "invoice_id", "id"]);
+  const invoiceFromOrder = pickString(order, ['invoiceId', 'invoice_id', 'id']);
   const createdAt =
-    pickString(order, ["createdAt", "created_at", "invoiceDate", "invoice_date", "orderDate", "order_date"]) ||
-    new Date().toISOString();
+    pickString(order, [
+      'createdAt',
+      'created_at',
+      'invoiceDate',
+      'invoice_date',
+      'orderDate',
+      'order_date',
+    ]) || new Date().toISOString();
 
   return {
-    invoiceNumber: options?.invoiceNumber ?? invoiceFromOrder ?? `ORD-${Date.now()}`,
-    cashierName: options?.cashierName ?? "Cashier",
+    invoiceNumber:
+      options?.invoiceNumber ?? invoiceFromOrder ?? `ORD-${Date.now()}`,
+    cashierName: options?.cashierName ?? 'Cashier',
     orderType: resolveOrderTypeLabel(order),
     tableName: resolveTableName(order),
-    tokenNumber: pickString(order, ["tokenNumber", "token_number"]),
+    tokenNumber: pickString(order, ['tokenNumber', 'token_number']),
     createdAt,
-    customerName: pickString(order, ["customerName", "customer_name", "customerFullName", "customer_full_name"]) || "Walk-in Guest",
+    customerName:
+      pickString(order, [
+        'customerName',
+        'customer_name',
+        'customerFullName',
+        'customer_full_name',
+      ]) || 'Walk-in Guest',
     items,
     subtotal,
     discount,
@@ -322,9 +465,9 @@ export const buildBillDataFromOrder = (
     extraCharge,
     extraCharges,
     total,
-    currency: "LKR",
+    currency: 'LKR',
     payments: options?.payments ?? resolveOrderPayments(order),
-    logoUrl: options?.logoUrl ?? "",
+    logoUrl: options?.logoUrl ?? '',
   };
 };
 
@@ -336,23 +479,24 @@ export const buildBillDataFromPos = (
     cashierName?: string;
     logoUrl?: string;
     payments?: PosBillPaymentLine[];
-  }
+  },
 ) => ({
   invoiceNumber: options?.invoiceNumber ?? `POS-${Date.now()}`,
-  cashierName: options?.cashierName ?? "Cashier",
+  cashierName: options?.cashierName ?? 'Cashier',
   orderType: orderTypeLabel[state.orderType].toLowerCase(),
-  tableName: derived.selectedTableName || "",
-  tokenNumber: "",
+  tableName: derived.selectedTableName || '',
+  tokenNumber: '',
   createdAt: new Date().toISOString(),
   customerName:
-    (state.selectedCustomer?.name ?? state.deliveryCustomerName.trim()) || "Walk-in Guest",
+    (state.selectedCustomer?.name ?? state.deliveryCustomerName.trim()) ||
+    'Walk-in Guest',
   items: state.orderItems.map((item) => ({
     id: item.menuItemId,
     name: item.name,
     quantity: item.quantity,
     unitPrice: item.price,
     totalPrice: computeOrderItemNetTotal(item),
-    variantName: item.variantName ?? "",
+    variantName: item.variantName ?? '',
     addons: (item.addons ?? []).map((a) => ({ name: a.name, quantity: 1 })),
   })),
   subtotal: derived.subtotal,
@@ -365,16 +509,16 @@ export const buildBillDataFromPos = (
     amount: ec.amount,
   })),
   total: derived.total,
-  currency: "LKR",
+  currency: 'LKR',
   payments: options?.payments ?? [],
-  logoUrl: options?.logoUrl ?? "",
+  logoUrl: options?.logoUrl ?? '',
 });
 
 export const buildKotDataFromPos = (
   state: POSState,
   derived: POSDerived,
   lines: OrderItem[],
-  options?: { invoiceNumber?: string; cashierName?: string }
+  options?: { invoiceNumber?: string; cashierName?: string },
 ) => buildKotPreviewContext(state, derived, lines, options);
 
 export const renderPosBillHtml = async (
@@ -386,11 +530,11 @@ export const renderPosBillHtml = async (
     cashierName?: string;
     invoiceNumber?: string;
     payments?: PosBillPaymentLine[];
-  }
+  },
 ): Promise<string> => {
   const { template, settings } = await loadPosBillPrintResources(accessToken);
   if (!template.trim()) {
-    throw new Error("BILL template is not configured.");
+    throw new Error('BILL template is not configured.');
   }
 
   const branding = await loadPosBillBranding(accessToken);
@@ -417,14 +561,14 @@ export const renderBillHtmlFromBundle = (
     cashierName?: string;
     invoiceNumber?: string;
     payments?: PosBillPaymentLine[];
-  }
+  },
 ): string => {
   if (!template.trim()) {
-    throw new Error("BILL template is not configured.");
+    throw new Error('BILL template is not configured.');
   }
 
   const logoUrl = branding.logoUrl;
-  const invoiceFromOrder = pickString(order, ["invoiceId", "invoice_id", "id"]);
+  const invoiceFromOrder = pickString(order, ['invoiceId', 'invoice_id', 'id']);
   const data = buildBillDataFromOrder(order, {
     ...options,
     logoUrl,
@@ -433,7 +577,8 @@ export const renderBillHtmlFromBundle = (
       (invoiceFromOrder ? `ORD-${invoiceFromOrder.slice(0, 8)}` : undefined),
     cashierName:
       options?.cashierName ??
-      (pickString(order, ["cashierName", "servedBy", "createdBy"]) || "Cashier"),
+      (pickString(order, ['cashierName', 'servedBy', 'createdBy']) ||
+        'Cashier'),
   });
 
   const html = renderBillHtml(template, settings, data, {
@@ -454,11 +599,11 @@ export const renderOrderBillHtml = async (
     cashierName?: string;
     invoiceNumber?: string;
     payments?: PosBillPaymentLine[];
-  }
+  },
 ): Promise<string> => {
   const { template, settings } = await loadPosBillPrintResources(accessToken);
   if (!template.trim()) {
-    throw new Error("BILL template is not configured.");
+    throw new Error('BILL template is not configured.');
   }
 
   const branding = await loadPosBillBranding(accessToken);
@@ -481,11 +626,11 @@ export const renderPosKotHtmlClient = async (
   state: POSState,
   derived: POSDerived,
   lines: OrderItem[],
-  options?: { invoiceNumber?: string; cashierName?: string }
+  options?: { invoiceNumber?: string; cashierName?: string },
 ): Promise<string> => {
   const { template, settings } = await loadPosKotPrintResources(accessToken);
   if (!template.trim()) {
-    throw new Error("KOT template is not configured.");
+    throw new Error('KOT template is not configured.');
   }
 
   const data = buildKotDataFromPos(state, derived, lines, options);

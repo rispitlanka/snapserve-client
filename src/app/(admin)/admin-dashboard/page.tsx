@@ -1,9 +1,9 @@
-import RestaurantAdminSummaryCards from "@/components/admin/RestaurantAdminSummaryCards";
-import type { Metadata } from "next";
+import RestaurantAdminSummaryCards from '@/components/admin/RestaurantAdminSummaryCards';
+import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Admin Dashboard",
-  description: "Role-based mock dashboard for admin",
+  title: 'Admin Dashboard',
+  description: 'Role-based mock dashboard for admin',
 };
 
 export default function AdminDashboardPage() {

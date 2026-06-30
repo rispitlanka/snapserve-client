@@ -1,4 +1,4 @@
-import { AUTH_API_BASE_URL } from "@/lib/auth/constants";
+import { AUTH_API_BASE_URL } from '@/lib/auth/constants';
 import {
   DEFAULT_BILL_PRINT_SETTINGS,
   parsePrintApiError,
@@ -9,12 +9,12 @@ import {
   type PrintTemplateType,
   type PutRestaurantPrintSettingsBody,
   type RestaurantPrintSettingsResponse,
-} from "@/lib/print";
+} from '@/lib/print';
 
 const authHeaders = (accessToken: string) => ({
-  "Content-Type": "application/json",
+  'Content-Type': 'application/json',
   Authorization: `Bearer ${accessToken}`,
-  Accept: "application/json",
+  Accept: 'application/json',
 });
 
 export class PrintSettingsApiError extends Error {
@@ -23,7 +23,7 @@ export class PrintSettingsApiError extends Error {
 
   constructor(message: string, status: number, code?: string) {
     super(message);
-    this.name = "PrintSettingsApiError";
+    this.name = 'PrintSettingsApiError';
     this.status = status;
     this.code = code;
   }
@@ -31,7 +31,7 @@ export class PrintSettingsApiError extends Error {
 
 const parseErrorResponse = async (
   response: Response,
-  fallback: string
+  fallback: string,
 ): Promise<PrintSettingsApiError> => {
   let message = fallback;
   let code: string | undefined;
@@ -48,77 +48,89 @@ const parseErrorResponse = async (
 
 export const fetchRestaurantPrintSettings = async <T extends PrintTemplateType>(
   accessToken: string,
-  type: T
+  type: T,
 ): Promise<RestaurantPrintSettingsResponse<T> | null> => {
   const response = await fetch(
     `${AUTH_API_BASE_URL}${PRINT_API_PATHS.restaurantPrintSettings(type)}`,
     {
-      method: "GET",
-      credentials: "omit",
+      method: 'GET',
+      credentials: 'omit',
       headers: authHeaders(accessToken),
-    }
+    },
   );
 
   if (response.status === 404) return null;
 
   if (!response.ok) {
-    throw await parseErrorResponse(response, `Failed to load ${type} print settings.`);
+    throw await parseErrorResponse(
+      response,
+      `Failed to load ${type} print settings.`,
+    );
   }
 
   const raw = (await response.json()) as unknown;
   const parsed = parseRestaurantPrintSettings(raw, type);
   if (!parsed) {
-    throw new PrintSettingsApiError(`Invalid ${type} print settings response.`, 502);
+    throw new PrintSettingsApiError(
+      `Invalid ${type} print settings response.`,
+      502,
+    );
   }
   return parsed;
 };
 
 export const fetchBillPrintSettings = async (
-  accessToken: string
+  accessToken: string,
 ): Promise<BillPrintSettings> => {
-  const result = await fetchRestaurantPrintSettings(accessToken, "BILL");
+  const result = await fetchRestaurantPrintSettings(accessToken, 'BILL');
   return result?.settings ?? { ...DEFAULT_BILL_PRINT_SETTINGS };
 };
 
 export const fetchKotPrintSettings = async (
-  accessToken: string
+  accessToken: string,
 ): Promise<KotPrintSettings> => {
-  const result = await fetchRestaurantPrintSettings(accessToken, "KOT");
+  const result = await fetchRestaurantPrintSettings(accessToken, 'KOT');
   return result?.settings ?? {};
 };
 
 export const putRestaurantPrintSettings = async <T extends PrintTemplateType>(
   accessToken: string,
   type: T,
-  body: PutRestaurantPrintSettingsBody<T>
+  body: PutRestaurantPrintSettingsBody<T>,
 ): Promise<RestaurantPrintSettingsResponse<T>> => {
   const response = await fetch(
     `${AUTH_API_BASE_URL}${PRINT_API_PATHS.restaurantPrintSettings(type)}`,
     {
-      method: "PUT",
-      credentials: "omit",
+      method: 'PUT',
+      credentials: 'omit',
       headers: authHeaders(accessToken),
       body: JSON.stringify(body),
-    }
+    },
   );
 
   if (!response.ok) {
-    throw await parseErrorResponse(response, `Failed to save ${type} print settings.`);
+    throw await parseErrorResponse(
+      response,
+      `Failed to save ${type} print settings.`,
+    );
   }
 
   const raw = (await response.json()) as unknown;
   const parsed = parseRestaurantPrintSettings(raw, type);
   if (!parsed) {
-    throw new PrintSettingsApiError(`Invalid ${type} print settings response.`, 502);
+    throw new PrintSettingsApiError(
+      `Invalid ${type} print settings response.`,
+      502,
+    );
   }
   return parsed;
 };
 
 export const putBillPrintSettings = async (
   accessToken: string,
-  settings: BillPrintSettings
-): Promise<RestaurantPrintSettingsResponse<"BILL">> =>
-  putRestaurantPrintSettings(accessToken, "BILL", { settings });
+  settings: BillPrintSettings,
+): Promise<RestaurantPrintSettingsResponse<'BILL'>> =>
+  putRestaurantPrintSettings(accessToken, 'BILL', { settings });
 
 /** Phase 3 aliases — same as `fetchRestaurantPrintSettings` / `putRestaurantPrintSettings`. */
 export const fetchPrintSettings = fetchRestaurantPrintSettings;

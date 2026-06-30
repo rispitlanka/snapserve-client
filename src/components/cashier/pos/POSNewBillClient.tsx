@@ -1,19 +1,23 @@
-"use client";
+'use client';
 
-import AppLoader from "@/components/common/AppLoader";
-import AppHeader from "@/layout/AppHeader";
-import AppSidebar from "@/layout/AppSidebar";
-import { ROLE_DASHBOARD_ROUTE, getAuthSession, type UserRole } from "@/lib/auth";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
-import CategorySidebar from "./components/CategorySidebar";
-import MenuGrid from "./components/MenuGrid";
-import OrderPanel from "./components/OrderPanel";
-import POSHeader from "./components/POSHeader";
-import POSModals from "./components/POSModals";
-import ReceiptPreviewModal from "./components/ReceiptPreviewModal";
-import { addonsToIds } from "./domain/item-configuration";
-import { usePOSController } from "./hooks/usePOSController";
+import AppLoader from '@/components/common/AppLoader';
+import AppHeader from '@/layout/AppHeader';
+import AppSidebar from '@/layout/AppSidebar';
+import {
+  ROLE_DASHBOARD_ROUTE,
+  getAuthSession,
+  type UserRole,
+} from '@/lib/auth';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import CategorySidebar from './components/CategorySidebar';
+import MenuGrid from './components/MenuGrid';
+import OrderPanel from './components/OrderPanel';
+import POSHeader from './components/POSHeader';
+import POSModals from './components/POSModals';
+import ReceiptPreviewModal from './components/ReceiptPreviewModal';
+import { addonsToIds } from './domain/item-configuration';
+import { usePOSController } from './hooks/usePOSController';
 
 function POSNewBillScreen() {
   const {
@@ -27,14 +31,24 @@ function POSNewBillScreen() {
     isPrintingReceipt,
   } = usePOSController();
 
-  const editingLineItem = state.orderItems.find((item) => item.lineId === state.editingItemLineId);
+  const editingLineItem = state.orderItems.find(
+    (item) => item.lineId === state.editingItemLineId,
+  );
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
       <AppSidebar overlayOnly />
       <AppHeader />
-      {sidebar.isMobileOpen ? <div className="fixed inset-0 z-40 bg-gray-900/50" onClick={handlers.toggleMobileSidebar} /> : null}
-      <div className="w-full px-2 py-3 md:px-3 md:py-4" suppressHydrationWarning>
+      {sidebar.isMobileOpen ? (
+        <div
+          className="fixed inset-0 z-40 bg-gray-900/50"
+          onClick={handlers.toggleMobileSidebar}
+        />
+      ) : null}
+      <div
+        className="w-full px-2 py-3 md:px-3 md:py-4"
+        suppressHydrationWarning
+      >
         <POSHeader
           businessId={state.businessId}
           resolvedRegisterId={derived.resolvedRegisterId}
@@ -54,7 +68,10 @@ function POSNewBillScreen() {
           onOpenOrdersModal={handlers.openOrdersModal}
         />
 
-        <div className="grid gap-2 lg:grid-cols-[200px_1fr_380px]" suppressHydrationWarning>
+        <div
+          className="grid gap-2 lg:grid-cols-[200px_1fr_380px]"
+          suppressHydrationWarning
+        >
           <CategorySidebar
             categories={derived.categories}
             selectedCategory={state.selectedCategory}
@@ -94,7 +111,9 @@ function POSNewBillScreen() {
               deliveryCustomerMobile={state.deliveryCustomerMobile}
               deliveryAddress={state.deliveryAddress}
               onDeliveryCustomerNameChange={handlers.setDeliveryCustomerName}
-              onDeliveryCustomerMobileChange={handlers.setDeliveryCustomerMobile}
+              onDeliveryCustomerMobileChange={
+                handlers.setDeliveryCustomerMobile
+              }
               onDeliveryAddressChange={handlers.setDeliveryAddress}
               onUpdateQty={handlers.updateQty}
               onItemEditClick={handlers.handleItemEditClick}
@@ -107,7 +126,6 @@ function POSNewBillScreen() {
               onOpenPaymentModal={handlers.openPaymentModal}
               extraCharges={state.extraCharges}
               serviceChargeAmount={derived.serviceChargeAmount}
-              extraChargesAmount={derived.extraChargesAmount}
               onOpenExtraChargeModal={handlers.openExtraChargeModal}
             />
           </div>
@@ -116,7 +134,7 @@ function POSNewBillScreen() {
 
       <ReceiptPreviewModal
         isOpen={state.isReceiptPreviewModalOpen}
-        title={state.receiptPreviewKind === "kot" ? "Print KOT" : "Print Bill"}
+        title={state.receiptPreviewKind === 'kot' ? 'Print KOT' : 'Print Bill'}
         html={state.receiptPreviewHtml}
         isPrinting={isPrintingReceipt}
         showPreview={false}
@@ -157,7 +175,11 @@ function POSNewBillScreen() {
         selectedVariantId={state.selectedVariantId}
         editingItemLineId={state.editingItemLineId}
         editQuantity={state.editQuantity}
-        initialAddonIds={editingLineItem ? addonsToIds(editingLineItem.addons ?? []) : undefined}
+        initialAddonIds={
+          editingLineItem
+            ? addonsToIds(editingLineItem.addons ?? [])
+            : undefined
+        }
         initialNotes={editingLineItem?.notes}
         isSubmitting={state.isSubmitting}
         isCreatingCustomer={isCreatingCustomer}
@@ -191,23 +213,23 @@ export default function POSNewBillClient() {
 
   const subscribeAuthSession = useCallback(() => () => undefined, []);
 
-  const authRole = useSyncExternalStore<UserRole | "">(
+  const authRole = useSyncExternalStore<UserRole | ''>(
     subscribeAuthSession,
-    () => getAuthSession()?.user?.role ?? "",
-    () => ""
+    () => getAuthSession()?.user?.role ?? '',
+    () => '',
   );
 
   useEffect(() => {
     if (!authRole) {
-      if (!getAuthSession()) router.replace("/signin");
+      if (!getAuthSession()) router.replace('/signin');
       return;
     }
-    if (authRole !== "cashier") {
+    if (authRole !== 'cashier') {
       router.replace(ROLE_DASHBOARD_ROUTE[authRole]);
     }
   }, [authRole, router]);
 
-  if (authRole !== "cashier") {
+  if (authRole !== 'cashier') {
     return <AppLoader message="Loading POS..." />;
   }
 

@@ -1,12 +1,12 @@
 /* import type { Metadata } from "next";
 import { redirect } from "next/navigation"; */
-"use client";
+'use client';
 import {
-    clearAuthSession,
-    getAuthSession,
-    ROLE_DASHBOARD_ROUTE,
-} from "@/lib/auth";
-import { useEffect } from "react";
+  clearAuthSession,
+  getAuthSession,
+  ROLE_DASHBOARD_ROUTE,
+} from '@/lib/auth';
+import { useEffect } from 'react';
 
 /* export const metadata: Metadata = {
   title:
@@ -18,14 +18,14 @@ export default function Ecommerce() {
   useEffect(() => {
     const session = getAuthSession();
     if (!session) {
-      window.location.replace("/signin");
+      window.location.replace('/signin');
       return;
     }
 
     const role = session.user?.role;
     if (!role || !ROLE_DASHBOARD_ROUTE[role]) {
       clearAuthSession();
-      window.location.replace("/signin");
+      window.location.replace('/signin');
       return;
     }
 

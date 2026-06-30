@@ -1,7 +1,7 @@
-import Handlebars from "handlebars";
-import { humanizeCodeLabel } from "@/lib/format/displayLabel";
-import type { BillPrintSettings, KotPrintSettings } from "@/lib/print";
-import { formatPrintDateTime, formatPrintTime } from "./format-print-datetime";
+import Handlebars from 'handlebars';
+import { humanizeCodeLabel } from '@/lib/format/displayLabel';
+import type { BillPrintSettings, KotPrintSettings } from '@/lib/print';
+import { formatPrintDateTime, formatPrintTime } from './format-print-datetime';
 
 const templateCache = new Map<string, HandlebarsTemplateDelegate>();
 
@@ -11,27 +11,31 @@ const registerPrintHelpers = (): void => {
   if (helpersRegistered) return;
   helpersRegistered = true;
 
-  Handlebars.registerHelper("formatMoney", (value: unknown, currency?: unknown) => {
-    const amount = typeof value === "number" ? value : Number(value);
-    const code = typeof currency === "string" && currency.trim() ? currency : "LKR";
-    if (!Number.isFinite(amount)) return `0.00 ${code}`;
-    return `${amount.toFixed(2)} ${code}`;
-  });
+  Handlebars.registerHelper(
+    'formatMoney',
+    (value: unknown, currency?: unknown) => {
+      const amount = typeof value === 'number' ? value : Number(value);
+      const code =
+        typeof currency === 'string' && currency.trim() ? currency : 'LKR';
+      if (!Number.isFinite(amount)) return `0.00 ${code}`;
+      return `${amount.toFixed(2)} ${code}`;
+    },
+  );
 
-  Handlebars.registerHelper("formatDate", (value: unknown) => {
-    if (typeof value !== "string" || !value.trim()) return "";
+  Handlebars.registerHelper('formatDate', (value: unknown) => {
+    if (typeof value !== 'string' || !value.trim()) return '';
     return formatPrintDateTime(value);
   });
 
-  Handlebars.registerHelper("formatTime", (value: unknown) => {
-    if (typeof value !== "string" || !value.trim()) return "";
+  Handlebars.registerHelper('formatTime', (value: unknown) => {
+    if (typeof value !== 'string' || !value.trim()) return '';
     return formatPrintTime(value);
   });
 
-  Handlebars.registerHelper("eq", (a: unknown, b: unknown) => a === b);
+  Handlebars.registerHelper('eq', (a: unknown, b: unknown) => a === b);
 
-  Handlebars.registerHelper("formatLabel", (value: unknown) => {
-    if (typeof value !== "string" || !value.trim()) return "";
+  Handlebars.registerHelper('formatLabel', (value: unknown) => {
+    if (typeof value !== 'string' || !value.trim()) return '';
     return humanizeCodeLabel(value);
   });
 };
@@ -46,12 +50,12 @@ const cacheKey = (source: string): string => {
 };
 
 export const compilePrintTemplate = (
-  templateHtml: string
+  templateHtml: string,
 ): HandlebarsTemplateDelegate => {
   registerPrintHelpers();
   const trimmed = templateHtml.trim();
   if (!trimmed) {
-    return () => "";
+    return () => '';
   }
 
   const key = cacheKey(trimmed);
@@ -80,14 +84,14 @@ export const mergePrintContext = (
 
 export const renderPrintTemplate = (
   templateHtml: string,
-  context: Record<string, unknown>
+  context: Record<string, unknown>,
 ): string => {
   const compile = compilePrintTemplate(templateHtml);
   return compile(context);
 };
 
 export const billSettingsToContext = (
-  settings: BillPrintSettings
+  settings: BillPrintSettings,
 ): Record<string, unknown> => ({
   ...settings,
   headerText: settings.billHeaderText,
@@ -96,7 +100,7 @@ export const billSettingsToContext = (
 });
 
 export const kotSettingsToContext = (
-  settings: KotPrintSettings
+  settings: KotPrintSettings,
 ): Record<string, unknown> => ({
   ...settings,
   showTableName: settings.showTableName ?? true,

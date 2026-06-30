@@ -1,84 +1,126 @@
-import { AUTH_API_BASE_URL } from "@/lib/auth/constants";
-import { DEFAULT_BILL_PRINT_SETTINGS, type BillPrintSettings } from "@/lib/print";
-import { parseRestaurantPrintSettings } from "@/lib/print/parse-response";
-import type { BillPreviewStoreInfo } from "@/lib/print-templates/bill-preview-data";
-import type { PublicBillRenderBundle, PublicBillViewResult } from "./types";
+import { AUTH_API_BASE_URL } from '@/lib/auth/constants';
+import {
+  DEFAULT_BILL_PRINT_SETTINGS,
+  type BillPrintSettings,
+} from '@/lib/print';
+import { parseRestaurantPrintSettings } from '@/lib/print/parse-response';
+import type { BillPreviewStoreInfo } from '@/lib/print-templates/bill-preview-data';
+import type { PublicBillRenderBundle, PublicBillViewResult } from './types';
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value)
+  value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 
-const pickString = (record: Record<string, unknown>, keys: string[]): string => {
+const pickString = (
+  record: Record<string, unknown>,
+  keys: string[],
+): string => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === 'string' && value.trim()) return value.trim();
   }
-  return "";
+  return '';
 };
 
 const apiBaseUrl = (): string => {
   const raw = AUTH_API_BASE_URL.trim();
-  if (!raw) return "";
-  return /^https?:\/\//i.test(raw) ? raw.replace(/\/$/, "") : `https://${raw.replace(/\/$/, "")}`;
+  if (!raw) return '';
+  return /^https?:\/\//i.test(raw)
+    ? raw.replace(/\/$/, '')
+    : `https://${raw.replace(/\/$/, '')}`;
 };
 
 const readTemplateHtml = (value: unknown): string => {
-  if (typeof value === "string") return value.trim();
+  if (typeof value === 'string') return value.trim();
   const row = asRecord(value);
-  if (!row) return "";
+  if (!row) return '';
   return (
-    pickString(row, ["html", "htmlContent", "template", "templateHtml"]) ||
-    pickString(asRecord(row.bill) ?? {}, ["html", "htmlContent", "template", "templateHtml"])
+    pickString(row, ['html', 'htmlContent', 'template', 'templateHtml']) ||
+    pickString(asRecord(row.bill) ?? {}, [
+      'html',
+      'htmlContent',
+      'template',
+      'templateHtml',
+    ])
   );
 };
 
-const parseBranding = (raw: unknown): PublicBillRenderBundle["branding"] => {
+const parseBranding = (raw: unknown): PublicBillRenderBundle['branding'] => {
   const source = asRecord(raw);
-  if (!source) return { logoUrl: "" };
+  if (!source) return { logoUrl: '' };
 
   const store: BillPreviewStoreInfo = {
-    displayName: pickString(source, ["displayName", "display_name", "name", "restaurantName"]),
-    addressLine1: pickString(source, ["addressLine1", "address_line1", "address"]),
-    addressLine2: pickString(source, ["addressLine2", "address_line2"]),
-    city: pickString(source, ["city"]),
-    mobileNumber: pickString(source, ["mobileNumber", "mobile_number", "phone", "contactNumber"]),
-    email: pickString(source, ["email"]),
+    displayName: pickString(source, [
+      'displayName',
+      'display_name',
+      'name',
+      'restaurantName',
+    ]),
+    addressLine1: pickString(source, [
+      'addressLine1',
+      'address_line1',
+      'address',
+    ]),
+    addressLine2: pickString(source, ['addressLine2', 'address_line2']),
+    city: pickString(source, ['city']),
+    mobileNumber: pickString(source, [
+      'mobileNumber',
+      'mobile_number',
+      'phone',
+      'contactNumber',
+    ]),
+    email: pickString(source, ['email']),
   };
 
   const hasStore = Object.values(store).some(Boolean);
   return {
-    logoUrl: pickString(source, ["logoUrl", "logo_url", "logo", "image", "photo"]),
+    logoUrl: pickString(source, [
+      'logoUrl',
+      'logo_url',
+      'logo',
+      'image',
+      'photo',
+    ]),
     ...(hasStore ? { store } : {}),
   };
 };
 
 const parseSettings = (raw: unknown): BillPrintSettings => {
   const parsed = parseRestaurantPrintSettings(
-    { type: "BILL", settings: raw },
-    "BILL"
+    { type: 'BILL', settings: raw },
+    'BILL',
   );
   return parsed?.settings ?? { ...DEFAULT_BILL_PRINT_SETTINGS };
 };
 
-const extractOrder = (body: Record<string, unknown>): Record<string, unknown> | null => {
-  const candidates = [
-    body.order,
-    body.saleOrder,
-    body.sale,
-    body,
-  ];
+const extractOrder = (
+  body: Record<string, unknown>,
+): Record<string, unknown> | null => {
+  const candidates = [body.order, body.saleOrder, body.sale, body];
 
   for (const candidate of candidates) {
     const record = asRecord(candidate);
     if (!record) continue;
-    const hasLines = ["orderLines", "lines", "orderLineItems", "lineItems", "items"].some((key) =>
-      Array.isArray(record[key])
-    );
-    const hasTotals = ["netAmount", "net_amount", "total", "grandTotal", "billTotal"].some(
-      (key) => record[key] !== undefined && record[key] !== null
-    );
-    if (hasLines || hasTotals || pickString(record, ["id", "invoiceId", "invoice_id"])) {
+    const hasLines = [
+      'orderLines',
+      'lines',
+      'orderLineItems',
+      'lineItems',
+      'items',
+    ].some((key) => Array.isArray(record[key]));
+    const hasTotals = [
+      'netAmount',
+      'net_amount',
+      'total',
+      'grandTotal',
+      'billTotal',
+    ].some((key) => record[key] !== undefined && record[key] !== null);
+    if (
+      hasLines ||
+      hasTotals ||
+      pickString(record, ['id', 'invoiceId', 'invoice_id'])
+    ) {
       return record;
     }
   }
@@ -86,7 +128,9 @@ const extractOrder = (body: Record<string, unknown>): Record<string, unknown> | 
   return null;
 };
 
-const parseRenderBundle = (body: Record<string, unknown>): PublicBillRenderBundle | null => {
+const parseRenderBundle = (
+  body: Record<string, unknown>,
+): PublicBillRenderBundle | null => {
   const order = extractOrder(body);
   if (!order) return null;
 
@@ -126,16 +170,16 @@ const parsePublicBillResponse = (raw: unknown): PublicBillViewResult | null => {
 
   const body = asRecord(root.data) ?? root;
   const html =
-    pickString(body, ["html", "htmlContent", "billHtml"]) ||
-    pickString(asRecord(body.bill) ?? {}, ["html", "htmlContent", "billHtml"]);
+    pickString(body, ['html', 'htmlContent', 'billHtml']) ||
+    pickString(asRecord(body.bill) ?? {}, ['html', 'htmlContent', 'billHtml']);
 
   if (html) {
-    return { kind: "html", html };
+    return { kind: 'html', html };
   }
 
   const bundle = parseRenderBundle(body);
   if (bundle) {
-    return { kind: "render", bundle };
+    return { kind: 'render', bundle };
   }
 
   return null;
@@ -146,7 +190,7 @@ export class PublicBillApiError extends Error {
 
   constructor(message: string, status: number) {
     super(message);
-    this.name = "PublicBillApiError";
+    this.name = 'PublicBillApiError';
     this.status = status;
   }
 }
@@ -157,34 +201,34 @@ export class PublicBillApiError extends Error {
  */
 export const fetchPublicBillView = async (
   orderId: string,
-  restaurantId?: string
+  restaurantId?: string,
 ): Promise<PublicBillViewResult> => {
   const id = orderId.trim();
   if (!id) {
-    throw new PublicBillApiError("Bill link is invalid.", 400);
+    throw new PublicBillApiError('Bill link is invalid.', 400);
   }
 
   const base = apiBaseUrl();
   if (!base) {
-    throw new PublicBillApiError("API URL is not configured.", 500);
+    throw new PublicBillApiError('API URL is not configured.', 500);
   }
 
   const query = restaurantId?.trim()
     ? `?restaurantId=${encodeURIComponent(restaurantId.trim())}`
-    : "";
+    : '';
 
   const response = await fetch(
     `${base}/public/orders/${encodeURIComponent(id)}/bill${query}`,
     {
-      method: "GET",
-      credentials: "omit",
-      headers: { Accept: "application/json" },
-    }
+      method: 'GET',
+      credentials: 'omit',
+      headers: { Accept: 'application/json' },
+    },
   );
 
   const text = (await response.text()).trim();
   if (!response.ok) {
-    let message = "This bill is not available.";
+    let message = 'This bill is not available.';
     if (text) {
       try {
         const parsed = JSON.parse(text) as { message?: string; error?: string };
@@ -197,22 +241,22 @@ export const fetchPublicBillView = async (
   }
 
   if (!text) {
-    throw new PublicBillApiError("Empty bill response.", 502);
+    throw new PublicBillApiError('Empty bill response.', 502);
   }
 
   let raw: unknown;
   try {
     raw = JSON.parse(text) as unknown;
   } catch {
-    if (text.includes("<html") || text.includes("<!DOCTYPE")) {
-      return { kind: "html", html: text };
+    if (text.includes('<html') || text.includes('<!DOCTYPE')) {
+      return { kind: 'html', html: text };
     }
-    throw new PublicBillApiError("Invalid bill response.", 502);
+    throw new PublicBillApiError('Invalid bill response.', 502);
   }
 
   const parsed = parsePublicBillResponse(raw);
   if (!parsed) {
-    throw new PublicBillApiError("Bill data is incomplete.", 502);
+    throw new PublicBillApiError('Bill data is incomplete.', 502);
   }
 
   return parsed;

@@ -1,99 +1,106 @@
-"use client";
-import { ThemeToggleButton } from "@/components/common/ThemeToggleButton";
-import UserDropdown from "@/components/header/UserDropdown";
+'use client';
+import { ThemeToggleButton } from '@/components/common/ThemeToggleButton';
+import UserDropdown from '@/components/header/UserDropdown';
 // import NotificationDropdown from "@/components/header/NotificationDropdown";
-import { useSidebar } from "@/context/SidebarContext";
-import { navItems } from "@/layout/navigationConfig";
-import type { UserRole } from "@/lib/auth";
-import { ROLE_DASHBOARD_ROUTE, getAuthSession } from "@/lib/auth";
-import Image from "next/image";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import React, { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useSidebar } from '@/context/SidebarContext';
+import { navItems } from '@/layout/navigationConfig';
+import type { UserRole } from '@/lib/auth';
+import { ROLE_DASHBOARD_ROUTE, getAuthSession } from '@/lib/auth';
+import Image from 'next/image';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import React, { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 const toTitle = (value: string) =>
   value
     .split(/[-_\s]+/)
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(" ");
+    .join(' ');
 
 const isPathMatch = (pathname: string, basePath: string) =>
   pathname === basePath || pathname.startsWith(`${basePath}/`);
 
-const CUSTOMER_BREADCRUMB_EVENT = "app:customer-breadcrumb-label-updated";
-const SALES_BREADCRUMB_EVENT = "app:sales-breadcrumb-label-updated";
-const PURCHASE_BREADCRUMB_EVENT = "app:purchase-breadcrumb-label-updated";
+const CUSTOMER_BREADCRUMB_EVENT = 'app:customer-breadcrumb-label-updated';
+const SALES_BREADCRUMB_EVENT = 'app:sales-breadcrumb-label-updated';
+const PURCHASE_BREADCRUMB_EVENT = 'app:purchase-breadcrumb-label-updated';
 
 const BREADCRUMB_STORAGE_PREFIXES = [
-  "customer-breadcrumb:",
-  "sales-breadcrumb:",
-  "purchase-breadcrumb:",
+  'customer-breadcrumb:',
+  'sales-breadcrumb:',
+  'purchase-breadcrumb:',
 ] as const;
 
 const readBreadcrumbLabelCacheSnapshot = () => {
-  if (typeof window === "undefined") return "";
+  if (typeof window === 'undefined') return '';
   try {
     const entries: string[] = [];
     for (let index = 0; index < window.sessionStorage.length; index += 1) {
       const key = window.sessionStorage.key(index);
       if (!key) continue;
-      if (!BREADCRUMB_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) continue;
+      if (!BREADCRUMB_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix)))
+        continue;
       const value = window.sessionStorage.getItem(key);
       if (!value) continue;
       entries.push(`${key}:${value}`);
     }
-    return entries.sort().join("|");
+    return entries.sort().join('|');
   } catch {
-    return "";
+    return '';
   }
 };
 
 const getCustomerBreadcrumbLabel = (customerId: string): string => {
-  if (typeof window === "undefined" || !customerId) return "";
+  if (typeof window === 'undefined' || !customerId) return '';
   try {
-    return (window.sessionStorage.getItem(`customer-breadcrumb:${customerId}`) ?? "").trim();
+    return (
+      window.sessionStorage.getItem(`customer-breadcrumb:${customerId}`) ?? ''
+    ).trim();
   } catch {
-    return "";
+    return '';
   }
 };
 
 const getSalesBreadcrumbLabel = (salesId: string): string => {
-  if (typeof window === "undefined" || !salesId) return "";
+  if (typeof window === 'undefined' || !salesId) return '';
   try {
-    return (window.sessionStorage.getItem(`sales-breadcrumb:${salesId}`) ?? "").trim();
+    return (
+      window.sessionStorage.getItem(`sales-breadcrumb:${salesId}`) ?? ''
+    ).trim();
   } catch {
-    return "";
+    return '';
   }
 };
 
 const getPurchaseBreadcrumbLabel = (purchaseId: string): string => {
-  if (typeof window === "undefined" || !purchaseId) return "";
+  if (typeof window === 'undefined' || !purchaseId) return '';
   try {
-    return (window.sessionStorage.getItem(`purchase-breadcrumb:${purchaseId}`) ?? "").trim();
+    return (
+      window.sessionStorage.getItem(`purchase-breadcrumb:${purchaseId}`) ?? ''
+    ).trim();
   } catch {
-    return "";
+    return '';
   }
 };
 
 const getPathTailLabels = (pathname: string, basePath: string): string[] => {
   if (!pathname.startsWith(basePath)) return [];
-  const tail = pathname.slice(basePath.length).replace(/^\//, "");
+  const tail = pathname.slice(basePath.length).replace(/^\//, '');
   if (!tail) return [];
   return tail
-    .split("/")
+    .split('/')
     .filter(Boolean)
     .map((segment, index) => {
       const decoded = decodeURIComponent(segment);
-      if (basePath === "/manage-customers" && index === 0) {
+      if (basePath === '/manage-customers' && index === 0) {
         const customerName = getCustomerBreadcrumbLabel(decoded);
         if (customerName) return customerName;
       }
-      if (basePath === "/manage-sales" && index === 0) {
+      if (basePath === '/manage-sales' && index === 0) {
         const invoiceLabel = getSalesBreadcrumbLabel(decoded);
         if (invoiceLabel) return invoiceLabel;
       }
-      if (basePath === "/manage-purchases/summary" && index === 0) {
+      if (basePath === '/manage-purchases/summary' && index === 0) {
         const referenceLabel = getPurchaseBreadcrumbLabel(decoded);
         if (referenceLabel) return referenceLabel;
       }
@@ -116,48 +123,55 @@ const AppHeader: React.FC = () => {
     subscribeToSession,
     () => {
       const user = getAuthSession()?.user;
-      return user ? `${user.role}::${user.name ?? ""}` : "";
+      return user ? `${user.role}::${user.name ?? ''}` : '';
     },
-    () => ""
+    () => '',
   );
 
   const breadcrumbLabelSnapshot = useSyncExternalStore<string>(
     (onStoreChange) => {
-      if (typeof window === "undefined") return () => {};
+      if (typeof window === 'undefined') return () => {};
       const handler = () => onStoreChange();
       window.addEventListener(CUSTOMER_BREADCRUMB_EVENT, handler);
       window.addEventListener(SALES_BREADCRUMB_EVENT, handler);
       window.addEventListener(PURCHASE_BREADCRUMB_EVENT, handler);
-      window.addEventListener("storage", handler);
+      window.addEventListener('storage', handler);
       return () => {
         window.removeEventListener(CUSTOMER_BREADCRUMB_EVENT, handler);
         window.removeEventListener(SALES_BREADCRUMB_EVENT, handler);
         window.removeEventListener(PURCHASE_BREADCRUMB_EVENT, handler);
-        window.removeEventListener("storage", handler);
+        window.removeEventListener('storage', handler);
       };
     },
     readBreadcrumbLabelCacheSnapshot,
-    () => ""
+    () => '',
   );
 
   const currentRole = useMemo<UserRole | null>(() => {
     if (!authUserSnapshot) return null;
-    const [rolePart] = authUserSnapshot.split("::");
+    const [rolePart] = authUserSnapshot.split('::');
     if (!rolePart) return null;
     return rolePart as UserRole;
   }, [authUserSnapshot]);
 
-  const logoHomeHref = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "/signin";
+  const logoHomeHref = currentRole
+    ? ROLE_DASHBOARD_ROUTE[currentRole]
+    : '/signin';
 
   const breadcrumbs = useMemo(() => {
     void breadcrumbLabelSnapshot;
-    const first = "Dashboard";
-    const dashboardPath = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : "";
+    const first = 'Dashboard';
+    const dashboardPath = currentRole ? ROLE_DASHBOARD_ROUTE[currentRole] : '';
     const visibleNavItems = navItems.filter(
-      (item) => !item.roles || (!!currentRole && item.roles.includes(currentRole))
+      (item) =>
+        !item.roles || (!!currentRole && item.roles.includes(currentRole)),
     );
 
-    const candidates: Array<{ score: number; crumbs: string[]; basePath: string }> = [];
+    const candidates: Array<{
+      score: number;
+      crumbs: string[];
+      basePath: string;
+    }> = [];
 
     for (const item of visibleNavItems) {
       if (item.path && isPathMatch(pathname, item.path)) {
@@ -183,20 +197,23 @@ const AppHeader: React.FC = () => {
     const best = candidates.sort((a, b) => b.score - a.score)[0];
 
     if (best) {
-      const isDefaultDashboard = best.crumbs[0] === "Dashboard" && best.basePath === dashboardPath;
+      const isDefaultDashboard =
+        best.crumbs[0] === 'Dashboard' && best.basePath === dashboardPath;
       return isDefaultDashboard ? [first] : [first, ...best.crumbs];
     }
 
-    const rawSegments = pathname.split("/").filter(Boolean);
+    const rawSegments = pathname.split('/').filter(Boolean);
     if (rawSegments.length === 0) return [first];
 
-    const fallback = rawSegments.map((segment) => toTitle(decodeURIComponent(segment)));
+    const fallback = rawSegments.map((segment) =>
+      toTitle(decodeURIComponent(segment)),
+    );
     return [first, ...fallback];
   }, [currentRole, pathname, breadcrumbLabelSnapshot]);
 
   const handleToggle = () => {
     // POS uses overlay-only sidebar behavior, so always toggle the mobile drawer there.
-    if (pathname.startsWith("/pos")) {
+    if (pathname.startsWith('/pos')) {
       toggleMobileSidebar();
       return;
     }
@@ -308,18 +325,24 @@ const AppHeader: React.FC = () => {
             </form>
           </div> */}
 
-          <nav className="hidden min-w-0 lg:flex lg:items-center" aria-label="Breadcrumb">
+          <nav
+            className="hidden min-w-0 lg:flex lg:items-center"
+            aria-label="Breadcrumb"
+          >
             <ol className="flex min-w-0 items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
               {breadcrumbs.map((crumb, index) => {
                 const isLast = index === breadcrumbs.length - 1;
                 return (
-                  <li key={`${crumb}-${index}`} className="flex min-w-0 items-center gap-2">
+                  <li
+                    key={`${crumb}-${index}`}
+                    className="flex min-w-0 items-center gap-2"
+                  >
                     {index > 0 ? <span aria-hidden="true">&gt;</span> : null}
                     <span
                       className={`truncate ${
                         isLast
-                          ? "font-semibold text-gray-800 dark:text-white/90"
-                          : "font-medium text-gray-600 dark:text-gray-300"
+                          ? 'font-semibold text-gray-800 dark:text-white/90'
+                          : 'font-medium text-gray-600 dark:text-gray-300'
                       }`}
                     >
                       {crumb}
@@ -337,7 +360,7 @@ const AppHeader: React.FC = () => {
             {/* <!-- Dark Mode Toggler --> */}
 
             <UserDropdown />
-           {/* <NotificationDropdown /> */}
+            {/* <NotificationDropdown /> */}
             {/* <!-- Notification Menu Area --> */}
           </div>
         </div>

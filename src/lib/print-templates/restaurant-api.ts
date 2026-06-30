@@ -1,5 +1,5 @@
-import { AUTH_API_BASE_URL } from "@/lib/auth/constants";
-import type { GlobalTemplateType } from "./admin-api";
+import { AUTH_API_BASE_URL } from '@/lib/auth/constants';
+import type { GlobalTemplateType } from './admin-api';
 
 export type RestaurantTemplateType = GlobalTemplateType;
 
@@ -10,31 +10,31 @@ export interface RestaurantTemplateResult {
 
 const extractHtmlContent = (body: Record<string, unknown>): string => {
   const candidate =
-    typeof body.data === "object" && body.data !== null
+    typeof body.data === 'object' && body.data !== null
       ? (body.data as Record<string, unknown>)
       : body;
 
-  if (typeof candidate.htmlContent === "string") return candidate.htmlContent;
-  if (typeof candidate.templateHtml === "string") return candidate.templateHtml;
-  if (typeof candidate.html === "string") return candidate.html;
-  if (typeof candidate.template === "string") return candidate.template;
-  return "";
+  if (typeof candidate.htmlContent === 'string') return candidate.htmlContent;
+  if (typeof candidate.templateHtml === 'string') return candidate.templateHtml;
+  if (typeof candidate.html === 'string') return candidate.html;
+  if (typeof candidate.template === 'string') return candidate.template;
+  return '';
 };
 
 export const fetchRestaurantTemplate = async (
   accessToken: string,
-  type: RestaurantTemplateType
+  type: RestaurantTemplateType,
 ): Promise<RestaurantTemplateResult | null> => {
   const response = await fetch(
     `${AUTH_API_BASE_URL}/restaurants/me/templates/${type}`,
     {
-      method: "GET",
-      credentials: "omit",
+      method: 'GET',
+      credentials: 'omit',
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        Accept: "application/json",
+        Accept: 'application/json',
       },
-    }
+    },
   );
 
   if (response.status === 404) return null;
@@ -44,9 +44,9 @@ export const fetchRestaurantTemplate = async (
     try {
       const body = (await response.json()) as Record<string, unknown>;
       const msg =
-        typeof body.message === "string"
+        typeof body.message === 'string'
           ? body.message
-          : typeof body.error === "string"
+          : typeof body.error === 'string'
             ? body.error
             : null;
       if (msg) message = msg;
@@ -69,34 +69,37 @@ export const fetchRestaurantTemplate = async (
 export const uploadRestaurantTemplate = async (
   accessToken: string,
   type: RestaurantTemplateType,
-  htmlContent: string
+  htmlContent: string,
 ): Promise<void> => {
-  const blob = new Blob([htmlContent], { type: "text/html" });
+  const blob = new Blob([htmlContent], { type: 'text/html' });
   const file = new File([blob], `${type.toLowerCase()}-template.html`, {
-    type: "text/html",
+    type: 'text/html',
   });
 
   const form = new FormData();
-  form.append("type", type);
-  form.append("template", file);
+  form.append('type', type);
+  form.append('template', file);
 
-  const response = await fetch(`${AUTH_API_BASE_URL}/restaurants/me/templates`, {
-    method: "POST",
-    credentials: "omit",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
+  const response = await fetch(
+    `${AUTH_API_BASE_URL}/restaurants/me/templates`,
+    {
+      method: 'POST',
+      credentials: 'omit',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: form,
     },
-    body: form,
-  });
+  );
 
   if (!response.ok) {
     let message = `Failed to save ${type} template.`;
     try {
       const body = (await response.json()) as Record<string, unknown>;
       const msg =
-        typeof body.message === "string"
+        typeof body.message === 'string'
           ? body.message
-          : typeof body.error === "string"
+          : typeof body.error === 'string'
             ? body.error
             : null;
       if (msg) message = msg;

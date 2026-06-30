@@ -1,9 +1,16 @@
-import Input from "@/components/form/input/InputField";
-import Button from "@/components/ui/button/Button";
-import { formatAddonSummary } from "../domain/item-configuration";
-import { computeOrderItemDiscountAmount, computeOrderItemNetTotal } from "../state/pos.selectors";
-import type { ActiveDraftOrder, DiscountType, OrderType } from "../state/pos.types";
-import type { CustomerChoice, OrderItem } from "../types";
+import Input from '@/components/form/input/InputField';
+import Button from '@/components/ui/button/Button';
+import { formatAddonSummary } from '../domain/item-configuration';
+import {
+  computeOrderItemDiscountAmount,
+  computeOrderItemNetTotal,
+} from '../state/pos.selectors';
+import type {
+  ActiveDraftOrder,
+  DiscountType,
+  OrderType,
+} from '../state/pos.types';
+import type { CustomerChoice, OrderItem } from '../types';
 
 type OrderPanelProps = {
   activeOrder: ActiveDraftOrder | null;
@@ -39,7 +46,6 @@ type OrderPanelProps = {
   onOpenPaymentModal: () => void;
   extraCharges?: { reason: string; amount: number }[];
   serviceChargeAmount?: number;
-  extraChargesAmount?: number;
   onOpenExtraChargeModal: () => void;
 };
 
@@ -78,14 +84,13 @@ export default function OrderPanel(props: OrderPanelProps) {
     onOpenPaymentModal,
     extraCharges = [],
     serviceChargeAmount = 0,
-    extraChargesAmount = 0,
     onOpenExtraChargeModal,
   } = props;
 
   const discountLabel =
     discountAmount <= 0
-      ? "Order discount"
-      : discountType === "PERCENT"
+      ? 'Order discount'
+      : discountType === 'PERCENT'
         ? `Order discount (${discountPercent}%)`
         : `Order discount (LKR ${discountFixedAmount.toFixed(2)})`;
 
@@ -93,15 +98,20 @@ export default function OrderPanel(props: OrderPanelProps) {
     <section className="flex h-full max-h-[calc(100dvh-6rem)] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
       <div className="shrink-0">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="truncate text-base font-semibold">Current Order {activeOrder ? `- ${activeOrder.label}` : ""}</h2>
+          <h2 className="truncate text-base font-semibold">
+            Current Order {activeOrder ? `- ${activeOrder.label}` : ''}
+          </h2>
           <span className="shrink-0 rounded-full bg-brand-500/15 px-2.5 py-1 text-xs font-medium text-brand-500">
             {orderItems.length} items
           </span>
         </div>
         {selectedCustomer ? (
           <div className="mb-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
-            Customer: <span className="font-semibold">{selectedCustomer.name}</span>
-            {selectedCustomer.mobileNumber ? ` (${selectedCustomer.mobileNumber})` : ""}
+            Customer:{' '}
+            <span className="font-semibold">{selectedCustomer.name}</span>
+            {selectedCustomer.mobileNumber
+              ? ` (${selectedCustomer.mobileNumber})`
+              : ''}
           </div>
         ) : null}
       </div>
@@ -115,22 +125,32 @@ export default function OrderPanel(props: OrderPanelProps) {
           orderItems.map((item) => {
             const lineDiscount = computeOrderItemDiscountAmount(item);
             const lineNet = computeOrderItemNetTotal(item);
-            const addonText = item.addons?.length ? formatAddonSummary(item.addons) : "";
+            const addonText = item.addons?.length
+              ? formatAddonSummary(item.addons)
+              : '';
             return (
               <div
                 key={item.lineId}
                 className="w-full rounded-lg border border-gray-200 bg-gray-50 p-3 text-left transition hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <button type="button" onClick={() => onItemEditClick(item)} className="min-w-0 flex-1 text-left">
+                  <button
+                    type="button"
+                    onClick={() => onItemEditClick(item)}
+                    className="min-w-0 flex-1 text-left"
+                  >
                     <p className="truncate text-sm font-medium">{item.name}</p>
                     {item.variantName || addonText ? (
                       <p className="mt-0.5 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">
-                        {item.variantName ? item.variantName : "Default"}
-                        {addonText ? ` | + ${addonText}` : ""}
+                        {item.variantName ? item.variantName : 'Default'}
+                        {addonText ? ` | + ${addonText}` : ''}
                       </p>
                     ) : null}
-                    {item.notes ? <p className="mt-0.5 text-xs italic text-gray-500">{item.notes}</p> : null}
+                    {item.notes ? (
+                      <p className="mt-0.5 text-xs italic text-gray-500">
+                        {item.notes}
+                      </p>
+                    ) : null}
                   </button>
                   <button
                     type="button"
@@ -151,7 +171,9 @@ export default function OrderPanel(props: OrderPanelProps) {
                     >
                       −
                     </button>
-                    <span className="min-w-8 text-center text-sm font-semibold">{item.quantity}</span>
+                    <span className="min-w-8 text-center text-sm font-semibold">
+                      {item.quantity}
+                    </span>
                     <button
                       type="button"
                       aria-label="Increase quantity"
@@ -162,21 +184,29 @@ export default function OrderPanel(props: OrderPanelProps) {
                     </button>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">LKR {lineNet.toFixed(2)}</p>
-                    <p className="text-[11px] text-gray-500">@ LKR {item.price.toFixed(2)}</p>
+                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                      LKR {lineNet.toFixed(2)}
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      @ LKR {item.price.toFixed(2)}
+                    </p>
                   </div>
                 </div>
                 {lineDiscount > 0 ? (
-                  <p className="mt-1 text-[11px] text-error-500">Item discount: -LKR {lineDiscount.toFixed(2)}</p>
+                  <p className="mt-1 text-[11px] text-error-500">
+                    Item discount: -LKR {lineDiscount.toFixed(2)}
+                  </p>
                 ) : null}
               </div>
             );
           })
         )}
 
-        {orderType === "DELIVERY" ? (
+        {orderType === 'DELIVERY' ? (
           <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Delivery Details</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              Delivery Details
+            </p>
             <Input
               list="delivery-customer-name-options"
               type="text"
@@ -205,16 +235,18 @@ export default function OrderPanel(props: OrderPanelProps) {
                 <option
                   key={customer.id}
                   value={customer.name}
-                  label={`${customer.mobileNumber}${customer.address ? ` | ${customer.address}` : ""}`}
+                  label={`${customer.mobileNumber}${customer.address ? ` | ${customer.address}` : ''}`}
                 />
               ))}
             </datalist>
           </div>
         ) : null}
 
-        {orderType === "TAKEAWAY" ? (
+        {orderType === 'TAKEAWAY' ? (
           <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Take-Away Details</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              Take-Away Details
+            </p>
             <Input
               list="takeaway-customer-name-options"
               type="text"
@@ -257,7 +289,9 @@ export default function OrderPanel(props: OrderPanelProps) {
             </div>
           ) : null}
           {discountReason ? (
-            <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">Reason: {discountReason}</p>
+            <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">
+              Reason: {discountReason}
+            </p>
           ) : null}
           {vatAmount > 0 ? (
             <div className="mb-1 flex justify-between">
@@ -267,15 +301,22 @@ export default function OrderPanel(props: OrderPanelProps) {
           ) : null}
           {serviceChargeAmount > 0 ? (
             <div className="mb-1 flex justify-between">
-              <span className="text-gray-500 dark:text-gray-400">Service Charge</span>
+              <span className="text-gray-500 dark:text-gray-400">
+                Service Charge
+              </span>
               <span>LKR {serviceChargeAmount.toFixed(2)}</span>
             </div>
           ) : null}
           {extraCharges.length > 0 ? (
             <div className="mb-1 border-t border-gray-200 pt-1 mt-1 dark:border-gray-700">
-              <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">Extra Charges</span>
+              <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                Extra Charges
+              </span>
               {extraCharges.map((ec, idx) => (
-                <div key={idx} className="flex justify-between pl-2 text-xs text-gray-600 dark:text-gray-300">
+                <div
+                  key={idx}
+                  className="flex justify-between pl-2 text-xs text-gray-600 dark:text-gray-300"
+                >
                   <span>{ec.reason}</span>
                   <span>LKR {ec.amount.toFixed(2)}</span>
                 </div>
@@ -284,7 +325,9 @@ export default function OrderPanel(props: OrderPanelProps) {
           ) : null}
           <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
             <span>Total</span>
-            <span className="text-brand-600 dark:text-brand-400">LKR {total.toFixed(2)}</span>
+            <span className="text-brand-600 dark:text-brand-400">
+              LKR {total.toFixed(2)}
+            </span>
           </div>
         </div>
 
@@ -309,26 +352,42 @@ export default function OrderPanel(props: OrderPanelProps) {
           </Button>
         </div>
 
-        {!resolvedRegisterId && orderType !== "DINEIN" ? (
+        {!resolvedRegisterId && orderType !== 'DINEIN' ? (
           <div className="rounded-lg border border-warning-300 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400">
-            No register assigned. Select a terminal from the Cashier Dashboard before placing{" "}
-            {orderType === "TAKEAWAY" ? "take-away" : "delivery"} orders.
+            No register assigned. Select a terminal from the Cashier Dashboard
+            before placing {orderType === 'TAKEAWAY' ? 'take-away' : 'delivery'}{' '}
+            orders.
           </div>
         ) : null}
 
         <div className="grid grid-cols-2 gap-2">
-          <Button className="min-h-10" variant="outline" onClick={onSaveDraft} disabled={!isHydrated || orderItems.length === 0 || isSubmitting}>
+          <Button
+            className="min-h-10"
+            variant="outline"
+            onClick={onSaveDraft}
+            disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
+          >
             Submit
           </Button>
           <Button
             className="min-h-10"
             variant="outline"
             onClick={onPrintKOT}
-            disabled={!isHydrated || orderItems.length === 0 || isSubmitting || !canPrintKOT}
+            disabled={
+              !isHydrated ||
+              orderItems.length === 0 ||
+              isSubmitting ||
+              !canPrintKOT
+            }
           >
             Print KOT
           </Button>
-          <Button className="min-h-10" variant="outline" onClick={onPrintBill} disabled={!isHydrated || orderItems.length === 0 || isSubmitting}>
+          <Button
+            className="min-h-10"
+            variant="outline"
+            onClick={onPrintBill}
+            disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
+          >
             Print Bill
           </Button>
           <Button
@@ -347,7 +406,7 @@ export default function OrderPanel(props: OrderPanelProps) {
               orderItems.length === 0 ||
               isSubmitting ||
               total <= 0 ||
-              (!resolvedRegisterId && orderType !== "DINEIN")
+              (!resolvedRegisterId && orderType !== 'DINEIN')
             }
           >
             Pay

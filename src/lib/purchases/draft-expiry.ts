@@ -1,4 +1,4 @@
-import type { PurchaseDraft } from "./types";
+import type { PurchaseDraft } from './types';
 
 /** Purchase invoice drafts older than this are discarded (not restored). */
 export const PURCHASE_DRAFT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
@@ -33,7 +33,7 @@ export const getPurchaseDraftActivityMs = (draft: PurchaseDraft): number => {
 
 export const isPurchaseDraftExpired = (
   draft: PurchaseDraft,
-  nowMs = Date.now()
+  nowMs = Date.now(),
 ): boolean => {
   const activityMs = getPurchaseDraftActivityMs(draft);
   if (activityMs <= 0) return false;
@@ -42,15 +42,17 @@ export const isPurchaseDraftExpired = (
 
 export const getPurchaseDraftRemainingMs = (
   draft: PurchaseDraft,
-  nowMs = Date.now()
+  nowMs = Date.now(),
 ): number => {
   const activityMs = getPurchaseDraftActivityMs(draft);
   if (activityMs <= 0) return PURCHASE_DRAFT_MAX_AGE_MS;
   return Math.max(0, PURCHASE_DRAFT_MAX_AGE_MS - (nowMs - activityMs));
 };
 
-export const formatPurchaseDraftRemainingLabel = (remainingMs: number): string => {
-  if (remainingMs <= 0) return "expires soon";
+export const formatPurchaseDraftRemainingLabel = (
+  remainingMs: number,
+): string => {
+  if (remainingMs <= 0) return 'expires soon';
   const totalMinutes = Math.ceil(remainingMs / 60_000);
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;

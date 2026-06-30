@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import { DotLottieReact } from "@lottiefiles/dotlottie-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { DotLottieReact } from '@lottiefiles/dotlottie-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const REMOTE_LOTTIE_ANIMATION_URL =
-  "https://lottie.host/04d8c25a-2eeb-4338-83c3-22326d86d2ef/0uo0NVxJqt.lottie";
+  'https://lottie.host/04d8c25a-2eeb-4338-83c3-22326d86d2ef/0uo0NVxJqt.lottie';
 
 const LOAD_DURATION_MS = 2500;
 const FADE_MS = 320;
@@ -34,10 +34,10 @@ export default function LoadDataLottieOverlay() {
   const handleOverlayTransitionEnd = useCallback(
     (event: React.TransitionEvent<HTMLDivElement>) => {
       if (event.target !== event.currentTarget) return;
-      if (event.propertyName !== "opacity") return;
+      if (event.propertyName !== 'opacity') return;
       if (!overlayShown && overlayMounted) finishClosing();
     },
-    [overlayShown, overlayMounted, finishClosing]
+    [overlayShown, overlayMounted, finishClosing],
   );
 
   const handleLoadData = useCallback(() => {
@@ -82,7 +82,9 @@ export default function LoadDataLottieOverlay() {
             className="flex max-w-[min(100%,20rem)] flex-col items-center justify-center rounded-2xl bg-white/95 px-10 py-8 shadow-2xl ring-1 ring-brand-100/80 transition-all duration-320 ease-out dark:bg-gray-900/95 dark:ring-brand-500/25"
             style={{
               opacity: overlayShown ? 1 : 0,
-              transform: overlayShown ? "translateY(0) scale(1)" : "translateY(8px) scale(0.98)",
+              transform: overlayShown
+                ? 'translateY(0) scale(1)'
+                : 'translateY(8px) scale(0.98)',
               transitionDuration: `${FADE_MS}ms`,
             }}
           >
@@ -90,7 +92,12 @@ export default function LoadDataLottieOverlay() {
               {/* Light plate + brightness(0) = solid black spoon regardless of multi-color source art. */}
               <div className="flex h-40 w-40 items-center justify-center rounded-2xl bg-white shadow-inner ring-1 ring-black/5 dark:bg-white/95 dark:ring-white/10">
                 <div className="h-36 w-36 brightness-0 contrast-125">
-                  <DotLottieReact src={animationSrc} autoplay loop className="h-36 w-36" />
+                  <DotLottieReact
+                    src={animationSrc}
+                    autoplay
+                    loop
+                    className="h-36 w-36"
+                  />
                 </div>
               </div>
               <span

@@ -1,38 +1,37 @@
-import type { GlobalTemplateType } from "./admin-api";
+import type { GlobalTemplateType } from './admin-api';
 
 export const TEMPLATE_TYPE_OPTIONS: Array<{
   label: string;
   value: GlobalTemplateType;
 }> = [
-  { label: "KOT Template", value: "KOT" },
-  { label: "BILL Template", value: "BILL" },
+  { label: 'KOT Template', value: 'KOT' },
+  { label: 'BILL Template', value: 'BILL' },
 ];
 
-export const DEFAULT_TEMPLATE_TYPE: GlobalTemplateType = "KOT";
+export const DEFAULT_TEMPLATE_TYPE: GlobalTemplateType = 'KOT';
 
 export const MAX_TEMPLATE_SIZE_BYTES = 100 * 1024;
 
-export const SUCCESS_MESSAGE = "Global template updated successfully.";
+export const SUCCESS_MESSAGE = 'Global template updated successfully.';
 
-export const EMPTY_PREVIEW_MESSAGE =
-  "No template available for this type.";
+export const EMPTY_PREVIEW_MESSAGE = 'No template available for this type.';
 
 export const GLOBAL_TEMPLATE_PREVIEW_NOTE =
-  "Preview uses default print settings and sample order data. Restaurant admins customize BILL sections under Settings → Bill Print Settings.";
+  'Preview uses default print settings and sample order data. Restaurant admins customize BILL sections under Settings → Bill Print Settings.';
 
 export const GLOBAL_TEMPLATE_EMPTY_HINT =
-  "Add or paste Handlebars HTML in the editor, then save to publish this global template.";
+  'Add or paste Handlebars HTML in the editor, then save to publish this global template.';
 
 /** Restaurant admin — `/settings/printing` when no BILL template can be loaded. */
 export const RESTAURANT_EMPTY_BILL_TEMPLATE_MESSAGE =
-  "No BILL template is available. Ask your platform administrator to upload a global BILL template (Super Admin → Print Config).";
+  'No BILL template is available. Ask your platform administrator to upload a global BILL template (Super Admin → Print Config).';
 
 /** Restaurant admin — `/settings/printing` when no KOT template can be loaded. */
 export const RESTAURANT_EMPTY_KOT_TEMPLATE_MESSAGE =
-  "No KOT template is available. Ask your platform administrator to upload a global KOT template (Super Admin → Print Config).";
+  'No KOT template is available. Ask your platform administrator to upload a global KOT template (Super Admin → Print Config).';
 
 export const RESTAURANT_SETTINGS_SUCCESS_MESSAGE =
-  "Print settings saved successfully.";
+  'Print settings saved successfully.';
 
 export const RESTAURANT_SETTINGS_LOCAL_MESSAGE =
-  "Print settings saved on this device. They will sync when the server API is available.";
+  'Print settings saved on this device. They will sync when the server API is available.';

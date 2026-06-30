@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo } from 'react';
 
 export const CLIENT_PAGE_SIZE_OPTIONS = [5, 10, 20] as const;
 
@@ -17,7 +17,7 @@ export type ClientPagedSlice<T> = {
 export function getClientPagedSlice<T>(
   items: T[],
   page: number,
-  pageSize: number
+  pageSize: number,
 ): ClientPagedSlice<T> {
   const total = items.length;
   const totalPages = total === 0 ? 1 : Math.max(1, Math.ceil(total / pageSize));
@@ -33,10 +33,10 @@ export function getClientPagedSlice<T>(
 export function useClientPagedSlice<T>(
   items: T[],
   page: number,
-  pageSize: number
+  pageSize: number,
 ): ClientPagedSlice<T> {
   return useMemo(
     () => getClientPagedSlice(items, page, pageSize),
-    [items, page, pageSize]
+    [items, page, pageSize],
   );
 }

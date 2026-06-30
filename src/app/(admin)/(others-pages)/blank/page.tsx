@@ -1,9 +1,9 @@
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
-import { Metadata } from "next";
+import PageBreadcrumb from '@/components/common/PageBreadCrumb';
+import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Next.js Blank Page | SnapServe - Next.js Dashboard Template",
-  description: "This is Next.js Blank Page SnapServe Dashboard Template",
+  title: 'Next.js Blank Page | SnapServe - Next.js Dashboard Template',
+  description: 'This is Next.js Blank Page SnapServe Dashboard Template',
 };
 
 export default function BlankPage() {

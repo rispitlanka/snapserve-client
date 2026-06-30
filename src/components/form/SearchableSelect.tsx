@@ -1,7 +1,15 @@
-"use client";
+'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 
 export type SearchableSelectOption = {
   value: string;
@@ -34,14 +42,14 @@ export default function SearchableSelect({
   options,
   value,
   onChange,
-  placeholder = "Select an option",
-  searchPlaceholder = "Search...",
-  emptyMessage = "No results found.",
+  placeholder = 'Select an option',
+  searchPlaceholder = 'Search...',
+  emptyMessage = 'No results found.',
   disabled = false,
   id,
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState('');
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -51,7 +59,7 @@ export default function SearchableSelect({
 
   const selectedOption = useMemo(
     () => options.find((option) => option.value === value) ?? null,
-    [options, value]
+    [options, value],
   );
 
   const filteredOptions = useMemo(() => {
@@ -76,7 +84,7 @@ export default function SearchableSelect({
     const availableSpace = openBelow ? spaceBelow : spaceAbove;
     const maxHeight = Math.max(
       120,
-      Math.min(MENU_MAX_HEIGHT, availableSpace - MENU_GAP)
+      Math.min(MENU_MAX_HEIGHT, availableSpace - MENU_GAP),
     );
 
     return {
@@ -107,13 +115,13 @@ export default function SearchableSelect({
     schedulePosition();
 
     const handleReposition = () => schedulePosition();
-    window.addEventListener("resize", handleReposition);
-    window.addEventListener("scroll", handleReposition, true);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
 
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", handleReposition);
-      window.removeEventListener("scroll", handleReposition, true);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
     };
   }, [isOpen, applyMenuPosition, filteredOptions.length]);
 
@@ -125,17 +133,17 @@ export default function SearchableSelect({
       if (containerRef.current?.contains(target)) return;
       if (dropdownRef.current?.contains(target)) return;
       setIsOpen(false);
-      setSearch("");
+      setSearch('');
     };
 
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
   }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
 
-    const prefersFinePointer = window.matchMedia("(pointer: fine)").matches;
+    const prefersFinePointer = window.matchMedia('(pointer: fine)').matches;
     if (prefersFinePointer) {
       searchInputRef.current?.focus();
     }
@@ -144,16 +152,16 @@ export default function SearchableSelect({
   const handleSelect = (nextValue: string) => {
     onChange(nextValue);
     setIsOpen(false);
-    setSearch("");
+    setSearch('');
   };
 
   const dropdown =
-    isOpen && menuPosition && typeof document !== "undefined"
+    isOpen && menuPosition && typeof document !== 'undefined'
       ? createPortal(
           <div
             ref={dropdownRef}
             style={{
-              position: "fixed",
+              position: 'fixed',
               top: menuPosition.top,
               left: menuPosition.left,
               width: menuPosition.width,
@@ -179,7 +187,9 @@ export default function SearchableSelect({
               aria-labelledby={controlId}
             >
               {filteredOptions.length === 0 ? (
-                <li className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">{emptyMessage}</li>
+                <li className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
+                  {emptyMessage}
+                </li>
               ) : (
                 filteredOptions.map((option) => (
                   <li key={option.value}>
@@ -190,8 +200,8 @@ export default function SearchableSelect({
                       onClick={() => handleSelect(option.value)}
                       className={`w-full px-3 py-2 text-left text-sm transition hover:bg-gray-50 dark:hover:bg-gray-800 ${
                         option.value === value
-                          ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
-                          : "text-gray-800 dark:text-white/90"
+                          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300'
+                          : 'text-gray-800 dark:text-white/90'
                       }`}
                     >
                       {option.label}
@@ -201,7 +211,7 @@ export default function SearchableSelect({
               )}
             </ul>
           </div>,
-          document.body
+          document.body,
         )
       : null;
 
@@ -228,14 +238,14 @@ export default function SearchableSelect({
         }}
         className={`flex h-11 w-full items-center justify-between gap-2 rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-left text-sm shadow-theme-xs transition focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:focus:border-brand-800 ${
           selectedOption
-            ? "text-gray-800 dark:text-white/90"
-            : "text-gray-400 dark:text-gray-400"
+            ? 'text-gray-800 dark:text-white/90'
+            : 'text-gray-400 dark:text-gray-400'
         }`}
       >
         <span className="truncate">{selectedOption?.label ?? placeholder}</span>
         <svg
           className={`h-4 w-4 shrink-0 text-gray-500 transition-transform dark:text-gray-400 ${
-            isOpen ? "rotate-180" : ""
+            isOpen ? 'rotate-180' : ''
           }`}
           viewBox="0 0 20 20"
           fill="currentColor"

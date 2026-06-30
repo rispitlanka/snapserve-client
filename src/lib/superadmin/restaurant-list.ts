@@ -1,6 +1,6 @@
-import { listRestaurants } from "@/lib/auth";
-import { normalizeRestaurantType } from "@/lib/restaurant-types";
-import type { RestaurantProfileFormValues } from "@/components/restaurant/RestaurantProfileFormFields";
+import { listRestaurants } from '@/lib/auth';
+import { normalizeRestaurantType } from '@/lib/restaurant-types';
+import type { RestaurantProfileFormValues } from '@/components/restaurant/RestaurantProfileFormFields';
 
 export type SuperadminRestaurant = {
   id: string;
@@ -24,7 +24,7 @@ export type SuperadminRestaurant = {
   brandColor?: string | null;
   imagePreviewOnPosScreen?: boolean;
   serviceChargeEnabled?: boolean;
-  serviceChargeType?: "PERCENTAGE" | "FIXED";
+  serviceChargeType?: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue?: number;
 };
 
@@ -32,15 +32,21 @@ export type SuperadminRestaurantEditForm = RestaurantProfileFormValues & {
   isActive: boolean;
 };
 
-const unwrapRestaurantList = (rawData: unknown): Array<Record<string, unknown>> => {
+const unwrapRestaurantList = (
+  rawData: unknown,
+): Array<Record<string, unknown>> => {
   if (Array.isArray(rawData)) return rawData as Array<Record<string, unknown>>;
   if (Array.isArray((rawData as { data?: unknown[] })?.data)) {
-    return (rawData as { data: unknown[] }).data as Array<Record<string, unknown>>;
+    return (rawData as { data: unknown[] }).data as Array<
+      Record<string, unknown>
+    >;
   }
   return [];
 };
 
-export const mapSuperadminRestaurantList = (rawData: unknown): SuperadminRestaurant[] => {
+export const mapSuperadminRestaurantList = (
+  rawData: unknown,
+): SuperadminRestaurant[] => {
   const list = unwrapRestaurantList(rawData);
 
   const mapped = list.map((item, index) => ({
@@ -48,43 +54,55 @@ export const mapSuperadminRestaurantList = (rawData: unknown): SuperadminRestaur
     restaurantId:
       (item.restaurantId as string) ||
       (item.id as string) ||
-      `RST${String(index + 1).padStart(3, "0")}`,
-    displayName: String(item.displayName ?? item.name ?? "Restaurant").trim(),
-    restaurantType: normalizeRestaurantType(String(item.restaurantType ?? item.type ?? "")),
-    address: String(item.address ?? "").trim(),
-    addressLine1: String(item.addressLine1 ?? item.address_line1 ?? "").trim(),
-    addressLine2: String(item.addressLine2 ?? item.address_line2 ?? "").trim(),
-    city: String(item.city ?? "").trim(),
-    province: String(item.province ?? item.state ?? "").trim(),
-    postalCode: String(item.postalCode ?? item.postal_code ?? item.zipCode ?? "").trim(),
-    country: String(item.country ?? "").trim(),
-    mobileNumber: String(item.mobileNumber ?? item.mobile_number ?? item.mobile ?? "").trim(),
-    email: String(item.email ?? "").trim(),
-    website: String(item.website ?? "").trim(),
-    brn: String(item.brn ?? item.businessRegistrationNumber ?? "").trim(),
-    taxId: String(item.taxId ?? item.tin ?? "").trim(),
+      `RST${String(index + 1).padStart(3, '0')}`,
+    displayName: String(item.displayName ?? item.name ?? 'Restaurant').trim(),
+    restaurantType: normalizeRestaurantType(
+      String(item.restaurantType ?? item.type ?? ''),
+    ),
+    address: String(item.address ?? '').trim(),
+    addressLine1: String(item.addressLine1 ?? item.address_line1 ?? '').trim(),
+    addressLine2: String(item.addressLine2 ?? item.address_line2 ?? '').trim(),
+    city: String(item.city ?? '').trim(),
+    province: String(item.province ?? item.state ?? '').trim(),
+    postalCode: String(
+      item.postalCode ?? item.postal_code ?? item.zipCode ?? '',
+    ).trim(),
+    country: String(item.country ?? '').trim(),
+    mobileNumber: String(
+      item.mobileNumber ?? item.mobile_number ?? item.mobile ?? '',
+    ).trim(),
+    email: String(item.email ?? '').trim(),
+    website: String(item.website ?? '').trim(),
+    brn: String(item.brn ?? item.businessRegistrationNumber ?? '').trim(),
+    taxId: String(item.taxId ?? item.tin ?? '').trim(),
     isActive: Boolean(item.isActive),
-    logoUrl: String(item.logoUrl ?? item.logo ?? item.image ?? "").trim() || null,
-    brandColor: String(item.brandColor ?? item.brand_color ?? "").trim() || null,
+    logoUrl:
+      String(item.logoUrl ?? item.logo ?? item.image ?? '').trim() || null,
+    brandColor:
+      String(item.brandColor ?? item.brand_color ?? '').trim() || null,
     imagePreviewOnPosScreen: Boolean(
-      item.imagePreviewOnPosScreen ?? item.image_preview_on_pos_screen ?? true
+      item.imagePreviewOnPosScreen ?? item.image_preview_on_pos_screen ?? true,
     ),
     serviceChargeEnabled: Boolean(
-      item.serviceChargeEnabled ?? item.service_charge_enabled ?? false
+      item.serviceChargeEnabled ?? item.service_charge_enabled ?? false,
     ),
-    serviceChargeType: (item.serviceChargeType as "PERCENTAGE" | "FIXED") || "PERCENTAGE",
-    serviceChargeValue: item.serviceChargeValue !== undefined ? Number(item.serviceChargeValue) : 0,
+    serviceChargeType:
+      (item.serviceChargeType as 'PERCENTAGE' | 'FIXED') || 'PERCENTAGE',
+    serviceChargeValue:
+      item.serviceChargeValue !== undefined
+        ? Number(item.serviceChargeValue)
+        : 0,
   }));
 
   return mapped.map((restaurant) => ({
     ...restaurant,
-    addressLine1: restaurant.addressLine1 || restaurant.address || "",
+    addressLine1: restaurant.addressLine1 || restaurant.address || '',
   }));
 };
 
 export const findSuperadminRestaurantById = (
   restaurants: SuperadminRestaurant[],
-  restaurantId: string
+  restaurantId: string,
 ): SuperadminRestaurant | null => {
   const normalizedId = restaurantId.trim().toLowerCase();
   if (!normalizedId) return null;
@@ -93,16 +111,18 @@ export const findSuperadminRestaurantById = (
     restaurants.find(
       (restaurant) =>
         restaurant.restaurantId.toLowerCase() === normalizedId ||
-        restaurant.id.toLowerCase() === normalizedId
+        restaurant.id.toLowerCase() === normalizedId,
     ) ?? null
   );
 };
 
-export const restaurantToEditForm = (restaurant: SuperadminRestaurant): SuperadminRestaurantEditForm => ({
+export const restaurantToEditForm = (
+  restaurant: SuperadminRestaurant,
+): SuperadminRestaurantEditForm => ({
   businessId: restaurant.restaurantId,
   displayName: restaurant.displayName,
   restaurantType: normalizeRestaurantType(restaurant.restaurantType),
-  logoUrl: restaurant.logoUrl ?? "",
+  logoUrl: restaurant.logoUrl ?? '',
   addressLine1: restaurant.addressLine1,
   addressLine2: restaurant.addressLine2,
   city: restaurant.city,
@@ -114,17 +134,17 @@ export const restaurantToEditForm = (restaurant: SuperadminRestaurant): Superadm
   website: restaurant.website,
   businessRegistrationNumber: restaurant.brn,
   taxId: restaurant.taxId,
-  brandColor: restaurant.brandColor ?? "",
+  brandColor: restaurant.brandColor ?? '',
   imagePreviewOnPosScreen: restaurant.imagePreviewOnPosScreen ?? true,
   serviceChargeEnabled: restaurant.serviceChargeEnabled ?? false,
-  serviceChargeType: restaurant.serviceChargeType || "PERCENTAGE",
+  serviceChargeType: restaurant.serviceChargeType || 'PERCENTAGE',
   serviceChargeValue: restaurant.serviceChargeValue ?? 0,
   isActive: restaurant.isActive,
 });
 
 export const loadSuperadminRestaurantById = async (
   accessToken: string,
-  restaurantId: string
+  restaurantId: string,
 ): Promise<SuperadminRestaurant | null> => {
   const rawData = await listRestaurants(accessToken);
   const restaurants = mapSuperadminRestaurantList(rawData);

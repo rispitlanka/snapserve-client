@@ -1,9 +1,9 @@
-import SalesOrderDetailsClient from "@/components/admin/SalesOrderDetailsClient";
-import type { Metadata } from "next";
+import SalesOrderDetailsClient from '@/components/admin/SalesOrderDetailsClient';
+import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Sales Order Details",
-  description: "View sales invoice order details",
+  title: 'Sales Order Details',
+  description: 'View sales invoice order details',
 };
 
 type PageProps = {

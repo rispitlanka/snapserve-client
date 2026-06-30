@@ -1,8 +1,8 @@
-import { renderBillHtmlFromBundle } from "@/components/cashier/pos/domain/pos.print";
-import type { PublicBillRenderBundle, PublicBillViewResult } from "./types";
+import { renderBillHtmlFromBundle } from '@/components/cashier/pos/domain/pos.print';
+import type { PublicBillRenderBundle, PublicBillViewResult } from './types';
 
 export const resolvePublicBillHtml = (result: PublicBillViewResult): string => {
-  if (result.kind === "html") {
+  if (result.kind === 'html') {
     return result.html.trim();
   }
 
@@ -11,7 +11,7 @@ export const resolvePublicBillHtml = (result: PublicBillViewResult): string => {
     bundle.template,
     bundle.settings,
     bundle.order,
-    bundle.branding
+    bundle.branding,
   );
 };
 

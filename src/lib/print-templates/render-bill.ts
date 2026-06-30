@@ -1,34 +1,36 @@
-import type { BillPrintSettings } from "@/lib/print";
-import { renderPrintTemplate } from "./engine";
+import type { BillPrintSettings } from '@/lib/print';
+import { renderPrintTemplate } from './engine';
 import {
   buildBillPreviewContext,
   SAMPLE_BILL_PREVIEW_DATA,
   type BillPreviewStoreInfo,
   type BillPreviewTransactionData,
-} from "./bill-preview-data";
+} from './bill-preview-data';
 
-export type BillRenderData = BillPreviewTransactionData | Record<string, unknown>;
+export type BillRenderData =
+  BillPreviewTransactionData | Record<string, unknown>;
 
 export const renderBillHtml = (
   templateHtml: string,
   settings: BillPrintSettings,
   data: BillRenderData,
-  options?: { logoUrl?: string; store?: BillPreviewStoreInfo }
+  options?: { logoUrl?: string; store?: BillPreviewStoreInfo },
 ): string => {
   const trimmed = templateHtml.trim();
-  if (!trimmed) return "";
+  if (!trimmed) return '';
 
-  const logoUrl = options?.logoUrl ?? "";
+  const logoUrl = options?.logoUrl ?? '';
   const context = buildBillPreviewContext(
     settings,
     data as BillPreviewTransactionData,
-    { logoUrl, store: options?.store }
+    { logoUrl, store: options?.store },
   );
 
   try {
     return renderPrintTemplate(trimmed, context);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Template render failed.";
+    const message =
+      error instanceof Error ? error.message : 'Template render failed.';
     throw new Error(`BILL template error: ${message}`);
   }
 };
@@ -37,11 +39,11 @@ export const renderBillHtml = (
 export const renderBillPreviewHtml = (
   templateHtml: string,
   settings: BillPrintSettings,
-  options?: { logoUrl?: string; store?: BillPreviewStoreInfo }
+  options?: { logoUrl?: string; store?: BillPreviewStoreInfo },
 ): string =>
   renderBillHtml(
     templateHtml,
     settings,
     { ...SAMPLE_BILL_PREVIEW_DATA, createdAt: new Date().toISOString() },
-    options
+    options,
   );

@@ -1,24 +1,24 @@
-import { getRestaurantDetails } from "@/lib/auth/api";
-import type { RestaurantDetails } from "@/types/auth.types";
+import { getRestaurantDetails } from '@/lib/auth/api';
+import type { RestaurantDetails } from '@/types/auth.types';
 
-const STORAGE_PREFIX = "snapserve:restaurantPosSettings:v1:";
+const STORAGE_PREFIX = 'snapserve:restaurantPosSettings:v1:';
 
 export type CachedRestaurantPosSettings = {
   restaurantId: string;
   imagePreviewOnPosScreen: boolean;
   brandColor: string | null;
   serviceChargeEnabled: boolean;
-  serviceChargeType: "PERCENTAGE" | "FIXED";
+  serviceChargeType: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue: number;
   cachedAt: string;
 };
 
 const storageKey = (restaurantId: string) =>
-  `${STORAGE_PREFIX}${restaurantId.trim() || "unknown"}`;
+  `${STORAGE_PREFIX}${restaurantId.trim() || 'unknown'}`;
 
 export const restaurantDetailsToPosSettings = (
   restaurantId: string,
-  details: RestaurantDetails | null
+  details: RestaurantDetails | null,
 ): CachedRestaurantPosSettings | null => {
   const id = restaurantId.trim();
   if (!id) return null;
@@ -28,53 +28,60 @@ export const restaurantDetailsToPosSettings = (
     imagePreviewOnPosScreen: details?.imagePreviewOnPosScreen ?? true,
     brandColor: details?.brandColor?.trim() || null,
     serviceChargeEnabled: details?.serviceChargeEnabled ?? false,
-    serviceChargeType: details?.serviceChargeType ?? "PERCENTAGE",
+    serviceChargeType: details?.serviceChargeType ?? 'PERCENTAGE',
     serviceChargeValue: details?.serviceChargeValue ?? 0,
     cachedAt: new Date().toISOString(),
   };
 };
 
-export const saveRestaurantPosSettingsCache = (settings: CachedRestaurantPosSettings): void => {
-  if (typeof window === "undefined" || !settings.restaurantId.trim()) return;
+export const saveRestaurantPosSettingsCache = (
+  settings: CachedRestaurantPosSettings,
+): void => {
+  if (typeof window === 'undefined' || !settings.restaurantId.trim()) return;
 
   try {
-    localStorage.setItem(storageKey(settings.restaurantId), JSON.stringify(settings));
+    localStorage.setItem(
+      storageKey(settings.restaurantId),
+      JSON.stringify(settings),
+    );
   } catch {
     /* quota */
   }
 };
 
 export const loadRestaurantPosSettingsCache = (
-  restaurantId: string
+  restaurantId: string,
 ): CachedRestaurantPosSettings | null => {
-  if (typeof window === "undefined" || !restaurantId.trim()) return null;
+  if (typeof window === 'undefined' || !restaurantId.trim()) return null;
 
   try {
     const raw = localStorage.getItem(storageKey(restaurantId));
     if (!raw) return null;
 
     const parsed = JSON.parse(raw) as Partial<CachedRestaurantPosSettings>;
-    if (!parsed || typeof parsed !== "object") return null;
+    if (!parsed || typeof parsed !== 'object') return null;
 
     return {
       restaurantId: String(parsed.restaurantId ?? restaurantId).trim(),
       imagePreviewOnPosScreen: parsed.imagePreviewOnPosScreen ?? true,
       brandColor:
-        typeof parsed.brandColor === "string" && parsed.brandColor.trim()
+        typeof parsed.brandColor === 'string' && parsed.brandColor.trim()
           ? parsed.brandColor.trim()
           : null,
       serviceChargeEnabled: parsed.serviceChargeEnabled ?? false,
-      serviceChargeType: parsed.serviceChargeType ?? "PERCENTAGE",
+      serviceChargeType: parsed.serviceChargeType ?? 'PERCENTAGE',
       serviceChargeValue: parsed.serviceChargeValue ?? 0,
-      cachedAt: String(parsed.cachedAt ?? ""),
+      cachedAt: String(parsed.cachedAt ?? ''),
     };
   } catch {
     return null;
   }
 };
 
-export const clearRestaurantPosSettingsCache = (restaurantId?: string): void => {
-  if (typeof window === "undefined") return;
+export const clearRestaurantPosSettingsCache = (
+  restaurantId?: string,
+): void => {
+  if (typeof window === 'undefined') return;
 
   try {
     if (restaurantId?.trim()) {
@@ -96,7 +103,7 @@ export const clearRestaurantPosSettingsCache = (restaurantId?: string): void => 
 /** `GET /restaurants/me` — cache POS menu image preview and brand color for cashiers. */
 export const fetchAndCacheRestaurantPosSettings = async (
   accessToken: string,
-  restaurantId: string
+  restaurantId: string,
 ): Promise<CachedRestaurantPosSettings | null> => {
   const details = await getRestaurantDetails(accessToken);
   const settings = restaurantDetailsToPosSettings(restaurantId, details);

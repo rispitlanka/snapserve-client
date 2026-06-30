@@ -1,20 +1,39 @@
-"use client";
+'use client';
 
-import MetricCard from "@/components/common/MetricCard";
-import { ArrowUpIcon, BoxCubeIcon, DollarLineIcon, GroupIcon, PendingIcon, PieChartIcon } from "@/icons";
-import type { DashboardSummary } from "@/lib/auth";
-import { ROLE_DASHBOARD_ROUTE, getAuthSession, listRestaurantAdmins, listRestaurants } from "@/lib/auth";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import toast from "react-hot-toast";
+import MetricCard from '@/components/common/MetricCard';
+import {
+  ArrowUpIcon,
+  BoxCubeIcon,
+  DollarLineIcon,
+  GroupIcon,
+  PendingIcon,
+  PieChartIcon,
+} from '@/icons';
+import type { DashboardSummary } from '@/lib/auth';
+import {
+  ROLE_DASHBOARD_ROUTE,
+  getAuthSession,
+  listRestaurantAdmins,
+  listRestaurants,
+} from '@/lib/auth';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 
 const toList = (rawData: unknown): Array<Record<string, unknown>> => {
   if (Array.isArray(rawData)) return rawData as Array<Record<string, unknown>>;
 
-  if (!rawData || typeof rawData !== "object") return [];
+  if (!rawData || typeof rawData !== 'object') return [];
 
   const body = rawData as Record<string, unknown>;
-  const candidates = [body.data, body.items, body.results, body.restaurants, body.admins, body.users];
+  const candidates = [
+    body.data,
+    body.items,
+    body.results,
+    body.restaurants,
+    body.admins,
+    body.users,
+  ];
 
   for (const candidate of candidates) {
     if (Array.isArray(candidate)) {
@@ -26,7 +45,7 @@ const toList = (rawData: unknown): Array<Record<string, unknown>> => {
 };
 
 const getDateValue = (value: unknown) => {
-  if (typeof value !== "string" || !value.trim()) return null;
+  if (typeof value !== 'string' || !value.trim()) return null;
 
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -34,9 +53,11 @@ const getDateValue = (value: unknown) => {
 
 export default function SuperadminSummaryCards() {
   const router = useRouter();
-  const [summary, setSummary] = useState<DashboardSummary & {
-    pendingPayments: number;
-  }>({
+  const [summary, setSummary] = useState<
+    DashboardSummary & {
+      pendingPayments: number;
+    }
+  >({
     totalRestaurants: 0,
     totalRestaurantAdmins: 0,
     activeRestaurants: 0,
@@ -54,11 +75,11 @@ export default function SuperadminSummaryCards() {
     const loadSummary = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
 
-      if (session.user.role !== "superadmin") {
+      if (session.user.role !== 'superadmin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -77,14 +98,18 @@ export default function SuperadminSummaryCards() {
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
         const newRestaurants = restaurants.filter((restaurant) => {
-          const createdAt = getDateValue(restaurant.createdAt ?? restaurant.created_at);
+          const createdAt = getDateValue(
+            restaurant.createdAt ?? restaurant.created_at,
+          );
           return createdAt ? createdAt >= thirtyDaysAgo : false;
         }).length;
 
         setSummary({
           totalRestaurants: restaurants.length,
           totalRestaurantAdmins: admins.length,
-          activeRestaurants: restaurants.filter((restaurant) => Boolean(restaurant.isActive)).length,
+          activeRestaurants: restaurants.filter((restaurant) =>
+            Boolean(restaurant.isActive),
+          ).length,
           totalUsers: admins.length,
           newRestaurants,
           monthlyRevenue: restaurants.length * 5000,
@@ -97,7 +122,7 @@ export default function SuperadminSummaryCards() {
         toast.error(
           err instanceof Error
             ? err.message
-            : "Failed to load dashboard summary."
+            : 'Failed to load dashboard summary.',
         );
       } finally {
         setIsLoading(false);
@@ -119,61 +144,77 @@ export default function SuperadminSummaryCards() {
         <MetricCard
           title="Total Restaurants"
           value={summary.totalRestaurants.toLocaleString()}
-          icon={<BoxCubeIcon className="size-6 text-brand-600 dark:text-brand-400" />}
+          icon={
+            <BoxCubeIcon className="size-6 text-brand-600 dark:text-brand-400" />
+          }
           accentClassName="bg-brand-50 dark:bg-brand-500/10"
           isLoading={isLoading}
         />
         <MetricCard
           title="Active Restaurants"
           value={summary.activeRestaurants.toLocaleString()}
-          icon={<ArrowUpIcon className="size-6 text-success-600 dark:text-success-400" />}
+          icon={
+            <ArrowUpIcon className="size-6 text-success-600 dark:text-success-400" />
+          }
           accentClassName="bg-success-50 dark:bg-success-500/10"
           isLoading={isLoading}
         />
         <MetricCard
           title="Total Users"
           value={summary.totalRestaurantAdmins.toLocaleString()}
-          icon={<GroupIcon className="size-6 text-brand-600 dark:text-brand-400" />}
+          icon={
+            <GroupIcon className="size-6 text-brand-600 dark:text-brand-400" />
+          }
           accentClassName="bg-brand-50 dark:bg-brand-500/10"
           isLoading={isLoading}
         />
         <MetricCard
           title="New Restaurants"
           value={summary.newRestaurants.toLocaleString()}
-          icon={<BoxCubeIcon className="size-6 text-warning-600 dark:text-warning-400" />}
+          icon={
+            <BoxCubeIcon className="size-6 text-warning-600 dark:text-warning-400" />
+          }
           accentClassName="bg-warning-50 dark:bg-warning-500/10"
           isLoading={isLoading}
         />
         <MetricCard
           title="Monthly Revenue"
-          value={new Intl.NumberFormat("en-LK", {
-            style: "currency",
-            currency: "LKR",
+          value={new Intl.NumberFormat('en-LK', {
+            style: 'currency',
+            currency: 'LKR',
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           }).format(summary.monthlyRevenue)}
-          icon={<DollarLineIcon className="size-6 text-success-600 dark:text-success-400" />}
+          icon={
+            <DollarLineIcon className="size-6 text-success-600 dark:text-success-400" />
+          }
           accentClassName="bg-success-50 dark:bg-success-500/10"
           isLoading={isLoading}
         />
         <MetricCard
           title="Active Subscriptions"
           value={summary.activeSubscriptions.toLocaleString()}
-          icon={<DollarLineIcon className="size-6 text-brand-600 dark:text-brand-400" />}
+          icon={
+            <DollarLineIcon className="size-6 text-brand-600 dark:text-brand-400" />
+          }
           accentClassName="bg-brand-50 dark:bg-brand-500/10"
           isLoading={isLoading}
         />
         <MetricCard
           title="Expired Subscriptions"
           value={summary.expiredSubscriptions.toLocaleString()}
-          icon={<PieChartIcon className="size-6 text-error-600 dark:text-error-400" />}
+          icon={
+            <PieChartIcon className="size-6 text-error-600 dark:text-error-400" />
+          }
           accentClassName="bg-error-50 dark:bg-error-500/10"
           isLoading={isLoading}
         />
         <MetricCard
           title="Pending Subscriptions"
           value={summary.pendingSubscriptions.toLocaleString()}
-          icon={<PendingIcon className="size-6 text-warning-600 dark:text-warning-400" />}
+          icon={
+            <PendingIcon className="size-6 text-warning-600 dark:text-warning-400" />
+          }
           accentClassName="bg-warning-50 dark:bg-warning-500/10"
           isLoading={isLoading}
         />

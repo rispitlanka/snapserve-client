@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import { buildPageList, clampPage, type PageEntry } from "@/lib/api/pagination";
-import { CLIENT_PAGE_SIZE_OPTIONS } from "@/lib/pagination/clientPaging";
-import { twMerge } from "tailwind-merge";
+import { buildPageList, clampPage, type PageEntry } from '@/lib/api/pagination';
+import { CLIENT_PAGE_SIZE_OPTIONS } from '@/lib/pagination/clientPaging';
+import { twMerge } from 'tailwind-merge';
 
 export type ClientTablePaginationProps = {
   page: number;
@@ -42,18 +42,21 @@ export default function ClientTablePagination({
   return (
     <div
       className={twMerge(
-        "space-y-4 border-t border-gray-200 pt-4 transition-opacity duration-200 dark:border-gray-800",
-        disabled ? "opacity-60" : "opacity-100",
-        className
+        'space-y-4 border-t border-gray-200 pt-4 transition-opacity duration-200 dark:border-gray-800',
+        disabled ? 'opacity-60' : 'opacity-100',
+        className,
       )}
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-gray-600 dark:text-gray-400">
-          Showing{" "}
+          Showing{' '}
           <span className="font-medium text-gray-800 dark:text-gray-200">
-            {totalItems === 0 ? "0" : `${rangeFrom}–${rangeTo}`}
-          </span>{" "}
-          of <span className="font-medium text-gray-800 dark:text-gray-200">{totalItems}</span>{" "}
+            {totalItems === 0 ? '0' : `${rangeFrom}–${rangeTo}`}
+          </span>{' '}
+          of{' '}
+          <span className="font-medium text-gray-800 dark:text-gray-200">
+            {totalItems}
+          </span>{' '}
           items
         </p>
 
@@ -94,7 +97,7 @@ export default function ClientTablePagination({
 
           <div className="flex flex-wrap items-center justify-center gap-1">
             {pageButtons.map((entry, i) =>
-              entry === "ellipsis" ? (
+              entry === 'ellipsis' ? (
                 <span
                   key={`ellipsis-${i}`}
                   className="px-1.5 text-gray-500 dark:text-gray-500"
@@ -109,16 +112,16 @@ export default function ClientTablePagination({
                   onClick={() => goToPage(entry)}
                   disabled={disabled}
                   className={twMerge(
-                    "flex h-10 min-w-10 items-center justify-center rounded-lg text-sm font-medium transition",
+                    'flex h-10 min-w-10 items-center justify-center rounded-lg text-sm font-medium transition',
                     entry === safePage
-                      ? "bg-brand-500 text-white shadow-theme-xs dark:bg-brand-500"
-                      : "text-gray-700 hover:bg-brand-500/8 hover:text-brand-600 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-brand-400"
+                      ? 'bg-brand-500 text-white shadow-theme-xs dark:bg-brand-500'
+                      : 'text-gray-700 hover:bg-brand-500/8 hover:text-brand-600 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-brand-400',
                   )}
-                  aria-current={entry === safePage ? "page" : undefined}
+                  aria-current={entry === safePage ? 'page' : undefined}
                 >
                   {entry}
                 </button>
-              )
+              ),
             )}
           </div>
 

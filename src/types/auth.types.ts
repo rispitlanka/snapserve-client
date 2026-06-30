@@ -1,4 +1,4 @@
-export type UserRole = "superadmin" | "admin" | "cashier";
+export type UserRole = 'superadmin' | 'admin' | 'cashier';
 
 export type AuthUser = {
   id?: string | null;
@@ -46,7 +46,7 @@ export type RestaurantDetails = {
   brandColor?: string | null;
   imagePreviewOnPosScreen?: boolean;
   serviceChargeEnabled?: boolean;
-  serviceChargeType?: "PERCENTAGE" | "FIXED";
+  serviceChargeType?: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue?: number;
   createdAt?: string;
   updatedAt?: string;
@@ -112,13 +112,13 @@ export type Staff = {
 export type CreateStaffPayload = {
   name: string;
   password: string;
-  role?: "SUPER_ADMIN" | "RESTAURANT_ADMIN" | "CASHIER" | "WAITER";
+  role?: 'SUPER_ADMIN' | 'RESTAURANT_ADMIN' | 'CASHIER' | 'WAITER';
 };
 
 export type UpdateStaffPayload = {
   name?: string;
   password?: string;
-  role?: "SUPER_ADMIN" | "RESTAURANT_ADMIN" | "CASHIER" | "WAITER";
+  role?: 'SUPER_ADMIN' | 'RESTAURANT_ADMIN' | 'CASHIER' | 'WAITER';
   isActive?: boolean;
 };
 
@@ -140,7 +140,11 @@ export type CreateSupplierPayload = {
   description: string;
 };
 
-export const REGISTER_OPTIONS = ["Terminal 1", "Terminal 2", "Terminal 3"] as const;
+export const REGISTER_OPTIONS = [
+  'Terminal 1',
+  'Terminal 2',
+  'Terminal 3',
+] as const;
 
 export type RegisterOption = (typeof REGISTER_OPTIONS)[number];
 
@@ -197,7 +201,7 @@ export type UpdateRestaurantPayload = {
   brandColor?: string | null;
   imagePreviewOnPosScreen?: boolean;
   serviceChargeEnabled?: boolean;
-  serviceChargeType?: "PERCENTAGE" | "FIXED";
+  serviceChargeType?: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue?: number;
   isActive?: boolean;
 };

@@ -1,9 +1,20 @@
-import { getAddonSignaturePart } from "./item-configuration";
-import { createIdempotencyKey, type ActiveDraftOrder } from "../state/pos.types";
-import type { MenuItem, MenuItemAddon, MenuItemVariant, OrderItem } from "../types";
+import { getAddonSignaturePart } from './item-configuration';
+import {
+  createIdempotencyKey,
+  type ActiveDraftOrder,
+} from '../state/pos.types';
+import type {
+  MenuItem,
+  MenuItemAddon,
+  MenuItemVariant,
+  OrderItem,
+} from '../types';
 
-const getSignature = (menuItemId: string, variantId: string, addons: MenuItemAddon[]) =>
-  `${menuItemId}::${variantId}::${getAddonSignaturePart(addons)}`;
+const getSignature = (
+  menuItemId: string,
+  variantId: string,
+  addons: MenuItemAddon[],
+) => `${menuItemId}::${variantId}::${getAddonSignaturePart(addons)}`;
 
 export const addItemToOrder = (
   prev: OrderItem[],
@@ -11,23 +22,27 @@ export const addItemToOrder = (
   variant: MenuItemVariant | null,
   addons: MenuItemAddon[],
   quantity: number = 1,
-  itemDiscountType: "PERCENT" | "AMOUNT" = "PERCENT",
+  itemDiscountType: 'PERCENT' | 'AMOUNT' = 'PERCENT',
   itemDiscountPercent: number = 0,
   itemDiscountAmount: number = 0,
-  notes: string = ""
+  notes: string = '',
 ): OrderItem[] => {
-  const variantId = variant?.id || "";
+  const variantId = variant?.id || '';
   const signature = getSignature(item.id, variantId, addons);
   const existing = prev.find(
-    (row) => getSignature(row.menuItemId, row.variantId || "", row.addons ?? []) === signature
+    (row) =>
+      getSignature(row.menuItemId, row.variantId || '', row.addons ?? []) ===
+      signature,
   );
-  const unitPrice = (variant?.price ?? item.price) + addons.reduce((sum, addon) => sum + addon.price, 0);
+  const unitPrice =
+    (variant?.price ?? item.price) +
+    addons.reduce((sum, addon) => sum + addon.price, 0);
 
   return existing
     ? prev.map((row) =>
         row.lineId === existing.lineId
           ? { ...row, quantity: row.quantity + quantity, kotPrinted: false }
-          : row
+          : row,
       )
     : [
         ...prev,
@@ -58,19 +73,29 @@ export const addItemConfigurationsToOrder = (
     addons: MenuItemAddon[];
     quantity: number;
     notes?: string;
-  }>
+  }>,
 ): OrderItem[] =>
   configs.reduce(
     (rows, config) =>
-      addItemToOrder(rows, item, config.variant, config.addons, config.quantity, "PERCENT", 0, 0, config.notes ?? ""),
-    prev
+      addItemToOrder(
+        rows,
+        item,
+        config.variant,
+        config.addons,
+        config.quantity,
+        'PERCENT',
+        0,
+        0,
+        config.notes ?? '',
+      ),
+    prev,
   );
 
 export const applyItemDiscounts = (
   prev: OrderItem[],
   lineIds: string[],
-  discountType: "PERCENT" | "AMOUNT",
-  value: number
+  discountType: 'PERCENT' | 'AMOUNT',
+  value: number,
 ): OrderItem[] => {
   const targetIds = new Set(lineIds);
   const safePercent = Math.min(Math.max(value, 0), 100);
@@ -80,13 +105,17 @@ export const applyItemDiscounts = (
     return {
       ...row,
       itemDiscountType: discountType,
-      itemDiscountPercent: discountType === "PERCENT" ? safePercent : 0,
-      itemDiscountAmount: discountType === "AMOUNT" ? safeAmount : 0,
+      itemDiscountPercent: discountType === 'PERCENT' ? safePercent : 0,
+      itemDiscountAmount: discountType === 'AMOUNT' ? safeAmount : 0,
     };
   });
 };
 
-export const updateOrderQty = (prev: OrderItem[], lineId: string, delta: number): OrderItem[] =>
+export const updateOrderQty = (
+  prev: OrderItem[],
+  lineId: string,
+  delta: number,
+): OrderItem[] =>
   prev
     .map((row) => {
       if (row.lineId !== lineId) return row;
@@ -99,9 +128,15 @@ export const updateOrderQty = (prev: OrderItem[], lineId: string, delta: number)
     })
     .filter((row) => row.quantity > 0);
 
-export const updateOrderItemPrice = (prev: OrderItem[], lineId: string, nextPrice: number): OrderItem[] => {
+export const updateOrderItemPrice = (
+  prev: OrderItem[],
+  lineId: string,
+  nextPrice: number,
+): OrderItem[] => {
   const safePrice = Number.isFinite(nextPrice) ? Math.max(0, nextPrice) : 0;
-  return prev.map((row) => (row.lineId === lineId ? { ...row, price: safePrice } : row));
+  return prev.map((row) =>
+    row.lineId === lineId ? { ...row, price: safePrice } : row,
+  );
 };
 
 export const updateOrderItemDetails = (
@@ -110,15 +145,21 @@ export const updateOrderItemDetails = (
   next: {
     quantity: number;
     price: number;
-    itemDiscountType: "PERCENT" | "AMOUNT";
+    itemDiscountType: 'PERCENT' | 'AMOUNT';
     itemDiscountPercent: number;
     itemDiscountAmount: number;
-  }
+  },
 ): OrderItem[] => {
-  const safeQty = Number.isFinite(next.quantity) ? Math.max(1, Math.floor(next.quantity)) : 1;
+  const safeQty = Number.isFinite(next.quantity)
+    ? Math.max(1, Math.floor(next.quantity))
+    : 1;
   const safePrice = Number.isFinite(next.price) ? Math.max(0, next.price) : 0;
-  const safeDiscountPercent = Number.isFinite(next.itemDiscountPercent) ? Math.min(Math.max(next.itemDiscountPercent, 0), 100) : 0;
-  const safeDiscountAmount = Number.isFinite(next.itemDiscountAmount) ? Math.max(next.itemDiscountAmount, 0) : 0;
+  const safeDiscountPercent = Number.isFinite(next.itemDiscountPercent)
+    ? Math.min(Math.max(next.itemDiscountPercent, 0), 100)
+    : 0;
+  const safeDiscountAmount = Number.isFinite(next.itemDiscountAmount)
+    ? Math.max(next.itemDiscountAmount, 0)
+    : 0;
   return prev.map((row) =>
     row.lineId === lineId
       ? {
@@ -129,7 +170,7 @@ export const updateOrderItemDetails = (
           itemDiscountPercent: safeDiscountPercent,
           itemDiscountAmount: safeDiscountAmount,
         }
-      : row
+      : row,
   );
 };
 
@@ -137,18 +178,18 @@ export const createFreshDraft = (label: string): ActiveDraftOrder => ({
   id: `draft-${Date.now()}`,
   idempotencyKey: createIdempotencyKey(),
   label,
-  orderType: "DINEIN",
-  selectedTable: "",
-  selectedWaiterId: "",
+  orderType: 'DINEIN',
+  selectedTable: '',
+  selectedWaiterId: '',
   selectedCustomer: null,
-  deliveryCustomerName: "",
-  deliveryCustomerMobile: "",
-  deliveryAddress: "",
+  deliveryCustomerName: '',
+  deliveryCustomerMobile: '',
+  deliveryAddress: '',
   orderItems: [],
-  discountType: "PERCENT",
+  discountType: 'PERCENT',
   discountPercent: 0,
   discountFixedAmount: 0,
-  discountInput: "",
-  discountReason: "",
+  discountInput: '',
+  discountReason: '',
   extraCharges: [],
 });

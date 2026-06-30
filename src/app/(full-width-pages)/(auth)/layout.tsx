@@ -1,11 +1,11 @@
-"use client";
+'use client';
 
-import ThemeTogglerTwo from "@/components/common/ThemeTogglerTwo";
+import ThemeTogglerTwo from '@/components/common/ThemeTogglerTwo';
 
-import { ThemeProvider } from "@/context/ThemeContext";
-import Image from "next/image";
-import { usePathname } from "next/navigation";
-import React from "react";
+import { ThemeProvider } from '@/context/ThemeContext';
+import Image from 'next/image';
+import { usePathname } from 'next/navigation';
+import React from 'react';
 
 export default function AuthLayout({
   children,
@@ -13,7 +13,7 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const isSignInPage = pathname === "/signin";
+  const isSignInPage = pathname === '/signin';
 
   return (
     <div className="relative z-1 bg-white dark:bg-gray-900">

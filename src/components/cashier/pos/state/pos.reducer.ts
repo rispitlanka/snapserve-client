@@ -1,21 +1,21 @@
-import type { ActiveDraftOrder, POSState } from "./pos.types";
+import type { ActiveDraftOrder, POSState } from './pos.types';
 
 type POSAction =
-  | { type: "PATCH"; payload: Partial<POSState> }
-  | { type: "SET_ORDER_ITEMS"; payload: POSState["orderItems"] }
-  | { type: "SET_ACTIVE_ORDERS"; payload: POSState["activeOrders"] }
-  | { type: "SET_ACTIVE_ORDER_ID"; payload: string }
+  | { type: 'PATCH'; payload: Partial<POSState> }
+  | { type: 'SET_ORDER_ITEMS'; payload: POSState['orderItems'] }
+  | { type: 'SET_ACTIVE_ORDERS'; payload: POSState['activeOrders'] }
+  | { type: 'SET_ACTIVE_ORDER_ID'; payload: string }
   | {
-      type: "UPDATE_PARKED_DRAFT";
+      type: 'UPDATE_PARKED_DRAFT';
       payload: {
         draftId: string;
         backendOrderId: string;
-        orderItems: POSState["orderItems"];
+        orderItems: POSState['orderItems'];
         idempotencyKey?: string;
       };
     }
-  | { type: "SYNC_ACTIVE_DRAFT" }
-  | { type: "LOAD_DRAFT"; payload: ActiveDraftOrder };
+  | { type: 'SYNC_ACTIVE_DRAFT' }
+  | { type: 'LOAD_DRAFT'; payload: ActiveDraftOrder };
 
 const syncActiveDraft = (state: POSState): POSState => ({
   ...state,
@@ -38,21 +38,21 @@ const syncActiveDraft = (state: POSState): POSState => ({
           discountReason: state.discountReason,
           extraCharges: state.extraCharges,
         }
-      : order
+      : order,
   ),
 });
 
 export const posReducer = (state: POSState, action: POSAction): POSState => {
   switch (action.type) {
-    case "PATCH":
+    case 'PATCH':
       return { ...state, ...action.payload };
-    case "SET_ORDER_ITEMS":
+    case 'SET_ORDER_ITEMS':
       return { ...state, orderItems: action.payload };
-    case "SET_ACTIVE_ORDERS":
+    case 'SET_ACTIVE_ORDERS':
       return { ...state, activeOrders: action.payload };
-    case "SET_ACTIVE_ORDER_ID":
+    case 'SET_ACTIVE_ORDER_ID':
       return { ...state, activeOrderId: action.payload };
-    case "UPDATE_PARKED_DRAFT":
+    case 'UPDATE_PARKED_DRAFT':
       return {
         ...state,
         activeOrders: state.activeOrders.map((order) =>
@@ -65,12 +65,12 @@ export const posReducer = (state: POSState, action: POSAction): POSState => {
                   ? { idempotencyKey: action.payload.idempotencyKey }
                   : {}),
               }
-            : order
+            : order,
         ),
       };
-    case "SYNC_ACTIVE_DRAFT":
+    case 'SYNC_ACTIVE_DRAFT':
       return syncActiveDraft(state);
-    case "LOAD_DRAFT":
+    case 'LOAD_DRAFT':
       return {
         ...state,
         orderType: action.payload.orderType,

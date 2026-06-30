@@ -1,12 +1,19 @@
 export {
-  changePassword, closeAccount, createRegister,
+  changePassword,
+  closeAccount,
+  createRegister,
   createRestaurant,
   createRestaurantAdmin,
   createStaff,
   createSupplier,
   createTable,
   deleteRestaurantAdmin,
-  deleteStaff, getCurrentAccount, getCurrentAccountPaymentSummary, getLoyaltySettings, getRestaurantDetails, listRegisters,
+  deleteStaff,
+  getCurrentAccount,
+  getCurrentAccountPaymentSummary,
+  getLoyaltySettings,
+  getRestaurantDetails,
+  listRegisters,
   listRestaurantAdmins,
   listRestaurants,
   listStaff,
@@ -14,17 +21,27 @@ export {
   listTables,
   login,
   logout,
-  parseAuthSession, recordCashMovement, refreshSession, resolveSessionAfterRegisterSelection,
+  parseAuthSession,
+  recordCashMovement,
+  refreshSession,
+  resolveSessionAfterRegisterSelection,
   selectRegister,
   updateLoyaltySettings,
   updateMyRestaurantProfile,
-  updateRegister, updateRestaurant,
-  updateRestaurantAdmin, updateRestaurantDetails, updateStaff,
-  updateTable
-} from "./api";
-export { AUTH_API_BASE_URL, AUTH_STORAGE_KEY, ROLE_DASHBOARD_ROUTE } from "./constants";
-export { clearAuthSession, getAuthSession, saveAuthSession } from "./session";
-export { REGISTER_OPTIONS } from "./types";
+  updateRegister,
+  updateRestaurant,
+  updateRestaurantAdmin,
+  updateRestaurantDetails,
+  updateStaff,
+  updateTable,
+} from './api';
+export {
+  AUTH_API_BASE_URL,
+  AUTH_STORAGE_KEY,
+  ROLE_DASHBOARD_ROUTE,
+} from './constants';
+export { clearAuthSession, getAuthSession, saveAuthSession } from './session';
+export { REGISTER_OPTIONS } from './types';
 export type {
   ApiActionResult,
   AuthSession,
@@ -51,6 +68,5 @@ export type {
   UpdateRestaurantPayload,
   UpdateStaffPayload,
   UpdateTablePayload,
-  UserRole
-} from "./types";
-
+  UserRole,
+} from './types';

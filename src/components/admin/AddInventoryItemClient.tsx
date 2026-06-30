@@ -1,36 +1,36 @@
-"use client";
+'use client';
 
-import AppLoader from "@/components/common/AppLoader";
+import AppLoader from '@/components/common/AppLoader';
 import {
   statusToggleButtonClass,
   statusToggleButtonKnobClass,
-} from "@/components/common/StatusToggleControl";
-import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import SearchableSelect from "@/components/form/SearchableSelect";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { PlusIcon } from "@/icons";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+} from '@/components/common/StatusToggleControl';
+import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import SearchableSelect from '@/components/form/SearchableSelect';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { PlusIcon } from '@/icons';
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import type {
-    InventoryBrand,
-    InventoryCategory,
-    InventorySubCategory,
-} from "@/lib/inventory";
+  InventoryBrand,
+  InventoryCategory,
+  InventorySubCategory,
+} from '@/lib/inventory';
 import {
-    createInventoryBrand,
-    createInventoryCategory,
-    createInventoryItem,
-    createInventorySubCategory,
-    listInventoryBrands,
-    listInventoryCategories,
-    listInventoryItems,
-    listInventorySubCategories,
-} from "@/lib/inventory";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+  createInventoryBrand,
+  createInventoryCategory,
+  createInventoryItem,
+  createInventorySubCategory,
+  listInventoryBrands,
+  listInventoryCategories,
+  listInventoryItems,
+  listInventorySubCategories,
+} from '@/lib/inventory';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 type ItemFormState = {
   sku: string;
@@ -49,25 +49,28 @@ type SubCategoryCreateFormState = { name: string; categoryId: string };
 type BrandCreateFormState = { name: string };
 
 const emptyItemForm: ItemFormState = {
-  sku: "",
-  name: "",
-  categoryId: "",
-  subCategoryId: "",
-  brandId: "",
-  unit: "PCS",
+  sku: '',
+  name: '',
+  categoryId: '',
+  subCategoryId: '',
+  brandId: '',
+  unit: 'PCS',
   alertEnabled: false,
-  minStock: "",
-  expiryDate: "",
+  minStock: '',
+  expiryDate: '',
 };
 
-const emptyCategoryCreateForm: CategoryCreateFormState = { name: "" };
-const emptySubCategoryCreateForm: SubCategoryCreateFormState = { name: "", categoryId: "" };
-const emptyBrandCreateForm: BrandCreateFormState = { name: "" };
+const emptyCategoryCreateForm: CategoryCreateFormState = { name: '' };
+const emptySubCategoryCreateForm: SubCategoryCreateFormState = {
+  name: '',
+  categoryId: '',
+};
+const emptyBrandCreateForm: BrandCreateFormState = { name: '' };
 
-const INVENTORY_UNIT_TYPES = ["PCS", "KG", "L"] as const;
+const INVENTORY_UNIT_TYPES = ['PCS', 'KG', 'L'] as const;
 
 const normalizeId = (value: unknown): string => {
-  if (typeof value !== "string") return "";
+  if (typeof value !== 'string') return '';
   return value.trim();
 };
 
@@ -75,7 +78,9 @@ export default function AddInventoryItemClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
-  const [subCategories, setSubCategories] = useState<InventorySubCategory[]>([]);
+  const [subCategories, setSubCategories] = useState<InventorySubCategory[]>(
+    [],
+  );
   const [brands, setBrands] = useState<InventoryBrand[]>([]);
   const [isCreatingItem, setIsCreatingItem] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -86,25 +91,28 @@ export default function AddInventoryItemClient() {
   const [isCreatingBrand, setIsCreatingBrand] = useState(false);
   const [existingItemNames, setExistingItemNames] = useState<string[]>([]);
   const [itemForm, setItemForm] = useState<ItemFormState>(emptyItemForm);
-  const [categoryCreateForm, setCategoryCreateForm] = useState<CategoryCreateFormState>(emptyCategoryCreateForm);
-  const [subCategoryCreateForm, setSubCategoryCreateForm] = useState<SubCategoryCreateFormState>(emptySubCategoryCreateForm);
-  const [brandCreateForm, setBrandCreateForm] = useState<BrandCreateFormState>(emptyBrandCreateForm);
+  const [categoryCreateForm, setCategoryCreateForm] =
+    useState<CategoryCreateFormState>(emptyCategoryCreateForm);
+  const [subCategoryCreateForm, setSubCategoryCreateForm] =
+    useState<SubCategoryCreateFormState>(emptySubCategoryCreateForm);
+  const [brandCreateForm, setBrandCreateForm] =
+    useState<BrandCreateFormState>(emptyBrandCreateForm);
 
   const getScopedAdminSession = useCallback(() => {
     const session = getAuthSession();
     if (!session) {
-      router.replace("/signin");
+      router.replace('/signin');
       return null;
     }
 
-    if (session.user.role !== "admin") {
+    if (session.user.role !== 'admin') {
       router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
       return null;
     }
 
     if (!session.user.restaurantId) {
-      toast.error("Invalid session scope. Please sign in again.");
-      router.replace("/signin");
+      toast.error('Invalid session scope. Please sign in again.');
+      router.replace('/signin');
       return null;
     }
 
@@ -120,12 +128,13 @@ export default function AddInventoryItemClient() {
 
       setSessionReady(true);
       try {
-        const [categoryList, subCategoryList, brandList, existingItems] = await Promise.all([
-          listInventoryCategories(session.accessToken),
-          listInventorySubCategories(session.accessToken),
-          listInventoryBrands(session.accessToken),
-          listInventoryItems(session.accessToken),
-        ]);
+        const [categoryList, subCategoryList, brandList, existingItems] =
+          await Promise.all([
+            listInventoryCategories(session.accessToken),
+            listInventorySubCategories(session.accessToken),
+            listInventoryBrands(session.accessToken),
+            listInventoryItems(session.accessToken),
+          ]);
 
         setCategories(categoryList);
         setSubCategories(subCategoryList);
@@ -135,24 +144,26 @@ export default function AddInventoryItemClient() {
             new Set(
               existingItems
                 .map((item) => item.name?.trim())
-                .filter((name): name is string => Boolean(name))
-            )
-          )
+                .filter((name): name is string => Boolean(name)),
+            ),
+          ),
         );
 
         setItemForm({
-          sku: "",
-          name: "",
-          categoryId: "",
-          subCategoryId: "",
-          brandId: "",
-          unit: "PCS",
+          sku: '',
+          name: '',
+          categoryId: '',
+          subCategoryId: '',
+          brandId: '',
+          unit: 'PCS',
           alertEnabled: false,
-          minStock: "",
-          expiryDate: "",
+          minStock: '',
+          expiryDate: '',
         });
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to load inventory data.");
+        toast.error(
+          err instanceof Error ? err.message : 'Failed to load inventory data.',
+        );
       }
     };
 
@@ -161,12 +172,18 @@ export default function AddInventoryItemClient() {
 
   const filteredSubCategories = useMemo(() => {
     if (!itemForm.categoryId) return subCategories;
-    return subCategories.filter((subCategory) => subCategory.categoryId === itemForm.categoryId);
+    return subCategories.filter(
+      (subCategory) => subCategory.categoryId === itemForm.categoryId,
+    );
   }, [itemForm.categoryId, subCategories]);
 
   const categorySelectOptions = useMemo(
-    () => categories.map((category) => ({ value: category.id, label: category.name })),
-    [categories]
+    () =>
+      categories.map((category) => ({
+        value: category.id,
+        label: category.name,
+      })),
+    [categories],
   );
 
   const itemNameSuggestions = useMemo(() => {
@@ -184,8 +201,8 @@ export default function AddInventoryItemClient() {
 
   const openSubCategoryModal = () => {
     setSubCategoryCreateForm({
-      name: "",
-      categoryId: itemForm.categoryId || categories[0]?.id || "",
+      name: '',
+      categoryId: itemForm.categoryId || categories[0]?.id || '',
     });
     setIsSubCategoryModalOpen(true);
   };
@@ -195,54 +212,62 @@ export default function AddInventoryItemClient() {
     setIsBrandModalOpen(true);
   };
 
-  const handleCreateCategory = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleCreateCategory = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
     const name = categoryCreateForm.name.trim();
     if (!name) {
-      toast.error("Category name is required.");
+      toast.error('Category name is required.');
       return;
     }
 
     const session = getScopedAdminSession();
     if (!session) {
-      toast.error("Session not found. Please sign in again.");
+      toast.error('Session not found. Please sign in again.');
       return;
     }
 
     setIsCreatingCategory(true);
     try {
-      const created = await createInventoryCategory(session.accessToken, { name });
+      const created = await createInventoryCategory(session.accessToken, {
+        name,
+      });
       setCategories((current) => [...current, created]);
       setItemForm((current) => ({
         ...current,
         categoryId: created.id,
-        subCategoryId: "",
+        subCategoryId: '',
       }));
       setIsCategoryModalOpen(false);
-      toast.success("Category created.");
+      toast.success('Category created.');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create category.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create category.',
+      );
     } finally {
       setIsCreatingCategory(false);
     }
   };
 
-  const handleCreateSubCategory = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleCreateSubCategory = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
     const name = subCategoryCreateForm.name.trim();
     if (!name) {
-      toast.error("Sub-category name is required.");
+      toast.error('Sub-category name is required.');
       return;
     }
 
     if (!subCategoryCreateForm.categoryId) {
-      toast.error("Category is required.");
+      toast.error('Category is required.');
       return;
     }
 
     const session = getScopedAdminSession();
     if (!session) {
-      toast.error("Session not found. Please sign in again.");
+      toast.error('Session not found. Please sign in again.');
       return;
     }
 
@@ -259,9 +284,11 @@ export default function AddInventoryItemClient() {
         subCategoryId: created.id,
       }));
       setIsSubCategoryModalOpen(false);
-      toast.success("Sub-category created.");
+      toast.success('Sub-category created.');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create sub-category.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create sub-category.',
+      );
     } finally {
       setIsCreatingSubCategory(false);
     }
@@ -271,13 +298,13 @@ export default function AddInventoryItemClient() {
     event.preventDefault();
     const name = brandCreateForm.name.trim();
     if (!name) {
-      toast.error("Brand name is required.");
+      toast.error('Brand name is required.');
       return;
     }
 
     const session = getScopedAdminSession();
     if (!session) {
-      toast.error("Session not found. Please sign in again.");
+      toast.error('Session not found. Please sign in again.');
       return;
     }
 
@@ -287,9 +314,11 @@ export default function AddInventoryItemClient() {
       setBrands((current) => [...current, created]);
       setItemForm((current) => ({ ...current, brandId: created.id }));
       setIsBrandModalOpen(false);
-      toast.success("Brand created.");
+      toast.success('Brand created.');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create brand.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create brand.',
+      );
     } finally {
       setIsCreatingBrand(false);
     }
@@ -307,38 +336,44 @@ export default function AddInventoryItemClient() {
     const normalizedBrandId = normalizeId(itemForm.brandId);
 
     if (!trimmedSku) {
-      toast.error("SKU is required.");
+      toast.error('SKU is required.');
       return;
     }
 
     if (!trimmedName) {
-      toast.error("Item name is required.");
+      toast.error('Item name is required.');
       return;
     }
 
     if (!normalizedCategoryId) {
-      toast.error("Category is required.");
+      toast.error('Category is required.');
       return;
     }
 
-    const categoryExists = categories.some((category) => category.id === normalizedCategoryId);
+    const categoryExists = categories.some(
+      (category) => category.id === normalizedCategoryId,
+    );
     if (!categoryExists) {
-      toast.error("Selected category is invalid. Please select again.");
+      toast.error('Selected category is invalid. Please select again.');
       return;
     }
 
     if (normalizedBrandId) {
-      const brandExists = brands.some((brand) => brand.id === normalizedBrandId);
+      const brandExists = brands.some(
+        (brand) => brand.id === normalizedBrandId,
+      );
       if (!brandExists) {
-        toast.error("Selected brand is invalid. Please select again.");
+        toast.error('Selected brand is invalid. Please select again.');
         return;
       }
     }
 
     if (normalizedSubCategoryId) {
-      const subCategoryExists = subCategories.some((subCategory) => subCategory.id === normalizedSubCategoryId);
+      const subCategoryExists = subCategories.some(
+        (subCategory) => subCategory.id === normalizedSubCategoryId,
+      );
       if (!subCategoryExists) {
-        toast.error("Selected sub-category is invalid.");
+        toast.error('Selected sub-category is invalid.');
         return;
       }
 
@@ -346,17 +381,19 @@ export default function AddInventoryItemClient() {
         const matchesCategory = subCategories.some(
           (subCategory) =>
             subCategory.id === normalizedSubCategoryId &&
-            subCategory.categoryId === normalizedCategoryId
+            subCategory.categoryId === normalizedCategoryId,
         );
         if (!matchesCategory) {
-          toast.error("Selected sub-category is invalid for the chosen category.");
+          toast.error(
+            'Selected sub-category is invalid for the chosen category.',
+          );
           return;
         }
       }
     }
 
     if (!trimmedUnit) {
-      toast.error("Unit is required.");
+      toast.error('Unit is required.');
       return;
     }
 
@@ -364,20 +401,22 @@ export default function AddInventoryItemClient() {
     if (trimmedMinStock) {
       const parsedMinStock = Number.parseFloat(trimmedMinStock);
       if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
-        toast.error("Minimum stock must be a valid number greater than or equal to 0.");
+        toast.error(
+          'Minimum stock must be a valid number greater than or equal to 0.',
+        );
         return;
       }
       normalizedMinStock = parsedMinStock;
     }
 
     if (itemForm.alertEnabled && normalizedMinStock === null) {
-      toast.error("Min stock is required when low-stock alert is enabled.");
+      toast.error('Min stock is required when low-stock alert is enabled.');
       return;
     }
 
     const session = getScopedAdminSession();
     if (!session) {
-      toast.error("Session not found. Please sign in again.");
+      toast.error('Session not found. Please sign in again.');
       return;
     }
 
@@ -387,19 +426,23 @@ export default function AddInventoryItemClient() {
         sku: trimmedSku,
         name: trimmedName,
         ...(normalizedCategoryId ? { categoryId: normalizedCategoryId } : {}),
-        ...(normalizedSubCategoryId ? { subCategoryId: normalizedSubCategoryId } : {}),
+        ...(normalizedSubCategoryId
+          ? { subCategoryId: normalizedSubCategoryId }
+          : {}),
         ...(normalizedBrandId ? { brandId: normalizedBrandId } : {}),
         unit: trimmedUnit,
         alertEnabled: itemForm.alertEnabled,
-        ...(normalizedMinStock !== null ? { minStock: normalizedMinStock } : {}),
+        ...(normalizedMinStock !== null
+          ? { minStock: normalizedMinStock }
+          : {}),
         ...(trimmedExpiryDate ? { expiryDate: trimmedExpiryDate } : {}),
       });
 
-      toast.success("Inventory item created successfully.");
-      router.push("/manage-inventory/items");
+      toast.success('Inventory item created successfully.');
+      router.push('/manage-inventory/items');
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Failed to create inventory item.";
+        err instanceof Error ? err.message : 'Failed to create inventory item.';
       toast.error(message);
     } finally {
       setIsCreatingItem(false);
@@ -407,10 +450,11 @@ export default function AddInventoryItemClient() {
   };
 
   const selectClass =
-    "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+    'h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
   const inputClass =
-    "h-11 rounded-lg border-gray-300 bg-transparent text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-300 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500";
-  const fieldLabelClass = "mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300";
+    'h-11 rounded-lg border-gray-300 bg-transparent text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-300 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-gray-500';
+  const fieldLabelClass =
+    'mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300';
 
   if (!sessionReady) {
     return <AppLoader message="Loading inventory form..." />;
@@ -428,7 +472,9 @@ export default function AddInventoryItemClient() {
             <span aria-hidden="true">←</span>
             <span>Back</span>
           </button>
-          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Add Inventory Item</h1>
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+            Add Inventory Item
+          </h1>
           <p className="mt-2 max-w-2xl text-sm text-gray-500 dark:text-gray-400">
             Create a new tracked inventory item for your restaurant.
           </p>
@@ -449,7 +495,12 @@ export default function AddInventoryItemClient() {
                 id="item-sku"
                 type="text"
                 value={itemForm.sku}
-                onChange={(event) => setItemForm((current) => ({ ...current, sku: event.target.value }))}
+                onChange={(event) =>
+                  setItemForm((current) => ({
+                    ...current,
+                    sku: event.target.value,
+                  }))
+                }
                 placeholder="Enter custom SKU (e.g. ITEM-001)"
                 className={inputClass}
                 required
@@ -466,7 +517,12 @@ export default function AddInventoryItemClient() {
                 list="inventory-item-name-suggestions"
                 autoComplete="off"
                 value={itemForm.name}
-                onChange={(event) => setItemForm((current) => ({ ...current, name: event.target.value }))}
+                onChange={(event) =>
+                  setItemForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
                 placeholder="Enter inventory item name"
                 className={inputClass}
                 required
@@ -484,7 +540,10 @@ export default function AddInventoryItemClient() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <Label htmlFor="item-category" className="mb-0 text-sm font-medium text-gray-700 dark:text-gray-300">
+                <Label
+                  htmlFor="item-category"
+                  className="mb-0 text-sm font-medium text-gray-700 dark:text-gray-300"
+                >
                   Category <span className="text-red-500">*</span>
                 </Label>
                 <button
@@ -504,19 +563,25 @@ export default function AddInventoryItemClient() {
                     const nextCategoryId = event.target.value;
                     setItemForm((current) => {
                       if (!nextCategoryId) {
-                        return { ...current, categoryId: "", subCategoryId: "" };
+                        return {
+                          ...current,
+                          categoryId: '',
+                          subCategoryId: '',
+                        };
                       }
                       const subCategoryStillValid =
                         !current.subCategoryId ||
                         subCategories.some(
                           (subCategory) =>
                             subCategory.id === current.subCategoryId &&
-                            subCategory.categoryId === nextCategoryId
+                            subCategory.categoryId === nextCategoryId,
                         );
                       return {
                         ...current,
                         categoryId: nextCategoryId,
-                        subCategoryId: subCategoryStillValid ? current.subCategoryId : "",
+                        subCategoryId: subCategoryStillValid
+                          ? current.subCategoryId
+                          : '',
                       };
                     });
                   }}
@@ -525,7 +590,9 @@ export default function AddInventoryItemClient() {
                 >
                   <option value="">Select category</option>
                   {categories.map((category) => (
-                    <option key={category.id} value={category.id}>{category.name}</option>
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -533,7 +600,12 @@ export default function AddInventoryItemClient() {
 
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <Label htmlFor="item-sub-category" className="mb-0 text-sm font-medium text-gray-700 dark:text-gray-300">Sub-category</Label>
+                <Label
+                  htmlFor="item-sub-category"
+                  className="mb-0 text-sm font-medium text-gray-700 dark:text-gray-300"
+                >
+                  Sub-category
+                </Label>
                 <button
                   type="button"
                   onClick={openSubCategoryModal}
@@ -551,15 +623,16 @@ export default function AddInventoryItemClient() {
                     const nextSubCategoryId = event.target.value;
                     setItemForm((current) => {
                       if (!nextSubCategoryId) {
-                        return { ...current, subCategoryId: "" };
+                        return { ...current, subCategoryId: '' };
                       }
                       const selectedSubCategory = subCategories.find(
-                        (subCategory) => subCategory.id === nextSubCategoryId
+                        (subCategory) => subCategory.id === nextSubCategoryId,
                       );
                       return {
                         ...current,
                         subCategoryId: nextSubCategoryId,
-                        categoryId: selectedSubCategory?.categoryId ?? current.categoryId,
+                        categoryId:
+                          selectedSubCategory?.categoryId ?? current.categoryId,
                       };
                     });
                   }}
@@ -567,7 +640,9 @@ export default function AddInventoryItemClient() {
                 >
                   <option value="">No sub-category</option>
                   {filteredSubCategories.map((subCategory) => (
-                    <option key={subCategory.id} value={subCategory.id}>{subCategory.name}</option>
+                    <option key={subCategory.id} value={subCategory.id}>
+                      {subCategory.name}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -575,7 +650,12 @@ export default function AddInventoryItemClient() {
 
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <Label htmlFor="item-brand" className="mb-0 text-sm font-medium text-gray-700 dark:text-gray-300">Brand</Label>
+                <Label
+                  htmlFor="item-brand"
+                  className="mb-0 text-sm font-medium text-gray-700 dark:text-gray-300"
+                >
+                  Brand
+                </Label>
                 <button
                   type="button"
                   onClick={openBrandModal}
@@ -589,12 +669,19 @@ export default function AddInventoryItemClient() {
                 <select
                   id="item-brand"
                   value={itemForm.brandId}
-                  onChange={(event) => setItemForm((current) => ({ ...current, brandId: event.target.value }))}
+                  onChange={(event) =>
+                    setItemForm((current) => ({
+                      ...current,
+                      brandId: event.target.value,
+                    }))
+                  }
                   className={selectClass}
                 >
                   <option value="">No brand</option>
                   {brands.map((brand) => (
-                    <option key={brand.id} value={brand.id}>{brand.name}</option>
+                    <option key={brand.id} value={brand.id}>
+                      {brand.name}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -609,7 +696,12 @@ export default function AddInventoryItemClient() {
               <select
                 id="item-unit"
                 value={itemForm.unit}
-                onChange={(event) => setItemForm((current) => ({ ...current, unit: event.target.value }))}
+                onChange={(event) =>
+                  setItemForm((current) => ({
+                    ...current,
+                    unit: event.target.value,
+                  }))
+                }
                 className={selectClass}
                 required
               >
@@ -622,14 +714,22 @@ export default function AddInventoryItemClient() {
             </div>
             <div>
               <Label htmlFor="item-min-stock" className={fieldLabelClass}>
-                Min stock {itemForm.alertEnabled ? <span className="text-red-500">*</span> : null}
+                Min stock{' '}
+                {itemForm.alertEnabled ? (
+                  <span className="text-red-500">*</span>
+                ) : null}
               </Label>
               <Input
                 id="item-min-stock"
                 type="text"
                 inputMode="decimal"
                 value={itemForm.minStock}
-                onChange={(event) => setItemForm((current) => ({ ...current, minStock: event.target.value }))}
+                onChange={(event) =>
+                  setItemForm((current) => ({
+                    ...current,
+                    minStock: event.target.value,
+                  }))
+                }
                 placeholder="Enter low-stock threshold"
                 className={inputClass}
                 required={itemForm.alertEnabled}
@@ -648,26 +748,39 @@ export default function AddInventoryItemClient() {
                 role="switch"
                 aria-checked={itemForm.alertEnabled}
                 onClick={() =>
-                  setItemForm((current) => ({ ...current, alertEnabled: !current.alertEnabled }))
+                  setItemForm((current) => ({
+                    ...current,
+                    alertEnabled: !current.alertEnabled,
+                  }))
                 }
                 className="flex h-11 w-full items-center justify-between rounded-lg border border-gray-300 px-4 text-left dark:border-gray-700"
               >
-                <span className="text-sm text-gray-700 dark:text-gray-300">Enable alert when stock is low</span>
-                <span className={statusToggleButtonClass(itemForm.alertEnabled)} aria-hidden="true">
-                  <span className={statusToggleButtonKnobClass(itemForm.alertEnabled)} />
+                <span className="text-sm text-gray-700 dark:text-gray-300">
+                  Enable alert when stock is low
+                </span>
+                <span
+                  className={statusToggleButtonClass(itemForm.alertEnabled)}
+                  aria-hidden="true"
+                >
+                  <span
+                    className={statusToggleButtonKnobClass(
+                      itemForm.alertEnabled,
+                    )}
+                  />
                 </span>
               </button>
             </div>
             <div>
-              <Label className={fieldLabelClass}>
-                Expiry date
-              </Label>
+              <Label className={fieldLabelClass}>Expiry date</Label>
               <FlatpickrDateInput
                 label="Expiry date"
                 hideLabel
                 value={itemForm.expiryDate}
                 onChange={(dateStr) =>
-                  setItemForm((current) => ({ ...current, expiryDate: dateStr }))
+                  setItemForm((current) => ({
+                    ...current,
+                    expiryDate: dateStr,
+                  }))
                 }
               />
             </div>
@@ -689,17 +802,25 @@ export default function AddInventoryItemClient() {
               disabled={isCreatingItem}
               className="rounded-xl px-7 py-3"
             >
-              {isCreatingItem ? "Saving..." : "Save Item"}
+              {isCreatingItem ? 'Saving...' : 'Save Item'}
             </Button>
           </div>
         </form>
       </div>
 
-      <Modal isOpen={isCategoryModalOpen} onClose={() => setIsCategoryModalOpen(false)} className="max-w-md p-4 sm:p-5">
+      <Modal
+        isOpen={isCategoryModalOpen}
+        onClose={() => setIsCategoryModalOpen(false)}
+        className="max-w-md p-4 sm:p-5"
+      >
         <div className="space-y-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Add Category</h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Create a category without leaving this page.</p>
+            <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+              Add Category
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Create a category without leaving this page.
+            </p>
           </div>
 
           <form className="space-y-3" onSubmit={handleCreateCategory}>
@@ -709,29 +830,44 @@ export default function AddInventoryItemClient() {
                 id="new-category-name"
                 type="text"
                 value={categoryCreateForm.name}
-                onChange={(event) => setCategoryCreateForm({ name: event.target.value })}
+                onChange={(event) =>
+                  setCategoryCreateForm({ name: event.target.value })
+                }
                 placeholder="Vegetables"
                 className={inputClass}
               />
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={() => setIsCategoryModalOpen(false)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setIsCategoryModalOpen(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isCreatingCategory}>
-                {isCreatingCategory ? "Saving..." : "Save Category"}
+                {isCreatingCategory ? 'Saving...' : 'Save Category'}
               </Button>
             </div>
           </form>
         </div>
       </Modal>
 
-      <Modal isOpen={isSubCategoryModalOpen} onClose={() => setIsSubCategoryModalOpen(false)} className="w-full max-w-md p-4 sm:p-5">
+      <Modal
+        isOpen={isSubCategoryModalOpen}
+        onClose={() => setIsSubCategoryModalOpen(false)}
+        className="w-full max-w-md p-4 sm:p-5"
+      >
         <div className="space-y-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Add Sub-category</h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Create a sub-category and link it to a category.</p>
+            <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+              Add Sub-category
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Create a sub-category and link it to a category.
+            </p>
           </div>
 
           <form className="space-y-3" onSubmit={handleCreateSubCategory}>
@@ -742,12 +878,17 @@ export default function AddInventoryItemClient() {
                 options={categorySelectOptions}
                 value={subCategoryCreateForm.categoryId}
                 onChange={(value) =>
-                  setSubCategoryCreateForm((current) => ({ ...current, categoryId: value }))
+                  setSubCategoryCreateForm((current) => ({
+                    ...current,
+                    categoryId: value,
+                  }))
                 }
                 placeholder="Select category"
                 searchPlaceholder="Search categories..."
                 emptyMessage="No categories found."
-                disabled={isCreatingSubCategory || categorySelectOptions.length === 0}
+                disabled={
+                  isCreatingSubCategory || categorySelectOptions.length === 0
+                }
               />
             </div>
 
@@ -757,29 +898,47 @@ export default function AddInventoryItemClient() {
                 id="new-sub-category-name"
                 type="text"
                 value={subCategoryCreateForm.name}
-                onChange={(event) => setSubCategoryCreateForm((current) => ({ ...current, name: event.target.value }))}
+                onChange={(event) =>
+                  setSubCategoryCreateForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
                 placeholder="Leafy"
                 className={inputClass}
               />
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={() => setIsSubCategoryModalOpen(false)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setIsSubCategoryModalOpen(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isCreatingSubCategory}>
-                {isCreatingSubCategory ? "Saving..." : "Save Sub-category"}
+                {isCreatingSubCategory ? 'Saving...' : 'Save Sub-category'}
               </Button>
             </div>
           </form>
         </div>
       </Modal>
 
-      <Modal isOpen={isBrandModalOpen} onClose={() => setIsBrandModalOpen(false)} className="max-w-md p-4 sm:p-5">
+      <Modal
+        isOpen={isBrandModalOpen}
+        onClose={() => setIsBrandModalOpen(false)}
+        className="max-w-md p-4 sm:p-5"
+      >
         <div className="space-y-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Add Brand</h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Create a brand without leaving this page.</p>
+            <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+              Add Brand
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Create a brand without leaving this page.
+            </p>
           </div>
 
           <form className="space-y-3" onSubmit={handleCreateBrand}>
@@ -789,18 +948,25 @@ export default function AddInventoryItemClient() {
                 id="new-brand-name"
                 type="text"
                 value={brandCreateForm.name}
-                onChange={(event) => setBrandCreateForm({ name: event.target.value })}
+                onChange={(event) =>
+                  setBrandCreateForm({ name: event.target.value })
+                }
                 placeholder="FreshCo"
                 className={inputClass}
               />
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={() => setIsBrandModalOpen(false)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setIsBrandModalOpen(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isCreatingBrand}>
-                {isCreatingBrand ? "Saving..." : "Save Brand"}
+                {isCreatingBrand ? 'Saving...' : 'Save Brand'}
               </Button>
             </div>
           </form>

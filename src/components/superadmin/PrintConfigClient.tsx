@@ -1,42 +1,42 @@
-"use client";
+'use client';
 
-import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
-import AppLoader from "@/components/common/AppLoader";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
+import AppLoader from '@/components/common/AppLoader';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import {
   fetchGlobalTemplate,
   uploadGlobalTemplate,
   type GlobalTemplateType,
-} from "@/lib/print-templates/admin-api";
+} from '@/lib/print-templates/admin-api';
 import {
   DEFAULT_TEMPLATE_TYPE,
   GLOBAL_TEMPLATE_PREVIEW_NOTE,
   MAX_TEMPLATE_SIZE_BYTES,
   SUCCESS_MESSAGE,
   TEMPLATE_TYPE_OPTIONS,
-} from "@/lib/print-templates/constants";
-import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useDropzone } from "react-dropzone";
-import toast from "react-hot-toast";
+} from '@/lib/print-templates/constants';
+import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDropzone } from 'react-dropzone';
+import toast from 'react-hot-toast';
 
 const PrintConfigMonacoPane = dynamic(
-  () => import("@/components/superadmin/PrintConfigMonacoPane"),
-  { ssr: false }
+  () => import('@/components/superadmin/PrintConfigMonacoPane'),
+  { ssr: false },
 );
 
 const PrintConfigPreviewPane = dynamic(
-  () => import("@/components/superadmin/PrintConfigPreviewPane"),
-  { ssr: false }
+  () => import('@/components/superadmin/PrintConfigPreviewPane'),
+  { ssr: false },
 );
 
 type TemplateState = Record<GlobalTemplateType, string>;
 type BoolByType = Record<GlobalTemplateType, boolean>;
 
-const emptyByType = (): TemplateState => ({ KOT: "", BILL: "" });
+const emptyByType = (): TemplateState => ({ KOT: '', BILL: '' });
 const falseByType = (): BoolByType => ({ KOT: false, BILL: false });
 
 const normalizeHtml = (value: string): string => value.trim();
@@ -71,13 +71,15 @@ export default function PrintConfigClient() {
   const [ready, setReady] = useState(false);
   const [isLoadingTemplate, setIsLoadingTemplate] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [selectedType, setSelectedType] =
-    useState<GlobalTemplateType>(DEFAULT_TEMPLATE_TYPE);
+  const [selectedType, setSelectedType] = useState<GlobalTemplateType>(
+    DEFAULT_TEMPLATE_TYPE,
+  );
   const [editorContentByType, setEditorContentByType] =
     useState<TemplateState>(emptyByType);
   const [savedContentByType, setSavedContentByType] =
     useState<TemplateState>(emptyByType);
-  const [configuredByType, setConfiguredByType] = useState<BoolByType>(falseByType);
+  const [configuredByType, setConfiguredByType] =
+    useState<BoolByType>(falseByType);
   const [loadedFromApiByType, setLoadedFromApiByType] =
     useState<BoolByType>(falseByType);
   const [addTemplateOpen, setAddTemplateOpen] = useState(false);
@@ -108,15 +110,15 @@ export default function PrintConfigClient() {
     async (type: GlobalTemplateType, options?: { force?: boolean }) => {
       const session = getAuthSession();
       if (!session) {
-        toast.error("Session not found.");
-        router.replace("/signin");
+        toast.error('Session not found.');
+        router.replace('/signin');
         return;
       }
 
       setIsLoadingTemplate(true);
       try {
         const result = await fetchGlobalTemplate(session.accessToken, type);
-        const html = result?.htmlContent?.trim() ?? "";
+        const html = result?.htmlContent?.trim() ?? '';
         const isConfigured = Boolean(html);
 
         setConfiguredByType((prev) => ({ ...prev, [type]: isConfigured }));
@@ -124,7 +126,10 @@ export default function PrintConfigClient() {
         setLoadedFromApiByType((prev) => ({ ...prev, [type]: true }));
 
         const wasLoaded = loadedFromApiRef.current[type];
-        loadedFromApiRef.current = { ...loadedFromApiRef.current, [type]: true };
+        loadedFromApiRef.current = {
+          ...loadedFromApiRef.current,
+          [type]: true,
+        };
 
         if (options?.force || !wasLoaded) {
           setEditorContentByType((prev) => ({ ...prev, [type]: html }));
@@ -133,23 +138,23 @@ export default function PrintConfigClient() {
         }
       } catch (error) {
         toast.error(
-          error instanceof Error ? error.message : "Unable to load template."
+          error instanceof Error ? error.message : 'Unable to load template.',
         );
       } finally {
         setIsLoadingTemplate(false);
       }
     },
-    [router]
+    [router],
   );
 
   useEffect(() => {
     const init = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
-      if (session.user.role !== "superadmin") {
+      if (session.user.role !== 'superadmin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -173,30 +178,29 @@ export default function PrintConfigClient() {
   const handleEditorChange = (value?: string) => {
     setEditorContentByType((prev) => ({
       ...prev,
-      [selectedType]: value ?? "",
+      [selectedType]: value ?? '',
     }));
   };
 
   const applyUploadedFile = async (file: File) => {
-    const isHtmlFile =
-      /\.html?$/i.test(file.name) || file.type === "text/html";
+    const isHtmlFile = /\.html?$/i.test(file.name) || file.type === 'text/html';
     if (!isHtmlFile) {
-      setUploadError("Only HTML files are allowed.");
-      toast.error("Only HTML files are allowed.");
+      setUploadError('Only HTML files are allowed.');
+      toast.error('Only HTML files are allowed.');
       return;
     }
 
     if (file.size > MAX_TEMPLATE_SIZE_BYTES) {
-      setUploadError("Template file size cannot exceed 100 KB.");
-      toast.error("Template file size cannot exceed 100 KB.");
+      setUploadError('Template file size cannot exceed 100 KB.');
+      toast.error('Template file size cannot exceed 100 KB.');
       return;
     }
 
     try {
       const html = await file.text();
       if (!html.trim()) {
-        setUploadError("Template file cannot be empty.");
-        toast.error("Template file cannot be empty.");
+        setUploadError('Template file cannot be empty.');
+        toast.error('Template file cannot be empty.');
         return;
       }
 
@@ -208,10 +212,10 @@ export default function PrintConfigClient() {
       }));
       setPreviewKey((k) => k + 1);
       setAddTemplateOpen(false);
-      toast.success("Template loaded into the editor.");
+      toast.success('Template loaded into the editor.');
     } catch {
-      setUploadError("Unable to read template file.");
-      toast.error("Unable to read template file.");
+      setUploadError('Unable to read template file.');
+      toast.error('Unable to read template file.');
     }
   };
 
@@ -219,8 +223,8 @@ export default function PrintConfigClient() {
     multiple: false,
     maxSize: MAX_TEMPLATE_SIZE_BYTES,
     accept: {
-      "text/html": [".html", ".htm"],
-      "application/xhtml+xml": [".html", ".htm"],
+      'text/html': ['.html', '.htm'],
+      'application/xhtml+xml': ['.html', '.htm'],
     },
     onDrop: (acceptedFiles) => {
       const file = acceptedFiles[0];
@@ -230,42 +234,38 @@ export default function PrintConfigClient() {
       const firstError = rejections[0]?.errors[0];
       if (!firstError) return;
 
-      if (firstError.code === "file-too-large") {
-        setUploadError("Template file size cannot exceed 100 KB.");
-        toast.error("Template file size cannot exceed 100 KB.");
+      if (firstError.code === 'file-too-large') {
+        setUploadError('Template file size cannot exceed 100 KB.');
+        toast.error('Template file size cannot exceed 100 KB.');
         return;
       }
 
-      setUploadError("Only HTML files are allowed.");
-      toast.error("Only HTML files are allowed.");
+      setUploadError('Only HTML files are allowed.');
+      toast.error('Only HTML files are allowed.');
     },
   });
 
   const performSave = async () => {
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found.");
+      toast.error('Session not found.');
       return;
     }
 
     const content = normalizeHtml(currentEditorContent);
     if (!content) {
-      toast.error("Template cannot be empty.");
+      toast.error('Template cannot be empty.');
       return;
     }
 
     if (new Blob([content]).size > MAX_TEMPLATE_SIZE_BYTES) {
-      toast.error("Template file size cannot exceed 100 KB.");
+      toast.error('Template file size cannot exceed 100 KB.');
       return;
     }
 
     setIsSaving(true);
     try {
-      await uploadGlobalTemplate(
-        session.accessToken,
-        selectedType,
-        content
-      );
+      await uploadGlobalTemplate(session.accessToken, selectedType, content);
       setSavedContentByType((prev) => ({
         ...prev,
         [selectedType]: content,
@@ -281,7 +281,7 @@ export default function PrintConfigClient() {
       setPreviewKey((k) => k + 1);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Unable to save template."
+        error instanceof Error ? error.message : 'Unable to save template.',
       );
     } finally {
       setIsSaving(false);
@@ -292,14 +292,11 @@ export default function PrintConfigClient() {
   const handleSaveClick = () => {
     const content = normalizeHtml(currentEditorContent);
     if (!content) {
-      toast.error("Template cannot be empty.");
+      toast.error('Template cannot be empty.');
       return;
     }
 
-    if (
-      configuredByType[selectedType] ||
-      normalizeHtml(currentSavedContent)
-    ) {
+    if (configuredByType[selectedType] || normalizeHtml(currentSavedContent)) {
       setConfirmSaveOpen(true);
       return;
     }
@@ -324,24 +321,22 @@ export default function PrintConfigClient() {
   const handleFormatHtml = async () => {
     const editor = monacoRef.current;
     if (!editor) {
-      toast.error("Editor is not ready yet.");
+      toast.error('Editor is not ready yet.');
       return;
     }
     try {
-      await editor
-        .getAction("editor.action.formatDocument")
-        ?.run();
-      toast.success("HTML formatted.");
+      await editor.getAction('editor.action.formatDocument')?.run();
+      toast.success('HTML formatted.');
     } catch {
-      toast.error("Unable to format HTML.");
+      toast.error('Unable to format HTML.');
     }
   };
 
-  const previewSyncStatus: "unsaved" | "saved" | "empty" = hasUnsavedChanges
-    ? "unsaved"
+  const previewSyncStatus: 'unsaved' | 'saved' | 'empty' = hasUnsavedChanges
+    ? 'unsaved'
     : configuredByType[selectedType]
-      ? "saved"
-      : "empty";
+      ? 'saved'
+      : 'empty';
 
   if (!ready) {
     return <AppLoader message="Loading print configuration..." />;
@@ -365,8 +360,8 @@ export default function PrintConfigClient() {
               disabled={isLoadingTemplate && selectedType === option.value}
               className={`flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
                 selectedType === option.value
-                  ? "bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white"
-                  : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+                  ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white'
+                  : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
               }`}
             >
               {option.label}
@@ -391,7 +386,7 @@ export default function PrintConfigClient() {
             disabled={isLoadingTemplate || isSaving}
             aria-label="Save template"
           >
-            {isSaving ? "Saving…" : "Save Template"}
+            {isSaving ? 'Saving…' : 'Save Template'}
           </Button>
         </div>
       </div>
@@ -481,7 +476,8 @@ export default function PrintConfigClient() {
               Add template
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Drag and drop a Handlebars HTML file or browse. Maximum size: 100 KB.
+              Drag and drop a Handlebars HTML file or browse. Maximum size: 100
+              KB.
             </p>
           </div>
 
@@ -489,8 +485,8 @@ export default function PrintConfigClient() {
             {...getRootProps()}
             className={`cursor-pointer rounded-2xl border-2 border-dashed p-6 transition ${
               isDragActive
-                ? "border-brand-500 bg-brand-50/70 dark:bg-brand-500/10"
-                : "border-gray-300 bg-gray-50/70 dark:border-gray-700 dark:bg-gray-900/40"
+                ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-500/10'
+                : 'border-gray-300 bg-gray-50/70 dark:border-gray-700 dark:bg-gray-900/40'
             }`}
           >
             <input
@@ -500,15 +496,20 @@ export default function PrintConfigClient() {
             <div className="flex flex-col items-center gap-3 text-center">
               <p className="text-sm font-medium text-gray-800 dark:text-white/90">
                 {isDragActive
-                  ? "Drop the HTML file here"
-                  : "Drag and drop an HTML file here"}
+                  ? 'Drop the HTML file here'
+                  : 'Drag and drop an HTML file here'}
               </p>
               <span
                 className="inline-flex"
                 onClick={(e) => e.stopPropagation()}
                 onKeyDown={(e) => e.stopPropagation()}
               >
-                <Button type="button" variant="outline" size="sm" onClick={open}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={open}
+                >
                   Browse file
                 </Button>
               </span>
@@ -519,7 +520,7 @@ export default function PrintConfigClient() {
             <p className="text-sm text-gray-700 dark:text-gray-300">
               <span className="font-medium">{selectedFile.name}</span>
               <span className="text-gray-500 dark:text-gray-400">
-                {" "}
+                {' '}
                 · {formatFileSize(selectedFile.size)}
               </span>
             </p>
@@ -556,8 +557,9 @@ export default function PrintConfigClient() {
             Replace global template?
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            This replaces the global {selectedType} template for all restaurants.
-            Restaurant BILL visibility settings are unchanged. Continue?
+            This replaces the global {selectedType} template for all
+            restaurants. Restaurant BILL visibility settings are unchanged.
+            Continue?
           </p>
           <div className="flex justify-end gap-2">
             <Button
@@ -572,7 +574,7 @@ export default function PrintConfigClient() {
               onClick={() => void performSave()}
               disabled={isSaving}
             >
-              {isSaving ? "Saving…" : "Replace template"}
+              {isSaving ? 'Saving…' : 'Replace template'}
             </Button>
           </div>
         </div>

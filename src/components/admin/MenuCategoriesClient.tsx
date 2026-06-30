@@ -1,33 +1,36 @@
-"use client";
+'use client';
 
-import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
-import AppLoader from "@/components/common/AppLoader";
-import ClientTablePagination from "@/components/common/ClientTablePagination";
+import {
+  AdminTableFrame,
+  AdminTableSection,
+} from '@/components/admin/AdminTable';
+import AppLoader from '@/components/common/AppLoader';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
 import StatusToggleControl, {
   statusToggleButtonClass,
   statusToggleButtonKnobClass,
-} from "@/components/common/StatusToggleControl";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
+} from '@/components/common/StatusToggleControl';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import {
-    createMenuCategory,
-    listMenuCategories,
-    updateMenuCategory,
-} from "@/lib/menu";
-import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+  createMenuCategory,
+  listMenuCategories,
+  updateMenuCategory,
+} from '@/lib/menu';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 type CategoryFormState = {
   name: string;
   status: boolean;
 };
 
-const emptyCategoryForm: CategoryFormState = { name: "", status: true };
+const emptyCategoryForm: CategoryFormState = { name: '', status: true };
 
 type MenuCategoryRow = {
   id: string;
@@ -36,54 +39,59 @@ type MenuCategoryRow = {
   updatedAtMs: number;
 };
 
-type SortOption = "status" | "name" | "updatedAt";
+type SortOption = 'status' | 'name' | 'updatedAt';
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 
 const getValue = (record: Record<string, unknown>, keys: string[]) => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value))
+      return String(value);
   }
-  return "";
+  return '';
 };
 
 const getBool = (record: Record<string, unknown>, keys: string[]): boolean => {
   for (const key of keys) {
     const v = record[key];
-    if (typeof v === "boolean") return v;
-    if (v === "true" || v === 1) return true;
-    if (v === "false" || v === 0) return false;
+    if (typeof v === 'boolean') return v;
+    if (v === 'true' || v === 1) return true;
+    if (v === 'false' || v === 0) return false;
   }
   return true;
 };
 
 const getUpdatedMs = (record: Record<string, unknown>): number => {
-  const raw = getValue(record, ["updatedAt", "updated_at"]);
+  const raw = getValue(record, ['updatedAt', 'updated_at']);
   if (!raw) return 0;
   const t = new Date(raw).getTime();
   return Number.isFinite(t) ? t : 0;
 };
 
 const localeSortName = (a: MenuCategoryRow, b: MenuCategoryRow) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 const normalizeCategories = (raw: unknown[]): MenuCategoryRow[] =>
   raw
-    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' && item !== null,
+    )
     .map((row) => {
-      const id = getValue(row, ["id", "categoryId"]);
+      const id = getValue(row, ['id', 'categoryId']);
       if (!id) return null;
-      const name = getValue(row, ["name", "categoryName", "label"]) || "Unnamed";
-      const status = getBool(row, ["status", "active", "isActive"]);
+      const name =
+        getValue(row, ['name', 'categoryName', 'label']) || 'Unnamed';
+      const status = getBool(row, ['status', 'active', 'isActive']);
       const updatedAtMs = getUpdatedMs(row);
       return { id, name, status, updatedAtMs };
     })
     .filter((row): row is MenuCategoryRow => row !== null);
 
 const sortSelectClass =
-  "h-10 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+  'h-10 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
 export default function MenuCategoriesClient() {
   const router = useRouter();
@@ -92,11 +100,13 @@ export default function MenuCategoriesClient() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSavingModal, setIsSavingModal] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [sortBy, setSortBy] = useState<SortOption>("updatedAt");
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortOption>('updatedAt');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState<"add" | "edit">("add");
-  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(
+    null,
+  );
   const [form, setForm] = useState<CategoryFormState>(emptyCategoryForm);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -109,7 +119,11 @@ export default function MenuCategoriesClient() {
       const list = await listMenuCategories(session.accessToken);
       setCategories(normalizeCategories(list));
     } catch (loadError) {
-      toast.error(loadError instanceof Error ? loadError.message : "Failed to load categories.");
+      toast.error(
+        loadError instanceof Error
+          ? loadError.message
+          : 'Failed to load categories.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -119,11 +133,11 @@ export default function MenuCategoriesClient() {
     const initialize = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
 
-      if (session.user.role !== "admin") {
+      if (session.user.role !== 'admin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -143,11 +157,11 @@ export default function MenuCategoriesClient() {
 
   const sorted = useMemo(() => {
     const list = [...filtered];
-    if (sortBy === "name") {
+    if (sortBy === 'name') {
       list.sort(localeSortName);
       return list;
     }
-    if (sortBy === "updatedAt") {
+    if (sortBy === 'updatedAt') {
       list.sort((a, b) => {
         const diff = b.updatedAtMs - a.updatedAtMs;
         if (diff !== 0) return diff;
@@ -169,14 +183,14 @@ export default function MenuCategoriesClient() {
   const paged = useClientPagedSlice(sorted, effectivePage, pageSize);
 
   const openAdd = () => {
-    setModalMode("add");
+    setModalMode('add');
     setEditingCategoryId(null);
     setForm(emptyCategoryForm);
     setIsModalOpen(true);
   };
 
   const openEdit = (row: MenuCategoryRow) => {
-    setModalMode("edit");
+    setModalMode('edit');
     setEditingCategoryId(row.id);
     setForm({ name: row.name, status: row.status });
     setIsModalOpen(true);
@@ -184,7 +198,7 @@ export default function MenuCategoriesClient() {
 
   const closeModal = () => {
     setIsModalOpen(false);
-    setModalMode("add");
+    setModalMode('add');
     setEditingCategoryId(null);
     setForm(emptyCategoryForm);
   };
@@ -193,32 +207,37 @@ export default function MenuCategoriesClient() {
     event.preventDefault();
     const name = form.name.trim();
     if (!name) {
-      toast.error("Category name is required.");
+      toast.error('Category name is required.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found. Please sign in again.");
+      toast.error('Session not found. Please sign in again.');
       return;
     }
 
     setIsSavingModal(true);
     try {
-      if (modalMode === "edit" && editingCategoryId) {
+      if (modalMode === 'edit' && editingCategoryId) {
         await updateMenuCategory(session.accessToken, editingCategoryId, {
           name,
           status: form.status,
         });
-        toast.success("Category name updated.");
+        toast.success('Category name updated.');
       } else {
-        await createMenuCategory(session.accessToken, { name, status: form.status });
-        toast.success("Category created.");
+        await createMenuCategory(session.accessToken, {
+          name,
+          status: form.status,
+        });
+        toast.success('Category created.');
       }
       closeModal();
       await refreshCategories();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save category.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to save category.',
+      );
     } finally {
       setIsSavingModal(false);
     }
@@ -229,21 +248,26 @@ export default function MenuCategoriesClient() {
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found. Please sign in again.");
+      toast.error('Session not found. Please sign in again.');
       return;
     }
 
     setUpdatingStatusId(row.id);
     try {
-      await updateMenuCategory(session.accessToken, row.id, { name: row.name, status: next });
+      await updateMenuCategory(session.accessToken, row.id, {
+        name: row.name,
+        status: next,
+      });
       setCategories((prev) =>
         prev.map((c) =>
-          c.id === row.id ? { ...c, status: next, updatedAtMs: Date.now() } : c
-        )
+          c.id === row.id ? { ...c, status: next, updatedAtMs: Date.now() } : c,
+        ),
       );
-      toast.success(next ? "Category activated." : "Category deactivated.");
+      toast.success(next ? 'Category activated.' : 'Category deactivated.');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update status.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update status.',
+      );
     } finally {
       setUpdatingStatusId(null);
     }
@@ -261,10 +285,14 @@ export default function MenuCategoriesClient() {
   return (
     <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Menu Category</h1>
+        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+          Menu Category
+        </h1>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           <div className="flex items-center gap-2">
-            <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+            <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+              Sort
+            </span>
             <select
               value={sortBy}
               onChange={(e) => {
@@ -310,13 +338,19 @@ export default function MenuCategoriesClient() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoading ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={3}
+                    className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     Loading categories...
                   </td>
                 </tr>
               ) : sorted.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={3}
+                    className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     No categories found.
                   </td>
                 </tr>
@@ -325,13 +359,17 @@ export default function MenuCategoriesClient() {
                   const busy = updatingStatusId === row.id;
                   return (
                     <tr key={row.id}>
-                      <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{row.name}</td>
+                      <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
+                        {row.name}
+                      </td>
                       <td className="px-3 py-3">
                         <StatusToggleControl
                           checked={row.status}
                           busy={busy}
-                          onChange={(checked) => void handleStatusToggle(row, checked)}
-                          ariaLabel={`${row.name} is ${row.status ? "active" : "inactive"}`}
+                          onChange={(checked) =>
+                            void handleStatusToggle(row, checked)
+                          }
+                          ariaLabel={`${row.name} is ${row.status ? 'active' : 'inactive'}`}
                         />
                       </td>
                       <td className="px-3 py-3 text-right">
@@ -369,16 +407,20 @@ export default function MenuCategoriesClient() {
         ) : null}
       </AdminTableSection>
 
-      <Modal isOpen={isModalOpen} onClose={closeModal} className="max-w-140 p-4 sm:p-6">
+      <Modal
+        isOpen={isModalOpen}
+        onClose={closeModal}
+        className="max-w-140 p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              {modalMode === "edit" ? "Edit category name" : "Add category"}
+              {modalMode === 'edit' ? 'Edit category name' : 'Add category'}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {modalMode === "edit"
-                ? "Update the category display name. Use the table toggle to change active status."
-                : "Set the display name and whether this category is active on the menu."}
+              {modalMode === 'edit'
+                ? 'Update the category display name. Use the table toggle to change active status.'
+                : 'Set the display name and whether this category is active on the menu.'}
             </p>
           </div>
 
@@ -388,15 +430,19 @@ export default function MenuCategoriesClient() {
               <Input
                 type="text"
                 value={form.name}
-                onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, name: event.target.value }))
+                }
                 placeholder="e.g. Starters"
               />
             </div>
 
-            {modalMode === "add" ? (
+            {modalMode === 'add' ? (
               <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-700">
                 <div>
-                  <p className="text-sm font-medium text-gray-800 dark:text-white/90">Active</p>
+                  <p className="text-sm font-medium text-gray-800 dark:text-white/90">
+                    Active
+                  </p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     Inactive categories can be hidden from ordering flows.
                   </p>
@@ -405,7 +451,9 @@ export default function MenuCategoriesClient() {
                   type="button"
                   role="switch"
                   aria-checked={form.status}
-                  onClick={() => setForm((prev) => ({ ...prev, status: !prev.status }))}
+                  onClick={() =>
+                    setForm((prev) => ({ ...prev, status: !prev.status }))
+                  }
                   className={statusToggleButtonClass(form.status)}
                 >
                   <span className={statusToggleButtonKnobClass(form.status)} />
@@ -414,15 +462,20 @@ export default function MenuCategoriesClient() {
             ) : null}
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={closeModal}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeModal}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isSavingModal}>
                 {isSavingModal
-                  ? "Saving..."
-                  : modalMode === "edit"
-                    ? "Save name"
-                    : "Create category"}
+                  ? 'Saving...'
+                  : modalMode === 'edit'
+                    ? 'Save name'
+                    : 'Create category'}
               </Button>
             </div>
           </form>

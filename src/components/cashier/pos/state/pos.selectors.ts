@@ -1,14 +1,13 @@
-import { hasKotPrintDelta } from "../domain/kot-print-storage";
-import { hasKotEligibleItems } from "@/lib/print/order-line";
-import { isDefaultVariantName } from "@/lib/menu/constants";
-import type { MenuItem, MenuItemAddon, MenuItemVariant } from "../types";
+import { hasKotPrintDelta } from '../domain/kot-print-storage';
+import { hasKotEligibleItems } from '@/lib/print/order-line';
+import { isDefaultVariantName } from '@/lib/menu/constants';
+import type { MenuItem, MenuItemAddon, MenuItemVariant } from '../types';
 import {
-    SERVICE_CHARGE_PERCENT,
-    VAT_PERCENT,
-    type DiscountType,
-    type POSDerived,
-    type POSState,
-} from "./pos.types";
+  VAT_PERCENT,
+  type DiscountType,
+  type POSDerived,
+  type POSState,
+} from './pos.types';
 
 export const computePosBillBreakdown = (args: {
   subtotal: number;
@@ -16,55 +15,75 @@ export const computePosBillBreakdown = (args: {
   discountPercent: number;
   discountFixedAmount: number;
   serviceChargeEnabled?: boolean;
-  serviceChargeType?: "PERCENTAGE" | "FIXED";
+  serviceChargeType?: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue?: number;
   extraChargesAmount?: number;
 }) => {
-  const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const roundMoney = (value: number) =>
+    Math.round((value + Number.EPSILON) * 100) / 100;
   const subtotal = roundMoney(args.subtotal);
   const discountAmount = roundMoney(
-    args.discountType === "AMOUNT"
+    args.discountType === 'AMOUNT'
       ? Math.min(Math.max(args.discountFixedAmount, 0), subtotal)
-      : (subtotal * args.discountPercent) / 100
+      : (subtotal * args.discountPercent) / 100,
   );
   const taxable = roundMoney(Math.max(subtotal - discountAmount, 0));
   const vatAmount = roundMoney(taxable * (VAT_PERCENT / 100));
 
   let serviceChargeAmount = 0;
   if (args.serviceChargeEnabled) {
-    if (args.serviceChargeType === "FIXED") {
+    if (args.serviceChargeType === 'FIXED') {
       serviceChargeAmount = roundMoney(args.serviceChargeValue ?? 0);
     } else {
-      serviceChargeAmount = roundMoney(taxable * ((args.serviceChargeValue ?? 0) / 100));
+      serviceChargeAmount = roundMoney(
+        taxable * ((args.serviceChargeValue ?? 0) / 100),
+      );
     }
   }
 
   const extraChargesAmount = roundMoney(args.extraChargesAmount ?? 0);
-  const total = roundMoney(taxable + vatAmount + serviceChargeAmount + extraChargesAmount);
-  return { subtotal, discountAmount, taxable, vatAmount, serviceChargeAmount, extraChargesAmount, total };
+  const total = roundMoney(
+    taxable + vatAmount + serviceChargeAmount + extraChargesAmount,
+  );
+  return {
+    subtotal,
+    discountAmount,
+    taxable,
+    vatAmount,
+    serviceChargeAmount,
+    extraChargesAmount,
+    total,
+  };
 };
 
 export const computeOrderItemDiscountAmount = (item: {
   price: number;
   quantity: number;
   addons?: { price: number }[];
-  itemDiscountType?: "PERCENT" | "AMOUNT";
+  itemDiscountType?: 'PERCENT' | 'AMOUNT';
   itemDiscountPercent?: number;
   itemDiscountAmount?: number;
 }) => {
   const safeQty = Math.max(item.quantity, 0);
-  const addonsTotal = (item.addons ?? []).reduce((sum, addon) => sum + Math.max(addon.price, 0), 0);
+  const addonsTotal = (item.addons ?? []).reduce(
+    (sum, addon) => sum + Math.max(addon.price, 0),
+    0,
+  );
   // Base price is the unit price minus addon costs; discount applies only to the base portion
   const baseUnitPrice = Math.max(Math.max(item.price, 0) - addonsTotal, 0);
   const baseLineGross = baseUnitPrice * safeQty;
-  if (baseLineGross <= 0 && item.itemDiscountType !== "AMOUNT") return 0;
-  if (item.itemDiscountType === "AMOUNT") {
-    const fixed = Number.isFinite(item.itemDiscountAmount) ? Math.max(item.itemDiscountAmount ?? 0, 0) : 0;
+  if (baseLineGross <= 0 && item.itemDiscountType !== 'AMOUNT') return 0;
+  if (item.itemDiscountType === 'AMOUNT') {
+    const fixed = Number.isFinite(item.itemDiscountAmount)
+      ? Math.max(item.itemDiscountAmount ?? 0, 0)
+      : 0;
     // AMOUNT discount is capped at the full line gross (base + addons) to prevent over-discounting
     const fullLineGross = Math.max(item.price, 0) * safeQty;
     return Math.min(fixed, fullLineGross);
   }
-  const pct = Number.isFinite(item.itemDiscountPercent) ? Math.min(Math.max(item.itemDiscountPercent ?? 0, 0), 100) : 0;
+  const pct = Number.isFinite(item.itemDiscountPercent)
+    ? Math.min(Math.max(item.itemDiscountPercent ?? 0, 0), 100)
+    : 0;
   // PERCENT discount applies only on the base line gross (without addons)
   return (baseLineGross * pct) / 100;
 };
@@ -73,29 +92,43 @@ export const computeOrderItemNetTotal = (item: {
   price: number;
   quantity: number;
   addons?: { price: number }[];
-  itemDiscountType?: "PERCENT" | "AMOUNT";
+  itemDiscountType?: 'PERCENT' | 'AMOUNT';
   itemDiscountPercent?: number;
   itemDiscountAmount?: number;
 }) => {
-  const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-  const lineGross = roundMoney(Math.max(item.price, 0) * Math.max(item.quantity, 0));
+  const roundMoney = (value: number) =>
+    Math.round((value + Number.EPSILON) * 100) / 100;
+  const lineGross = roundMoney(
+    Math.max(item.price, 0) * Math.max(item.quantity, 0),
+  );
   const discount = roundMoney(computeOrderItemDiscountAmount(item));
   return roundMoney(Math.max(lineGross - discount, 0));
 };
 
-export const getSelectedVariant = (item: MenuItem, variantId?: string): MenuItemVariant | null => {
+export const getSelectedVariant = (
+  item: MenuItem,
+  variantId?: string,
+): MenuItemVariant | null => {
   const variants = item.variants ?? [];
   if (!variants.length) return null;
   if (variantId) {
     const byId = variants.find((variant) => variant.id === variantId);
     if (byId) return byId;
   }
-  return variants.find((variant) => variant.isDefault || isDefaultVariantName(variant.name)) ?? variants[0];
+  return (
+    variants.find(
+      (variant) => variant.isDefault || isDefaultVariantName(variant.name),
+    ) ?? variants[0]
+  );
 };
 
 export const derivePOSState = (state: POSState): POSDerived => {
-  const categories = ["All", ...Array.from(new Set(state.menuItems.map((item) => item.category)))];
-  const selectedTableName = state.tables.find((table) => table.id === state.selectedTable)?.name ?? "";
+  const categories = [
+    'All',
+    ...Array.from(new Set(state.menuItems.map((item) => item.category))),
+  ];
+  const selectedTableName =
+    state.tables.find((table) => table.id === state.selectedTable)?.name ?? '';
 
   const resolvedRegisterId = (() => {
     const directRegisterId = state.sessionRegisterId.trim();
@@ -105,32 +138,42 @@ export const derivePOSState = (state: POSState): POSDerived => {
     if (registerName) {
       const byTable = state.tables.find((table) => table.name === registerName);
       if (byTable) return byTable.id;
-      const byTerminal = state.registerCatalog.find((register) => register.name === registerName);
+      const byTerminal = state.registerCatalog.find(
+        (register) => register.name === registerName,
+      );
       if (byTerminal) return byTerminal.id;
     }
     if (state.selectedTable) return state.selectedTable;
-    return "";
+    return '';
   })();
 
   const registerDisplayLabel = (() => {
     const id = resolvedRegisterId.trim();
-    if (!id) return "";
-    const fromCatalog = state.registerCatalog.find((register) => register.id === id)?.name?.trim();
+    if (!id) return '';
+    const fromCatalog = state.registerCatalog
+      .find((register) => register.id === id)
+      ?.name?.trim();
     if (fromCatalog) return fromCatalog;
     const hint = state.sessionRegisterName.trim();
     if (hint && hint !== id) return hint;
     return id;
   })();
 
-  const activeOrder = state.activeOrders.find((order) => order.id === state.activeOrderId) ?? null;
+  const activeOrder =
+    state.activeOrders.find((order) => order.id === state.activeOrderId) ??
+    null;
   const nonDineInOrders = state.activeOrders.filter(
     (order) =>
       order.orderItems.length > 0 &&
-      (order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY" || (order.orderType === "DINEIN" && !order.selectedTable))
+      (order.orderType === 'TAKEAWAY' ||
+        order.orderType === 'DELIVERY' ||
+        (order.orderType === 'DINEIN' && !order.selectedTable)),
   );
   const q = state.searchQuery.trim().toLowerCase();
   const filteredItems = state.menuItems.filter((item) => {
-    const categoryMatch = state.selectedCategory === "All" || item.category === state.selectedCategory;
+    const categoryMatch =
+      state.selectedCategory === 'All' ||
+      item.category === state.selectedCategory;
     const searchMatch = !q || item.name.toLowerCase().includes(q);
     return categoryMatch && searchMatch;
   });
@@ -138,21 +181,43 @@ export const derivePOSState = (state: POSState): POSDerived => {
   const customerQ = state.customerSearch.trim().toLowerCase();
   const filteredCustomers = !customerQ
     ? state.customers
-    : state.customers.filter((c) => `${c.name} ${c.mobileNumber} ${c.address ?? ""}`.toLowerCase().includes(customerQ));
+    : state.customers.filter((c) =>
+        `${c.name} ${c.mobileNumber} ${c.address ?? ''}`
+          .toLowerCase()
+          .includes(customerQ),
+      );
 
   const occupiedDineInTableIds = new Set(
     state.activeOrders
-      .filter((order) => order.orderType === "DINEIN" && order.selectedTable && order.orderItems.length > 0)
-      .map((order) => order.selectedTable)
+      .filter(
+        (order) =>
+          order.orderType === 'DINEIN' &&
+          order.selectedTable &&
+          order.orderItems.length > 0,
+      )
+      .map((order) => order.selectedTable),
   );
-  const openOrders = state.activeOrders.filter((order) => order.orderItems.length > 0);
-  const dineInOpenOrdersCount = openOrders.filter((order) => order.orderType === "DINEIN").length;
+  const openOrders = state.activeOrders.filter(
+    (order) => order.orderItems.length > 0,
+  );
+  const dineInOpenOrdersCount = openOrders.filter(
+    (order) => order.orderType === 'DINEIN',
+  ).length;
   const nonDineInOpenOrdersCount = openOrders.filter(
-    (order) => order.orderType === "TAKEAWAY" || order.orderType === "DELIVERY" || (order.orderType === "DINEIN" && !order.selectedTable)
+    (order) =>
+      order.orderType === 'TAKEAWAY' ||
+      order.orderType === 'DELIVERY' ||
+      (order.orderType === 'DINEIN' && !order.selectedTable),
   ).length;
 
-  const rawSubtotal = state.orderItems.reduce((sum, item) => sum + computeOrderItemNetTotal(item), 0);
-  const extraChargesSum = (state.extraCharges ?? []).reduce((sum, ec) => sum + ec.amount, 0);
+  const rawSubtotal = state.orderItems.reduce(
+    (sum, item) => sum + computeOrderItemNetTotal(item),
+    0,
+  );
+  const extraChargesSum = (state.extraCharges ?? []).reduce(
+    (sum, ec) => sum + ec.amount,
+    0,
+  );
   const {
     subtotal,
     discountAmount,
@@ -176,10 +241,16 @@ export const derivePOSState = (state: POSState): POSDerived => {
     ? getSelectedVariant(state.selectedMenuItem, state.selectedVariantId)
     : null;
   const selectedAddons: MenuItemAddon[] = state.selectedMenuItem
-    ? (state.selectedMenuItem.addons ?? []).filter((addon) => state.selectedAddonIds.includes(addon.id))
+    ? (state.selectedMenuItem.addons ?? []).filter((addon) =>
+        state.selectedAddonIds.includes(addon.id),
+      )
     : [];
-  const baseItemPrice = selectedVariant?.price ?? state.selectedMenuItem?.price ?? 0;
-  const selectedAddonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.price, 0);
+  const baseItemPrice =
+    selectedVariant?.price ?? state.selectedMenuItem?.price ?? 0;
+  const selectedAddonsTotal = selectedAddons.reduce(
+    (sum, addon) => sum + addon.price,
+    0,
+  );
   const customizedItemPrice = baseItemPrice + selectedAddonsTotal;
 
   return {
@@ -211,14 +282,15 @@ export const derivePOSState = (state: POSState): POSDerived => {
     customizedItemPrice,
     canPrintKOT: (() => {
       if (!hasKotEligibleItems(state.orderItems)) return false;
-      const backendOrderId = activeOrder?.backendOrderId?.trim() ?? "";
+      const backendOrderId = activeOrder?.backendOrderId?.trim() ?? '';
       if (!backendOrderId) {
         return state.orderItems.some((item) => item.kotEnabled !== false);
       }
       return (
         hasKotPrintDelta(backendOrderId, state.orderItems) ||
         state.orderItems.some(
-          (item) => item.kotEnabled !== false && !item.serverOrderLineId?.trim()
+          (item) =>
+            item.kotEnabled !== false && !item.serverOrderLineId?.trim(),
         )
       );
     })(),

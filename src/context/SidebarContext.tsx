@@ -1,13 +1,19 @@
-"use client";
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+'use client';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from 'react';
 
-const SIDEBAR_EXPANDED_STORAGE_KEY = "sidebar-expanded";
+const SIDEBAR_EXPANDED_STORAGE_KEY = 'sidebar-expanded';
 
 const readSidebarExpanded = (): boolean => {
-  if (typeof window === "undefined") return true;
+  if (typeof window === 'undefined') return true;
   const saved = localStorage.getItem(SIDEBAR_EXPANDED_STORAGE_KEY);
   if (saved === null) return true;
-  return saved === "true";
+  return saved === 'true';
 };
 
 type SidebarContextType = {
@@ -27,7 +33,7 @@ const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
 export const useSidebar = () => {
   const context = useContext(SidebarContext);
   if (!context) {
-    throw new Error("useSidebar must be used within a SidebarProvider");
+    throw new Error('useSidebar must be used within a SidebarProvider');
   }
   return context;
 };
@@ -57,10 +63,10 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
     };
 
     handleResize();
-    window.addEventListener("resize", handleResize);
+    window.addEventListener('resize', handleResize);
 
     return () => {
-      window.removeEventListener("resize", handleResize);
+      window.removeEventListener('resize', handleResize);
     };
   }, []);
 

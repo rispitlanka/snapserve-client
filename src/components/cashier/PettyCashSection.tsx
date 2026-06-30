@@ -1,28 +1,29 @@
-"use client";
+'use client';
 
-import Label from "@/components/form/Label";
-import Input from "@/components/form/input/InputField";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { formatPettyCashTypeLabel } from "@/lib/format";
+import Label from '@/components/form/Label';
+import Input from '@/components/form/input/InputField';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { formatPettyCashTypeLabel } from '@/lib/format';
 import {
-    createPettyCashEntry,
-    deletePettyCashEntry,
-    getPettyCashSummary,
-    listPettyCashEntries,
-    setPettyCashOpeningBalance,
-    updatePettyCashEntry,
-} from "@/lib/petty-cash/api";
+  createPettyCashEntry,
+  deletePettyCashEntry,
+  getPettyCashSummary,
+  listPettyCashEntries,
+  setPettyCashOpeningBalance,
+  updatePettyCashEntry,
+} from '@/lib/petty-cash/api';
 import type {
-    PettyCashEntry,
-    PettyCashReimbursementSource,
-    PettyCashSummary,
-} from "@/lib/petty-cash/types";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+  PettyCashEntry,
+  PettyCashReimbursementSource,
+  PettyCashSummary,
+} from '@/lib/petty-cash/types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 const formatLkr = (value: number | null | undefined) => {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+  if (value === null || value === undefined || Number.isNaN(Number(value)))
+    return '—';
   return `LKR ${Number(value).toFixed(2)}`;
 };
 
@@ -35,8 +36,8 @@ const toIsoDate = (dateInput: string) => {
 
 const entryAmount = (entry: PettyCashEntry) => {
   const raw = entry.amount;
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
-  if (typeof raw === "string") {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
     const n = Number(raw);
     if (!Number.isNaN(n)) return n;
   }
@@ -46,20 +47,20 @@ const entryAmount = (entry: PettyCashEntry) => {
 /** Assumes API stores positive magnitudes; signs reflect petty cash movement. */
 const formatSignedEntryAmount = (entry: PettyCashEntry) => {
   const n = entryAmount(entry);
-  const t = String(entry.type ?? "").toUpperCase();
-  if (t === "REIMBURSEMENT") return `+LKR ${n.toFixed(2)}`;
-  if (t === "EXPENSE") return `−LKR ${n.toFixed(2)}`;
+  const t = String(entry.type ?? '').toUpperCase();
+  if (t === 'REIMBURSEMENT') return `+LKR ${n.toFixed(2)}`;
+  if (t === 'EXPENSE') return `−LKR ${n.toFixed(2)}`;
   return formatLkr(n);
 };
 
 const defaultForm = () => ({
-  type: "EXPENSE" as string,
+  type: 'EXPENSE' as string,
   date: new Date().toISOString().slice(0, 10),
-  amount: "",
-  receiptNumber: "",
-  payeeName: "",
-  description: "",
-  reimbursementSource: "BANK",
+  amount: '',
+  receiptNumber: '',
+  payeeName: '',
+  description: '',
+  reimbursementSource: 'BANK',
 });
 
 type EntryFormState = ReturnType<typeof defaultForm>;
@@ -79,12 +80,14 @@ export default function PettyCashSection({
   const [summary, setSummary] = useState<PettyCashSummary | null>(null);
   const [entries, setEntries] = useState<PettyCashEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [openingAmountInput, setOpeningAmountInput] = useState("");
+  const [openingAmountInput, setOpeningAmountInput] = useState('');
   const [isSavingOpening, setIsSavingOpening] = useState(false);
 
   const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<PettyCashEntry | null>(null);
-  const [entryForm, setEntryForm] = useState<EntryFormState>(() => defaultForm());
+  const [entryForm, setEntryForm] = useState<EntryFormState>(() =>
+    defaultForm(),
+  );
   const [isSavingEntry, setIsSavingEntry] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -93,18 +96,24 @@ export default function PettyCashSection({
     try {
       const [sum, list] = await Promise.all([
         getPettyCashSummary(accessToken, registerId),
-        listPettyCashEntries(accessToken, registerId, "current"),
+        listPettyCashEntries(accessToken, registerId, 'current'),
       ]);
       setSummary(sum);
       setEntries(list);
       const running = sum?.runningBalance;
-      if (running !== null && running !== undefined && !Number.isNaN(Number(running))) {
+      if (
+        running !== null &&
+        running !== undefined &&
+        !Number.isNaN(Number(running))
+      ) {
         onRunningBalanceText?.(formatLkr(Number(running)));
       } else {
-        onRunningBalanceText?.("—");
+        onRunningBalanceText?.('—');
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load petty cash.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to load petty cash.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -129,7 +138,7 @@ export default function PettyCashSection({
     return summary.hasOpeningBalance === false;
   }, [summary]);
 
-  const openCreateModal = (type: "EXPENSE" | "REIMBURSEMENT" = "EXPENSE") => {
+  const openCreateModal = (type: 'EXPENSE' | 'REIMBURSEMENT' = 'EXPENSE') => {
     if (!registerId) return;
     setEditingEntry(null);
     setEntryForm({ ...defaultForm(), type });
@@ -141,19 +150,19 @@ export default function PettyCashSection({
     setEditingEntry(entry);
     const rawDate = entry.date;
     let dateStr = new Date().toISOString().slice(0, 10);
-    if (typeof rawDate === "string" && rawDate) {
+    if (typeof rawDate === 'string' && rawDate) {
       const slice = rawDate.slice(0, 10);
       if (/^\d{4}-\d{2}-\d{2}$/.test(slice)) dateStr = slice;
     }
     setEntryForm({
-      type: (entry.type as string) || "EXPENSE",
+      type: (entry.type as string) || 'EXPENSE',
       date: dateStr,
-      amount: String(entryAmount(entry) || ""),
-      receiptNumber: (entry.receiptNumber as string) || "",
-      payeeName: (entry.payeeName as string) || "",
-      description: (entry.description as string) || "",
+      amount: String(entryAmount(entry) || ''),
+      receiptNumber: (entry.receiptNumber as string) || '',
+      payeeName: (entry.payeeName as string) || '',
+      description: (entry.description as string) || '',
       reimbursementSource:
-        entry.reimbursementSource === "REGISTER" ? "REGISTER" : "BANK",
+        entry.reimbursementSource === 'REGISTER' ? 'REGISTER' : 'BANK',
     });
     setIsEntryModalOpen(true);
   };
@@ -168,35 +177,40 @@ export default function PettyCashSection({
     if (!registerId) return;
     const amount = Number(openingAmountInput);
     if (!Number.isFinite(amount) || amount < 0) {
-      toast.error("Enter a valid opening amount.");
+      toast.error('Enter a valid opening amount.');
       return;
     }
     setIsSavingOpening(true);
     try {
       await setPettyCashOpeningBalance(accessToken, { registerId, amount });
-      toast.success("Opening balance saved.");
-      setOpeningAmountInput("");
+      toast.success('Opening balance saved.');
+      setOpeningAmountInput('');
       await refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save opening balance.");
+      toast.error(
+        err instanceof Error ? err.message : 'Could not save opening balance.',
+      );
     } finally {
       setIsSavingOpening(false);
     }
   };
 
-  const buildPayload = (): Parameters<typeof createPettyCashEntry>[1] | null => {
+  const buildPayload = ():
+    Parameters<typeof createPettyCashEntry>[1] | null => {
     if (!registerId) return null;
     const amount = Number(entryForm.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast.error("Enter a valid amount greater than zero.");
+      toast.error('Enter a valid amount greater than zero.');
       return null;
     }
-    const isReimbursement = entryForm.type === "REIMBURSEMENT";
+    const isReimbursement = entryForm.type === 'REIMBURSEMENT';
     const reimbursementSource: PettyCashReimbursementSource =
-      isReimbursement && entryForm.reimbursementSource === "REGISTER" ? "REGISTER" : "BANK";
+      isReimbursement && entryForm.reimbursementSource === 'REGISTER'
+        ? 'REGISTER'
+        : 'BANK';
 
     const reimbursementRegisterId =
-      isReimbursement && reimbursementSource === "REGISTER" ? registerId : "";
+      isReimbursement && reimbursementSource === 'REGISTER' ? registerId : '';
 
     return {
       registerId,
@@ -221,35 +235,39 @@ export default function PettyCashSection({
     try {
       if (editingEntry) {
         await updatePettyCashEntry(accessToken, editingEntry.id, payload);
-        toast.success("Entry updated.");
+        toast.success('Entry updated.');
       } else {
         await createPettyCashEntry(accessToken, payload);
-        toast.success("Entry added.");
+        toast.success('Entry added.');
       }
       closeEntryModal();
       await refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save entry.");
+      toast.error(err instanceof Error ? err.message : 'Could not save entry.');
     } finally {
       setIsSavingEntry(false);
     }
   };
 
   const handleDelete = async (entry: PettyCashEntry) => {
-    if (!window.confirm("Delete this petty cash entry?")) return;
+    if (!window.confirm('Delete this petty cash entry?')) return;
     try {
       await deletePettyCashEntry(accessToken, entry.id);
-      toast.success("Entry deleted.");
+      toast.success('Entry deleted.');
       await refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not delete entry.");
+      toast.error(
+        err instanceof Error ? err.message : 'Could not delete entry.',
+      );
     }
   };
 
   if (!registerId) {
     return (
       <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-        <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">Petty cash</h2>
+        <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+          Petty cash
+        </h2>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
           Select a terminal to record petty cash for this session.
         </p>
@@ -261,16 +279,24 @@ export default function PettyCashSection({
     <>
       <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">Petty cash</h2>
+          <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+            Petty cash
+          </h2>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => void refresh()} disabled={isLoading}>
-              {isLoading ? "Refreshing…" : "Refresh"}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void refresh()}
+              disabled={isLoading}
+            >
+              {isLoading ? 'Refreshing…' : 'Refresh'}
             </Button>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => openCreateModal("EXPENSE")}
+              onClick={() => openCreateModal('EXPENSE')}
               disabled={needsOpeningBalance || isLoading}
             >
               Record expense
@@ -278,7 +304,7 @@ export default function PettyCashSection({
             <Button
               type="button"
               size="sm"
-              onClick={() => openCreateModal("REIMBURSEMENT")}
+              onClick={() => openCreateModal('REIMBURSEMENT')}
               disabled={needsOpeningBalance || isLoading}
             >
               Reimburse
@@ -288,28 +314,38 @@ export default function PettyCashSection({
 
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-            <p className="text-sm text-gray-600 dark:text-gray-400">Opening amount</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Opening amount
+            </p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
               {formatLkr(
-                summary?.openingAmount !== undefined && summary?.openingAmount !== null
+                summary?.openingAmount !== undefined &&
+                  summary?.openingAmount !== null
                   ? Number(summary.openingAmount)
-                  : null
+                  : null,
               )}
             </p>
           </article>
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-            <p className="text-sm text-gray-600 dark:text-gray-400">Running balance</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Running balance
+            </p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
               {formatLkr(
-                summary?.runningBalance !== undefined && summary?.runningBalance !== null
+                summary?.runningBalance !== undefined &&
+                  summary?.runningBalance !== null
                   ? Number(summary.runningBalance)
-                  : null
+                  : null,
               )}
             </p>
           </article>
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-            <p className="text-sm text-gray-600 dark:text-gray-400">Entries (this session)</p>
-            <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{entries.length}</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Entries (this session)
+            </p>
+            <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+              {entries.length}
+            </p>
           </article>
         </div>
 
@@ -319,14 +355,18 @@ export default function PettyCashSection({
             onSubmit={handleOpeningSubmit}
           >
             <div>
-              <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">Starting petty cash (one-time)</h3>
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Starting petty cash (one-time)
+              </h3>
               <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
-                How much cash is in the petty drawer at the start. Set once per register; then use expenses and
-                reimbursements for the session.
+                How much cash is in the petty drawer at the start. Set once per
+                register; then use expenses and reimbursements for the session.
               </p>
             </div>
             <div className="max-w-xs">
-              <Label htmlFor="petty-opening-amount">Starting amount (LKR)</Label>
+              <Label htmlFor="petty-opening-amount">
+                Starting amount (LKR)
+              </Label>
               <Input
                 id="petty-opening-amount"
                 type="number"
@@ -338,7 +378,7 @@ export default function PettyCashSection({
               />
             </div>
             <Button type="submit" size="sm" disabled={isSavingOpening}>
-              {isSavingOpening ? "Saving…" : "Save opening balance"}
+              {isSavingOpening ? 'Saving…' : 'Save opening balance'}
             </Button>
           </form>
         ) : null}
@@ -358,40 +398,60 @@ export default function PettyCashSection({
             <tbody>
               {entries.length === 0 && !isLoading ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={6}
+                    className="py-6 text-center text-gray-500 dark:text-gray-400"
+                  >
                     No petty cash entries for this session yet.
                   </td>
                 </tr>
               ) : null}
               {entries.map((row) => (
-                <tr key={row.id} className="border-b border-gray-100 dark:border-gray-800">
+                <tr
+                  key={row.id}
+                  className="border-b border-gray-100 dark:border-gray-800"
+                >
                   <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
-                    {typeof row.date === "string" ? row.date.slice(0, 10) : "—"}
+                    {typeof row.date === 'string' ? row.date.slice(0, 10) : '—'}
                   </td>
-                  <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">{formatPettyCashTypeLabel(String(row.type ?? "")) || "—"}</td>
+                  <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
+                    {formatPettyCashTypeLabel(String(row.type ?? '')) || '—'}
+                  </td>
                   <td className="py-2.5 pr-4 font-medium text-gray-900 dark:text-white">
                     <span
                       className={
-                        String(row.type).toUpperCase() === "REIMBURSEMENT"
-                          ? "text-success-600 dark:text-success-400"
-                          : String(row.type).toUpperCase() === "EXPENSE"
-                          ? "text-error-600 dark:text-error-400"
-                          : ""
+                        String(row.type).toUpperCase() === 'REIMBURSEMENT'
+                          ? 'text-success-600 dark:text-success-400'
+                          : String(row.type).toUpperCase() === 'EXPENSE'
+                            ? 'text-error-600 dark:text-error-400'
+                            : ''
                       }
                     >
                       {formatSignedEntryAmount(row)}
                     </span>
                   </td>
-                  <td className="py-2.5 pr-4 text-gray-700 dark:text-gray-300">{(row.payeeName as string) || "—"}</td>
+                  <td className="py-2.5 pr-4 text-gray-700 dark:text-gray-300">
+                    {(row.payeeName as string) || '—'}
+                  </td>
                   <td className="max-w-50 truncate py-2.5 pr-4 text-gray-700 dark:text-gray-300">
-                    {(row.description as string) || "—"}
+                    {(row.description as string) || '—'}
                   </td>
                   <td className="py-2.5 pr-0 text-right">
                     <div className="flex justify-end gap-2">
-                      <Button type="button" size="sm" variant="outline" onClick={() => openEditModal(row)}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditModal(row)}
+                      >
                         Edit
                       </Button>
-                      <Button type="button" size="sm" variant="outline" onClick={() => void handleDelete(row)}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleDelete(row)}
+                      >
                         Delete
                       </Button>
                     </div>
@@ -403,21 +463,25 @@ export default function PettyCashSection({
         </div>
       </section>
 
-      <Modal isOpen={isEntryModalOpen} onClose={closeEntryModal} className="max-w-lg p-4 sm:p-6">
+      <Modal
+        isOpen={isEntryModalOpen}
+        onClose={closeEntryModal}
+        className="max-w-lg p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               {editingEntry
-                ? "Edit entry"
-                : entryForm.type === "REIMBURSEMENT"
-                ? "Reimburse petty cash"
-                : "Record petty expense"}
+                ? 'Edit entry'
+                : entryForm.type === 'REIMBURSEMENT'
+                  ? 'Reimburse petty cash'
+                  : 'Record petty expense'}
             </h3>
             {!editingEntry ? (
               <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                {entryForm.type === "REIMBURSEMENT"
-                  ? "Record cash you add back into the petty drawer (for example from the bank or register)."
-                  : "Takes cash out of petty cash for this session. Running balance goes down."}
+                {entryForm.type === 'REIMBURSEMENT'
+                  ? 'Record cash you add back into the petty drawer (for example from the bank or register).'
+                  : 'Takes cash out of petty cash for this session. Running balance goes down.'}
               </p>
             ) : null}
           </div>
@@ -430,10 +494,14 @@ export default function PettyCashSection({
                   id="petty-type"
                   className="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800"
                   value={entryForm.type}
-                  onChange={(ev) => setEntryForm((p) => ({ ...p, type: ev.target.value }))}
+                  onChange={(ev) =>
+                    setEntryForm((p) => ({ ...p, type: ev.target.value }))
+                  }
                 >
                   <option value="EXPENSE">Expense (reduces petty cash)</option>
-                  <option value="REIMBURSEMENT">Reimbursement (adds back)</option>
+                  <option value="REIMBURSEMENT">
+                    Reimbursement (adds back)
+                  </option>
                 </select>
               </div>
               <div>
@@ -442,14 +510,18 @@ export default function PettyCashSection({
                   id="petty-date"
                   type="date"
                   value={entryForm.date}
-                  onChange={(ev) => setEntryForm((p) => ({ ...p, date: ev.target.value }))}
+                  onChange={(ev) =>
+                    setEntryForm((p) => ({ ...p, date: ev.target.value }))
+                  }
                 />
               </div>
             </div>
 
             <div>
               <Label htmlFor="petty-amount">
-                {entryForm.type === "REIMBURSEMENT" ? "Amount to add back (LKR)" : "Amount spent (LKR)"}
+                {entryForm.type === 'REIMBURSEMENT'
+                  ? 'Amount to add back (LKR)'
+                  : 'Amount spent (LKR)'}
               </Label>
               <Input
                 id="petty-amount"
@@ -457,7 +529,9 @@ export default function PettyCashSection({
                 min="0.01"
                 step={0.01}
                 value={entryForm.amount}
-                onChange={(ev) => setEntryForm((p) => ({ ...p, amount: ev.target.value }))}
+                onChange={(ev) =>
+                  setEntryForm((p) => ({ ...p, amount: ev.target.value }))
+                }
               />
             </div>
 
@@ -468,7 +542,12 @@ export default function PettyCashSection({
                   id="petty-receipt"
                   type="text"
                   value={entryForm.receiptNumber}
-                  onChange={(ev) => setEntryForm((p) => ({ ...p, receiptNumber: ev.target.value }))}
+                  onChange={(ev) =>
+                    setEntryForm((p) => ({
+                      ...p,
+                      receiptNumber: ev.target.value,
+                    }))
+                  }
                   placeholder="If you have one"
                 />
               </div>
@@ -478,7 +557,9 @@ export default function PettyCashSection({
                   id="petty-payee"
                   type="text"
                   value={entryForm.payeeName}
-                  onChange={(ev) => setEntryForm((p) => ({ ...p, payeeName: ev.target.value }))}
+                  onChange={(ev) =>
+                    setEntryForm((p) => ({ ...p, payeeName: ev.target.value }))
+                  }
                   placeholder="Who was paid, if known"
                 />
               </div>
@@ -490,23 +571,30 @@ export default function PettyCashSection({
                 id="petty-desc"
                 type="text"
                 value={entryForm.description}
-                onChange={(ev) => setEntryForm((p) => ({ ...p, description: ev.target.value }))}
+                onChange={(ev) =>
+                  setEntryForm((p) => ({ ...p, description: ev.target.value }))
+                }
                 placeholder={
-                  entryForm.type === "REIMBURSEMENT"
-                    ? "e.g. Bank top-up"
-                    : "e.g. Stationery, taxi"
+                  entryForm.type === 'REIMBURSEMENT'
+                    ? 'e.g. Bank top-up'
+                    : 'e.g. Stationery, taxi'
                 }
               />
             </div>
 
-            {entryForm.type === "REIMBURSEMENT" ? (
+            {entryForm.type === 'REIMBURSEMENT' ? (
               <div>
                 <Label htmlFor="petty-reim-src">Top-up source</Label>
                 <select
                   id="petty-reim-src"
                   className="h-11 w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800"
                   value={entryForm.reimbursementSource}
-                  onChange={(ev) => setEntryForm((p) => ({ ...p, reimbursementSource: ev.target.value }))}
+                  onChange={(ev) =>
+                    setEntryForm((p) => ({
+                      ...p,
+                      reimbursementSource: ev.target.value,
+                    }))
+                  }
                 >
                   <option value="BANK">Bank</option>
                   <option value="REGISTER">Register (this terminal)</option>
@@ -518,17 +606,22 @@ export default function PettyCashSection({
             ) : null}
 
             <div className="flex justify-end gap-3 pt-2">
-              <Button type="button" size="sm" variant="outline" onClick={closeEntryModal}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeEntryModal}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isSavingEntry}>
                 {isSavingEntry
-                  ? "Saving…"
+                  ? 'Saving…'
                   : editingEntry
-                  ? "Save changes"
-                  : entryForm.type === "REIMBURSEMENT"
-                  ? "Save reimbursement"
-                  : "Save expense"}
+                    ? 'Save changes'
+                    : entryForm.type === 'REIMBURSEMENT'
+                      ? 'Save reimbursement'
+                      : 'Save expense'}
               </Button>
             </div>
           </form>

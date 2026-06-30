@@ -1,5 +1,5 @@
-import type { BillPrintSettings } from "@/lib/print";
-import type { BillPreviewStoreInfo } from "@/lib/print-templates/bill-preview-data";
+import type { BillPrintSettings } from '@/lib/print';
+import type { BillPreviewStoreInfo } from '@/lib/print-templates/bill-preview-data';
 
 export type PublicBillBranding = {
   logoUrl: string;
@@ -14,5 +14,5 @@ export type PublicBillRenderBundle = {
 };
 
 export type PublicBillViewResult =
-  | { kind: "html"; html: string }
-  | { kind: "render"; bundle: PublicBillRenderBundle };
+  | { kind: 'html'; html: string }
+  | { kind: 'render'; bundle: PublicBillRenderBundle };

@@ -1,8 +1,8 @@
-import { AUTH_STORAGE_KEY } from "./constants";
-import type { AuthSession } from "./types";
+import { AUTH_STORAGE_KEY } from './constants';
+import type { AuthSession } from './types';
 
 export const getAuthSession = (): AuthSession | null => {
-  if (typeof window === "undefined") return null;
+  if (typeof window === 'undefined') return null;
 
   const raw = localStorage.getItem(AUTH_STORAGE_KEY);
   if (!raw) return null;
@@ -16,11 +16,11 @@ export const getAuthSession = (): AuthSession | null => {
 };
 
 export const saveAuthSession = (session: AuthSession) => {
-  if (typeof window === "undefined") return;
+  if (typeof window === 'undefined') return;
   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
 };
 
 export const clearAuthSession = () => {
-  if (typeof window === "undefined") return;
+  if (typeof window === 'undefined') return;
   localStorage.removeItem(AUTH_STORAGE_KEY);
 };

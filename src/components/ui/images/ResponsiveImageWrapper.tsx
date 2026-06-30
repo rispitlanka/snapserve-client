@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image from 'next/image';
 
 interface ResponsiveImageWrapperProps {
   src: string;
@@ -18,7 +18,7 @@ export default function ResponsiveImageWrapper({
   alt,
   width,
   height,
-  className = "w-full",
+  className = 'w-full',
   priority = false,
 }: ResponsiveImageWrapperProps) {
   return (
@@ -36,9 +36,9 @@ export default function ResponsiveImageWrapper({
         priority={priority}
         className={className}
         style={{
-          width: "100%",
-          height: "auto",
-          objectFit: "cover",
+          width: '100%',
+          height: 'auto',
+          objectFit: 'cover',
         }}
       />
     </div>

@@ -3,7 +3,7 @@ export {
   deleteExpense,
   listExpenses,
   updateExpense,
-} from "./api";
+} from './api';
 
 export type {
   CreateExpensePayload,
@@ -12,4 +12,4 @@ export type {
   ExpenseCategory,
   ExpensePaymentMethod,
   UpdateExpensePayload,
-} from "./types";
+} from './types';

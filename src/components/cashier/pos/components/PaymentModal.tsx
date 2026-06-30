@@ -1,35 +1,42 @@
-"use client";
+'use client';
 
-import Input from "@/components/form/input/InputField";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { CheckCircleIcon } from "@/icons";
-import AccountBalanceRoundedIcon from "@mui/icons-material/AccountBalanceRounded";
-import AttachMoneyRoundedIcon from "@mui/icons-material/AttachMoneyRounded";
-import CreditCardRoundedIcon from "@mui/icons-material/CreditCardRounded";
-import CreditScoreRoundedIcon from "@mui/icons-material/CreditScoreRounded";
-import type { SvgIconComponent } from "@mui/icons-material";
-import { useEffect, useMemo, useState } from "react";
-import type { PaymentMethod, SplitPaymentLine } from "../state/pos.types";
+import Input from '@/components/form/input/InputField';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { CheckCircleIcon } from '@/icons';
+import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
+import AttachMoneyRoundedIcon from '@mui/icons-material/AttachMoneyRounded';
+import CreditCardRoundedIcon from '@mui/icons-material/CreditCardRounded';
+import CreditScoreRoundedIcon from '@mui/icons-material/CreditScoreRounded';
+import type { SvgIconComponent } from '@mui/icons-material';
+import { useEffect, useMemo, useState } from 'react';
+import type { PaymentMethod, SplitPaymentLine } from '../state/pos.types';
 
-const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "CREDIT"] as const satisfies readonly PaymentMethod[];
+const PAYMENT_METHODS = [
+  'CASH',
+  'CARD',
+  'BANK_TRANSFER',
+  'CREDIT',
+] as const satisfies readonly PaymentMethod[];
 
 const PAYMENT_METHOD_META: Record<
   PaymentMethod,
   { label: string; Icon: SvgIconComponent }
 > = {
-  CASH: { label: "Cash", Icon: AttachMoneyRoundedIcon },
-  CARD: { label: "Card", Icon: CreditCardRoundedIcon },
-  BANK_TRANSFER: { label: "Bank Transfer", Icon: AccountBalanceRoundedIcon },
-  CREDIT: { label: "Credit", Icon: CreditScoreRoundedIcon },
+  CASH: { label: 'Cash', Icon: AttachMoneyRoundedIcon },
+  CARD: { label: 'Card', Icon: CreditCardRoundedIcon },
+  BANK_TRANSFER: { label: 'Bank Transfer', Icon: AccountBalanceRoundedIcon },
+  CREDIT: { label: 'Credit', Icon: CreditScoreRoundedIcon },
 };
 
-function createInitialPaymentAmounts(total: number): Record<PaymentMethod, string> {
+function createInitialPaymentAmounts(
+  total: number,
+): Record<PaymentMethod, string> {
   return {
-    CASH: total > 0 ? total.toFixed(2) : "0",
-    CARD: "0",
-    BANK_TRANSFER: "0",
-    CREDIT: "0",
+    CASH: total > 0 ? total.toFixed(2) : '0',
+    CARD: '0',
+    BANK_TRANSFER: '0',
+    CREDIT: '0',
   };
 }
 
@@ -41,17 +48,24 @@ type PaymentModalProps = {
   onPay: (payments: SplitPaymentLine[]) => void;
 };
 
-export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onPay }: PaymentModalProps) {
-  const [paymentAmounts, setPaymentAmounts] = useState<Record<PaymentMethod, string>>(() =>
-    createInitialPaymentAmounts(total)
-  );
-  const [preferredPaymentMethod, setPreferredPaymentMethod] = useState<PaymentMethod>("CASH");
+export default function PaymentModal({
+  isOpen,
+  total,
+  isSubmitting,
+  onClose,
+  onPay,
+}: PaymentModalProps) {
+  const [paymentAmounts, setPaymentAmounts] = useState<
+    Record<PaymentMethod, string>
+  >(() => createInitialPaymentAmounts(total));
+  const [preferredPaymentMethod, setPreferredPaymentMethod] =
+    useState<PaymentMethod>('CASH');
 
   useEffect(() => {
     if (!isOpen) return;
     const handle = setTimeout(() => {
       setPaymentAmounts(createInitialPaymentAmounts(total));
-      setPreferredPaymentMethod("CASH");
+      setPreferredPaymentMethod('CASH');
     }, 0);
     return () => clearTimeout(handle);
   }, [isOpen, total]);
@@ -64,36 +78,50 @@ export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onP
         amountValue: Number.isFinite(amount) ? Math.max(0, amount) : 0,
       };
     });
-    const collectedRows = parsedRows.filter((row) => row.method !== "CREDIT" && row.amountValue > 0);
-    const totalPaid = collectedRows.reduce((sum, row) => sum + row.amountValue, 0);
+    const collectedRows = parsedRows.filter(
+      (row) => row.method !== 'CREDIT' && row.amountValue > 0,
+    );
+    const totalPaid = collectedRows.reduce(
+      (sum, row) => sum + row.amountValue,
+      0,
+    );
     const outstanding = Math.max(0, total - totalPaid);
     const overPaid = Math.max(0, totalPaid - total);
     const isBalanced = total <= 0 || Math.abs(totalPaid - total) <= 0.01;
     const hasCreditBalance = outstanding > 0.01;
-    return { parsedRows, collectedRows, totalPaid, outstanding, overPaid, isBalanced, hasCreditBalance };
+    return {
+      parsedRows,
+      collectedRows,
+      totalPaid,
+      outstanding,
+      overPaid,
+      isBalanced,
+      hasCreditBalance,
+    };
   }, [paymentAmounts, total]);
 
   const selectPreferredPaymentMethod = (method: PaymentMethod) => {
     setPreferredPaymentMethod(method);
-    if (method === "CREDIT") {
+    if (method === 'CREDIT') {
       setPaymentAmounts({
-        CASH: "0",
-        CARD: "0",
-        BANK_TRANSFER: "0",
-        CREDIT: "0",
+        CASH: '0',
+        CARD: '0',
+        BANK_TRANSFER: '0',
+        CREDIT: '0',
       });
       return;
     }
     setPaymentAmounts({
-      CASH: method === "CASH" ? (total > 0 ? total.toFixed(2) : "0") : "0",
-      CARD: method === "CARD" ? (total > 0 ? total.toFixed(2) : "0") : "0",
-      BANK_TRANSFER: method === "BANK_TRANSFER" ? (total > 0 ? total.toFixed(2) : "0") : "0",
-      CREDIT: "0",
+      CASH: method === 'CASH' ? (total > 0 ? total.toFixed(2) : '0') : '0',
+      CARD: method === 'CARD' ? (total > 0 ? total.toFixed(2) : '0') : '0',
+      BANK_TRANSFER:
+        method === 'BANK_TRANSFER' ? (total > 0 ? total.toFixed(2) : '0') : '0',
+      CREDIT: '0',
     });
   };
 
   const updatePaymentAmount = (method: PaymentMethod, amount: string) => {
-    if (method === "CREDIT") return;
+    if (method === 'CREDIT') return;
     setPaymentAmounts((prev) => ({ ...prev, [method]: amount }));
     if (Number(amount) > 0) {
       setPreferredPaymentMethod(method);
@@ -104,7 +132,11 @@ export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onP
     if (paymentSummary.overPaid > 0.01) {
       return `Paid amount exceeds total by LKR ${paymentSummary.overPaid.toFixed(2)}.`;
     }
-    if (total > 0 && paymentSummary.totalPaid <= 0 && preferredPaymentMethod !== "CREDIT") {
+    if (
+      total > 0 &&
+      paymentSummary.totalPaid <= 0 &&
+      preferredPaymentMethod !== 'CREDIT'
+    ) {
       return `Payment total must equal '${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}' to complete sale.`;
     }
     if (
@@ -124,20 +156,33 @@ export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onP
     (total <= 0 ||
       paymentSummary.isBalanced ||
       paymentSummary.hasCreditBalance ||
-      preferredPaymentMethod === "CREDIT");
+      preferredPaymentMethod === 'CREDIT');
 
-  const completeLabel = paymentSummary.hasCreditBalance ? "Complete Sale as Credit" : "Complete Sale";
+  const completeLabel = paymentSummary.hasCreditBalance
+    ? 'Complete Sale as Credit'
+    : 'Complete Sale';
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="mx-4 max-w-2xl p-5 sm:p-6 dark:bg-gray-900">
-      <h3 className="text-xl font-semibold text-gray-900 dark:text-white">Payment</h3>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="mx-4 max-w-2xl p-5 sm:p-6 dark:bg-gray-900"
+    >
+      <h3 className="text-xl font-semibold text-gray-900 dark:text-white">
+        Payment
+      </h3>
 
       <div className="mt-4 text-center">
         <p className="text-2xl font-bold tracking-tight text-brand-700 dark:text-brand-300 sm:text-3xl">
-          Total: LKR {total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          Total: LKR{' '}
+          {total.toLocaleString(undefined, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}
         </p>
         <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-          Select a primary method for the full amount, or enter split amounts below.
+          Select a primary method for the full amount, or enter split amounts
+          below.
         </p>
       </div>
 
@@ -146,7 +191,7 @@ export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onP
           const selected = preferredPaymentMethod === method;
           const meta = PAYMENT_METHOD_META[method];
           const MethodIcon = meta.Icon;
-          const isCredit = method === "CREDIT";
+          const isCredit = method === 'CREDIT';
 
           return (
             <div key={method} className="min-w-0 space-y-2">
@@ -155,12 +200,14 @@ export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onP
                 onClick={() => selectPreferredPaymentMethod(method)}
                 className={`flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center transition ${
                   selected
-                    ? "border-brand-400 bg-brand-50 text-brand-700 shadow-sm ring-2 ring-brand-300/50 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
-                    : "border-gray-200 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                    ? 'border-brand-400 bg-brand-50 text-brand-700 shadow-sm ring-2 ring-brand-300/50 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300'
+                    : 'border-gray-200 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
                 }`}
               >
                 <MethodIcon className="!text-[22px]" />
-                <span className="text-xs font-semibold leading-tight sm:text-sm">{meta.label}</span>
+                <span className="text-xs font-semibold leading-tight sm:text-sm">
+                  {meta.label}
+                </span>
               </button>
 
               {isCredit ? (
@@ -173,12 +220,14 @@ export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onP
                   min="0"
                   step={0.01}
                   value={paymentAmounts[method]}
-                  onChange={(event) => updatePaymentAmount(method, event.target.value)}
+                  onChange={(event) =>
+                    updatePaymentAmount(method, event.target.value)
+                  }
                   placeholder="LKR 0"
                   className={`h-11! px-2 text-center text-sm! ${
                     selected
-                      ? "border-brand-400 ring-1 ring-brand-300/40 dark:border-brand-500"
-                      : ""
+                      ? 'border-brand-400 ring-1 ring-brand-300/40 dark:border-brand-500'
+                      : ''
                   }`}
                 />
               )}
@@ -191,13 +240,23 @@ export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onP
         <div className="flex items-center justify-between text-sm">
           <span className="text-gray-500 dark:text-gray-400">Total Paid</span>
           <span className="text-base font-bold text-brand-700 dark:text-brand-300">
-            LKR {paymentSummary.totalPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            LKR{' '}
+            {paymentSummary.totalPaid.toLocaleString(undefined, {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
           </span>
         </div>
         <div className="mt-2 flex items-center justify-between text-sm">
-          <span className="text-gray-500 dark:text-gray-400">Outstanding / Credit</span>
+          <span className="text-gray-500 dark:text-gray-400">
+            Outstanding / Credit
+          </span>
           <span className="font-semibold text-gray-900 dark:text-gray-100">
-            LKR {paymentSummary.outstanding.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            LKR{' '}
+            {paymentSummary.outstanding.toLocaleString(undefined, {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
           </span>
         </div>
         {paymentSummary.hasCreditBalance ? (
@@ -208,23 +267,35 @@ export default function PaymentModal({ isOpen, total, isSubmitting, onClose, onP
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onClose}
+          disabled={isSubmitting}
+        >
           Cancel
         </Button>
         <Button
           type="button"
           startIcon={<CheckCircleIcon fontSize="small" />}
           onClick={() =>
-            onPay(paymentSummary.collectedRows.map((row) => ({ method: row.method, amount: row.amountValue })))
+            onPay(
+              paymentSummary.collectedRows.map((row) => ({
+                method: row.method,
+                amount: row.amountValue,
+              })),
+            )
           }
           disabled={!canComplete}
         >
-          {isSubmitting ? "Saving..." : completeLabel}
+          {isSubmitting ? 'Saving...' : completeLabel}
         </Button>
       </div>
 
       {validationMessage ? (
-        <p className="mt-3 text-center text-xs font-medium text-error-500 dark:text-error-400">{validationMessage}</p>
+        <p className="mt-3 text-center text-xs font-medium text-error-500 dark:text-error-400">
+          {validationMessage}
+        </p>
       ) : null}
     </Modal>
   );

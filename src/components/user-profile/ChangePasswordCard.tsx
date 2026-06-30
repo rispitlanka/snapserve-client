@@ -1,35 +1,35 @@
-"use client";
+'use client';
 
-import { useModal } from "@/hooks/useModal";
-import { changePassword, getAuthSession } from "@/lib/auth";
-import { useState } from "react";
-import toast from "react-hot-toast";
-import Input from "../form/input/InputField";
-import Label from "../form/Label";
-import Button from "../ui/button/Button";
-import { Modal } from "../ui/modal";
+import { useModal } from '@/hooks/useModal';
+import { changePassword, getAuthSession } from '@/lib/auth';
+import { useState } from 'react';
+import toast from 'react-hot-toast';
+import Input from '../form/input/InputField';
+import Label from '../form/Label';
+import Button from '../ui/button/Button';
+import { Modal } from '../ui/modal';
 
 export default function ChangePasswordCard() {
   const { isOpen, openModal, closeModal } = useModal();
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   void error;
   void success;
   const [isSaving, setIsSaving] = useState(false);
 
   const resetForm = () => {
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setError("");
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setError('');
   };
 
   const handleOpen = () => {
-    setError("");
-    setSuccess("");
+    setError('');
+    setSuccess('');
     openModal();
   };
 
@@ -40,27 +40,27 @@ export default function ChangePasswordCard() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    setSuccess("");
+    setError('');
+    setSuccess('');
 
     if (!currentPassword.trim()) {
-      setError("Current password is required.");
+      setError('Current password is required.');
       return;
     }
 
     if (newPassword.trim().length < 6) {
-      setError("New password must be at least 6 characters.");
+      setError('New password must be at least 6 characters.');
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError("New password and confirmation do not match.");
+      setError('New password and confirmation do not match.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      setError("Session not found. Please sign in again.");
+      setError('Session not found. Please sign in again.');
       return;
     }
 
@@ -71,13 +71,13 @@ export default function ChangePasswordCard() {
         newPassword: newPassword.trim(),
       });
 
-      const message = response.message || "Password changed successfully.";
+      const message = response.message || 'Password changed successfully.';
       setSuccess(message);
       toast.success(message);
       handleClose();
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Failed to change password.";
+        err instanceof Error ? err.message : 'Failed to change password.';
       setError(message);
       toast.error(message);
     } finally {
@@ -121,7 +121,11 @@ export default function ChangePasswordCard() {
         </button>
       </div>
 
-      <Modal isOpen={isOpen} onClose={handleClose} className="max-w-130 m-4 p-4 sm:p-6">
+      <Modal
+        isOpen={isOpen}
+        onClose={handleClose}
+        className="max-w-130 m-4 p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
             <h4 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
@@ -164,11 +168,16 @@ export default function ChangePasswordCard() {
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
-              <Button type="button" size="sm" variant="outline" onClick={handleClose}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleClose}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isSaving}>
-                {isSaving ? "Saving..." : "Update Password"}
+                {isSaving ? 'Saving...' : 'Update Password'}
               </Button>
             </div>
           </form>

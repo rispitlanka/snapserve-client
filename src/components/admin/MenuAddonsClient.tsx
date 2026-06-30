@@ -1,28 +1,27 @@
-"use client";
+'use client';
 
-import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
-import AppLoader from "@/components/common/AppLoader";
-import ClientTablePagination from "@/components/common/ClientTablePagination";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
 import {
-  createMenuAddon,
-  listMenuAddons,
-  updateMenuAddon,
-} from "@/lib/menu";
-import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+  AdminTableFrame,
+  AdminTableSection,
+} from '@/components/admin/AdminTable';
+import AppLoader from '@/components/common/AppLoader';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import { createMenuAddon, listMenuAddons, updateMenuAddon } from '@/lib/menu';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 type AddonFormState = {
   name: string;
 };
 
-const emptyAddonForm: AddonFormState = { name: "" };
+const emptyAddonForm: AddonFormState = { name: '' };
 
 type MenuAddonRow = {
   id: string;
@@ -30,27 +29,31 @@ type MenuAddonRow = {
   createdAt: string;
 };
 
-type AddonSortOption = "name" | "recent";
+type AddonSortOption = 'name' | 'recent';
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 
 const getValue = (record: Record<string, unknown>, keys: string[]) => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value))
+      return String(value);
   }
-  return "";
+  return '';
 };
 
 const normalizeAddons = (raw: unknown[]): MenuAddonRow[] =>
   raw
-    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' && item !== null,
+    )
     .map((row) => {
-      const id = getValue(row, ["id", "addonId"]);
+      const id = getValue(row, ['id', 'addonId']);
       if (!id) return null;
-      const name = getValue(row, ["name", "addonName", "label"]) || "Unnamed";
-      const createdAt = getValue(row, ["createdAt", "created_at", "created"]);
+      const name = getValue(row, ['name', 'addonName', 'label']) || 'Unnamed';
+      const createdAt = getValue(row, ['createdAt', 'created_at', 'created']);
       return { id, name, createdAt };
     })
     .filter((row): row is MenuAddonRow => row !== null);
@@ -61,13 +64,13 @@ export default function MenuAddonsClient() {
   const [addons, setAddons] = useState<MenuAddonRow[]>([]);
   const [isLoadingAddons, setIsLoadingAddons] = useState(false);
   const [isSavingAddon, setIsSavingAddon] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState('');
   const [isAddonModalOpen, setIsAddonModalOpen] = useState(false);
   const [editingAddonId, setEditingAddonId] = useState<string | null>(null);
   const [addonForm, setAddonForm] = useState<AddonFormState>(emptyAddonForm);
   const [addonPage, setAddonPage] = useState(1);
   const [addonPageSize, setAddonPageSize] = useState(10);
-  const [addonSort, setAddonSort] = useState<AddonSortOption>("name");
+  const [addonSort, setAddonSort] = useState<AddonSortOption>('name');
 
   const refreshAddons = async () => {
     const session = getAuthSession();
@@ -77,7 +80,11 @@ export default function MenuAddonsClient() {
       const list = await listMenuAddons(session.accessToken);
       setAddons(normalizeAddons(list));
     } catch (loadError) {
-      toast.error(loadError instanceof Error ? loadError.message : "Failed to load add-ons.");
+      toast.error(
+        loadError instanceof Error
+          ? loadError.message
+          : 'Failed to load add-ons.',
+      );
     } finally {
       setIsLoadingAddons(false);
     }
@@ -87,11 +94,11 @@ export default function MenuAddonsClient() {
     const initialize = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
 
-      if (session.user.role !== "admin") {
+      if (session.user.role !== 'admin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -106,27 +113,38 @@ export default function MenuAddonsClient() {
   const filteredAddons = useMemo(() => {
     const query = normalizeText(searchQuery);
     if (!query) return addons;
-    return addons.filter((record) => normalizeText(record.name).includes(query));
+    return addons.filter((record) =>
+      normalizeText(record.name).includes(query),
+    );
   }, [addons, searchQuery]);
 
   const sortedAddons = useMemo(() => {
     const list = [...filteredAddons];
-    if (addonSort === "name") {
-      list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    if (addonSort === 'name') {
+      list.sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+      );
     } else {
       list.sort((a, b) => {
         const ta = Date.parse(a.createdAt) || 0;
         const tb = Date.parse(b.createdAt) || 0;
         if (tb !== ta) return tb - ta;
-        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
       });
     }
     return list;
   }, [filteredAddons, addonSort]);
 
-  const addonTotalPages = Math.max(1, Math.ceil(sortedAddons.length / addonPageSize));
+  const addonTotalPages = Math.max(
+    1,
+    Math.ceil(sortedAddons.length / addonPageSize),
+  );
   const effectiveAddonPage = Math.min(Math.max(1, addonPage), addonTotalPages);
-  const pagedAddons = useClientPagedSlice(sortedAddons, effectiveAddonPage, addonPageSize);
+  const pagedAddons = useClientPagedSlice(
+    sortedAddons,
+    effectiveAddonPage,
+    addonPageSize,
+  );
 
   const openAddModal = () => {
     setEditingAddonId(null);
@@ -151,13 +169,13 @@ export default function MenuAddonsClient() {
 
     const name = addonForm.name.trim();
     if (!name) {
-      toast.error("Add-on name is required.");
+      toast.error('Add-on name is required.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found. Please sign in again.");
+      toast.error('Session not found. Please sign in again.');
       return;
     }
 
@@ -165,16 +183,18 @@ export default function MenuAddonsClient() {
     try {
       if (editingAddonId) {
         await updateMenuAddon(session.accessToken, editingAddonId, { name });
-        toast.success("Add-on updated.");
+        toast.success('Add-on updated.');
       } else {
         await createMenuAddon(session.accessToken, { name });
-        toast.success("Add-on created.");
+        toast.success('Add-on created.');
       }
       closeAddonModal();
       await refreshAddons();
     } catch (saveError) {
       const message =
-        saveError instanceof Error ? saveError.message : "Failed to save add-on.";
+        saveError instanceof Error
+          ? saveError.message
+          : 'Failed to save add-on.';
       toast.error(message);
     } finally {
       setIsSavingAddon(false);
@@ -195,11 +215,15 @@ export default function MenuAddonsClient() {
   return (
     <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Add On</h1>
+        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+          Add On
+        </h1>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {!isLoadingAddons && addons.length > 0 ? (
             <div className="flex items-center gap-2">
-              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+                Sort
+              </span>
               <select
                 id="menu-addon-sort"
                 value={addonSort}
@@ -243,20 +267,30 @@ export default function MenuAddonsClient() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoadingAddons ? (
                 <tr>
-                  <td colSpan={2} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={2}
+                    className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     Loading add-ons...
                   </td>
                 </tr>
               ) : sortedAddons.length === 0 ? (
                 <tr>
-                  <td colSpan={2} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
-                    {addons.length === 0 ? "No add-ons found." : "No add-ons match your search."}
+                  <td
+                    colSpan={2}
+                    className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
+                    {addons.length === 0
+                      ? 'No add-ons found.'
+                      : 'No add-ons match your search.'}
                   </td>
                 </tr>
               ) : (
                 pagedAddons.slice.map((row) => (
                   <tr key={row.id}>
-                    <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{row.name}</td>
+                    <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
+                      {row.name}
+                    </td>
                     <td className="px-3 py-3 text-right">
                       <button
                         type="button"
@@ -291,14 +325,20 @@ export default function MenuAddonsClient() {
         ) : null}
       </AdminTableSection>
 
-      <Modal isOpen={isAddonModalOpen} onClose={closeAddonModal} className="max-w-140 p-4 sm:p-6">
+      <Modal
+        isOpen={isAddonModalOpen}
+        onClose={closeAddonModal}
+        className="max-w-140 p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              {isEditMode ? "Edit add-on" : "Add add-on"}
+              {isEditMode ? 'Edit add-on' : 'Add add-on'}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {isEditMode ? "Update the add-on name." : "Create a reusable add-on for menu items."}
+              {isEditMode
+                ? 'Update the add-on name.'
+                : 'Create a reusable add-on for menu items.'}
             </p>
           </div>
 
@@ -308,17 +348,31 @@ export default function MenuAddonsClient() {
               <Input
                 type="text"
                 value={addonForm.name}
-                onChange={(event) => setAddonForm((prev) => ({ ...prev, name: event.target.value }))}
+                onChange={(event) =>
+                  setAddonForm((prev) => ({
+                    ...prev,
+                    name: event.target.value,
+                  }))
+                }
                 placeholder="e.g. Extra cheese"
               />
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={closeAddonModal}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeAddonModal}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isSavingAddon}>
-                {isSavingAddon ? "Saving..." : isEditMode ? "Save changes" : "Create add-on"}
+                {isSavingAddon
+                  ? 'Saving...'
+                  : isEditMode
+                    ? 'Save changes'
+                    : 'Create add-on'}
               </Button>
             </div>
           </form>

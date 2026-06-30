@@ -1,12 +1,12 @@
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
-import Badge from "@/components/ui/badge/Badge";
-import { PlusIcon } from "@/icons";
-import { Metadata } from "next";
+import PageBreadcrumb from '@/components/common/PageBreadCrumb';
+import Badge from '@/components/ui/badge/Badge';
+import { PlusIcon } from '@/icons';
+import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Next.js Badge | SnapServe - Next.js Dashboard Template",
+  title: 'Next.js Badge | SnapServe - Next.js Dashboard Template',
   description:
-    "This is Next.js Badge page for SnapServe - Next.js Tailwind CSS Admin Dashboard Template",
+    'This is Next.js Badge page for SnapServe - Next.js Tailwind CSS Admin Dashboard Template',
   // other metadata
 };
 
@@ -29,13 +29,13 @@ export default function BadgePage() {
               </Badge>
               <Badge variant="light" color="success">
                 Success
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="error">
                 Error
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="warning">
                 Warning
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="info">
                 Info
               </Badge>
@@ -63,13 +63,13 @@ export default function BadgePage() {
               </Badge>
               <Badge variant="solid" color="success">
                 Success
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="error">
                 Error
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="warning">
                 Warning
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="info">
                 Info
               </Badge>
@@ -96,13 +96,13 @@ export default function BadgePage() {
               </Badge>
               <Badge variant="light" color="success" startIcon={<PlusIcon />}>
                 Success
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="error" startIcon={<PlusIcon />}>
                 Error
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="warning" startIcon={<PlusIcon />}>
                 Warning
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="info" startIcon={<PlusIcon />}>
                 Info
               </Badge>
@@ -129,13 +129,13 @@ export default function BadgePage() {
               </Badge>
               <Badge variant="solid" color="success" startIcon={<PlusIcon />}>
                 Success
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="error" startIcon={<PlusIcon />}>
                 Error
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="warning" startIcon={<PlusIcon />}>
                 Warning
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="info" startIcon={<PlusIcon />}>
                 Info
               </Badge>
@@ -162,13 +162,13 @@ export default function BadgePage() {
               </Badge>
               <Badge variant="light" color="success" endIcon={<PlusIcon />}>
                 Success
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="error" endIcon={<PlusIcon />}>
                 Error
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="warning" endIcon={<PlusIcon />}>
                 Warning
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="light" color="info" endIcon={<PlusIcon />}>
                 Info
               </Badge>
@@ -195,13 +195,13 @@ export default function BadgePage() {
               </Badge>
               <Badge variant="solid" color="success" endIcon={<PlusIcon />}>
                 Success
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="error" endIcon={<PlusIcon />}>
                 Error
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="warning" endIcon={<PlusIcon />}>
                 Warning
-              </Badge>{" "}
+              </Badge>{' '}
               <Badge variant="solid" color="info" endIcon={<PlusIcon />}>
                 Info
               </Badge>
