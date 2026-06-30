@@ -2,8 +2,8 @@ export {
   getLowStockItems,
   isLowStockItem,
   parseInventoryQuantity,
-} from "./low-stock";
-export type { LowStockItemSummary } from "./low-stock";
+} from './low-stock';
+export type { LowStockItemSummary } from './low-stock';
 
 export {
   createInventoryBrand,
@@ -17,7 +17,7 @@ export {
   listInventoryItems,
   listInventorySubCategories,
   updateInventoryItemCurrentStock,
-} from "./api";
+} from './api';
 
 export type {
   CreateInventoryBrandPayload,
@@ -30,4 +30,4 @@ export type {
   InventoryItemHistoryEntry,
   InventorySubCategory,
   UpdateInventoryItemStockPayload,
-} from "./types";
+} from './types';

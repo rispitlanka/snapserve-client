@@ -1,9 +1,12 @@
-import { DEFAULT_BILL_PRINT_SETTINGS, type BillPrintSettings } from "@/lib/print";
+import {
+  DEFAULT_BILL_PRINT_SETTINGS,
+  type BillPrintSettings,
+} from '@/lib/print';
 
-const SETTINGS_KEY = "snapserve:billPrintSettings";
+const SETTINGS_KEY = 'snapserve:billPrintSettings';
 
 export const loadLocalBillPrintSettings = (): BillPrintSettings | null => {
-  if (typeof window === "undefined") return null;
+  if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return null;
@@ -14,8 +17,10 @@ export const loadLocalBillPrintSettings = (): BillPrintSettings | null => {
   }
 };
 
-export const saveLocalBillPrintSettings = (settings: BillPrintSettings): void => {
-  if (typeof window === "undefined") return;
+export const saveLocalBillPrintSettings = (
+  settings: BillPrintSettings,
+): void => {
+  if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
@@ -25,5 +30,5 @@ export const saveLocalBillPrintSettings = (settings: BillPrintSettings): void =>
 
 export const billSettingsEqual = (
   a: BillPrintSettings,
-  b: BillPrintSettings
+  b: BillPrintSettings,
 ): boolean => JSON.stringify(a) === JSON.stringify(b);

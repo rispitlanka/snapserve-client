@@ -3,16 +3,16 @@
  * Source of truth: docs/print-backend-api.md
  */
 
-export type PrintTemplateType = "KOT" | "BILL";
+export type PrintTemplateType = 'KOT' | 'BILL';
 
-export type PrintEngine = "handlebars";
+export type PrintEngine = 'handlebars';
 
 /** POST /orders body field — persist cart before payment or KOT. */
-export type SaleOrderIntent = "DRAFT" | "FINAL";
+export type SaleOrderIntent = 'DRAFT' | 'FINAL';
 
 export const SALE_ORDER_INTENT = {
-  DRAFT: "DRAFT",
-  FINAL: "FINAL",
+  DRAFT: 'DRAFT',
+  FINAL: 'FINAL',
 } as const satisfies Record<string, SaleOrderIntent>;
 
 // ─── Settings (restaurant_print_settings) ───────────────────────────────────
@@ -43,13 +43,17 @@ export type PrintSettingsByType = {
   BILL: BillPrintSettings;
 };
 
-export interface RestaurantPrintSettingsResponse<T extends PrintTemplateType = PrintTemplateType> {
+export interface RestaurantPrintSettingsResponse<
+  T extends PrintTemplateType = PrintTemplateType,
+> {
   type: T;
   settings: PrintSettingsByType[T];
   updatedAt?: string;
 }
 
-export interface PutRestaurantPrintSettingsBody<T extends PrintTemplateType = PrintTemplateType> {
+export interface PutRestaurantPrintSettingsBody<
+  T extends PrintTemplateType = PrintTemplateType,
+> {
   settings: PrintSettingsByType[T];
 }
 
@@ -138,29 +142,30 @@ export interface ApiOrderLineShape {
 
 export const PRINT_API_PATHS = {
   adminTemplate: (type: PrintTemplateType) => `/admin/templates/${type}`,
-  adminTemplates: "/admin/templates",
+  adminTemplates: '/admin/templates',
   restaurantPrintSettings: (type: PrintTemplateType) =>
     `/restaurants/me/print-settings/${type}`,
   orderKotPrint: (orderId: string) =>
     `/orders/${encodeURIComponent(orderId)}/kot/print`,
   orderBillPrint: (orderId: string) =>
     `/orders/${encodeURIComponent(orderId)}/bill/print`,
-  orders: "/orders",
+  orders: '/orders',
 } as const;
 
 // ─── Error codes (backend JSON `code` field) ────────────────────────────────
 
 export const PRINT_ERROR_CODES = {
-  ORDER_NOT_FOUND: "ORDER_NOT_FOUND",
-  ORDER_CLOSED: "ORDER_CLOSED",
-  KOT_ALREADY_PRINTED: "KOT_ALREADY_PRINTED",
-  INVALID_ORDER_LINE: "INVALID_ORDER_LINE",
-  NO_KOT_LINES: "NO_KOT_LINES",
-  TEMPLATE_NOT_CONFIGURED: "TEMPLATE_NOT_CONFIGURED",
-  SETTINGS_INVALID: "SETTINGS_INVALID",
+  ORDER_NOT_FOUND: 'ORDER_NOT_FOUND',
+  ORDER_CLOSED: 'ORDER_CLOSED',
+  KOT_ALREADY_PRINTED: 'KOT_ALREADY_PRINTED',
+  INVALID_ORDER_LINE: 'INVALID_ORDER_LINE',
+  NO_KOT_LINES: 'NO_KOT_LINES',
+  TEMPLATE_NOT_CONFIGURED: 'TEMPLATE_NOT_CONFIGURED',
+  SETTINGS_INVALID: 'SETTINGS_INVALID',
 } as const;
 
-export type PrintErrorCode = (typeof PRINT_ERROR_CODES)[keyof typeof PRINT_ERROR_CODES];
+export type PrintErrorCode =
+  (typeof PRINT_ERROR_CODES)[keyof typeof PRINT_ERROR_CODES];
 
 export interface PrintApiErrorBody {
   message?: string;
@@ -168,16 +173,15 @@ export interface PrintApiErrorBody {
   details?: Record<string, unknown>;
 }
 
-
 export const PHASE0_PRINT_DECISIONS = {
   kotResponseIncludesHtml: true,
   kotIdempotentRetryReturns200: true,
-  billPrintEndpoint: "POST /orders/{orderId}/bill/print",
+  billPrintEndpoint: 'POST /orders/{orderId}/bill/print',
   billPrintSeparateFromKot: true,
   posUsesServerRenderedHtml: true,
-  draftOrderCreation: "POST /orders with intent: DRAFT",
-  draftOrderCreationFallback: "PATCH /orders/{id} with orderLines upsert",
-  kotEnabledFilterAuthoritative: "server",
-  featureFlagEnv: "NEXT_PUBLIC_PRINT_ENGINE",
-  featureFlagValues: ["handlebars"] as const,
+  draftOrderCreation: 'POST /orders with intent: DRAFT',
+  draftOrderCreationFallback: 'PATCH /orders/{id} with orderLines upsert',
+  kotEnabledFilterAuthoritative: 'server',
+  featureFlagEnv: 'NEXT_PUBLIC_PRINT_ENGINE',
+  featureFlagValues: ['handlebars'] as const,
 } as const;

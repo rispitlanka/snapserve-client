@@ -1,4 +1,4 @@
-export type MenuType = "DINEIN" | "TAKE_AWAY";
+export type MenuType = 'DINEIN' | 'TAKE_AWAY';
 
 export type MenuIngredientPayload = {
   ingredientId: string;

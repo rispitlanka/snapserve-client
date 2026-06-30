@@ -1,4 +1,4 @@
-import type { DetailedHTMLProps, HTMLAttributes } from "react";
+import type { DetailedHTMLProps, HTMLAttributes } from 'react';
 
 type DotLottieWCAttributes = DetailedHTMLProps<
   HTMLAttributes<HTMLElement> & {
@@ -9,10 +9,10 @@ type DotLottieWCAttributes = DetailedHTMLProps<
   HTMLElement
 >;
 
-declare module "react" {
+declare module 'react' {
   namespace JSX {
     interface IntrinsicElements {
-      "dotlottie-wc": DotLottieWCAttributes;
+      'dotlottie-wc': DotLottieWCAttributes;
     }
   }
 }

@@ -1,18 +1,18 @@
-"use client";
+'use client';
 
-import AppLoader from "@/components/common/AppLoader";
+import AppLoader from '@/components/common/AppLoader';
 import {
   statusToggleButtonClass,
   statusToggleButtonKnobClass,
-} from "@/components/common/StatusToggleControl";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import { formatVariantCategoryLabel } from "@/lib/format";
-import { DEFAULT_VARIANT_NAME } from "@/lib/menu/constants";
-import type { MenuType } from "@/lib/menu";
+} from '@/components/common/StatusToggleControl';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import { formatVariantCategoryLabel } from '@/lib/format';
+import { DEFAULT_VARIANT_NAME } from '@/lib/menu/constants';
+import type { MenuType } from '@/lib/menu';
 import {
   createMenuAddon,
   createMenuCategory,
@@ -22,10 +22,10 @@ import {
   listMenuItems,
   listMenuVariants,
   updateMenuItem,
-} from "@/lib/menu";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/lib/menu';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 
 const formatVariantOptionLabel = (categoryLabel: string, name: string) =>
   `${formatVariantCategoryLabel(categoryLabel)}: ${name}`;
@@ -34,34 +34,45 @@ type CategoryOption = { id: string; name: string; status: boolean };
 type VariantOption = { id: string; name: string; categoryLabel: string };
 type AddonOption = { id: string; name: string };
 
-type VariantRow = { rowKey: string; variantId: string; label: string; price: number };
-type AddonRow = { rowKey: string; addonId: string; label: string; price: number };
+type VariantRow = {
+  rowKey: string;
+  variantId: string;
+  label: string;
+  price: number;
+};
+type AddonRow = {
+  rowKey: string;
+  addonId: string;
+  label: string;
+  price: number;
+};
 
 type MenuItemEditClientProps = {
   itemId: string;
 };
 
 const sortSelectClass =
-  "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+  'h-11 w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
 const DECIMAL_INPUT_RE = /^\d*\.?\d{0,2}$/;
 
-const VARIANT_CATEGORY_SIZE = "SIZE";
+const VARIANT_CATEGORY_SIZE = 'SIZE';
 
 const getValue = (record: Record<string, unknown>, keys: string[]) => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value))
+      return String(value);
   }
-  return "";
+  return '';
 };
 
 const getNumber = (record: Record<string, unknown>, keys: string[]): number => {
   for (const key of keys) {
     const v = record[key];
-    if (typeof v === "number" && Number.isFinite(v)) return v;
-    if (typeof v === "string" && v.trim() !== "") {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (typeof v === 'string' && v.trim() !== '') {
       const n = Number(v);
       if (Number.isFinite(n)) return n;
     }
@@ -69,53 +80,72 @@ const getNumber = (record: Record<string, unknown>, keys: string[]): number => {
   return 0;
 };
 
-const getBool = (record: Record<string, unknown>, keys: string[], fallback = true): boolean => {
+const getBool = (
+  record: Record<string, unknown>,
+  keys: string[],
+  fallback = true,
+): boolean => {
   for (const key of keys) {
     const v = record[key];
-    if (typeof v === "boolean") return v;
-    if (v === "true" || v === 1) return true;
-    if (v === "false" || v === 0) return false;
+    if (typeof v === 'boolean') return v;
+    if (v === 'true' || v === 1) return true;
+    if (v === 'false' || v === 0) return false;
   }
   return fallback;
 };
 
 const normalizeCategories = (raw: unknown[]): CategoryOption[] =>
   raw
-    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' && item !== null,
+    )
     .map((row) => {
-      const id = getValue(row, ["id", "categoryId"]);
+      const id = getValue(row, ['id', 'categoryId']);
       if (!id) return null;
-      const name = getValue(row, ["name", "categoryName"]) || "—";
-      const status = getBool(row, ["status", "active", "isActive"]);
+      const name = getValue(row, ['name', 'categoryName']) || '—';
+      const status = getBool(row, ['status', 'active', 'isActive']);
       return { id, name, status };
     })
     .filter((c): c is CategoryOption => c !== null);
 
 const normalizeVariants = (raw: unknown[]): VariantOption[] =>
   raw
-    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' && item !== null,
+    )
     .map((row) => {
-      const id = getValue(row, ["id", "variantId"]);
+      const id = getValue(row, ['id', 'variantId']);
       if (!id) return null;
-      const name = getValue(row, ["name", "variantName"]) || "—";
-      const cat = getValue(row, ["variantCategory", "category", "variant_category"]);
-      return { id, name, categoryLabel: cat || "SIZE" };
+      const name = getValue(row, ['name', 'variantName']) || '—';
+      const cat = getValue(row, [
+        'variantCategory',
+        'category',
+        'variant_category',
+      ]);
+      return { id, name, categoryLabel: cat || 'SIZE' };
     })
     .filter((v): v is VariantOption => v !== null);
 
 const normalizeAddons = (raw: unknown[]): AddonOption[] =>
   raw
-    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' && item !== null,
+    )
     .map((row) => {
-      const id = getValue(row, ["id", "addonId"]);
+      const id = getValue(row, ['id', 'addonId']);
       if (!id) return null;
-      const name = getValue(row, ["name", "addonName"]) || "—";
+      const name = getValue(row, ['name', 'addonName']) || '—';
       return { id, name };
     })
     .filter((a): a is AddonOption => a !== null);
 
 const newRowKey = () =>
-  typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+  typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : String(Date.now());
 
 const toggleSwitchClass = statusToggleButtonClass;
 const toggleKnobClass = statusToggleButtonKnobClass;
@@ -125,57 +155,72 @@ const getMenuTypeFlags = (record: Record<string, unknown>) => {
   const values: string[] = [];
   if (Array.isArray(raw)) {
     for (const entry of raw) {
-      if (typeof entry === "string" && entry.trim()) values.push(entry.trim().toUpperCase());
+      if (typeof entry === 'string' && entry.trim())
+        values.push(entry.trim().toUpperCase());
     }
-  } else if (typeof raw === "string" && raw.trim()) {
+  } else if (typeof raw === 'string' && raw.trim()) {
     values.push(
       ...raw
-        .split(",")
+        .split(',')
         .map((part) => part.trim().toUpperCase())
-        .filter(Boolean)
+        .filter(Boolean),
     );
   }
   if (values.length === 0) {
     return { typeDineIn: true, typeTakeaway: true };
   }
   return {
-    typeDineIn: values.includes("DINEIN"),
-    typeTakeaway: values.includes("TAKE_AWAY") || values.includes("TAKEAWAY"),
+    typeDineIn: values.includes('DINEIN'),
+    typeTakeaway: values.includes('TAKE_AWAY') || values.includes('TAKEAWAY'),
   };
 };
 
-const findMenuItemRow = (items: unknown[], itemIdOrSku: string): Record<string, unknown> | null => {
+const findMenuItemRow = (
+  items: unknown[],
+  itemIdOrSku: string,
+): Record<string, unknown> | null => {
   const decoded = decodeURIComponent(itemIdOrSku);
   for (const item of items) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    if (typeof item !== 'object' || item === null || Array.isArray(item))
+      continue;
     const row = item as Record<string, unknown>;
-    if (getValue(row, ["id", "menuItemId", "itemId"]) === decoded) return row;
-    if (getValue(row, ["sku", "menuSku", "itemSku"]) === decoded) return row;
+    if (getValue(row, ['id', 'menuItemId', 'itemId']) === decoded) return row;
+    if (getValue(row, ['sku', 'menuSku', 'itemSku']) === decoded) return row;
   }
   return null;
 };
 
-const parseItemVariantRows = (row: Record<string, unknown>, variantOptions: VariantOption[]): VariantRow[] => {
+const parseItemVariantRows = (
+  row: Record<string, unknown>,
+  variantOptions: VariantOption[],
+): VariantRow[] => {
   const raw = row.varients ?? row.variants;
   if (!Array.isArray(raw)) return [];
   return raw
     .map((entry) => {
-      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+        return null;
       const record = entry as Record<string, unknown>;
       const nested =
-        record.variant && typeof record.variant === "object" && !Array.isArray(record.variant)
+        record.variant &&
+        typeof record.variant === 'object' &&
+        !Array.isArray(record.variant)
           ? (record.variant as Record<string, unknown>)
           : null;
       const variantId =
-        (nested ? getValue(nested, ["id", "variantId", "varientId"]) : "") ||
-        getValue(record, ["variantId", "varientId", "masterVariantId"]) ||
-        getValue(record, ["id", "variantId", "varientId"]);
+        (nested ? getValue(nested, ['id', 'variantId', 'varientId']) : '') ||
+        getValue(record, ['variantId', 'varientId', 'masterVariantId']) ||
+        getValue(record, ['id', 'variantId', 'varientId']);
       if (!variantId) return null;
-      const price = getNumber(record, ["varientPrice", "variantPrice", "price"]);
+      const price = getNumber(record, [
+        'varientPrice',
+        'variantPrice',
+        'price',
+      ]);
       const option = variantOptions.find((item) => item.id === variantId);
       const nestedName = nested
-        ? getValue(nested, ["name", "variantName", "varientName"])
-        : getValue(record, ["name", "variantName", "varientName"]);
+        ? getValue(nested, ['name', 'variantName', 'varientName'])
+        : getValue(record, ['name', 'variantName', 'varientName']);
       const label = option
         ? formatVariantOptionLabel(option.categoryLabel, option.name)
         : nestedName || variantId;
@@ -184,39 +229,49 @@ const parseItemVariantRows = (row: Record<string, unknown>, variantOptions: Vari
     .filter((item): item is VariantRow => item !== null);
 };
 
-const parseItemAddonRows = (row: Record<string, unknown>, addonOptions: AddonOption[]): AddonRow[] => {
+const parseItemAddonRows = (
+  row: Record<string, unknown>,
+  addonOptions: AddonOption[],
+): AddonRow[] => {
   const raw = row.addons ?? row.addOns ?? row.add_on;
   if (!Array.isArray(raw)) return [];
   return raw
     .map((entry) => {
-      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+        return null;
       const record = entry as Record<string, unknown>;
       const nested =
-        record.addon && typeof record.addon === "object" && !Array.isArray(record.addon)
+        record.addon &&
+        typeof record.addon === 'object' &&
+        !Array.isArray(record.addon)
           ? (record.addon as Record<string, unknown>)
           : null;
       const relation =
-        record.menuAddon && typeof record.menuAddon === "object" && !Array.isArray(record.menuAddon)
+        record.menuAddon &&
+        typeof record.menuAddon === 'object' &&
+        !Array.isArray(record.menuAddon)
           ? (record.menuAddon as Record<string, unknown>)
           : null;
       const addonId =
-        (nested ? getValue(nested, ["id", "addonId"]) : "") ||
-        (relation ? getValue(relation, ["addonId", "addonsId"]) : "") ||
-        getValue(record, ["addonId", "addonsId", "masterAddonId"]) ||
-        getValue(record, ["id"]);
+        (nested ? getValue(nested, ['id', 'addonId']) : '') ||
+        (relation ? getValue(relation, ['addonId', 'addonsId']) : '') ||
+        getValue(record, ['addonId', 'addonsId', 'masterAddonId']) ||
+        getValue(record, ['id']);
       if (!addonId) return null;
-      const price = getNumber(record, ["addonsPrice", "addonPrice", "price"]);
+      const price = getNumber(record, ['addonsPrice', 'addonPrice', 'price']);
       const option = addonOptions.find((item) => item.id === addonId);
       const nestedName = nested
-        ? getValue(nested, ["name", "addonName"])
-        : getValue(record, ["name", "addonName"]);
+        ? getValue(nested, ['name', 'addonName'])
+        : getValue(record, ['name', 'addonName']);
       const label = option?.name ?? nestedName ?? addonId;
       return { rowKey: newRowKey(), addonId, label, price };
     })
     .filter((item): item is AddonRow => item !== null);
 };
 
-export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) {
+export default function MenuItemEditClient({
+  itemId,
+}: MenuItemEditClientProps) {
   const router = useRouter();
   const [formLoaded, setFormLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -225,45 +280,50 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
   const [variants, setVariants] = useState<VariantOption[]>([]);
   const [addons, setAddons] = useState<AddonOption[]>([]);
 
-  const [resolvedItemId, setResolvedItemId] = useState("");
-  const [resolvedSku, setResolvedSku] = useState("");
+  const [resolvedItemId, setResolvedItemId] = useState('');
+  const [resolvedSku, setResolvedSku] = useState('');
 
-  const [menuName, setMenuName] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [menuName, setMenuName] = useState('');
+  const [categoryId, setCategoryId] = useState('');
   const [typeDineIn, setTypeDineIn] = useState(true);
   const [typeTakeaway, setTypeTakeaway] = useState(true);
   const [kotEnabled, setKotEnabled] = useState(false);
   const [status, setStatus] = useState(true);
-  const [cost, setCost] = useState("");
-  const [existingMenuImage, setExistingMenuImage] = useState("");
+  const [cost, setCost] = useState('');
+  const [existingMenuImage, setExistingMenuImage] = useState('');
   const [newImageData, setNewImageData] = useState<string | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [imageUploadName, setImageUploadName] = useState("");
+  const [imageUploadName, setImageUploadName] = useState('');
   const [imageDragActive, setImageDragActive] = useState(false);
   const imageDragDepth = useRef(0);
 
-  const [variantDraftId, setVariantDraftId] = useState("");
-  const [variantDraftPrice, setVariantDraftPrice] = useState("");
+  const [variantDraftId, setVariantDraftId] = useState('');
+  const [variantDraftPrice, setVariantDraftPrice] = useState('');
   const [variantRows, setVariantRows] = useState<VariantRow[]>([]);
 
-  const [addonDraftId, setAddonDraftId] = useState("");
-  const [addonDraftPrice, setAddonDraftPrice] = useState("");
+  const [addonDraftId, setAddonDraftId] = useState('');
+  const [addonDraftPrice, setAddonDraftPrice] = useState('');
   const [addonRows, setAddonRows] = useState<AddonRow[]>([]);
 
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [variantModalOpen, setVariantModalOpen] = useState(false);
-  const [newVariantName, setNewVariantName] = useState("");
+  const [newVariantName, setNewVariantName] = useState('');
   const [creatingVariant, setCreatingVariant] = useState(false);
   const [addonModalOpen, setAddonModalOpen] = useState(false);
-  const [newAddonName, setNewAddonName] = useState("");
+  const [newAddonName, setNewAddonName] = useState('');
   const [creatingAddon, setCreatingAddon] = useState(false);
-  const [defaultVariantPromptOpen, setDefaultVariantPromptOpen] = useState(false);
-  const [defaultVariantSellingPrice, setDefaultVariantSellingPrice] = useState("");
+  const [defaultVariantPromptOpen, setDefaultVariantPromptOpen] =
+    useState(false);
+  const [defaultVariantSellingPrice, setDefaultVariantSellingPrice] =
+    useState('');
   const [creatingDefaultVariant, setCreatingDefaultVariant] = useState(false);
 
-  const activeCategories = useMemo(() => categories.filter((c) => c.status), [categories]);
+  const activeCategories = useMemo(
+    () => categories.filter((c) => c.status),
+    [categories],
+  );
 
   const loadData = useCallback(async () => {
     const session = getAuthSession();
@@ -282,58 +342,70 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
       const itemRow = findMenuItemRow(menuItems as unknown[], itemId);
 
       if (!itemRow) {
-        toast.error("Menu item not found.");
-        router.replace("/manage-menu/list");
+        toast.error('Menu item not found.');
+        router.replace('/manage-menu/list');
         return;
       }
 
-      let resolvedCategoryId = getValue(itemRow, ["categoryId", "menuCategoryId", "category_id"]);
+      let resolvedCategoryId = getValue(itemRow, [
+        'categoryId',
+        'menuCategoryId',
+        'category_id',
+      ]);
       const nestedCategory = itemRow.category;
       if (
         !resolvedCategoryId &&
         nestedCategory &&
-        typeof nestedCategory === "object" &&
+        typeof nestedCategory === 'object' &&
         !Array.isArray(nestedCategory)
       ) {
-        resolvedCategoryId = getValue(nestedCategory as Record<string, unknown>, ["id", "categoryId"]);
+        resolvedCategoryId = getValue(
+          nestedCategory as Record<string, unknown>,
+          ['id', 'categoryId'],
+        );
       }
 
       const menuTypeFlags = getMenuTypeFlags(itemRow);
-      const menuImage = getValue(itemRow, ["menuImage", "image", "imageUrl", "photo"]);
-      const itemCost = getNumber(itemRow, ["cost", "baseCost"]);
+      const menuImage = getValue(itemRow, [
+        'menuImage',
+        'image',
+        'imageUrl',
+        'photo',
+      ]);
+      const itemCost = getNumber(itemRow, ['cost', 'baseCost']);
 
-      setResolvedItemId(getValue(itemRow, ["id", "menuItemId", "itemId"]));
-      setResolvedSku(getValue(itemRow, ["sku", "menuSku", "itemSku"]));
+      setResolvedItemId(getValue(itemRow, ['id', 'menuItemId', 'itemId']));
+      setResolvedSku(getValue(itemRow, ['sku', 'menuSku', 'itemSku']));
 
       setCategories(categoryList);
       setVariants(variantList);
       setAddons(addonList);
-      setMenuName(getValue(itemRow, ["name", "title", "itemName"]) || "");
+      setMenuName(getValue(itemRow, ['name', 'title', 'itemName']) || '');
       setCategoryId(resolvedCategoryId);
       setTypeDineIn(menuTypeFlags.typeDineIn);
       setTypeTakeaway(menuTypeFlags.typeTakeaway);
-      setKotEnabled(getBool(itemRow, ["kotEnabled", "kot_enabled"], false));
-      setStatus(getBool(itemRow, ["status", "active", "isActive"]));
-      setCost(itemCost ? String(itemCost) : "");
+      setKotEnabled(getBool(itemRow, ['kotEnabled', 'kot_enabled'], false));
+      setStatus(getBool(itemRow, ['status', 'active', 'isActive']));
+      setCost(itemCost ? String(itemCost) : '');
       setExistingMenuImage(menuImage);
       setNewImageData(null);
       setImagePreview(menuImage || null);
-      setImageUploadName("");
+      setImageUploadName('');
       setVariantRows(parseItemVariantRows(itemRow, variantList));
       setAddonRows(parseItemAddonRows(itemRow, addonList));
       setFormLoaded(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load menu item.");
+      toast.error(e instanceof Error ? e.message : 'Failed to load menu item.');
     }
   }, [itemId, router]);
 
   useEffect(() => {
     const session = getAuthSession();
     if (!session) {
-      router.replace("/signin");
+      router.replace('/signin');
       return;
     }
-    if (session.user.role !== "admin") {
+    if (session.user.role !== 'admin') {
       router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
       return;
     }
@@ -344,17 +416,17 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
     if (!file) {
       setNewImageData(null);
       setImagePreview(existingMenuImage || null);
-      setImageUploadName("");
+      setImageUploadName('');
       return;
     }
-    if (!file.type.startsWith("image/")) {
-      toast.error("Choose an image file.");
+    if (!file.type.startsWith('image/')) {
+      toast.error('Choose an image file.');
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
       const result = reader.result;
-      if (typeof result === "string") {
+      if (typeof result === 'string') {
         setNewImageData(result);
         setImagePreview(result);
         setImageUploadName(file.name);
@@ -396,20 +468,20 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
 
   const addVariantRow = () => {
     if (!variantDraftId) {
-      toast.error("Select a variant.");
+      toast.error('Select a variant.');
       return;
     }
     if (!variantDraftPrice.trim()) {
-      toast.error("Variant price is required.");
+      toast.error('Variant price is required.');
       return;
     }
     const price = Number(variantDraftPrice);
     if (!Number.isFinite(price) || price < 0) {
-      toast.error("Enter a valid variant price.");
+      toast.error('Enter a valid variant price.');
       return;
     }
     if (variantRows.some((r) => r.variantId === variantDraftId)) {
-      toast.error("That variant is already added.");
+      toast.error('That variant is already added.');
       return;
     }
     const selected = variants.find((x) => x.id === variantDraftId);
@@ -418,30 +490,32 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
       {
         rowKey: newRowKey(),
         variantId: variantDraftId,
-        label: selected ? formatVariantOptionLabel(selected.categoryLabel, selected.name) : variantDraftId,
+        label: selected
+          ? formatVariantOptionLabel(selected.categoryLabel, selected.name)
+          : variantDraftId,
         price,
       },
     ]);
-    setVariantDraftId("");
-    setVariantDraftPrice("");
+    setVariantDraftId('');
+    setVariantDraftPrice('');
   };
 
   const addAddonRow = () => {
     if (!addonDraftId) {
-      toast.error("Select an add-on.");
+      toast.error('Select an add-on.');
       return;
     }
     if (!addonDraftPrice.trim()) {
-      toast.error("Add-on price is required.");
+      toast.error('Add-on price is required.');
       return;
     }
     const price = Number(addonDraftPrice);
     if (!Number.isFinite(price) || price < 0) {
-      toast.error("Enter a valid add-on price.");
+      toast.error('Enter a valid add-on price.');
       return;
     }
     if (addonRows.some((r) => r.addonId === addonDraftId)) {
-      toast.error("That add-on is already added.");
+      toast.error('That add-on is already added.');
       return;
     }
     const selectedAddon = addons.find((x) => x.id === addonDraftId);
@@ -454,15 +528,15 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
         price,
       },
     ]);
-    setAddonDraftId("");
-    setAddonDraftPrice("");
+    setAddonDraftId('');
+    setAddonDraftPrice('');
   };
 
   const submitNewCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = newCategoryName.trim();
     if (!name) {
-      toast.error("Category name is required.");
+      toast.error('Category name is required.');
       return;
     }
     const session = getAuthSession();
@@ -470,12 +544,14 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
     setCreatingCategory(true);
     try {
       await createMenuCategory(session.accessToken, { name, status: true });
-      toast.success("Category created.");
-      setNewCategoryName("");
+      toast.success('Category created.');
+      setNewCategoryName('');
       setCategoryModalOpen(false);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create category.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create category.',
+      );
     } finally {
       setCreatingCategory(false);
     }
@@ -485,23 +561,32 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
     e.preventDefault();
     const name = newVariantName.trim();
     if (!name) {
-      toast.error("Variant name is required.");
+      toast.error('Variant name is required.');
       return;
     }
     const session = getAuthSession();
     if (!session) return;
     setCreatingVariant(true);
     try {
-      await createMenuVariant(session.accessToken, { name, variantCategory: VARIANT_CATEGORY_SIZE });
-      toast.success("Variant created.");
-      setNewVariantName("");
+      await createMenuVariant(session.accessToken, {
+        name,
+        variantCategory: VARIANT_CATEGORY_SIZE,
+      });
+      toast.success('Variant created.');
+      setNewVariantName('');
       setVariantModalOpen(false);
-      const refreshedVariants = normalizeVariants((await listMenuVariants(session.accessToken)) as unknown[]);
+      const refreshedVariants = normalizeVariants(
+        (await listMenuVariants(session.accessToken)) as unknown[],
+      );
       setVariants(refreshedVariants);
-      const created = [...refreshedVariants].reverse().find((v) => v.name.toLowerCase() === name.toLowerCase());
+      const created = [...refreshedVariants]
+        .reverse()
+        .find((v) => v.name.toLowerCase() === name.toLowerCase());
       if (created) setVariantDraftId(created.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create variant.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create variant.',
+      );
     } finally {
       setCreatingVariant(false);
     }
@@ -511,7 +596,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
     e.preventDefault();
     const name = newAddonName.trim();
     if (!name) {
-      toast.error("Add-on name is required.");
+      toast.error('Add-on name is required.');
       return;
     }
     const session = getAuthSession();
@@ -519,39 +604,51 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
     setCreatingAddon(true);
     try {
       await createMenuAddon(session.accessToken, { name });
-      toast.success("Add-on created.");
-      setNewAddonName("");
+      toast.success('Add-on created.');
+      setNewAddonName('');
       setAddonModalOpen(false);
-      const refreshedAddons = normalizeAddons((await listMenuAddons(session.accessToken)) as unknown[]);
+      const refreshedAddons = normalizeAddons(
+        (await listMenuAddons(session.accessToken)) as unknown[],
+      );
       setAddons(refreshedAddons);
-      const created = [...refreshedAddons].reverse().find((a) => a.name.toLowerCase() === name.toLowerCase());
+      const created = [...refreshedAddons]
+        .reverse()
+        .find((a) => a.name.toLowerCase() === name.toLowerCase());
       if (created) setAddonDraftId(created.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create add-on.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create add-on.',
+      );
     } finally {
       setCreatingAddon(false);
     }
   };
 
   const handleCancel = () => {
-    router.push("/manage-menu/list");
+    router.push('/manage-menu/list');
   };
 
   const resolveDefaultVariantRow = async (
     accessToken: string,
-    sellingPrice: number
+    sellingPrice: number,
   ): Promise<VariantRow | null> => {
     let catalog = variants;
-    let defaultOption = catalog.find((variant) => variant.name.trim().toLowerCase() === DEFAULT_VARIANT_NAME);
+    let defaultOption = catalog.find(
+      (variant) => variant.name.trim().toLowerCase() === DEFAULT_VARIANT_NAME,
+    );
 
     if (!defaultOption) {
       await createMenuVariant(accessToken, {
         name: DEFAULT_VARIANT_NAME,
         variantCategory: VARIANT_CATEGORY_SIZE,
       });
-      catalog = normalizeVariants((await listMenuVariants(accessToken)) as unknown[]);
+      catalog = normalizeVariants(
+        (await listMenuVariants(accessToken)) as unknown[],
+      );
       setVariants(catalog);
-      defaultOption = catalog.find((variant) => variant.name.trim().toLowerCase() === DEFAULT_VARIANT_NAME);
+      defaultOption = catalog.find(
+        (variant) => variant.name.trim().toLowerCase() === DEFAULT_VARIANT_NAME,
+      );
     }
 
     if (!defaultOption) return null;
@@ -559,7 +656,10 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
     return {
       rowKey: newRowKey(),
       variantId: defaultOption.id,
-      label: formatVariantOptionLabel(defaultOption.categoryLabel, defaultOption.name),
+      label: formatVariantOptionLabel(
+        defaultOption.categoryLabel,
+        defaultOption.name,
+      ),
       price: sellingPrice,
     };
   };
@@ -567,37 +667,37 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
   const saveMenuItem = async (rows: VariantRow[]) => {
     const name = menuName.trim();
     if (!name) {
-      toast.error("Menu name is required.");
+      toast.error('Menu name is required.');
       return;
     }
     if (!categoryId) {
-      toast.error("Menu category is required.");
+      toast.error('Menu category is required.');
       return;
     }
     if (!typeDineIn && !typeTakeaway) {
-      toast.error("Select at least one menu type.");
+      toast.error('Select at least one menu type.');
       return;
     }
     const trimmedCost = cost.trim();
     if (!trimmedCost) {
-      toast.error("Cost is required.");
+      toast.error('Cost is required.');
       return;
     }
     const costNum = Number(trimmedCost);
     if (!Number.isFinite(costNum) || costNum < 0) {
-      toast.error("Enter a valid cost (0 or greater).");
+      toast.error('Enter a valid cost (0 or greater).');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found.");
+      toast.error('Session not found.');
       return;
     }
 
     const menuType: MenuType[] = [];
-    if (typeDineIn) menuType.push("DINEIN");
-    if (typeTakeaway) menuType.push("TAKE_AWAY");
+    if (typeDineIn) menuType.push('DINEIN');
+    if (typeTakeaway) menuType.push('TAKE_AWAY');
 
     const menuImage = newImageData ?? (existingMenuImage.trim() || undefined);
 
@@ -611,13 +711,21 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
         cost: costNum,
         menuImage,
         status,
-        varients: rows.map((row) => ({ id: row.variantId, varientPrice: row.price })),
-        addons: addonRows.map((row) => ({ id: row.addonId, addonsPrice: row.price })),
+        varients: rows.map((row) => ({
+          id: row.variantId,
+          varientPrice: row.price,
+        })),
+        addons: addonRows.map((row) => ({
+          id: row.addonId,
+          addonsPrice: row.price,
+        })),
       });
-      toast.success("Menu item updated.");
-      router.push("/manage-menu/list");
+      toast.success('Menu item updated.');
+      router.push('/manage-menu/list');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update menu item.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update menu item.',
+      );
     } finally {
       setSaving(false);
     }
@@ -626,7 +734,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (variantRows.length === 0) {
-      setDefaultVariantSellingPrice(cost.trim() || "0");
+      setDefaultVariantSellingPrice(cost.trim() || '0');
       setDefaultVariantPromptOpen(true);
       return;
     }
@@ -637,33 +745,40 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
     e.preventDefault();
     const trimmedPrice = defaultVariantSellingPrice.trim();
     if (!trimmedPrice) {
-      toast.error("Default variant price is required.");
+      toast.error('Default variant price is required.');
       return;
     }
     const sellingPrice = Number(trimmedPrice);
     if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
-      toast.error("Enter a valid default variant price.");
+      toast.error('Enter a valid default variant price.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found.");
+      toast.error('Session not found.');
       return;
     }
 
     setCreatingDefaultVariant(true);
     try {
-      const defaultRow = await resolveDefaultVariantRow(session.accessToken, sellingPrice);
+      const defaultRow = await resolveDefaultVariantRow(
+        session.accessToken,
+        sellingPrice,
+      );
       if (!defaultRow) {
-        toast.error("Could not create the default variant.");
+        toast.error('Could not create the default variant.');
         return;
       }
       setVariantRows([defaultRow]);
       setDefaultVariantPromptOpen(false);
       await saveMenuItem([defaultRow]);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create default variant.");
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Failed to create default variant.',
+      );
     } finally {
       setCreatingDefaultVariant(false);
     }
@@ -688,7 +803,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-10 lg:items-start">
         <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-white/3 lg:col-span-7">
-          <h1 className="text-xl font-semibold text-gray-800 dark:text-white/90">Update Menu Item</h1>
+          <h1 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+            Update Menu Item
+          </h1>
           <form className="mt-6 space-y-5" onSubmit={handleSubmit}>
             <div>
               <Label>Menu SKU</Label>
@@ -699,7 +816,11 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
               <Label>
                 Menu Name <span className="text-red-500">*</span>
               </Label>
-              <Input value={menuName} onChange={(e) => setMenuName(e.target.value)} placeholder="Name" />
+              <Input
+                value={menuName}
+                onChange={(e) => setMenuName(e.target.value)}
+                placeholder="Name"
+              />
             </div>
 
             <div>
@@ -710,7 +831,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                 <select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
-                  className={sortSelectClass + " sm:min-w-0 sm:flex-1"}
+                  className={sortSelectClass + ' sm:min-w-0 sm:flex-1'}
                   required
                 >
                   <option value="">Select category</option>
@@ -720,7 +841,12 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                     </option>
                   ))}
                 </select>
-                <Button type="button" variant="outline" size="sm" onClick={() => setCategoryModalOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCategoryModalOpen(true)}
+                >
                   Add new category
                 </Button>
               </div>
@@ -732,7 +858,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
               </span>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-700">
-                  <span className="text-sm font-medium text-gray-800 dark:text-white/90">Dine-In</span>
+                  <span className="text-sm font-medium text-gray-800 dark:text-white/90">
+                    Dine-In
+                  </span>
                   <button
                     type="button"
                     role="switch"
@@ -744,7 +872,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-700">
-                  <span className="text-sm font-medium text-gray-800 dark:text-white/90">Takeaway</span>
+                  <span className="text-sm font-medium text-gray-800 dark:text-white/90">
+                    Takeaway
+                  </span>
                   <button
                     type="button"
                     role="switch"
@@ -756,7 +886,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-700">
-                  <span className="text-sm font-medium text-gray-800 dark:text-white/90">KOT enabled</span>
+                  <span className="text-sm font-medium text-gray-800 dark:text-white/90">
+                    KOT enabled
+                  </span>
                   <button
                     type="button"
                     role="switch"
@@ -768,7 +900,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-700">
-                  <span className="text-sm font-medium text-gray-800 dark:text-white/90">Active</span>
+                  <span className="text-sm font-medium text-gray-800 dark:text-white/90">
+                    Active
+                  </span>
                   <button
                     type="button"
                     role="switch"
@@ -806,8 +940,8 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                 onDrop={onImageDrop}
                 className={`mt-1 rounded-xl border-2 border-dashed transition-colors ${
                   imageDragActive
-                    ? "border-brand-500 bg-brand-50/80 dark:bg-brand-500/10"
-                    : "border-gray-300 bg-gray-50/80 dark:border-gray-600 dark:bg-gray-900/40"
+                    ? 'border-brand-500 bg-brand-50/80 dark:bg-brand-500/10'
+                    : 'border-gray-300 bg-gray-50/80 dark:border-gray-600 dark:bg-gray-900/40'
                 }`}
               >
                 <input
@@ -817,7 +951,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   className="sr-only"
                   onChange={(e) => {
                     onImageFile(e.target.files?.[0] ?? null);
-                    e.target.value = "";
+                    e.target.value = '';
                   }}
                 />
                 <label
@@ -827,16 +961,22 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
                     Drag and drop an image here
                   </span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">or click to browse</span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    or click to browse
+                  </span>
                   <span className="mt-1 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-medium text-white">
                     Choose file
                   </span>
                 </label>
               </div>
               {imageUploadName ? (
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{imageUploadName}</p>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  {imageUploadName}
+                </p>
               ) : (
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Leave empty to keep current image</p>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  Leave empty to keep current image
+                </p>
               )}
               {imagePreview ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -851,7 +991,12 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label>Variants</Label>
-                <Button type="button" variant="outline" size="sm" onClick={() => setVariantModalOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setVariantModalOpen(true)}
+                >
                   + Create Variant
                 </Button>
               </div>
@@ -859,7 +1004,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                 <select
                   value={variantDraftId}
                   onChange={(e) => setVariantDraftId(e.target.value)}
-                  className={sortSelectClass + " sm:min-w-48 sm:flex-1"}
+                  className={sortSelectClass + ' sm:min-w-48 sm:flex-1'}
                 >
                   <option value="">Select Variant</option>
                   {variants.map((v) => (
@@ -874,14 +1019,19 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   value={variantDraftPrice}
                   onChange={(e) => {
                     const next = e.target.value;
-                    if (next === "" || DECIMAL_INPUT_RE.test(next)) {
+                    if (next === '' || DECIMAL_INPUT_RE.test(next)) {
                       setVariantDraftPrice(next);
                     }
                   }}
                   placeholder="Variant Price"
                   className="sm:max-w-40"
                 />
-                <Button type="button" variant="outline" size="sm" onClick={addVariantRow}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addVariantRow}
+                >
                   Add variant
                 </Button>
               </div>
@@ -890,7 +1040,12 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label>Addons</Label>
-                <Button type="button" variant="outline" size="sm" onClick={() => setAddonModalOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAddonModalOpen(true)}
+                >
                   + Create Add-on
                 </Button>
               </div>
@@ -898,7 +1053,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                 <select
                   value={addonDraftId}
                   onChange={(e) => setAddonDraftId(e.target.value)}
-                  className={sortSelectClass + " sm:min-w-48 sm:flex-1"}
+                  className={sortSelectClass + ' sm:min-w-48 sm:flex-1'}
                 >
                   <option value="">Select Addons</option>
                   {addons.map((a) => (
@@ -913,25 +1068,35 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   value={addonDraftPrice}
                   onChange={(e) => {
                     const next = e.target.value;
-                    if (next === "" || DECIMAL_INPUT_RE.test(next)) {
+                    if (next === '' || DECIMAL_INPUT_RE.test(next)) {
                       setAddonDraftPrice(next);
                     }
                   }}
                   placeholder="Addons Price"
                   className="sm:max-w-40"
                 />
-                <Button type="button" variant="outline" size="sm" onClick={addAddonRow}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addAddonRow}
+                >
                   Add addon
                 </Button>
               </div>
             </div>
 
             <div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-6 dark:border-gray-800">
-              <Button type="button" variant="outline" size="sm" onClick={handleCancel}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleCancel}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={saving}>
-                {saving ? "Saving..." : "Update Menu Item"}
+                {saving ? 'Saving...' : 'Update Menu Item'}
               </Button>
             </div>
           </form>
@@ -939,7 +1104,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
 
         <aside className="flex w-full min-w-0 flex-col gap-6 lg:col-span-3">
           <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-white/3">
-            <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">Variants</h2>
+            <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+              Variants
+            </h2>
             <div className="mt-3 overflow-x-auto">
               <table className="min-w-full text-left text-xs">
                 <thead>
@@ -959,14 +1126,20 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   ) : (
                     variantRows.map((r) => (
                       <tr key={r.rowKey}>
-                        <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">{r.label}</td>
-                        <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">{r.price.toFixed(2)}</td>
+                        <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
+                          {r.label}
+                        </td>
+                        <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
+                          {r.price.toFixed(2)}
+                        </td>
                         <td className="py-2">
                           <button
                             type="button"
                             className="text-sm text-red-600 hover:underline dark:text-red-400"
                             onClick={() =>
-                              setVariantRows((prev) => prev.filter((x) => x.rowKey !== r.rowKey))
+                              setVariantRows((prev) =>
+                                prev.filter((x) => x.rowKey !== r.rowKey),
+                              )
                             }
                           >
                             Delete
@@ -990,7 +1163,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
           </div>
 
           <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-white/3">
-            <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">Addons</h2>
+            <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+              Addons
+            </h2>
             <div className="mt-3 overflow-x-auto">
               <table className="min-w-full text-left text-xs">
                 <thead>
@@ -1010,14 +1185,20 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
                   ) : (
                     addonRows.map((r) => (
                       <tr key={r.rowKey}>
-                        <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">{r.label}</td>
-                        <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">{r.price.toFixed(2)}</td>
+                        <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
+                          {r.label}
+                        </td>
+                        <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
+                          {r.price.toFixed(2)}
+                        </td>
                         <td className="py-2">
                           <button
                             type="button"
                             className="text-sm text-red-600 hover:underline dark:text-red-400"
                             onClick={() =>
-                              setAddonRows((prev) => prev.filter((x) => x.rowKey !== r.rowKey))
+                              setAddonRows((prev) =>
+                                prev.filter((x) => x.rowKey !== r.rowKey),
+                              )
                             }
                           >
                             Delete
@@ -1044,13 +1225,17 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
 
       <Modal
         isOpen={defaultVariantPromptOpen}
-        onClose={() => !creatingDefaultVariant && setDefaultVariantPromptOpen(false)}
+        onClose={() =>
+          !creatingDefaultVariant && setDefaultVariantPromptOpen(false)
+        }
         className="max-w-md p-4 sm:p-6"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Default variant required</h3>
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+          Default variant required
+        </h3>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-          Every menu item needs at least one variant. Create a variant named &quot;{DEFAULT_VARIANT_NAME}&quot; to
-          continue.
+          Every menu item needs at least one variant. Create a variant named
+          &quot;{DEFAULT_VARIANT_NAME}&quot; to continue.
         </p>
         <form className="mt-4 space-y-4" onSubmit={submitDefaultVariantPrompt}>
           <div>
@@ -1068,7 +1253,7 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
               value={defaultVariantSellingPrice}
               onChange={(e) => {
                 const next = e.target.value;
-                if (next === "" || DECIMAL_INPUT_RE.test(next)) {
+                if (next === '' || DECIMAL_INPUT_RE.test(next)) {
                   setDefaultVariantSellingPrice(next);
                 }
               }}
@@ -1085,8 +1270,14 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={creatingDefaultVariant || saving}>
-              {creatingDefaultVariant || saving ? "Saving..." : "Create default & save"}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={creatingDefaultVariant || saving}
+            >
+              {creatingDefaultVariant || saving
+                ? 'Saving...'
+                : 'Create default & save'}
             </Button>
           </div>
         </form>
@@ -1097,7 +1288,9 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
         onClose={() => !creatingCategory && setCategoryModalOpen(false)}
         className="max-w-md p-4 sm:p-6"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">New category</h3>
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+          New category
+        </h3>
         <form className="mt-4 space-y-4" onSubmit={submitNewCategory}>
           <div>
             <Label>Name</Label>
@@ -1108,11 +1301,16 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setCategoryModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setCategoryModalOpen(false)}
+            >
               Close
             </Button>
             <Button type="submit" size="sm" disabled={creatingCategory}>
-              {creatingCategory ? "Saving..." : "Create"}
+              {creatingCategory ? 'Saving...' : 'Create'}
             </Button>
           </div>
         </form>
@@ -1123,21 +1321,32 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
         onClose={() => !creatingVariant && setVariantModalOpen(false)}
         className="max-w-md p-4 sm:p-6"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">New variant</h3>
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+          New variant
+        </h3>
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
           Create it here and use it right away in this menu item.
         </p>
         <form className="mt-4 space-y-4" onSubmit={submitNewVariant}>
           <div>
             <Label>Name</Label>
-            <Input value={newVariantName} onChange={(e) => setNewVariantName(e.target.value)} placeholder="e.g. Large" />
+            <Input
+              value={newVariantName}
+              onChange={(e) => setNewVariantName(e.target.value)}
+              placeholder="e.g. Large"
+            />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setVariantModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setVariantModalOpen(false)}
+            >
               Close
             </Button>
             <Button type="submit" size="sm" disabled={creatingVariant}>
-              {creatingVariant ? "Saving..." : "Create Variant"}
+              {creatingVariant ? 'Saving...' : 'Create Variant'}
             </Button>
           </div>
         </form>
@@ -1148,21 +1357,32 @@ export default function MenuItemEditClient({ itemId }: MenuItemEditClientProps) 
         onClose={() => !creatingAddon && setAddonModalOpen(false)}
         className="max-w-md p-4 sm:p-6"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">New add-on</h3>
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+          New add-on
+        </h3>
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
           Create it here and instantly attach price for this item.
         </p>
         <form className="mt-4 space-y-4" onSubmit={submitNewAddon}>
           <div>
             <Label>Name</Label>
-            <Input value={newAddonName} onChange={(e) => setNewAddonName(e.target.value)} placeholder="e.g. Extra Cheese" />
+            <Input
+              value={newAddonName}
+              onChange={(e) => setNewAddonName(e.target.value)}
+              placeholder="e.g. Extra Cheese"
+            />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setAddonModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAddonModalOpen(false)}
+            >
               Close
             </Button>
             <Button type="submit" size="sm" disabled={creatingAddon}>
-              {creatingAddon ? "Saving..." : "Create Add-on"}
+              {creatingAddon ? 'Saving...' : 'Create Add-on'}
             </Button>
           </div>
         </form>

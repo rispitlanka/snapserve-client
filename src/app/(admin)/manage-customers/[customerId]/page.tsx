@@ -1,9 +1,9 @@
-import CustomerDetailsClient from "@/components/cashier/CustomerDetailsClient";
-import type { Metadata } from "next";
+import CustomerDetailsClient from '@/components/cashier/CustomerDetailsClient';
+import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Customer Details",
-  description: "View customer sales and credit settlement details",
+  title: 'Customer Details',
+  description: 'View customer sales and credit settlement details',
 };
 
 type PageProps = {
@@ -14,4 +14,3 @@ export default async function CustomerDetailsPage({ params }: PageProps) {
   const { customerId } = await params;
   return <CustomerDetailsClient customerId={customerId} />;
 }
-

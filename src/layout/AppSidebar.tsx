@@ -1,21 +1,21 @@
-"use client";
-import { navItems, type NavItem } from "@/layout/navigationConfig";
-import type { UserRole } from "@/lib/auth";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import Image from "next/image";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+'use client';
+import { navItems, type NavItem } from '@/layout/navigationConfig';
+import type { UserRole } from '@/lib/auth';
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import Image from 'next/image';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import React, {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    useSyncExternalStore,
-} from "react";
-import { createPortal } from "react-dom";
-import { useSidebar } from "../context/SidebarContext";
-import { ChevronDownIcon } from "../icons/index";
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { useSidebar } from '../context/SidebarContext';
+import { ChevronDownIcon } from '../icons/index';
 // import SidebarWidget from "./SidebarWidget";
 
 // const othersItems: NavItem[] = [
@@ -68,39 +68,46 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     subscribeToSession,
     () => {
       const user = getAuthSession()?.user;
-      return user ? `${user.role}::${user.name ?? ""}` : "";
+      return user ? `${user.role}::${user.name ?? ''}` : '';
     },
-    () => ""
+    () => '',
   );
 
   const authUser = useMemo(() => {
     if (!authUserSnapshot) return null;
-    const [rolePart, ...nameParts] = authUserSnapshot.split("::");
+    const [rolePart, ...nameParts] = authUserSnapshot.split('::');
     if (!rolePart) return null;
     return {
       role: rolePart as UserRole,
-      name: nameParts.join("::"),
+      name: nameParts.join('::'),
     };
   }, [authUserSnapshot]);
 
   const userRole = authUser?.role ?? null;
 
   const logoHomeHref =
-    userRole && ROLE_DASHBOARD_ROUTE[userRole] ? ROLE_DASHBOARD_ROUTE[userRole] : "/signin";
+    userRole && ROLE_DASHBOARD_ROUTE[userRole]
+      ? ROLE_DASHBOARD_ROUTE[userRole]
+      : '/signin';
 
   const visibleNavItems = useMemo(
-    () => navItems.filter((item) => !item.roles || (!!userRole && item.roles.includes(userRole))),
-    [userRole]
+    () =>
+      navItems.filter(
+        (item) => !item.roles || (!!userRole && item.roles.includes(userRole)),
+      ),
+    [userRole],
   );
 
   const [flyoutMenu, setFlyoutMenu] = useState<{
     nav: NavItem;
     index: number;
-    menuType: "main" | "others";
+    menuType: 'main' | 'others';
     top: number;
     left: number;
   } | null>(null);
-  const flyoutCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flyoutCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const clearFlyoutCloseTimeout = useCallback(() => {
     if (!flyoutCloseTimeoutRef.current) return;
@@ -114,7 +121,12 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
   }, [clearFlyoutCloseTimeout]);
 
   const openFlyout = useCallback(
-    (nav: NavItem, index: number, menuType: "main" | "others", anchor: HTMLElement) => {
+    (
+      nav: NavItem,
+      index: number,
+      menuType: 'main' | 'others',
+      anchor: HTMLElement,
+    ) => {
       if (!nav.subItems?.length) return;
       clearFlyoutCloseTimeout();
       const rect = anchor.getBoundingClientRect();
@@ -126,217 +138,235 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
         left: rect.right + 10,
       });
     },
-    [clearFlyoutCloseTimeout]
+    [clearFlyoutCloseTimeout],
   );
 
   const renderMenuItems = (
     navItems: NavItem[],
-    menuType: "main" | "others"
+    menuType: 'main' | 'others',
   ) => {
-    const firstPathIndex = navItems.reduce<Record<string, number>>((acc, item, idx) => {
-      if (item.path && acc[item.path] === undefined) {
-        acc[item.path] = idx;
-      }
-      return acc;
-    }, {});
+    const firstPathIndex = navItems.reduce<Record<string, number>>(
+      (acc, item, idx) => {
+        if (item.path && acc[item.path] === undefined) {
+          acc[item.path] = idx;
+        }
+        return acc;
+      },
+      {},
+    );
 
     return (
-    <ul className="flex flex-col gap-4">
-      {navItems.map((nav, index) => {
-        const NavIcon = nav.icon;
-        const navHasActiveSubItem =
-          Boolean(nav.subItems) &&
-          nav.subItems!.some((subItem) => isActive(subItem.path));
+      <ul className="flex flex-col gap-4">
+        {navItems.map((nav, index) => {
+          const NavIcon = nav.icon;
+          const navHasActiveSubItem =
+            Boolean(nav.subItems) &&
+            nav.subItems!.some((subItem) => isActive(subItem.path));
 
-        const isPrimaryRouteMatch =
-          Boolean(nav.path) && firstPathIndex[nav.path as string] === index;
+          const isPrimaryRouteMatch =
+            Boolean(nav.path) && firstPathIndex[nav.path as string] === index;
 
-        const navIsActive =
-          Boolean(nav.path) && isPrimaryRouteMatch && isActive(nav.path as string);
+          const navIsActive =
+            Boolean(nav.path) &&
+            isPrimaryRouteMatch &&
+            isActive(nav.path as string);
 
-        const parentActiveClass =
-          navIsActive ||
-          (resolvedOpenSubmenu?.type === menuType &&
-            resolvedOpenSubmenu?.index === index &&
-            !navHasActiveSubItem);
-        return (
-        <li key={nav.name}>
-          {nav.subItems ? (
-            isCollapsedDesktop ? (
-              <button
-                type="button"
-                className={`menu-item group ${
-                  parentActiveClass ? "menu-item-active" : "menu-item-inactive"
-                } relative lg:justify-center`}
-                aria-label={nav.name}
-                aria-haspopup="menu"
-                aria-expanded={Boolean(
-                  flyoutMenu &&
-                    flyoutMenu.menuType === menuType &&
-                    flyoutMenu.index === index
-                )}
-                title={nav.name}
-                onMouseEnter={(e) => openFlyout(nav, index, menuType, e.currentTarget)}
-                onFocus={(e) => openFlyout(nav, index, menuType, e.currentTarget)}
-                onMouseLeave={scheduleFlyoutClose}
-              >
-                <span
-                  className={
-                    parentActiveClass ? "menu-item-icon-active" : "menu-item-icon-inactive"
-                  }
-                >
-                  <NavIcon />
-                </span>
-                <span className="pointer-events-none absolute left-full ml-3 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-gray-100 dark:text-gray-900">
-                  {nav.name}
-                </span>
-              </button>
-            ) : (
-            <button
-              type="button"
-              onClick={() => handleSubmenuToggle(index, menuType)}
-              className={`menu-item group  ${
-                parentActiveClass ? "menu-item-active" : "menu-item-inactive"
-              } cursor-pointer ${
-                !isExpanded && !isMobileOpen
-                  ? "lg:justify-center"
-                  : "lg:justify-start"
-              }`}
-              aria-expanded={
-                resolvedOpenSubmenu?.type === menuType &&
-                resolvedOpenSubmenu?.index === index
-              }
-              aria-controls={`submenu-${menuType}-${index}`}
-            >
-              <span
-                className={` ${
-                  parentActiveClass ? "menu-item-icon-active" : "menu-item-icon-inactive"
-                }`}
-              >
-                <NavIcon />
-              </span>
-              {(isExpanded || isMobileOpen) && (
-                <span className={`menu-item-text`}>{nav.name}</span>
-              )}
-              {(isExpanded || isMobileOpen) && (
-                <ChevronDownIcon
-                  className={`ml-auto w-5 h-5 transition-transform duration-200  ${
-                    resolvedOpenSubmenu?.type === menuType &&
-                    resolvedOpenSubmenu?.index === index
-                      ? "rotate-180 text-brand-500"
-                      : ""
-                  }`}
-                />
-              )}
-            </button>
-            )
-          ) : (
-            nav.path && (
-              <Link
-                href={nav.path}
-                className={`menu-item group ${
-                  navIsActive ? "menu-item-active" : "menu-item-inactive"
-                } ${isCollapsedDesktop ? "relative lg:justify-center" : ""}`}
-                title={isCollapsedDesktop ? nav.name : undefined}
-              >
-                <span
-                  className={`${
-                    navIsActive
-                      ? "menu-item-icon-active"
-                      : "menu-item-icon-inactive"
-                  }`}
-                >
-                  <NavIcon />
-                </span>
-                {(isExpanded || isMobileOpen) && (
-                  <span className={`menu-item-text`}>{nav.name}</span>
-                )}
-                {isCollapsedDesktop ? (
-                  <span className="pointer-events-none absolute left-full ml-3 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-gray-100 dark:text-gray-900">
-                    {nav.name}
-                  </span>
-                ) : null}
-              </Link>
-            )
-          )}
-          {nav.subItems && (isExpanded || isMobileOpen) && (
-            <div
-              id={`submenu-${menuType}-${index}`}
-              ref={(el) => {
-                subMenuRefs.current[`${menuType}-${index}`] = el;
-              }}
-              className="overflow-hidden transition-all duration-300"
-              style={{
-                height:
-                  resolvedOpenSubmenu?.type === menuType &&
-                  resolvedOpenSubmenu?.index === index
-                    ? `${subMenuHeight[`${menuType}-${index}`]}px`
-                    : "0px",
-              }}
-            >
-              <ul className="mt-2 ml-6 space-y-1" role="menu">
-                {nav.subItems.map((subItem) => (
-                  <li key={subItem.name}>
-                    {(() => {
-                      const SubIcon = subItem.icon ?? NavIcon;
-                      return (
-                    <Link
-                      href={subItem.path}
-                      className={`menu-dropdown-item ${
-                        isActive(subItem.path)
-                          ? "menu-dropdown-item-active"
-                          : "menu-dropdown-item-inactive"
-                      } flex items-center gap-2`}
-                      role="menuitem"
+          const parentActiveClass =
+            navIsActive ||
+            (resolvedOpenSubmenu?.type === menuType &&
+              resolvedOpenSubmenu?.index === index &&
+              !navHasActiveSubItem);
+          return (
+            <li key={nav.name}>
+              {nav.subItems ? (
+                isCollapsedDesktop ? (
+                  <button
+                    type="button"
+                    className={`menu-item group ${
+                      parentActiveClass
+                        ? 'menu-item-active'
+                        : 'menu-item-inactive'
+                    } relative lg:justify-center`}
+                    aria-label={nav.name}
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(
+                      flyoutMenu &&
+                      flyoutMenu.menuType === menuType &&
+                      flyoutMenu.index === index,
+                    )}
+                    title={nav.name}
+                    onMouseEnter={(e) =>
+                      openFlyout(nav, index, menuType, e.currentTarget)
+                    }
+                    onFocus={(e) =>
+                      openFlyout(nav, index, menuType, e.currentTarget)
+                    }
+                    onMouseLeave={scheduleFlyoutClose}
+                  >
+                    <span
+                      className={
+                        parentActiveClass
+                          ? 'menu-item-icon-active'
+                          : 'menu-item-icon-inactive'
+                      }
                     >
-                      <span className="inline-flex size-4 items-center justify-center text-current">
-                        <SubIcon />
+                      <NavIcon />
+                    </span>
+                    <span className="pointer-events-none absolute left-full ml-3 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-gray-100 dark:text-gray-900">
+                      {nav.name}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSubmenuToggle(index, menuType)}
+                    className={`menu-item group  ${
+                      parentActiveClass
+                        ? 'menu-item-active'
+                        : 'menu-item-inactive'
+                    } cursor-pointer ${
+                      !isExpanded && !isMobileOpen
+                        ? 'lg:justify-center'
+                        : 'lg:justify-start'
+                    }`}
+                    aria-expanded={
+                      resolvedOpenSubmenu?.type === menuType &&
+                      resolvedOpenSubmenu?.index === index
+                    }
+                    aria-controls={`submenu-${menuType}-${index}`}
+                  >
+                    <span
+                      className={` ${
+                        parentActiveClass
+                          ? 'menu-item-icon-active'
+                          : 'menu-item-icon-inactive'
+                      }`}
+                    >
+                      <NavIcon />
+                    </span>
+                    {(isExpanded || isMobileOpen) && (
+                      <span className={`menu-item-text`}>{nav.name}</span>
+                    )}
+                    {(isExpanded || isMobileOpen) && (
+                      <ChevronDownIcon
+                        className={`ml-auto w-5 h-5 transition-transform duration-200  ${
+                          resolvedOpenSubmenu?.type === menuType &&
+                          resolvedOpenSubmenu?.index === index
+                            ? 'rotate-180 text-brand-500'
+                            : ''
+                        }`}
+                      />
+                    )}
+                  </button>
+                )
+              ) : (
+                nav.path && (
+                  <Link
+                    href={nav.path}
+                    className={`menu-item group ${
+                      navIsActive ? 'menu-item-active' : 'menu-item-inactive'
+                    } ${isCollapsedDesktop ? 'relative lg:justify-center' : ''}`}
+                    title={isCollapsedDesktop ? nav.name : undefined}
+                  >
+                    <span
+                      className={`${
+                        navIsActive
+                          ? 'menu-item-icon-active'
+                          : 'menu-item-icon-inactive'
+                      }`}
+                    >
+                      <NavIcon />
+                    </span>
+                    {(isExpanded || isMobileOpen) && (
+                      <span className={`menu-item-text`}>{nav.name}</span>
+                    )}
+                    {isCollapsedDesktop ? (
+                      <span className="pointer-events-none absolute left-full ml-3 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-gray-100 dark:text-gray-900">
+                        {nav.name}
                       </span>
-                      <span>{subItem.name}</span>
-                      <span className="flex items-center gap-1 ml-auto">
-                        {subItem.new && (
-                          <span
-                            className={`ml-auto ${
-                              isActive(subItem.path)
-                                ? "menu-dropdown-badge-active"
-                                : "menu-dropdown-badge-inactive"
-                            } menu-dropdown-badge `}
-                          >
-                            new
-                          </span>
-                        )}
-                        {subItem.pro && (
-                          <span
-                            className={`ml-auto ${
-                              isActive(subItem.path)
-                                ? "menu-dropdown-badge-active"
-                                : "menu-dropdown-badge-inactive"
-                            } menu-dropdown-badge `}
-                          >
-                            pro
-                          </span>
-                        )}
-                      </span>
-                    </Link>
-                      );
-                    })()}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </li>
-      )})}
-    </ul>
+                    ) : null}
+                  </Link>
+                )
+              )}
+              {nav.subItems && (isExpanded || isMobileOpen) && (
+                <div
+                  id={`submenu-${menuType}-${index}`}
+                  ref={(el) => {
+                    subMenuRefs.current[`${menuType}-${index}`] = el;
+                  }}
+                  className="overflow-hidden transition-all duration-300"
+                  style={{
+                    height:
+                      resolvedOpenSubmenu?.type === menuType &&
+                      resolvedOpenSubmenu?.index === index
+                        ? `${subMenuHeight[`${menuType}-${index}`]}px`
+                        : '0px',
+                  }}
+                >
+                  <ul className="mt-2 ml-6 space-y-1" role="menu">
+                    {nav.subItems.map((subItem) => (
+                      <li key={subItem.name}>
+                        {(() => {
+                          const SubIcon = subItem.icon ?? NavIcon;
+                          return (
+                            <Link
+                              href={subItem.path}
+                              className={`menu-dropdown-item ${
+                                isActive(subItem.path)
+                                  ? 'menu-dropdown-item-active'
+                                  : 'menu-dropdown-item-inactive'
+                              } flex items-center gap-2`}
+                              role="menuitem"
+                            >
+                              <span className="inline-flex size-4 items-center justify-center text-current">
+                                <SubIcon />
+                              </span>
+                              <span>{subItem.name}</span>
+                              <span className="flex items-center gap-1 ml-auto">
+                                {subItem.new && (
+                                  <span
+                                    className={`ml-auto ${
+                                      isActive(subItem.path)
+                                        ? 'menu-dropdown-badge-active'
+                                        : 'menu-dropdown-badge-inactive'
+                                    } menu-dropdown-badge `}
+                                  >
+                                    new
+                                  </span>
+                                )}
+                                {subItem.pro && (
+                                  <span
+                                    className={`ml-auto ${
+                                      isActive(subItem.path)
+                                        ? 'menu-dropdown-badge-active'
+                                        : 'menu-dropdown-badge-inactive'
+                                    } menu-dropdown-badge `}
+                                  >
+                                    pro
+                                  </span>
+                                )}
+                              </span>
+                            </Link>
+                          );
+                        })()}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     );
   };
 
   const [openSubmenu, setOpenSubmenu] = useState<{
-    type: "main" | "others";
+    type: 'main' | 'others';
     index: number;
   } | null>(null);
   const [subMenuHeight, setSubMenuHeight] = useState<Record<string, number>>(
-    {}
+    {},
   );
   const subMenuRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -351,26 +381,29 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
 
   const activePath = useMemo(() => {
     const matches = allNavPaths.filter(
-      (path) => pathname === path || pathname.startsWith(`${path}/`)
+      (path) => pathname === path || pathname.startsWith(`${path}/`),
     );
     if (matches.length === 0) return null;
     return matches.sort((a, b) => b.length - a.length)[0] ?? null;
   }, [allNavPaths, pathname]);
 
-  const isActive = useCallback((path: string) => activePath === path, [activePath]);
+  const isActive = useCallback(
+    (path: string) => activePath === path,
+    [activePath],
+  );
 
   const activeSubmenu = useMemo(() => {
     if (!activePath) return null;
 
     const index = visibleNavItems.findIndex((item) =>
-      item.subItems?.some((subItem) => subItem.path === activePath)
+      item.subItems?.some((subItem) => subItem.path === activePath),
     );
 
     if (index === -1) {
       return null;
     }
 
-    return { type: "main" as const, index };
+    return { type: 'main' as const, index };
   }, [activePath, visibleNavItems]);
 
   const resolvedOpenSubmenu = openSubmenu ?? activeSubmenu;
@@ -396,7 +429,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     }
   }, [resolvedOpenSubmenu]);
 
-  const handleSubmenuToggle = (index: number, menuType: "main" | "others") => {
+  const handleSubmenuToggle = (index: number, menuType: 'main' | 'others') => {
     setOpenSubmenu((prevOpenSubmenu) => {
       if (
         prevOpenSubmenu &&
@@ -410,15 +443,15 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
   };
 
   const sidebarWidthClass = overlayOnly
-    ? "w-[290px]"
+    ? 'w-[290px]'
     : isExpanded || isMobileOpen
-      ? "w-[290px]"
-      : "w-[90px]";
+      ? 'w-[290px]'
+      : 'w-[90px]';
   const sidebarVisibilityClass = overlayOnly
     ? isMobileOpen
-      ? "translate-x-0"
-      : "-translate-x-full"
-    : `${isMobileOpen ? "translate-x-0" : "-translate-x-full"} lg:translate-x-0`;
+      ? 'translate-x-0'
+      : '-translate-x-full'
+    : `${isMobileOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`;
 
   return (
     <aside
@@ -426,7 +459,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     >
       <div
         className={`py-8 flex  ${
-          !isExpanded && !isMobileOpen ? "lg:justify-center" : "justify-start"
+          !isExpanded && !isMobileOpen ? 'lg:justify-center' : 'justify-start'
         }`}
       >
         <Link href={logoHomeHref}>
@@ -457,7 +490,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
       <div className="flex h-full flex-col overflow-y-auto duration-300 ease-linear no-scrollbar">
         <nav className="mb-6">
           <div className="flex flex-col gap-4">
-            <div>{renderMenuItems(visibleNavItems, "main")}</div>
+            <div>{renderMenuItems(visibleNavItems, 'main')}</div>
 
             {/* <div className="">
               <h2
@@ -501,28 +534,28 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
                     {(() => {
                       const FlyoutIcon = subItem.icon ?? flyoutMenu.nav.icon;
                       return (
-                    <Link
-                      href={subItem.path}
-                      className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors ${
-                        isActive(subItem.path)
-                          ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                          : "text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
-                      }`}
-                      role="menuitem"
-                      onClick={() => setFlyoutMenu(null)}
-                    >
-                      <span className="inline-flex size-4 items-center justify-center text-current">
-                        <FlyoutIcon />
-                      </span>
-                      <span className="truncate">{subItem.name}</span>
-                    </Link>
+                        <Link
+                          href={subItem.path}
+                          className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                            isActive(subItem.path)
+                              ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
+                              : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10'
+                          }`}
+                          role="menuitem"
+                          onClick={() => setFlyoutMenu(null)}
+                        >
+                          <span className="inline-flex size-4 items-center justify-center text-current">
+                            <FlyoutIcon />
+                          </span>
+                          <span className="truncate">{subItem.name}</span>
+                        </Link>
                       );
                     })()}
                   </li>
                 ))}
               </ul>
             </div>,
-            document.body
+            document.body,
           )
         : null}
     </aside>

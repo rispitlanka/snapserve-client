@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import { CalenderIcon } from "@/icons";
-import flatpickr from "flatpickr";
-import { useEffect, useId, useRef } from "react";
+import { CalenderIcon } from '@/icons';
+import flatpickr from 'flatpickr';
+import { useEffect, useId, useRef } from 'react';
 
 type FlatpickrDateInputProps = {
   label: string;
@@ -25,13 +25,13 @@ export default function FlatpickrDateInput({
   onChange,
   minDate,
   maxDate,
-  className = "",
+  className = '',
 }: FlatpickrDateInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const fpRef = useRef<flatpickr.Instance | null>(null);
   const onChangeRef = useRef(onChange);
   const reactId = useId();
-  const inputId = `fp-date-${reactId.replace(/:/g, "")}`;
+  const inputId = `fp-date-${reactId.replace(/:/g, '')}`;
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -42,10 +42,10 @@ export default function FlatpickrDateInput({
     if (!el) return;
 
     const fp = flatpickr(el, {
-      dateFormat: "Y-m-d",
+      dateFormat: 'Y-m-d',
       defaultDate: value || undefined,
       static: true,
-      monthSelectorType: "static",
+      monthSelectorType: 'static',
       clickOpens: true,
       allowInput: false,
       minDate: minDate || undefined,
@@ -62,7 +62,7 @@ export default function FlatpickrDateInput({
       instance.destroy();
       fpRef.current = null;
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- init once; value/min/max synced in other effects
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- init once; value/min/max synced in other effects
   }, []);
 
   useEffect(() => {
@@ -78,13 +78,13 @@ export default function FlatpickrDateInput({
   useEffect(() => {
     const fp = fpRef.current;
     if (!fp) return;
-    fp.set("minDate", minDate ?? null);
+    fp.set('minDate', minDate ?? null);
   }, [minDate]);
 
   useEffect(() => {
     const fp = fpRef.current;
     if (!fp) return;
-    fp.set("maxDate", maxDate ?? null);
+    fp.set('maxDate', maxDate ?? null);
   }, [maxDate]);
 
   return (
@@ -117,7 +117,7 @@ export default function FlatpickrDateInput({
 
 function formatYmd(date: Date) {
   const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }

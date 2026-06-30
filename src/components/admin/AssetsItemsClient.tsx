@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import {
   AdminTableFrame,
@@ -8,18 +8,18 @@ import {
   TableCell,
   TableHeader,
   TableRow,
-} from "@/components/admin/AdminTable";
-import AppLoader from "@/components/common/AppLoader";
-import ClientTablePagination from "@/components/common/ClientTablePagination";
-import SearchableSelect from "@/components/form/SearchableSelect";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
+} from '@/components/admin/AdminTable';
+import AppLoader from '@/components/common/AppLoader';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
+import SearchableSelect from '@/components/form/SearchableSelect';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
 import {
   formatAssetTransactionReasonLabel,
   formatAssetTransactionTypeLabel,
-} from "@/lib/format";
+} from '@/lib/format';
 import {
   createAssetItem,
   createAssetTransaction,
@@ -31,13 +31,25 @@ import {
   listAssetLocations,
   updateAssetItem,
   updateAssetTransaction,
-} from "@/lib/assets";
-import { getAuthSession, getRestaurantDetails, listStaff, ROLE_DASHBOARD_ROUTE, type Staff } from "@/lib/auth";
-import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
-import type { AssetCategory, AssetItem, AssetLocation, AssetTransaction, AssetTransactionReason } from "@/types/assets.types";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/lib/assets';
+import {
+  getAuthSession,
+  getRestaurantDetails,
+  listStaff,
+  ROLE_DASHBOARD_ROUTE,
+  type Staff,
+} from '@/lib/auth';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
+import type {
+  AssetCategory,
+  AssetItem,
+  AssetLocation,
+  AssetTransaction,
+  AssetTransactionReason,
+} from '@/types/assets.types';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 type AssetItemFormState = {
   sku: string;
@@ -57,52 +69,64 @@ type AssetTransactionFormState = {
 };
 
 const initialFormState: AssetItemFormState = {
-  sku: "",
-  name: "",
-  categoryId: "",
-  locationId: "",
-  currentQuantity: "1",
+  sku: '',
+  name: '',
+  categoryId: '',
+  locationId: '',
+  currentQuantity: '1',
 };
 
 const formatDateTimeLocalValue = (value?: string) => {
   const date = value ? new Date(value) : new Date();
-  if (Number.isNaN(date.getTime())) return "";
+  if (Number.isNaN(date.getTime())) return '';
 
-  const pad = (input: number) => String(input).padStart(2, "0");
+  const pad = (input: number) => String(input).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(
-    date.getMinutes()
+    date.getMinutes(),
   )}`;
 };
 
-const TRANSACTION_REASONS = ["PURCHASED", "BROKEN", "LOST", "RETURNED"] as const;
+const TRANSACTION_REASONS = [
+  'PURCHASED',
+  'BROKEN',
+  'LOST',
+  'RETURNED',
+] as const;
 
-const isGenericAdminLabel = (value: string) => value.trim().toLowerCase() === "admin";
+const isGenericAdminLabel = (value: string) =>
+  value.trim().toLowerCase() === 'admin';
 
 const resolveRestaurantAdminHandledByName = (
   sessionName: string | undefined,
-  restaurantDisplayName: string
+  restaurantDisplayName: string,
 ) => {
   const displayName = restaurantDisplayName.trim();
   if (displayName) return displayName;
 
-  const trimmedName = sessionName?.trim() ?? "";
+  const trimmedName = sessionName?.trim() ?? '';
   if (trimmedName && !isGenericAdminLabel(trimmedName)) return trimmedName;
 
-  return "Restaurant Admin";
+  return 'Restaurant Admin';
 };
 
-const resolveHandledByDisplay = (value: string | undefined, restaurantDisplayName: string) => {
-  const trimmed = value?.trim() ?? "";
-  if (!trimmed) return "-";
+const resolveHandledByDisplay = (
+  value: string | undefined,
+  restaurantDisplayName: string,
+) => {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed) return '-';
   if (isGenericAdminLabel(trimmed)) {
     return restaurantDisplayName.trim() || trimmed;
   }
   return trimmed;
 };
 
-const resolveHandledByFormValue = (value: string | undefined, restaurantDisplayName: string) => {
-  const trimmed = value?.trim() ?? "";
-  if (!trimmed) return "";
+const resolveHandledByFormValue = (
+  value: string | undefined,
+  restaurantDisplayName: string,
+) => {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed) return '';
   if (isGenericAdminLabel(trimmed)) {
     return restaurantDisplayName.trim() || trimmed;
   }
@@ -110,12 +134,12 @@ const resolveHandledByFormValue = (value: string | undefined, restaurantDisplayN
 };
 
 const createInitialTransactionForm = (): AssetTransactionFormState => ({
-  type: "ADD",
-  quantityChanged: "1",
-  reason: "",
+  type: 'ADD',
+  quantityChanged: '1',
+  reason: '',
   date: formatDateTimeLocalValue(),
-  handledBy: "",
-  notes: "",
+  handledBy: '',
+  notes: '',
 });
 
 export default function AssetsItemsClient() {
@@ -125,7 +149,7 @@ export default function AssetsItemsClient() {
   const [categories, setCategories] = useState<AssetCategory[]>([]);
   const [locations, setLocations] = useState<AssetLocation[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
-  const [restaurantDisplayName, setRestaurantDisplayName] = useState("");
+  const [restaurantDisplayName, setRestaurantDisplayName] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -135,39 +159,48 @@ export default function AssetsItemsClient() {
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isTransactionSaving, setIsTransactionSaving] = useState(false);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [editingTransactionId, setEditingTransactionId] = useState<string | null>(null);
+  const [editingTransactionId, setEditingTransactionId] = useState<
+    string | null
+  >(null);
   const [deletingItem, setDeletingItem] = useState<AssetItem | null>(null);
   const [selectedItem, setSelectedItem] = useState<AssetItem | null>(null);
-  const [detailError, setDetailError] = useState("");
-  const [transactionError, setTransactionError] = useState("");
+  const [detailError, setDetailError] = useState('');
+  const [transactionError, setTransactionError] = useState('');
   const [form, setForm] = useState<AssetItemFormState>(initialFormState);
-  const [transactionForm, setTransactionForm] = useState<AssetTransactionFormState>(createInitialTransactionForm());
-  const [error, setError] = useState("");
+  const [transactionForm, setTransactionForm] =
+    useState<AssetTransactionFormState>(createInitialTransactionForm());
+  const [error, setError] = useState('');
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState('');
 
   const getScopedAdminSession = useCallback(() => {
     const session = getAuthSession();
     if (!session) {
-      router.replace("/signin");
+      router.replace('/signin');
       return null;
     }
-    if (session.user.role !== "admin") {
+    if (session.user.role !== 'admin') {
       router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
       return null;
     }
     if (!session.user.restaurantId) {
-      setError("Invalid session scope. Please sign in again.");
-      router.replace("/signin");
+      setError('Invalid session scope. Please sign in again.');
+      router.replace('/signin');
       return null;
     }
     return session;
   }, [router]);
 
   const reload = useCallback(async (accessToken: string) => {
-    const [nextItems, nextCategories, nextLocations, nextStaff, restaurantDetails] = await Promise.all([
+    const [
+      nextItems,
+      nextCategories,
+      nextLocations,
+      nextStaff,
+      restaurantDetails,
+    ] = await Promise.all([
       listAssetItems(accessToken).catch(() => [] as AssetItem[]),
       listAssetCategories(accessToken).catch(() => [] as AssetCategory[]),
       listAssetLocations(accessToken).catch(() => [] as AssetLocation[]),
@@ -178,7 +211,7 @@ export default function AssetsItemsClient() {
     setCategories(nextCategories);
     setLocations(nextLocations);
     setStaff(nextStaff);
-    setRestaurantDisplayName(restaurantDetails?.displayName?.trim() ?? "");
+    setRestaurantDisplayName(restaurantDetails?.displayName?.trim() ?? '');
   }, []);
 
   useEffect(() => {
@@ -190,7 +223,9 @@ export default function AssetsItemsClient() {
       try {
         await reload(session.accessToken);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load asset items.");
+        setError(
+          err instanceof Error ? err.message : 'Failed to load asset items.',
+        );
       } finally {
         setIsLoading(false);
       }
@@ -202,10 +237,17 @@ export default function AssetsItemsClient() {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return items;
     return items.filter((item) => {
-      const categoryName = item.category?.name ?? "";
-      const locationName = item.location?.name ?? "";
-      return [item.sku ?? "", item.name, item.categoryId, categoryName, item.locationId, locationName]
-        .join(" ")
+      const categoryName = item.category?.name ?? '';
+      const locationName = item.location?.name ?? '';
+      return [
+        item.sku ?? '',
+        item.name,
+        item.categoryId,
+        categoryName,
+        item.locationId,
+        locationName,
+      ]
+        .join(' ')
         .toLowerCase()
         .includes(q);
     });
@@ -219,7 +261,7 @@ export default function AssetsItemsClient() {
     const session = getAuthSession();
     const adminHandledByName = resolveRestaurantAdminHandledByName(
       session?.user?.name,
-      restaurantDisplayName
+      restaurantDisplayName,
     );
     if (adminHandledByName) names.add(adminHandledByName);
 
@@ -229,33 +271,33 @@ export default function AssetsItemsClient() {
     }
 
     return Array.from(names)
-      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
       .map((name) => ({ value: name, label: name }));
   }, [restaurantDisplayName, staff]);
 
   const openCreateModal = () => {
     setEditingItemId(null);
     setForm(initialFormState);
-    setError("");
+    setError('');
     setIsModalOpen(true);
   };
 
   const openEditModal = (item: AssetItem) => {
     setEditingItemId(item.id);
     setForm({
-      sku: "",
+      sku: '',
       name: item.name,
       categoryId: item.categoryId,
       locationId: item.locationId,
       currentQuantity: String(item.currentQuantity),
     });
-    setError("");
+    setError('');
     setIsModalOpen(true);
   };
 
   const openDeleteModal = (item: AssetItem) => {
     setDeletingItem(item);
-    setError("");
+    setError('');
     setIsDeleteModalOpen(true);
   };
 
@@ -265,7 +307,7 @@ export default function AssetsItemsClient() {
       if (!session) return;
 
       setSelectedItem(item);
-      setDetailError("");
+      setDetailError('');
       setIsDetailLoading(true);
       setIsDetailModalOpen(true);
 
@@ -274,32 +316,49 @@ export default function AssetsItemsClient() {
         let transactions = detail.transactions;
 
         if (!transactions || transactions.length === 0) {
-          transactions = await listAssetItemTransactions(session.accessToken, item.id).catch(() => []);
+          transactions = await listAssetItemTransactions(
+            session.accessToken,
+            item.id,
+          ).catch(() => []);
         }
 
         setSelectedItem({ ...detail, transactions });
       } catch (err) {
-        setDetailError(err instanceof Error ? err.message : "Failed to load asset item details.");
+        setDetailError(
+          err instanceof Error
+            ? err.message
+            : 'Failed to load asset item details.',
+        );
       } finally {
         setIsDetailLoading(false);
       }
     },
-    [getScopedAdminSession]
+    [getScopedAdminSession],
   );
 
-  const reloadSelectedItem = useCallback(async (accessToken: string, itemId: string) => {
-    const detail = await getAssetItem(accessToken, itemId);
-    let transactions = detail.transactions;
+  const reloadSelectedItem = useCallback(
+    async (accessToken: string, itemId: string) => {
+      const detail = await getAssetItem(accessToken, itemId);
+      let transactions = detail.transactions;
 
-    if (!transactions || transactions.length === 0) {
-      transactions = await listAssetItemTransactions(accessToken, itemId).catch(() => []);
-    }
+      if (!transactions || transactions.length === 0) {
+        transactions = await listAssetItemTransactions(
+          accessToken,
+          itemId,
+        ).catch(() => []);
+      }
 
-    const enriched = { ...detail, transactions };
-    setSelectedItem(enriched);
-    setItems((prev) => prev.map((item) => (item.id === itemId ? { ...item, ...enriched } : item)));
-    return enriched;
-  }, []);
+      const enriched = { ...detail, transactions };
+      setSelectedItem(enriched);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === itemId ? { ...item, ...enriched } : item,
+        ),
+      );
+      return enriched;
+    },
+    [],
+  );
 
   const closeDeleteModal = () => {
     setIsDeleteModalOpen(false);
@@ -309,11 +368,11 @@ export default function AssetsItemsClient() {
   const closeDetailModal = () => {
     setIsDetailModalOpen(false);
     setSelectedItem(null);
-    setDetailError("");
+    setDetailError('');
     setIsDetailLoading(false);
     setIsTransactionModalOpen(false);
     setEditingTransactionId(null);
-    setTransactionError("");
+    setTransactionError('');
     setTransactionForm(createInitialTransactionForm());
   };
 
@@ -321,28 +380,31 @@ export default function AssetsItemsClient() {
     if (!selectedItem) return;
     setEditingTransactionId(null);
     setTransactionForm(createInitialTransactionForm());
-    setTransactionError("");
+    setTransactionError('');
     setIsTransactionModalOpen(true);
   };
 
   const openEditTransactionModal = (transaction: AssetTransaction) => {
     setEditingTransactionId(transaction.id);
     setTransactionForm({
-      type: transaction.type || "ADD",
+      type: transaction.type || 'ADD',
       quantityChanged: String(transaction.quantityChanged),
-      reason: transaction.reason ?? "",
+      reason: transaction.reason ?? '',
       date: formatDateTimeLocalValue(transaction.date ?? transaction.createdAt),
-      handledBy: resolveHandledByFormValue(transaction.handledBy, restaurantDisplayName),
-      notes: transaction.notes ?? "",
+      handledBy: resolveHandledByFormValue(
+        transaction.handledBy,
+        restaurantDisplayName,
+      ),
+      notes: transaction.notes ?? '',
     });
-    setTransactionError("");
+    setTransactionError('');
     setIsTransactionModalOpen(true);
   };
 
   const closeTransactionModal = () => {
     setIsTransactionModalOpen(false);
     setEditingTransactionId(null);
-    setTransactionError("");
+    setTransactionError('');
     setTransactionForm(createInitialTransactionForm());
   };
 
@@ -350,12 +412,12 @@ export default function AssetsItemsClient() {
     setIsModalOpen(false);
     setEditingItemId(null);
     setForm(initialFormState);
-    setError("");
+    setError('');
   };
 
   const handleSave = async (event?: React.FormEvent) => {
     event?.preventDefault();
-    setError("");
+    setError('');
 
     const sku = form.sku.trim();
     const name = form.name.trim();
@@ -364,17 +426,17 @@ export default function AssetsItemsClient() {
     const quantity = Number(form.currentQuantity);
 
     if (!name || !categoryId || !locationId) {
-      setError("Name, category, and location are required.");
+      setError('Name, category, and location are required.');
       return;
     }
 
     if (!editingItemId) {
       if (!sku) {
-        setError("Asset SKU is required.");
+        setError('Asset SKU is required.');
         return;
       }
       if (!Number.isInteger(quantity) || quantity < 0) {
-        setError("Current quantity must be a whole number of 0 or greater.");
+        setError('Current quantity must be a whole number of 0 or greater.');
         return;
       }
     }
@@ -390,7 +452,7 @@ export default function AssetsItemsClient() {
           categoryId,
           locationId,
         });
-        toast.success("Asset item updated.");
+        toast.success('Asset item updated.');
       } else {
         await createAssetItem(session.accessToken, {
           sku,
@@ -399,12 +461,17 @@ export default function AssetsItemsClient() {
           locationId,
           currentQuantity: quantity,
         });
-        toast.success("Asset item created.");
+        toast.success('Asset item created.');
       }
       closeModal();
       await reload(session.accessToken);
     } catch (err) {
-      const message = err instanceof Error ? err.message : editingItemId ? "Failed to update asset item." : "Failed to create asset item.";
+      const message =
+        err instanceof Error
+          ? err.message
+          : editingItemId
+            ? 'Failed to update asset item.'
+            : 'Failed to create asset item.';
       setError(message);
       toast.error(message);
     } finally {
@@ -420,11 +487,12 @@ export default function AssetsItemsClient() {
     setIsSaving(true);
     try {
       await deleteAssetItem(session.accessToken, deletingItem.id);
-      toast.success("Asset item deleted.");
+      toast.success('Asset item deleted.');
       closeDeleteModal();
       await reload(session.accessToken);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to delete asset item.";
+      const message =
+        err instanceof Error ? err.message : 'Failed to delete asset item.';
       toast.error(message);
     } finally {
       setIsSaving(false);
@@ -433,7 +501,7 @@ export default function AssetsItemsClient() {
 
   const handleSaveTransaction = async (event?: React.FormEvent) => {
     event?.preventDefault();
-    setTransactionError("");
+    setTransactionError('');
 
     const session = getScopedAdminSession();
     if (!session || !selectedItem) return;
@@ -443,60 +511,72 @@ export default function AssetsItemsClient() {
     const dateValue = transactionForm.date.trim();
 
     if (!type) {
-      setTransactionError("Transaction type is required.");
+      setTransactionError('Transaction type is required.');
       return;
     }
 
     if (!Number.isInteger(quantityChanged) || quantityChanged <= 0) {
-      setTransactionError("Quantity changed must be a whole number greater than 0.");
+      setTransactionError(
+        'Quantity changed must be a whole number greater than 0.',
+      );
       return;
     }
 
     if (!dateValue) {
-      setTransactionError("Transaction date is required.");
+      setTransactionError('Transaction date is required.');
       return;
     }
 
     const transactionDate = new Date(dateValue);
     if (Number.isNaN(transactionDate.getTime())) {
-      setTransactionError("Enter a valid transaction date.");
+      setTransactionError('Enter a valid transaction date.');
       return;
     }
 
     if (transactionDate.getTime() > Date.now()) {
-      setTransactionError("Transaction date cannot be in the future.");
+      setTransactionError('Transaction date cannot be in the future.');
       return;
     }
 
     const reasonValue = transactionForm.reason.trim();
     if (!reasonValue) {
-      setTransactionError("Reason is required.");
+      setTransactionError('Reason is required.');
       return;
     }
 
-    if (!TRANSACTION_REASONS.includes(reasonValue as (typeof TRANSACTION_REASONS)[number])) {
-      setTransactionError("Reason must be one of: BROKEN, LOST, PURCHASED, RETURNED.");
+    if (
+      !TRANSACTION_REASONS.includes(
+        reasonValue as (typeof TRANSACTION_REASONS)[number],
+      )
+    ) {
+      setTransactionError(
+        'Reason must be one of: BROKEN, LOST, PURCHASED, RETURNED.',
+      );
       return;
     }
 
     const handledByValue = transactionForm.handledBy.trim();
     if (!handledByValue) {
-      setTransactionError("Handled by is required.");
+      setTransactionError('Handled by is required.');
       return;
     }
 
     setIsTransactionSaving(true);
     try {
       if (editingTransactionId) {
-        await updateAssetTransaction(session.accessToken, editingTransactionId, {
-          type,
-          quantityChanged,
-          reason: reasonValue as AssetTransactionReason,
-          date: transactionDate.toISOString(),
-          handledBy: handledByValue,
-          notes: transactionForm.notes.trim() || undefined,
-        });
-        toast.success("Transaction updated.");
+        await updateAssetTransaction(
+          session.accessToken,
+          editingTransactionId,
+          {
+            type,
+            quantityChanged,
+            reason: reasonValue as AssetTransactionReason,
+            date: transactionDate.toISOString(),
+            handledBy: handledByValue,
+            notes: transactionForm.notes.trim() || undefined,
+          },
+        );
+        toast.success('Transaction updated.');
       } else {
         await createAssetTransaction(session.accessToken, selectedItem.id, {
           type,
@@ -506,14 +586,19 @@ export default function AssetsItemsClient() {
           handledBy: handledByValue,
           notes: transactionForm.notes.trim() || undefined,
         });
-        toast.success("Transaction added.");
+        toast.success('Transaction added.');
       }
 
       await reloadSelectedItem(session.accessToken, selectedItem.id);
       await reload(session.accessToken);
       closeTransactionModal();
     } catch (err) {
-      const message = err instanceof Error ? err.message : editingTransactionId ? "Failed to update transaction." : "Failed to create transaction.";
+      const message =
+        err instanceof Error
+          ? err.message
+          : editingTransactionId
+            ? 'Failed to update transaction.'
+            : 'Failed to create transaction.';
       setTransactionError(message);
       toast.error(message);
     } finally {
@@ -523,8 +608,14 @@ export default function AssetsItemsClient() {
 
   if (!sessionReady) return <AppLoader message="Loading asset items..." />;
 
-  const categoryOptions = categories.map((category) => ({ value: category.id, label: category.name }));
-  const locationOptions = locations.map((location) => ({ value: location.id, label: location.name }));
+  const categoryOptions = categories.map((category) => ({
+    value: category.id,
+    label: category.name,
+  }));
+  const locationOptions = locations.map((location) => ({
+    value: location.id,
+    label: location.name,
+  }));
   const reasonOptions = TRANSACTION_REASONS.map((reason) => ({
     value: reason,
     label: formatAssetTransactionReasonLabel(reason),
@@ -534,7 +625,9 @@ export default function AssetsItemsClient() {
   return (
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Manage Asset Items</h1>
+        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+          Manage Asset Items
+        </h1>
         <Button type="button" size="sm" onClick={openCreateModal}>
           Add Asset Item
         </Button>
@@ -542,16 +635,28 @@ export default function AssetsItemsClient() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/50">
-          <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Items</p>
-          <p className="mt-2 text-2xl font-semibold text-gray-800 dark:text-white/90">{items.length}</p>
+          <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Items
+          </p>
+          <p className="mt-2 text-2xl font-semibold text-gray-800 dark:text-white/90">
+            {items.length}
+          </p>
         </div>
         <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/50">
-          <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Categories</p>
-          <p className="mt-2 text-2xl font-semibold text-gray-800 dark:text-white/90">{categories.length}</p>
+          <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Categories
+          </p>
+          <p className="mt-2 text-2xl font-semibold text-gray-800 dark:text-white/90">
+            {categories.length}
+          </p>
         </div>
         <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/50">
-          <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Locations</p>
-          <p className="mt-2 text-2xl font-semibold text-gray-800 dark:text-white/90">{locations.length}</p>
+          <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Locations
+          </p>
+          <p className="mt-2 text-2xl font-semibold text-gray-800 dark:text-white/90">
+            {locations.length}
+          </p>
         </div>
       </div>
 
@@ -580,101 +685,121 @@ export default function AssetsItemsClient() {
               className="h-10! md:max-w-sm"
             />
             {paged.slice.length === 0 ? (
-              <div className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">No asset items match your search.</div>
+              <div className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
+                No asset items match your search.
+              </div>
             ) : (
               <>
-            <AdminTableFrame>
-              <Table>
-                <TableHeader>
-                  <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <TableCell isHeader className="px-3 py-3">SKU</TableCell>
-                    <TableCell isHeader className="px-3 py-3">Name</TableCell>
-                    <TableCell isHeader className="px-3 py-3">Category</TableCell>
-                    <TableCell isHeader className="px-3 py-3">Location</TableCell>
-                    <TableCell isHeader className="px-3 py-3 text-right">Quantity</TableCell>
-                    <TableCell isHeader className="px-3 py-3 text-right">Actions</TableCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {paged.slice.map((item) => (
-                    <TableRow
-                      key={item.id}
-                      className="transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/40"
-                    >
-                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {item.sku ?? "—"}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-white/90">{item.name}</TableCell>
-                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {item.category?.name ?? "—"}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {item.location?.name ?? "—"}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-right text-sm tabular-nums text-gray-800 dark:text-gray-100">
-                        {item.currentQuantity}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void openDetailModal(item)}
-                            className="rounded-md border border-brand-300 px-2.5 py-1 text-xs text-brand-700 hover:bg-brand-50 dark:border-brand-500/50 dark:text-brand-300 dark:hover:bg-brand-500/10"
-                          >
-                            Transactions
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(item)}
-                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openDeleteModal(item)}
-                            className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </AdminTableFrame>
+                <AdminTableFrame>
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        <TableCell isHeader className="px-3 py-3">
+                          SKU
+                        </TableCell>
+                        <TableCell isHeader className="px-3 py-3">
+                          Name
+                        </TableCell>
+                        <TableCell isHeader className="px-3 py-3">
+                          Category
+                        </TableCell>
+                        <TableCell isHeader className="px-3 py-3">
+                          Location
+                        </TableCell>
+                        <TableCell isHeader className="px-3 py-3 text-right">
+                          Quantity
+                        </TableCell>
+                        <TableCell isHeader className="px-3 py-3 text-right">
+                          Actions
+                        </TableCell>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {paged.slice.map((item) => (
+                        <TableRow
+                          key={item.id}
+                          className="transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/40"
+                        >
+                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                            {item.sku ?? '—'}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-white/90">
+                            {item.name}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                            {item.category?.name ?? '—'}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                            {item.location?.name ?? '—'}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 text-right text-sm tabular-nums text-gray-800 dark:text-gray-100">
+                            {item.currentQuantity}
+                          </TableCell>
+                          <TableCell className="px-3 py-3 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void openDetailModal(item)}
+                                className="rounded-md border border-brand-300 px-2.5 py-1 text-xs text-brand-700 hover:bg-brand-50 dark:border-brand-500/50 dark:text-brand-300 dark:hover:bg-brand-500/10"
+                              >
+                                Transactions
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(item)}
+                                className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDeleteModal(item)}
+                                className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </AdminTableFrame>
 
-            <ClientTablePagination
-              page={currentPage}
-              totalPages={paged.totalPages}
-              totalItems={paged.total}
-              pageSize={pageSize}
-              rangeFrom={paged.rangeFrom}
-              rangeTo={paged.rangeTo}
-              onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
-              disabled={isLoading}
-            />
+                <ClientTablePagination
+                  page={currentPage}
+                  totalPages={paged.totalPages}
+                  totalItems={paged.total}
+                  pageSize={pageSize}
+                  rangeFrom={paged.rangeFrom}
+                  rangeTo={paged.rangeTo}
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                  disabled={isLoading}
+                />
               </>
             )}
           </>
         )}
       </AdminTableSection>
 
-      <Modal isOpen={isModalOpen} onClose={closeModal} className="max-w-190 p-4 sm:p-6">
+      <Modal
+        isOpen={isModalOpen}
+        onClose={closeModal}
+        className="max-w-190 p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              {editingItemId ? "Edit Asset Item" : "Add Asset Item"}
+              {editingItemId ? 'Edit Asset Item' : 'Add Asset Item'}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {editingItemId
-                ? "Update the asset item name, category, and location."
-                : "Create a new asset item with category, location, and initial stock."}
+                ? 'Update the asset item name, category, and location.'
+                : 'Create a new asset item with category, location, and initial stock.'}
             </p>
           </div>
 
@@ -683,25 +808,39 @@ export default function AssetsItemsClient() {
               <div className="grid gap-4 sm:grid-cols-2">
                 {!editingItemId ? (
                   <div>
-                    <Label htmlFor="asset-item-sku">Asset SKU <span className="text-red-500">*</span></Label>
+                    <Label htmlFor="asset-item-sku">
+                      Asset SKU <span className="text-red-500">*</span>
+                    </Label>
                     <Input
                       id="asset-item-sku"
                       type="text"
                       value={form.sku}
-                      onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          sku: event.target.value,
+                        }))
+                      }
                       placeholder="SKU-ASSET-001"
                       required
                     />
                   </div>
                 ) : null}
 
-                <div className={editingItemId ? "sm:col-span-2" : undefined}>
-                  <Label htmlFor="asset-item-name">Name <span className="text-red-500">*</span></Label>
+                <div className={editingItemId ? 'sm:col-span-2' : undefined}>
+                  <Label htmlFor="asset-item-name">
+                    Name <span className="text-red-500">*</span>
+                  </Label>
                   <Input
                     id="asset-item-name"
                     type="text"
                     value={form.name}
-                    onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        name: event.target.value,
+                      }))
+                    }
                     placeholder="Commercial Oven"
                   />
                 </div>
@@ -709,11 +848,18 @@ export default function AssetsItemsClient() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="asset-item-category">Category <span className="text-red-500">*</span></Label>
+                  <Label htmlFor="asset-item-category">
+                    Category <span className="text-red-500">*</span>
+                  </Label>
                   <select
                     id="asset-item-category"
                     value={form.categoryId}
-                    onChange={(event) => setForm((current) => ({ ...current, categoryId: event.target.value }))}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        categoryId: event.target.value,
+                      }))
+                    }
                     className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                   >
                     <option value="" disabled>
@@ -728,11 +874,18 @@ export default function AssetsItemsClient() {
                 </div>
 
                 <div>
-                  <Label htmlFor="asset-item-location">Location <span className="text-red-500">*</span></Label>
+                  <Label htmlFor="asset-item-location">
+                    Location <span className="text-red-500">*</span>
+                  </Label>
                   <select
                     id="asset-item-location"
                     value={form.locationId}
-                    onChange={(event) => setForm((current) => ({ ...current, locationId: event.target.value }))}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        locationId: event.target.value,
+                      }))
+                    }
                     className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                   >
                     <option value="" disabled>
@@ -750,7 +903,9 @@ export default function AssetsItemsClient() {
               <div>
                 {!editingItemId ? (
                   <>
-                    <Label htmlFor="asset-item-quantity">Current Quantity</Label>
+                    <Label htmlFor="asset-item-quantity">
+                      Current Quantity
+                    </Label>
                     <Input
                       id="asset-item-quantity"
                       type="number"
@@ -758,7 +913,10 @@ export default function AssetsItemsClient() {
                       step={1}
                       value={form.currentQuantity}
                       onChange={(event) =>
-                        setForm((current) => ({ ...current, currentQuantity: event.target.value }))
+                        setForm((current) => ({
+                          ...current,
+                          currentQuantity: event.target.value,
+                        }))
                       }
                       placeholder="3"
                       className="md:max-w-xs"
@@ -766,11 +924,16 @@ export default function AssetsItemsClient() {
                   </>
                 ) : (
                   <>
-                    <Label htmlFor="asset-item-quantity-readonly">Current Quantity</Label>
+                    <Label htmlFor="asset-item-quantity-readonly">
+                      Current Quantity
+                    </Label>
                     <Input
                       id="asset-item-quantity-readonly"
                       type="text"
-                      value={String(items.find((item) => item.id === editingItemId)?.currentQuantity ?? "—")}
+                      value={String(
+                        items.find((item) => item.id === editingItemId)
+                          ?.currentQuantity ?? '—',
+                      )}
                       disabled
                       className="md:max-w-xs"
                     />
@@ -779,28 +942,40 @@ export default function AssetsItemsClient() {
               </div>
             </div>
 
-            {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+            {error ? (
+              <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            ) : null}
 
             <div className="flex justify-end gap-3">
               <Button type="button" variant="outline" onClick={closeModal}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSaving}>
-                {isSaving ? "Saving..." : editingItemId ? "Update Asset Item" : "Save Asset Item"}
+                {isSaving
+                  ? 'Saving...'
+                  : editingItemId
+                    ? 'Update Asset Item'
+                    : 'Save Asset Item'}
               </Button>
             </div>
           </form>
         </div>
       </Modal>
 
-      <Modal isOpen={isDeleteModalOpen} onClose={closeDeleteModal} className="max-w-140 p-4 sm:p-6">
+      <Modal
+        isOpen={isDeleteModalOpen}
+        onClose={closeDeleteModal}
+        className="max-w-140 p-4 sm:p-6"
+      >
         <div className="space-y-4">
           <div>
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Delete Asset Item</h3>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Delete Asset Item
+            </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {deletingItem
-                ? `Delete ${deletingItem.name}${deletingItem.sku ? ` (${deletingItem.sku})` : ""}?`
-                : "Delete this asset item?"}{" "}
+                ? `Delete ${deletingItem.name}${deletingItem.sku ? ` (${deletingItem.sku})` : ''}?`
+                : 'Delete this asset item?'}{' '}
               This action cannot be undone.
             </p>
           </div>
@@ -809,27 +984,43 @@ export default function AssetsItemsClient() {
             <Button type="button" variant="outline" onClick={closeDeleteModal}>
               Cancel
             </Button>
-            <Button type="button" onClick={handleConfirmDelete} disabled={isSaving}>
-              {isSaving ? "Deleting..." : "Delete Asset Item"}
+            <Button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={isSaving}
+            >
+              {isSaving ? 'Deleting...' : 'Delete Asset Item'}
             </Button>
           </div>
         </div>
       </Modal>
 
-      <Modal isOpen={isDetailModalOpen} onClose={closeDetailModal} showCloseButton={false} className="max-w-240 p-4 sm:p-6">
+      <Modal
+        isOpen={isDetailModalOpen}
+        onClose={closeDetailModal}
+        showCloseButton={false}
+        className="max-w-240 p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div className="flex flex-col gap-3 pr-12 sm:flex-row sm:items-start sm:justify-between sm:pr-0">
             <div className="space-y-1">
-              <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Transaction History</h3>
+              <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+                Transaction History
+              </h3>
               <p className="text-sm text-gray-500 dark:text-gray-400">
                 {selectedItem
-                  ? `${selectedItem.name}${selectedItem.sku ? ` · ${selectedItem.sku}` : ""}`
-                  : "Load transactions for the selected asset item."}
+                  ? `${selectedItem.name}${selectedItem.sku ? ` · ${selectedItem.sku}` : ''}`
+                  : 'Load transactions for the selected asset item.'}
               </p>
             </div>
 
             <div className="flex items-center gap-2 self-start">
-              <Button type="button" size="sm" onClick={openAddTransactionModal} disabled={!selectedItem || isDetailLoading}>
+              <Button
+                type="button"
+                size="sm"
+                onClick={openAddTransactionModal}
+                disabled={!selectedItem || isDetailLoading}
+              >
                 Add Transaction
               </Button>
               <button
@@ -838,7 +1029,13 @@ export default function AssetsItemsClient() {
                 className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
                 aria-label="Close transaction history"
               >
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
                   <path
                     fillRule="evenodd"
                     clipRule="evenodd"
@@ -860,27 +1057,42 @@ export default function AssetsItemsClient() {
             <div className="space-y-5">
               <div className="grid gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm dark:border-gray-800 dark:bg-gray-900/40 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Name</p>
-                  <p className="mt-1 font-medium text-gray-800 dark:text-white/90">{selectedItem.name}</p>
-                </div>
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">SKU</p>
-                  <p className="mt-1 font-medium text-gray-800 dark:text-white/90">{selectedItem.sku ?? "—"}</p>
-                </div>
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Current Quantity</p>
-                  <p className="mt-1 font-medium tabular-nums text-gray-800 dark:text-white/90">{selectedItem.currentQuantity}</p>
-                </div>
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Location</p>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    Name
+                  </p>
                   <p className="mt-1 font-medium text-gray-800 dark:text-white/90">
-                    {selectedItem.location?.name ?? "—"}
+                    {selectedItem.name}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    SKU
+                  </p>
+                  <p className="mt-1 font-medium text-gray-800 dark:text-white/90">
+                    {selectedItem.sku ?? '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    Current Quantity
+                  </p>
+                  <p className="mt-1 font-medium tabular-nums text-gray-800 dark:text-white/90">
+                    {selectedItem.currentQuantity}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    Location
+                  </p>
+                  <p className="mt-1 font-medium text-gray-800 dark:text-white/90">
+                    {selectedItem.location?.name ?? '—'}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-3">
-                {selectedItem.transactions && selectedItem.transactions.length > 0 ? (
+                {selectedItem.transactions &&
+                selectedItem.transactions.length > 0 ? (
                   <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">
                     <Table>
                       <TableHeader>
@@ -912,33 +1124,46 @@ export default function AssetsItemsClient() {
                         {selectedItem.transactions.map((transaction) => (
                           <TableRow key={transaction.id}>
                             <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
-                              {transaction.date ? new Date(transaction.date).toLocaleString() : transaction.createdAt ?? "-"}
+                              {transaction.date
+                                ? new Date(transaction.date).toLocaleString()
+                                : (transaction.createdAt ?? '-')}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
-                              {formatAssetTransactionTypeLabel(transaction.type)}
+                              {formatAssetTransactionTypeLabel(
+                                transaction.type,
+                              )}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-white/90">
                               {transaction.quantityChanged}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
                               {transaction.reason
-                                ? formatAssetTransactionReasonLabel(transaction.reason)
-                                : "-"}
+                                ? formatAssetTransactionReasonLabel(
+                                    transaction.reason,
+                                  )
+                                : '-'}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
-                              {resolveHandledByDisplay(transaction.handledBy, restaurantDisplayName)}
+                              {resolveHandledByDisplay(
+                                transaction.handledBy,
+                                restaurantDisplayName,
+                              )}
                             </TableCell>
                             <TableCell className="max-w-xs px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
                               {transaction.notes?.trim() ? (
-                                <span className="line-clamp-3 whitespace-pre-wrap">{transaction.notes.trim()}</span>
+                                <span className="line-clamp-3 whitespace-pre-wrap">
+                                  {transaction.notes.trim()}
+                                </span>
                               ) : (
-                                "—"
+                                '—'
                               )}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right">
                               <button
                                 type="button"
-                                onClick={() => openEditTransactionModal(transaction)}
+                                onClick={() =>
+                                  openEditTransactionModal(transaction)
+                                }
                                 className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                               >
                                 Edit
@@ -960,16 +1185,20 @@ export default function AssetsItemsClient() {
         </div>
       </Modal>
 
-      <Modal isOpen={isTransactionModalOpen} onClose={closeTransactionModal} className="max-w-160 p-4 sm:p-6">
+      <Modal
+        isOpen={isTransactionModalOpen}
+        onClose={closeTransactionModal}
+        className="max-w-160 p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              {editingTransactionId ? "Edit Transaction" : "Add Transaction"}
+              {editingTransactionId ? 'Edit Transaction' : 'Add Transaction'}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {selectedItem
-                ? `${selectedItem.name}${selectedItem.sku ? ` · ${selectedItem.sku}` : ""}`
-                : "Create or update a transaction for this asset item."}
+                ? `${selectedItem.name}${selectedItem.sku ? ` · ${selectedItem.sku}` : ''}`
+                : 'Create or update a transaction for this asset item.'}
             </p>
           </div>
 
@@ -980,23 +1209,39 @@ export default function AssetsItemsClient() {
                 <select
                   id="asset-transaction-type"
                   value={transactionForm.type}
-                  onChange={(event) => setTransactionForm((current) => ({ ...current, type: event.target.value }))}
+                  onChange={(event) =>
+                    setTransactionForm((current) => ({
+                      ...current,
+                      type: event.target.value,
+                    }))
+                  }
                   className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 >
-                  <option value="ADD">{formatAssetTransactionTypeLabel("ADD")}</option>
-                  <option value="DEDUCT">{formatAssetTransactionTypeLabel("DEDUCT")}</option>
+                  <option value="ADD">
+                    {formatAssetTransactionTypeLabel('ADD')}
+                  </option>
+                  <option value="DEDUCT">
+                    {formatAssetTransactionTypeLabel('DEDUCT')}
+                  </option>
                 </select>
               </div>
 
               <div>
-                <Label htmlFor="asset-transaction-quantity">Quantity Changed</Label>
+                <Label htmlFor="asset-transaction-quantity">
+                  Quantity Changed
+                </Label>
                 <Input
                   id="asset-transaction-quantity"
                   type="number"
                   min="1"
                   step={1}
                   value={transactionForm.quantityChanged}
-                  onChange={(event) => setTransactionForm((current) => ({ ...current, quantityChanged: event.target.value }))}
+                  onChange={(event) =>
+                    setTransactionForm((current) => ({
+                      ...current,
+                      quantityChanged: event.target.value,
+                    }))
+                  }
                   placeholder="1"
                 />
               </div>
@@ -1009,7 +1254,12 @@ export default function AssetsItemsClient() {
                   id="asset-transaction-reason"
                   options={reasonOptions}
                   value={transactionForm.reason}
-                  onChange={(value) => setTransactionForm((current) => ({ ...current, reason: value }))}
+                  onChange={(value) =>
+                    setTransactionForm((current) => ({
+                      ...current,
+                      reason: value,
+                    }))
+                  }
                   placeholder="Select reason"
                   searchPlaceholder="Search reasons..."
                   emptyMessage="No reasons found."
@@ -1025,7 +1275,12 @@ export default function AssetsItemsClient() {
                   type="datetime-local"
                   value={transactionForm.date}
                   max={maxTransactionDateTime}
-                  onChange={(event) => setTransactionForm((current) => ({ ...current, date: event.target.value }))}
+                  onChange={(event) =>
+                    setTransactionForm((current) => ({
+                      ...current,
+                      date: event.target.value,
+                    }))
+                  }
                 />
               </div>
 
@@ -1037,10 +1292,19 @@ export default function AssetsItemsClient() {
                   id="asset-transaction-handled-by"
                   options={handledByOptions}
                   value={transactionForm.handledBy}
-                  onChange={(value) => setTransactionForm((current) => ({ ...current, handledBy: value }))}
+                  onChange={(value) =>
+                    setTransactionForm((current) => ({
+                      ...current,
+                      handledBy: value,
+                    }))
+                  }
                   placeholder="Select person"
                   searchPlaceholder="Search staff..."
-                  emptyMessage={handledByOptions.length === 0 ? "No staff found." : "No matches found."}
+                  emptyMessage={
+                    handledByOptions.length === 0
+                      ? 'No staff found.'
+                      : 'No matches found.'
+                  }
                 />
               </div>
 
@@ -1049,7 +1313,12 @@ export default function AssetsItemsClient() {
                 <textarea
                   id="asset-transaction-notes"
                   value={transactionForm.notes}
-                  onChange={(event) => setTransactionForm((current) => ({ ...current, notes: event.target.value }))}
+                  onChange={(event) =>
+                    setTransactionForm((current) => ({
+                      ...current,
+                      notes: event.target.value,
+                    }))
+                  }
                   placeholder="Additional transaction notes"
                   rows={3}
                   className="w-full resize-y rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
@@ -1057,14 +1326,26 @@ export default function AssetsItemsClient() {
               </div>
             </div>
 
-            {transactionError ? <p className="text-sm text-red-600 dark:text-red-400">{transactionError}</p> : null}
+            {transactionError ? (
+              <p className="text-sm text-red-600 dark:text-red-400">
+                {transactionError}
+              </p>
+            ) : null}
 
             <div className="flex justify-end gap-3">
-              <Button type="button" variant="outline" onClick={closeTransactionModal}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={closeTransactionModal}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={isTransactionSaving}>
-                {isTransactionSaving ? "Saving..." : editingTransactionId ? "Update Transaction" : "Add Transaction"}
+                {isTransactionSaving
+                  ? 'Saving...'
+                  : editingTransactionId
+                    ? 'Update Transaction'
+                    : 'Add Transaction'}
               </Button>
             </div>
           </form>

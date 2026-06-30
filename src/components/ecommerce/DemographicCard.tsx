@@ -1,11 +1,11 @@
-"use client";
-import Image from "next/image";
+'use client';
+import Image from 'next/image';
 
-import { MoreDotIcon } from "@/icons";
-import { useState } from "react";
-import { Dropdown } from "../ui/dropdown/Dropdown";
-import { DropdownItem } from "../ui/dropdown/DropdownItem";
-import CountryMap from "./CountryMap";
+import { MoreDotIcon } from '@/icons';
+import { useState } from 'react';
+import { Dropdown } from '../ui/dropdown/Dropdown';
+import { DropdownItem } from '../ui/dropdown/DropdownItem';
+import CountryMap from './CountryMap';
 
 export default function DemographicCard() {
   const [isOpen, setIsOpen] = useState(false);

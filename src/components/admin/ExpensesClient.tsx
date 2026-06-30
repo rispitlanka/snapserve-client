@@ -1,26 +1,43 @@
-"use client";
+'use client';
 
-import { AdminTableFrame, Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/admin/AdminTable";
-import AppLoader from "@/components/common/AppLoader";
-import ClientTablePagination from "@/components/common/ClientTablePagination";
-import Label from "@/components/form/Label";
-import Input from "@/components/form/input/InputField";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { ROLE_DASHBOARD_ROUTE, getAuthSession, listRegisters, type Register } from "@/lib/auth";
 import {
-    createExpense,
-    listExpenses,
-    updateExpense,
-    type Expense,
-} from "@/lib/expenses";
-import { formatDateTimeForDisplay, formatExpenseCategoryLabel, formatPaymentMethodCode } from "@/lib/format";
-import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+  AdminTableFrame,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from '@/components/admin/AdminTable';
+import AppLoader from '@/components/common/AppLoader';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
+import Label from '@/components/form/Label';
+import Input from '@/components/form/input/InputField';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import {
+  ROLE_DASHBOARD_ROUTE,
+  getAuthSession,
+  listRegisters,
+  type Register,
+} from '@/lib/auth';
+import {
+  createExpense,
+  listExpenses,
+  updateExpense,
+  type Expense,
+} from '@/lib/expenses';
+import {
+  formatDateTimeForDisplay,
+  formatExpenseCategoryLabel,
+  formatPaymentMethodCode,
+} from '@/lib/format';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
-type ExpenseSortOption = "recent" | "oldest" | "payee" | "amount_high" | "amount_low";
+type ExpenseSortOption =
+  'recent' | 'oldest' | 'payee' | 'amount_high' | 'amount_low';
 
 type ExpenseFormState = {
   expenseDate: string;
@@ -34,84 +51,91 @@ type ExpenseFormState = {
 };
 
 const emptyExpenseForm: ExpenseFormState = {
-  expenseDate: "",
-  refNo: "",
-  payeeName: "",
-  description: "",
-  category: "DEFAULT",
-  paymentMethod: "CASH",
-  amount: "",
-  registerId: "",
+  expenseDate: '',
+  refNo: '',
+  payeeName: '',
+  description: '',
+  category: 'DEFAULT',
+  paymentMethod: 'CASH',
+  amount: '',
+  registerId: '',
 };
 
 const EXPENSE_CATEGORIES = [
-  "CLEANING",
-  "DEFAULT",
-  "INSTALLMENTS",
-  "KITCHEN",
-  "MARKETING",
-  "STAFF_SALARY",
-  "STAFF_UTILITY",
-  "UTILITY",
+  'CLEANING',
+  'DEFAULT',
+  'INSTALLMENTS',
+  'KITCHEN',
+  'MARKETING',
+  'STAFF_SALARY',
+  'STAFF_UTILITY',
+  'UTILITY',
 ] as const;
 
-const LEGACY_CATEGORY_MAP: Record<string, (typeof EXPENSE_CATEGORIES)[number]> = {
-  OTHER: "DEFAULT",
-  RENT: "INSTALLMENTS",
-  UTILITIES: "UTILITY",
-  SALARY: "STAFF_SALARY",
-  TRANSPORT: "DEFAULT",
-  MAINTENANCE: "DEFAULT",
-};
+const LEGACY_CATEGORY_MAP: Record<string, (typeof EXPENSE_CATEGORIES)[number]> =
+  {
+    OTHER: 'DEFAULT',
+    RENT: 'INSTALLMENTS',
+    UTILITIES: 'UTILITY',
+    SALARY: 'STAFF_SALARY',
+    TRANSPORT: 'DEFAULT',
+    MAINTENANCE: 'DEFAULT',
+  };
 
-const normalizeExpenseCategory = (raw: string): (typeof EXPENSE_CATEGORIES)[number] => {
+const normalizeExpenseCategory = (
+  raw: string,
+): (typeof EXPENSE_CATEGORIES)[number] => {
   const value = raw.trim().toUpperCase();
   if ((EXPENSE_CATEGORIES as readonly string[]).includes(value)) {
     return value as (typeof EXPENSE_CATEGORIES)[number];
   }
-  return LEGACY_CATEGORY_MAP[value] ?? "DEFAULT";
+  return LEGACY_CATEGORY_MAP[value] ?? 'DEFAULT';
 };
 
-const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER"] as const;
+const PAYMENT_METHODS = ['CASH', 'CARD', 'BANK_TRANSFER'] as const;
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 
 const getField = (record: Record<string, unknown>, keys: string[]) => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value))
+      return String(value);
   }
-  return "";
+  return '';
 };
 
 const getAmount = (record: Record<string, unknown>) => {
-  const value = getField(record, ["amount"]);
+  const value = getField(record, ['amount']);
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
 const formatMoney = (raw: unknown) => {
   const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) return "0.00";
-  return parsed.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (!Number.isFinite(parsed)) return '0.00';
+  return parsed.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 };
 
 const toDateInputValue = (raw: string) => {
-  if (!raw.trim()) return "";
+  if (!raw.trim()) return '';
   const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return "";
+  if (Number.isNaN(parsed.getTime())) return '';
   const year = parsed.getUTCFullYear();
-  const month = String(parsed.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(parsed.getUTCDate()).padStart(2, "0");
+  const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(parsed.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
 
 const toIsoFromDateInput = (value: string) => {
   const trimmed = value.trim();
-  if (!trimmed) return "";
+  if (!trimmed) return '';
   const parsed = new Date(`${trimmed}T00:00:00.000Z`);
-  if (Number.isNaN(parsed.getTime())) return "";
+  if (Number.isNaN(parsed.getTime())) return '';
   return parsed.toISOString();
 };
 
@@ -123,14 +147,15 @@ export default function ExpensesClient() {
   const [isSavingExpense, setIsSavingExpense] = useState(false);
   const [registers, setRegisters] = useState<Register[]>([]);
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [sortOption, setSortOption] = useState<ExpenseSortOption>("recent");
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOption, setSortOption] = useState<ExpenseSortOption>('recent');
   const [expensePage, setExpensePage] = useState(1);
   const [expensePageSize, setExpensePageSize] = useState(10);
 
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
-  const [expenseForm, setExpenseForm] = useState<ExpenseFormState>(emptyExpenseForm);
+  const [expenseForm, setExpenseForm] =
+    useState<ExpenseFormState>(emptyExpenseForm);
 
   const refreshExpenses = async () => {
     const session = getAuthSession();
@@ -139,7 +164,9 @@ export default function ExpensesClient() {
     try {
       setExpenses(await listExpenses(session.accessToken));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to load expenses.");
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to load expenses.',
+      );
     } finally {
       setIsLoadingExpenses(false);
     }
@@ -149,11 +176,11 @@ export default function ExpensesClient() {
     const initialize = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
 
-      if (session.user.role !== "admin") {
+      if (session.user.role !== 'admin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -163,7 +190,9 @@ export default function ExpensesClient() {
         refreshExpenses(),
         listRegisters(session.accessToken, session.user.restaurantId)
           .then((data: Register[]) => setRegisters(data))
-          .catch((err: unknown) => console.error("Failed to load registers", err)),
+          .catch((err: unknown) =>
+            console.error('Failed to load registers', err),
+          ),
       ]);
     };
 
@@ -176,19 +205,24 @@ export default function ExpensesClient() {
 
     return expenses.filter((expense) => {
       const row = expense as Record<string, unknown>;
-      const dateRaw = getField(row, ["expenseDate", "expense_date", "createdAt", "created_at"]);
+      const dateRaw = getField(row, [
+        'expenseDate',
+        'expense_date',
+        'createdAt',
+        'created_at',
+      ]);
       const dateDisplay = formatDateTimeForDisplay(dateRaw);
       const searchable = [
         dateRaw,
         dateDisplay,
-        getField(row, ["refNo", "ref_no", "reference"]),
-        getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]),
-        getField(row, ["description", "notes", "note"]),
-        getField(row, ["category"]),
-        getField(row, ["paymentMethod", "payment_method"]),
-        formatMoney(getField(row, ["amount"])),
+        getField(row, ['refNo', 'ref_no', 'reference']),
+        getField(row, ['payeeName', 'payee_name', 'vendorName', 'vendor_name']),
+        getField(row, ['description', 'notes', 'note']),
+        getField(row, ['category']),
+        getField(row, ['paymentMethod', 'payment_method']),
+        formatMoney(getField(row, ['amount'])),
       ]
-        .join(" ")
+        .join(' ')
         .toLowerCase();
       return searchable.includes(query);
     });
@@ -197,36 +231,96 @@ export default function ExpensesClient() {
   const sortedExpenses = useMemo(() => {
     const list = [...filteredExpenses];
 
-    if (sortOption === "recent") {
+    if (sortOption === 'recent') {
       list.sort((a, b) => {
-        const ta = Date.parse(getField(a as Record<string, unknown>, ["expenseDate", "expense_date", "createdAt", "created_at"])) || 0;
-        const tb = Date.parse(getField(b as Record<string, unknown>, ["expenseDate", "expense_date", "createdAt", "created_at"])) || 0;
+        const ta =
+          Date.parse(
+            getField(a as Record<string, unknown>, [
+              'expenseDate',
+              'expense_date',
+              'createdAt',
+              'created_at',
+            ]),
+          ) || 0;
+        const tb =
+          Date.parse(
+            getField(b as Record<string, unknown>, [
+              'expenseDate',
+              'expense_date',
+              'createdAt',
+              'created_at',
+            ]),
+          ) || 0;
         return tb - ta;
       });
-    } else if (sortOption === "oldest") {
+    } else if (sortOption === 'oldest') {
       list.sort((a, b) => {
-        const ta = Date.parse(getField(a as Record<string, unknown>, ["expenseDate", "expense_date", "createdAt", "created_at"])) || 0;
-        const tb = Date.parse(getField(b as Record<string, unknown>, ["expenseDate", "expense_date", "createdAt", "created_at"])) || 0;
+        const ta =
+          Date.parse(
+            getField(a as Record<string, unknown>, [
+              'expenseDate',
+              'expense_date',
+              'createdAt',
+              'created_at',
+            ]),
+          ) || 0;
+        const tb =
+          Date.parse(
+            getField(b as Record<string, unknown>, [
+              'expenseDate',
+              'expense_date',
+              'createdAt',
+              'created_at',
+            ]),
+          ) || 0;
         return ta - tb;
       });
-    } else if (sortOption === "payee") {
+    } else if (sortOption === 'payee') {
       list.sort((a, b) => {
-        const pa = getField(a as Record<string, unknown>, ["payeeName", "payee_name", "vendorName", "vendor_name"]);
-        const pb = getField(b as Record<string, unknown>, ["payeeName", "payee_name", "vendorName", "vendor_name"]);
-        return pa.localeCompare(pb, undefined, { sensitivity: "base" });
+        const pa = getField(a as Record<string, unknown>, [
+          'payeeName',
+          'payee_name',
+          'vendorName',
+          'vendor_name',
+        ]);
+        const pb = getField(b as Record<string, unknown>, [
+          'payeeName',
+          'payee_name',
+          'vendorName',
+          'vendor_name',
+        ]);
+        return pa.localeCompare(pb, undefined, { sensitivity: 'base' });
       });
-    } else if (sortOption === "amount_high") {
-      list.sort((a, b) => getAmount(b as Record<string, unknown>) - getAmount(a as Record<string, unknown>));
+    } else if (sortOption === 'amount_high') {
+      list.sort(
+        (a, b) =>
+          getAmount(b as Record<string, unknown>) -
+          getAmount(a as Record<string, unknown>),
+      );
     } else {
-      list.sort((a, b) => getAmount(a as Record<string, unknown>) - getAmount(b as Record<string, unknown>));
+      list.sort(
+        (a, b) =>
+          getAmount(a as Record<string, unknown>) -
+          getAmount(b as Record<string, unknown>),
+      );
     }
 
     return list;
   }, [filteredExpenses, sortOption]);
 
-  const expenseTotalPages = Math.max(1, Math.ceil(sortedExpenses.length / expensePageSize));
-  const effectiveExpensePage = Math.min(Math.max(1, expensePage), expenseTotalPages);
-  const pagedExpenses = useClientPagedSlice(sortedExpenses, effectiveExpensePage, expensePageSize);
+  const expenseTotalPages = Math.max(
+    1,
+    Math.ceil(sortedExpenses.length / expensePageSize),
+  );
+  const effectiveExpensePage = Math.min(
+    Math.max(1, expensePage),
+    expenseTotalPages,
+  );
+  const pagedExpenses = useClientPagedSlice(
+    sortedExpenses,
+    effectiveExpensePage,
+    expensePageSize,
+  );
 
   const openAddExpenseModal = () => {
     setEditingExpenseId(null);
@@ -242,19 +336,30 @@ export default function ExpensesClient() {
     setEditingExpenseId(expense.id);
     setExpenseForm({
       expenseDate: toDateInputValue(
-        getField(row, ["expenseDate", "expense_date", "createdAt", "created_at"])
+        getField(row, [
+          'expenseDate',
+          'expense_date',
+          'createdAt',
+          'created_at',
+        ]),
       ),
-      refNo: getField(row, ["refNo", "ref_no", "reference"]),
-      payeeName: getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]),
-      description: getField(row, ["description", "notes", "note"]),
-      category: normalizeExpenseCategory(getField(row, ["category"])),
+      refNo: getField(row, ['refNo', 'ref_no', 'reference']),
+      payeeName: getField(row, [
+        'payeeName',
+        'payee_name',
+        'vendorName',
+        'vendor_name',
+      ]),
+      description: getField(row, ['description', 'notes', 'note']),
+      category: normalizeExpenseCategory(getField(row, ['category'])),
       paymentMethod: PAYMENT_METHODS.includes(
-        (getField(row, ["paymentMethod", "payment_method"]) || "CASH") as (typeof PAYMENT_METHODS)[number]
+        (getField(row, ['paymentMethod', 'payment_method']) ||
+          'CASH') as (typeof PAYMENT_METHODS)[number],
       )
-        ? getField(row, ["paymentMethod", "payment_method"]) || "CASH"
-        : "CASH",
-      amount: getField(row, ["amount"]),
-      registerId: getField(row, ["registerId"]),
+        ? getField(row, ['paymentMethod', 'payment_method']) || 'CASH'
+        : 'CASH',
+      amount: getField(row, ['amount']),
+      registerId: getField(row, ['registerId']),
     });
     setIsExpenseModalOpen(true);
   };
@@ -273,37 +378,37 @@ export default function ExpensesClient() {
     const payeeName = expenseForm.payeeName.trim();
     const description = expenseForm.description.trim();
     const category = normalizeExpenseCategory(expenseForm.category);
-    const paymentMethod = expenseForm.paymentMethod.trim() || "CASH";
+    const paymentMethod = expenseForm.paymentMethod.trim() || 'CASH';
     const amount = Number(expenseForm.amount);
 
     if (!expenseDate) {
-      toast.error("Expense date is required.");
+      toast.error('Expense date is required.');
       return;
     }
     if (!refNo) {
-      toast.error("Reference no. is required.");
+      toast.error('Reference no. is required.');
       return;
     }
     if (!payeeName) {
-      toast.error("Payee name is required.");
+      toast.error('Payee name is required.');
       return;
     }
     if (!description) {
-      toast.error("Description is required.");
+      toast.error('Description is required.');
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast.error("Amount must be greater than zero.");
+      toast.error('Amount must be greater than zero.');
       return;
     }
-    if (paymentMethod === "CASH" && !expenseForm.registerId) {
-      toast.error("A register must be selected when payment method is Cash.");
+    if (paymentMethod === 'CASH' && !expenseForm.registerId) {
+      toast.error('A register must be selected when payment method is Cash.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found. Please sign in again.");
+      toast.error('Session not found. Please sign in again.');
       return;
     }
 
@@ -317,23 +422,25 @@ export default function ExpensesClient() {
         category,
         paymentMethod,
         amount,
-        ...(paymentMethod === "CASH" && expenseForm.registerId
+        ...(paymentMethod === 'CASH' && expenseForm.registerId
           ? { registerId: expenseForm.registerId }
           : {}),
       };
 
       if (editingExpenseId) {
         await updateExpense(session.accessToken, editingExpenseId, payload);
-        toast.success("Expense updated.");
+        toast.success('Expense updated.');
       } else {
         await createExpense(session.accessToken, payload);
-        toast.success("Expense created.");
+        toast.success('Expense created.');
       }
 
       closeExpenseModal();
       await refreshExpenses();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to save expense.");
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to save expense.',
+      );
     } finally {
       setIsSavingExpense(false);
     }
@@ -359,7 +466,9 @@ export default function ExpensesClient() {
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
           {!isLoadingExpenses && expenses.length > 0 ? (
             <div className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+                Sort
+              </span>
               <select
                 id="expenses-sort"
                 value={sortOption}
@@ -398,85 +507,127 @@ export default function ExpensesClient() {
       ) : null}
 
       <AdminTableFrame>
-          <Table className="divide-y divide-gray-200 dark:divide-gray-700">
-            <TableHeader>
-              <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                <TableCell isHeader className="px-3 py-3">Date</TableCell>
-                <TableCell isHeader className="px-3 py-3">Ref</TableCell>
-                <TableCell isHeader className="px-3 py-3">Payee</TableCell>
-                <TableCell isHeader className="px-3 py-3">Category</TableCell>
-                <TableCell isHeader className="px-3 py-3">Payment</TableCell>
-                <TableCell isHeader className="px-3 py-3 text-right">Amount</TableCell>
-                <TableCell isHeader className="px-3 py-3 text-right">Action</TableCell>
+        <Table className="divide-y divide-gray-200 dark:divide-gray-700">
+          <TableHeader>
+            <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              <TableCell isHeader className="px-3 py-3">
+                Date
+              </TableCell>
+              <TableCell isHeader className="px-3 py-3">
+                Ref
+              </TableCell>
+              <TableCell isHeader className="px-3 py-3">
+                Payee
+              </TableCell>
+              <TableCell isHeader className="px-3 py-3">
+                Category
+              </TableCell>
+              <TableCell isHeader className="px-3 py-3">
+                Payment
+              </TableCell>
+              <TableCell isHeader className="px-3 py-3 text-right">
+                Amount
+              </TableCell>
+              <TableCell isHeader className="px-3 py-3 text-right">
+                Action
+              </TableCell>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+            {isLoadingExpenses ? (
+              <TableRow>
+                <TableCell
+                  colSpan={7}
+                  className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                >
+                  Loading expenses...
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {isLoadingExpenses ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                    Loading expenses...
-                  </TableCell>
-                </TableRow>
-              ) : expenses.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                    No expenses yet.
-                  </TableCell>
-                </TableRow>
-              ) : sortedExpenses.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400">
-                    No expenses match your search.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                pagedExpenses.slice.map((expense) => {
-                  const row = expense as Record<string, unknown>;
-                  return (
-                    <TableRow key={expense.id}>
-                      <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
-                        {formatDateTimeForDisplay(
-                          getField(row, ["expenseDate", "expense_date", "createdAt", "created_at"])
-                        )}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {getField(row, ["refNo", "ref_no", "reference"]) || "—"}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {getField(row, ["payeeName", "payee_name", "vendorName", "vendor_name"]) || "—"}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {formatExpenseCategoryLabel(getField(row, ["category"])) || "—"}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {formatPaymentMethodCode(getField(row, ["paymentMethod", "payment_method"])) || "—"}
-                        {getField(row, ["paymentMethod", "payment_method"]) === "CASH" && getField(row, ["registerId"]) ? (
-                          <div className="text-xs text-gray-500">
-                            {registers.find((r) => r.id === getField(row, ["registerId"]))?.name || "Unknown Register"}
-                          </div>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
-                        {formatMoney(getField(row, ["amount"]))}
-                      </TableCell>
-                      <TableCell className="px-3 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditExpenseModal(expense)}
-                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                        >
-                          Edit
-                        </button>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </AdminTableFrame>
+            ) : expenses.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={7}
+                  className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                >
+                  No expenses yet.
+                </TableCell>
+              </TableRow>
+            ) : sortedExpenses.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={7}
+                  className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                >
+                  No expenses match your search.
+                </TableCell>
+              </TableRow>
+            ) : (
+              pagedExpenses.slice.map((expense) => {
+                const row = expense as Record<string, unknown>;
+                return (
+                  <TableRow key={expense.id}>
+                    <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
+                      {formatDateTimeForDisplay(
+                        getField(row, [
+                          'expenseDate',
+                          'expense_date',
+                          'createdAt',
+                          'created_at',
+                        ]),
+                      )}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      {getField(row, ['refNo', 'ref_no', 'reference']) || '—'}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      {getField(row, [
+                        'payeeName',
+                        'payee_name',
+                        'vendorName',
+                        'vendor_name',
+                      ]) || '—'}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      {formatExpenseCategoryLabel(
+                        getField(row, ['category']),
+                      ) || '—'}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                      {formatPaymentMethodCode(
+                        getField(row, ['paymentMethod', 'payment_method']),
+                      ) || '—'}
+                      {getField(row, ['paymentMethod', 'payment_method']) ===
+                        'CASH' && getField(row, ['registerId']) ? (
+                        <div className="text-xs text-gray-500">
+                          {registers.find(
+                            (r) => r.id === getField(row, ['registerId']),
+                          )?.name || 'Unknown Register'}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                      {formatMoney(getField(row, ['amount']))}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditExpenseModal(expense)}
+                        className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                      >
+                        Edit
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </AdminTableFrame>
 
-      {!isLoadingExpenses && expenses.length > 0 && sortedExpenses.length > 0 ? (
+      {!isLoadingExpenses &&
+      expenses.length > 0 &&
+      sortedExpenses.length > 0 ? (
         <ClientTablePagination
           page={pagedExpenses.safePage}
           totalPages={pagedExpenses.totalPages}
@@ -493,16 +644,20 @@ export default function ExpensesClient() {
         />
       ) : null}
 
-      <Modal isOpen={isExpenseModalOpen} onClose={closeExpenseModal} className="max-w-2xl p-4 sm:p-6">
+      <Modal
+        isOpen={isExpenseModalOpen}
+        onClose={closeExpenseModal}
+        className="max-w-2xl p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              {isEditMode ? "Update Expense" : "Add Expense"}
+              {isEditMode ? 'Update Expense' : 'Add Expense'}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {isEditMode
-                ? "Update expense details for this record."
-                : "Create a new expense record for your restaurant."}
+                ? 'Update expense details for this record.'
+                : 'Create a new expense record for your restaurant.'}
             </p>
           </div>
 
@@ -515,7 +670,10 @@ export default function ExpensesClient() {
                   type="date"
                   value={expenseForm.expenseDate}
                   onChange={(event) =>
-                    setExpenseForm((current) => ({ ...current, expenseDate: event.target.value }))
+                    setExpenseForm((current) => ({
+                      ...current,
+                      expenseDate: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -525,7 +683,12 @@ export default function ExpensesClient() {
                   id="expense-ref"
                   type="text"
                   value={expenseForm.refNo}
-                  onChange={(event) => setExpenseForm((current) => ({ ...current, refNo: event.target.value }))}
+                  onChange={(event) =>
+                    setExpenseForm((current) => ({
+                      ...current,
+                      refNo: event.target.value,
+                    }))
+                  }
                   placeholder="EXP-2026-001"
                 />
               </div>
@@ -539,7 +702,10 @@ export default function ExpensesClient() {
                   type="text"
                   value={expenseForm.payeeName}
                   onChange={(event) =>
-                    setExpenseForm((current) => ({ ...current, payeeName: event.target.value }))
+                    setExpenseForm((current) => ({
+                      ...current,
+                      payeeName: event.target.value,
+                    }))
                   }
                   placeholder="ABC Supplies"
                 />
@@ -552,7 +718,12 @@ export default function ExpensesClient() {
                   min="0"
                   step={0.01}
                   value={expenseForm.amount}
-                  onChange={(event) => setExpenseForm((current) => ({ ...current, amount: event.target.value }))}
+                  onChange={(event) =>
+                    setExpenseForm((current) => ({
+                      ...current,
+                      amount: event.target.value,
+                    }))
+                  }
                   placeholder="0.00"
                 />
               </div>
@@ -565,7 +736,10 @@ export default function ExpensesClient() {
                 type="text"
                 value={expenseForm.description}
                 onChange={(event) =>
-                  setExpenseForm((current) => ({ ...current, description: event.target.value }))
+                  setExpenseForm((current) => ({
+                    ...current,
+                    description: event.target.value,
+                  }))
                 }
                 placeholder="Monthly cleaning service"
               />
@@ -577,7 +751,12 @@ export default function ExpensesClient() {
                 <select
                   id="expense-category"
                   value={expenseForm.category}
-                  onChange={(event) => setExpenseForm((current) => ({ ...current, category: event.target.value }))}
+                  onChange={(event) =>
+                    setExpenseForm((current) => ({
+                      ...current,
+                      category: event.target.value,
+                    }))
+                  }
                   className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 >
                   {EXPENSE_CATEGORIES.map((category) => (
@@ -593,7 +772,10 @@ export default function ExpensesClient() {
                   id="expense-payment"
                   value={expenseForm.paymentMethod}
                   onChange={(event) =>
-                    setExpenseForm((current) => ({ ...current, paymentMethod: event.target.value }))
+                    setExpenseForm((current) => ({
+                      ...current,
+                      paymentMethod: event.target.value,
+                    }))
                   }
                   className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 >
@@ -606,14 +788,19 @@ export default function ExpensesClient() {
               </div>
             </div>
 
-            {expenseForm.paymentMethod === "CASH" && (
+            {expenseForm.paymentMethod === 'CASH' && (
               <div>
-                <Label htmlFor="expense-register">Assign to Register <span className="text-error-500">*</span></Label>
+                <Label htmlFor="expense-register">
+                  Assign to Register <span className="text-error-500">*</span>
+                </Label>
                 <select
                   id="expense-register"
                   value={expenseForm.registerId}
                   onChange={(event) =>
-                    setExpenseForm((current) => ({ ...current, registerId: event.target.value }))
+                    setExpenseForm((current) => ({
+                      ...current,
+                      registerId: event.target.value,
+                    }))
                   }
                   className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                   required
@@ -621,23 +808,35 @@ export default function ExpensesClient() {
                   <option value="">-- Select Register --</option>
                   {registers.map((reg) => (
                     <option key={reg.id} value={reg.id}>
-                      {reg.name} {reg.occupiedBySessionId ? "(In Use)" : "(Closed)"}
+                      {reg.name}{' '}
+                      {reg.occupiedBySessionId ? '(In Use)' : '(Closed)'}
                     </option>
                   ))}
                 </select>
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">i</span>
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
+                    i
+                  </span>
                   This cash expense will be deducted from the selected register.
                 </p>
               </div>
             )}
 
             <div className="flex items-center justify-end gap-3 pt-2">
-              <Button type="button" size="sm" variant="outline" onClick={closeExpenseModal}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeExpenseModal}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isSavingExpense}>
-                {isSavingExpense ? "Saving..." : isEditMode ? "Update Expense" : "Save Expense"}
+                {isSavingExpense
+                  ? 'Saving...'
+                  : isEditMode
+                    ? 'Update Expense'
+                    : 'Save Expense'}
               </Button>
             </div>
           </form>

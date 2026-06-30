@@ -1,15 +1,15 @@
-"use client";
+'use client';
 
-import AppLoader from "@/components/common/AppLoader";
-import ClientTablePagination from "@/components/common/ClientTablePagination";
-import StatusToggleControl from "@/components/common/StatusToggleControl";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import { formatVariantCategoryLabel } from "@/lib/format";
-import { listInventoryItems, type InventoryItem } from "@/lib/inventory";
+import AppLoader from '@/components/common/AppLoader';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
+import StatusToggleControl from '@/components/common/StatusToggleControl';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import { formatVariantCategoryLabel } from '@/lib/format';
+import { listInventoryItems, type InventoryItem } from '@/lib/inventory';
 import {
   addAddonPriceToMenuItem,
   addVariantPriceToMenuItem,
@@ -20,11 +20,11 @@ import {
   listMenuItems,
   listMenuVariants,
   updateMenuItem,
-} from "@/lib/menu";
-import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/lib/menu';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 type MenuItemRow = {
   id: string;
@@ -48,7 +48,7 @@ type AddonIngredientDraftState = IngredientDraftState;
 
 type AddedIngredientRow = {
   rowKey: string;
-  targetType: "item" | "addon";
+  targetType: 'item' | 'addon';
   addonId?: string;
   addonName?: string;
   ingredientId: string;
@@ -57,7 +57,7 @@ type AddedIngredientRow = {
   unit: string;
 };
 
-type SortOption = "category" | "price" | "status" | "updatedAt";
+type SortOption = 'category' | 'price' | 'status' | 'updatedAt';
 type VariantOption = { id: string; name: string; categoryLabel: string };
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
@@ -66,17 +66,18 @@ const DECIMAL_INPUT_RE = /^\d*\.?\d{0,2}$/;
 const getValue = (record: Record<string, unknown>, keys: string[]) => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value))
+      return String(value);
   }
-  return "";
+  return '';
 };
 
 const getNumber = (record: Record<string, unknown>, keys: string[]): number => {
   for (const key of keys) {
     const v = record[key];
-    if (typeof v === "number" && Number.isFinite(v)) return v;
-    if (typeof v === "string" && v.trim() !== "") {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (typeof v === 'string' && v.trim() !== '') {
       const n = Number(v);
       if (Number.isFinite(n)) return n;
     }
@@ -84,18 +85,22 @@ const getNumber = (record: Record<string, unknown>, keys: string[]): number => {
   return 0;
 };
 
-const getBool = (record: Record<string, unknown>, keys: string[], fallback = true): boolean => {
+const getBool = (
+  record: Record<string, unknown>,
+  keys: string[],
+  fallback = true,
+): boolean => {
   for (const key of keys) {
     const v = record[key];
-    if (typeof v === "boolean") return v;
-    if (v === "true" || v === 1) return true;
-    if (v === "false" || v === 0) return false;
+    if (typeof v === 'boolean') return v;
+    if (v === 'true' || v === 1) return true;
+    if (v === 'false' || v === 0) return false;
   }
   return fallback;
 };
 
 const getUpdatedMs = (record: Record<string, unknown>): number => {
-  const raw = getValue(record, ["updatedAt", "updated_at"]);
+  const raw = getValue(record, ['updatedAt', 'updated_at']);
   if (!raw) return 0;
   const t = new Date(raw).getTime();
   return Number.isFinite(t) ? t : 0;
@@ -103,73 +108,101 @@ const getUpdatedMs = (record: Record<string, unknown>): number => {
 
 const getSellingPrice = (row: Record<string, unknown>): number => {
   const direct = getNumber(row, [
-    "sellingPrice",
-    "selling_price",
-    "price",
-    "salePrice",
-    "menuPrice",
-    "menu_price",
+    'sellingPrice',
+    'selling_price',
+    'price',
+    'salePrice',
+    'menuPrice',
+    'menu_price',
   ]);
   if (direct !== 0) return direct;
-  const variantsRaw = row["varients"] ?? row["variants"];
+  const variantsRaw = row['varients'] ?? row['variants'];
   if (Array.isArray(variantsRaw) && variantsRaw.length > 0) {
     const first = variantsRaw[0] as Record<string, unknown>;
-    const vp = getNumber(first, ["varientPrice", "variantPrice", "price"]);
+    const vp = getNumber(first, ['varientPrice', 'variantPrice', 'price']);
     if (vp !== 0) return vp;
   }
-  return getNumber(row, ["cost"]);
+  return getNumber(row, ['cost']);
 };
 
 const formatMoney = (n: number) =>
-  n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  n.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 const sortSelectClass =
-  "h-10 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+  'h-10 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
 const newRowKey = () =>
-  typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+  typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : String(Date.now());
 
 const emptyIngredientDraft = (): IngredientDraftState => ({
-  ingredientId: "",
-  quantity: "",
-  unit: "",
+  ingredientId: '',
+  quantity: '',
+  unit: '',
 });
 
 const normalizeMenuItems = (
   raw: unknown[],
-  categoryNameById: Record<string, string>
+  categoryNameById: Record<string, string>,
 ): MenuItemRow[] =>
   raw
-    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' && item !== null,
+    )
     .map((row): MenuItemRow | null => {
-      const id = getValue(row, ["id", "menuItemId", "itemId"]);
+      const id = getValue(row, ['id', 'menuItemId', 'itemId']);
       if (!id) return null;
 
-      let categoryId = getValue(row, ["categoryId", "menuCategoryId", "category_id"]);
-      const nestedCat = row["category"];
-      if (!categoryId && nestedCat && typeof nestedCat === "object" && !Array.isArray(nestedCat)) {
-        categoryId = getValue(nestedCat as Record<string, unknown>, ["id", "categoryId"]);
+      let categoryId = getValue(row, [
+        'categoryId',
+        'menuCategoryId',
+        'category_id',
+      ]);
+      const nestedCat = row['category'];
+      if (
+        !categoryId &&
+        nestedCat &&
+        typeof nestedCat === 'object' &&
+        !Array.isArray(nestedCat)
+      ) {
+        categoryId = getValue(nestedCat as Record<string, unknown>, [
+          'id',
+          'categoryId',
+        ]);
       }
 
-      let categoryName = "";
-      if (nestedCat && typeof nestedCat === "object" && !Array.isArray(nestedCat)) {
-        categoryName = getValue(nestedCat as Record<string, unknown>, ["name", "categoryName"]);
+      let categoryName = '';
+      if (
+        nestedCat &&
+        typeof nestedCat === 'object' &&
+        !Array.isArray(nestedCat)
+      ) {
+        categoryName = getValue(nestedCat as Record<string, unknown>, [
+          'name',
+          'categoryName',
+        ]);
       }
-      if (!categoryName && categoryId) categoryName = categoryNameById[categoryId] ?? "";
-      if (!categoryName) categoryName = "—";
+      if (!categoryName && categoryId)
+        categoryName = categoryNameById[categoryId] ?? '';
+      if (!categoryName) categoryName = '—';
 
-      const name = getValue(row, ["name", "title", "itemName"]) || "Unnamed";
-      const cost = getNumber(row, ["cost", "baseCost"]);
+      const name = getValue(row, ['name', 'title', 'itemName']) || 'Unnamed';
+      const cost = getNumber(row, ['cost', 'baseCost']);
       const sellingPrice = getSellingPrice(row);
-      const status = getBool(row, ["status", "active", "isActive"]);
+      const status = getBool(row, ['status', 'active', 'isActive']);
       const updatedAtMs = getUpdatedMs(row);
-      const sku = getValue(row, ["sku", "menuSku", "itemSku"]);
+      const sku = getValue(row, ['sku', 'menuSku', 'itemSku']);
 
       return {
         id,
         sku,
         name,
-        categoryId: categoryId || "",
+        categoryId: categoryId || '',
         categoryName,
         sellingPrice,
         cost,
@@ -189,71 +222,91 @@ export default function MenuListClient() {
   const [isLoading, setIsLoading] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [sortBy, setSortBy] = useState<SortOption>("updatedAt");
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortOption>('updatedAt');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
   const [addonOpen, setAddonOpen] = useState(false);
   const [addonItemId, setAddonItemId] = useState<string | null>(null);
   const [addonSaving, setAddonSaving] = useState(false);
-  const [addonForm, setAddonForm] = useState({ addonId: "", addonsPrice: "" });
+  const [addonForm, setAddonForm] = useState({ addonId: '', addonsPrice: '' });
 
   const [variantOpen, setVariantOpen] = useState(false);
   const [variantItemId, setVariantItemId] = useState<string | null>(null);
   const [variantSaving, setVariantSaving] = useState(false);
-  const [variantForm, setVariantForm] = useState({ variantId: "", varientPrice: "" });
+  const [variantForm, setVariantForm] = useState({
+    variantId: '',
+    varientPrice: '',
+  });
 
   const [ingredientOpen, setIngredientOpen] = useState(false);
   const [ingredientItemId, setIngredientItemId] = useState<string | null>(null);
   const [ingredientSaving, setIngredientSaving] = useState(false);
-  const [menuIngredientDraft, setMenuIngredientDraft] = useState<IngredientDraftState>(emptyIngredientDraft);
-  const [selectedAddonId, setSelectedAddonId] = useState("");
-  const [addonIngredientDrafts, setAddonIngredientDrafts] = useState<Record<string, AddonIngredientDraftState>>({});
-  const [addedIngredients, setAddedIngredients] = useState<AddedIngredientRow[]>([]);
+  const [menuIngredientDraft, setMenuIngredientDraft] =
+    useState<IngredientDraftState>(emptyIngredientDraft);
+  const [selectedAddonId, setSelectedAddonId] = useState('');
+  const [addonIngredientDrafts, setAddonIngredientDrafts] = useState<
+    Record<string, AddonIngredientDraftState>
+  >({});
+  const [addedIngredients, setAddedIngredients] = useState<
+    AddedIngredientRow[]
+  >([]);
 
   const loadAll = useCallback(async () => {
     const session = getAuthSession();
     if (!session) return;
     setIsLoading(true);
     try {
-      const [catList, itemList, addonList, variantList, invList] = await Promise.all([
-        listMenuCategories(session.accessToken),
-        listMenuItems(session.accessToken),
-        listMenuAddons(session.accessToken),
-        listMenuVariants(session.accessToken),
-        listInventoryItems(session.accessToken),
-      ]);
+      const [catList, itemList, addonList, variantList, invList] =
+        await Promise.all([
+          listMenuCategories(session.accessToken),
+          listMenuItems(session.accessToken),
+          listMenuAddons(session.accessToken),
+          listMenuVariants(session.accessToken),
+          listInventoryItems(session.accessToken),
+        ]);
 
       const nameMap: Record<string, string> = {};
       for (const item of catList) {
-        if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+        if (typeof item !== 'object' || item === null || Array.isArray(item))
+          continue;
         const row = item as Record<string, unknown>;
-        const id = getValue(row, ["id", "categoryId"]);
-        if (id) nameMap[id] = getValue(row, ["name", "categoryName"]) || "—";
+        const id = getValue(row, ['id', 'categoryId']);
+        if (id) nameMap[id] = getValue(row, ['name', 'categoryName']) || '—';
       }
 
       setItems(normalizeMenuItems(itemList as unknown[], nameMap));
 
       const addonRows = addonList
-        .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+        .filter(
+          (x): x is Record<string, unknown> =>
+            typeof x === 'object' && x !== null,
+        )
         .map((row) => {
-          const id = getValue(row, ["id", "addonId"]);
+          const id = getValue(row, ['id', 'addonId']);
           if (!id) return null;
-          const name = getValue(row, ["name", "addonName"]) || "—";
+          const name = getValue(row, ['name', 'addonName']) || '—';
           return { id, name };
         })
         .filter((a): a is { id: string; name: string } => a !== null);
       setAddons(addonRows);
 
       const variantRows = variantList
-        .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+        .filter(
+          (x): x is Record<string, unknown> =>
+            typeof x === 'object' && x !== null,
+        )
         .map((row) => {
-          const id = getValue(row, ["id", "variantId"]);
+          const id = getValue(row, ['id', 'variantId']);
           if (!id) return null;
-          const name = getValue(row, ["name", "variantName"]) || "—";
+          const name = getValue(row, ['name', 'variantName']) || '—';
           const categoryLabel =
-            getValue(row, ["variantCategory", "category", "variant_category"]) || "SIZE";
+            getValue(row, [
+              'variantCategory',
+              'category',
+              'variant_category',
+            ]) || 'SIZE';
           return { id, name, categoryLabel };
         })
         .filter((v): v is VariantOption => v !== null);
@@ -261,7 +314,7 @@ export default function MenuListClient() {
 
       setInventoryItems(invList);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load menu list.");
+      toast.error(e instanceof Error ? e.message : 'Failed to load menu list.');
     } finally {
       setIsLoading(false);
     }
@@ -271,10 +324,10 @@ export default function MenuListClient() {
     const init = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
-      if (session.user.role !== "admin") {
+      if (session.user.role !== 'admin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -296,17 +349,19 @@ export default function MenuListClient() {
   const sorted = useMemo(() => {
     const list = [...filtered];
     const byName = (a: MenuItemRow, b: MenuItemRow) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
-    if (sortBy === "category") {
+    if (sortBy === 'category') {
       list.sort((a, b) => {
-        const c = a.categoryName.localeCompare(b.categoryName, undefined, { sensitivity: "base" });
+        const c = a.categoryName.localeCompare(b.categoryName, undefined, {
+          sensitivity: 'base',
+        });
         if (c !== 0) return c;
         return byName(a, b);
       });
       return list;
     }
-    if (sortBy === "price") {
+    if (sortBy === 'price') {
       list.sort((a, b) => {
         const d = a.sellingPrice - b.sellingPrice;
         if (d !== 0) return d;
@@ -314,7 +369,7 @@ export default function MenuListClient() {
       });
       return list;
     }
-    if (sortBy === "status") {
+    if (sortBy === 'status') {
       list.sort((a, b) => {
         if (a.status !== b.status) return a.status ? -1 : 1;
         return byName(a, b);
@@ -337,7 +392,7 @@ export default function MenuListClient() {
     if (next === row.status) return;
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found.");
+      toast.error('Session not found.');
       return;
     }
     setUpdatingStatusId(row.id);
@@ -345,12 +400,14 @@ export default function MenuListClient() {
       await updateMenuItem(session.accessToken, row.id, { status: next });
       setItems((prev) =>
         prev.map((r) =>
-          r.id === row.id ? { ...r, status: next, updatedAtMs: Date.now() } : r
-        )
+          r.id === row.id ? { ...r, status: next, updatedAtMs: Date.now() } : r,
+        ),
       );
-      toast.success(next ? "Item activated." : "Item deactivated.");
+      toast.success(next ? 'Item activated.' : 'Item deactivated.');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update status.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update status.',
+      );
     } finally {
       setUpdatingStatusId(null);
     }
@@ -358,7 +415,7 @@ export default function MenuListClient() {
 
   const openAddon = (row: MenuItemRow) => {
     setAddonItemId(row.id);
-    setAddonForm({ addonId: "", addonsPrice: "" });
+    setAddonForm({ addonId: '', addonsPrice: '' });
     setAddonOpen(true);
   };
 
@@ -369,7 +426,7 @@ export default function MenuListClient() {
 
   const openVariant = (row: MenuItemRow) => {
     setVariantItemId(row.id);
-    setVariantForm({ variantId: "", varientPrice: "" });
+    setVariantForm({ variantId: '', varientPrice: '' });
     setVariantOpen(true);
   };
 
@@ -382,21 +439,21 @@ export default function MenuListClient() {
     e.preventDefault();
     if (!variantItemId) return;
     if (!variantForm.variantId) {
-      toast.error("Select a variant.");
+      toast.error('Select a variant.');
       return;
     }
     if (!variantForm.varientPrice.trim()) {
-      toast.error("Variant price is required.");
+      toast.error('Variant price is required.');
       return;
     }
     const price = Number(variantForm.varientPrice);
     if (!Number.isFinite(price) || price < 0) {
-      toast.error("Enter a valid variant price.");
+      toast.error('Enter a valid variant price.');
       return;
     }
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found.");
+      toast.error('Session not found.');
       return;
     }
     setVariantSaving(true);
@@ -405,11 +462,13 @@ export default function MenuListClient() {
         id: variantForm.variantId,
         varientPrice: price,
       });
-      toast.success("Variant price saved.");
+      toast.success('Variant price saved.');
       closeVariant();
       await loadAll();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add variant.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to add variant.',
+      );
     } finally {
       setVariantSaving(false);
     }
@@ -419,21 +478,21 @@ export default function MenuListClient() {
     e.preventDefault();
     if (!addonItemId) return;
     if (!addonForm.addonId) {
-      toast.error("Select an add-on.");
+      toast.error('Select an add-on.');
       return;
     }
     if (!addonForm.addonsPrice.trim()) {
-      toast.error("Add-on price is required.");
+      toast.error('Add-on price is required.');
       return;
     }
     const price = Number(addonForm.addonsPrice);
     if (!Number.isFinite(price) || price < 0) {
-      toast.error("Enter a valid add-on price.");
+      toast.error('Enter a valid add-on price.');
       return;
     }
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found.");
+      toast.error('Session not found.');
       return;
     }
     setAddonSaving(true);
@@ -442,25 +501,27 @@ export default function MenuListClient() {
         id: addonForm.addonId,
         addonsPrice: price,
       });
-      toast.success("Add-on price saved.");
+      toast.success('Add-on price saved.');
       closeAddon();
       await loadAll();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add add-on.");
+      toast.error(err instanceof Error ? err.message : 'Failed to add add-on.');
     } finally {
       setAddonSaving(false);
     }
   };
 
   const openIngredient = (row: MenuItemRow) => {
-    router.push(`/manage-menu/list/${encodeURIComponent(row.sku || row.id)}/ingredients`);
+    router.push(
+      `/manage-menu/list/${encodeURIComponent(row.sku || row.id)}/ingredients`,
+    );
   };
 
   const closeIngredient = () => {
     setIngredientOpen(false);
     setIngredientItemId(null);
     setMenuIngredientDraft(emptyIngredientDraft());
-    setSelectedAddonId("");
+    setSelectedAddonId('');
     setAddonIngredientDrafts({});
     setAddedIngredients([]);
   };
@@ -481,36 +542,36 @@ export default function MenuListClient() {
       [addonId]: {
         ...(prev[addonId] ?? emptyIngredientDraft()),
         ingredientId: id,
-        unit: inv?.unit ?? prev[addonId]?.unit ?? "",
+        unit: inv?.unit ?? prev[addonId]?.unit ?? '',
       },
     }));
   };
 
   const addMenuIngredientRow = () => {
     if (!menuIngredientDraft.ingredientId) {
-      toast.error("Select an ingredient item.");
+      toast.error('Select an ingredient item.');
       return;
     }
     const qty = Number(menuIngredientDraft.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
-      toast.error("Enter a valid quantity.");
+      toast.error('Enter a valid quantity.');
       return;
     }
     const unit = menuIngredientDraft.unit.trim();
     if (!unit) {
-      toast.error("Select a unit.");
+      toast.error('Select a unit.');
       return;
     }
 
     const ingredientName =
-      inventoryItems.find((inv) => inv.id === menuIngredientDraft.ingredientId)?.name ??
-      menuIngredientDraft.ingredientId;
+      inventoryItems.find((inv) => inv.id === menuIngredientDraft.ingredientId)
+        ?.name ?? menuIngredientDraft.ingredientId;
 
     setAddedIngredients((prev) => [
       ...prev,
       {
         rowKey: newRowKey(),
-        targetType: "item",
+        targetType: 'item',
         ingredientId: menuIngredientDraft.ingredientId,
         ingredientName,
         quantity: qty,
@@ -518,40 +579,41 @@ export default function MenuListClient() {
       },
     ]);
 
-    setMenuIngredientDraft({ ingredientId: "", quantity: "", unit: "" });
+    setMenuIngredientDraft({ ingredientId: '', quantity: '', unit: '' });
   };
 
   const addAddonIngredientRow = (addonId: string) => {
     const draft = addonIngredientDrafts[addonId] ?? emptyIngredientDraft();
 
     if (!addonId) {
-      toast.error("Select an add-on.");
+      toast.error('Select an add-on.');
       return;
     }
     if (!draft.ingredientId) {
-      toast.error("Select an ingredient item.");
+      toast.error('Select an ingredient item.');
       return;
     }
     const qty = Number(draft.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
-      toast.error("Enter a valid quantity.");
+      toast.error('Enter a valid quantity.');
       return;
     }
     const unit = draft.unit.trim();
     if (!unit) {
-      toast.error("Select a unit.");
+      toast.error('Select a unit.');
       return;
     }
 
     const ingredientName =
-      inventoryItems.find((inv) => inv.id === draft.ingredientId)?.name ?? draft.ingredientId;
+      inventoryItems.find((inv) => inv.id === draft.ingredientId)?.name ??
+      draft.ingredientId;
     const addonName = addons.find((a) => a.id === addonId)?.name ?? addonId;
 
     setAddedIngredients((prev) => [
       ...prev,
       {
         rowKey: newRowKey(),
-        targetType: "addon",
+        targetType: 'addon',
         addonId,
         addonName,
         ingredientId: draft.ingredientId,
@@ -571,13 +633,13 @@ export default function MenuListClient() {
     e.preventDefault();
     if (!ingredientItemId) return;
     if (addedIngredients.length === 0) {
-      toast.error("Add at least one ingredient.");
+      toast.error('Add at least one ingredient.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found.");
+      toast.error('Session not found.');
       return;
     }
 
@@ -590,17 +652,28 @@ export default function MenuListClient() {
           unit: row.unit,
         };
 
-        if (row.targetType === "addon" && row.addonId) {
-          await createMenuAddonIngredient(session.accessToken, ingredientItemId, row.addonId, payload);
+        if (row.targetType === 'addon' && row.addonId) {
+          await createMenuAddonIngredient(
+            session.accessToken,
+            ingredientItemId,
+            row.addonId,
+            payload,
+          );
         } else {
-          await createMenuItemIngredient(session.accessToken, ingredientItemId, payload);
+          await createMenuItemIngredient(
+            session.accessToken,
+            ingredientItemId,
+            payload,
+          );
         }
       }
 
-      toast.success("Ingredients saved.");
+      toast.success('Ingredients saved.');
       closeIngredient();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save ingredients.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to save ingredients.',
+      );
     } finally {
       setIngredientSaving(false);
     }
@@ -615,11 +688,13 @@ export default function MenuListClient() {
     return <AppLoader message="Loading menu..." />;
   }
 
-  const menuAddedIngredients = addedIngredients.filter((row) => row.targetType === "item");
+  const menuAddedIngredients = addedIngredients.filter(
+    (row) => row.targetType === 'item',
+  );
 
   const addonRows = addedIngredients.filter(
     (row): row is AddedIngredientRow & { addonId: string } =>
-      row.targetType === "addon" && Boolean(row.addonId)
+      row.targetType === 'addon' && Boolean(row.addonId),
   );
 
   const addonGroupIdSet = new Set<string>();
@@ -633,10 +708,14 @@ export default function MenuListClient() {
   return (
     <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Menu List</h1>
+        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+          Menu List
+        </h1>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           <div className="flex items-center gap-2">
-            <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+            <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+              Sort
+            </span>
             <select
               value={sortBy}
               onChange={(ev) => {
@@ -651,7 +730,11 @@ export default function MenuListClient() {
               <option value="updatedAt">Date updated (recent first)</option>
             </select>
           </div>
-          <Button type="button" size="sm" onClick={() => router.push("/manage-menu/list/add")}>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => router.push('/manage-menu/list/add')}
+          >
             Add menu item
           </Button>
         </div>
@@ -685,13 +768,19 @@ export default function MenuListClient() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="px-2 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={5}
+                    className="px-2 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     Loading menu items...
                   </td>
                 </tr>
               ) : sorted.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-2 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={5}
+                    className="px-2 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     No menu items found.
                   </td>
                 </tr>
@@ -713,8 +802,10 @@ export default function MenuListClient() {
                         <StatusToggleControl
                           checked={row.status}
                           busy={busy}
-                          onChange={(checked) => void handleStatusToggle(row, checked)}
-                          ariaLabel={`${row.name} is ${row.status ? "active" : "inactive"}`}
+                          onChange={(checked) =>
+                            void handleStatusToggle(row, checked)
+                          }
+                          ariaLabel={`${row.name} is ${row.status ? 'active' : 'inactive'}`}
                         />
                       </td>
                       <td className="px-2 py-3 text-right">
@@ -722,7 +813,9 @@ export default function MenuListClient() {
                           <button
                             type="button"
                             onClick={() =>
-                              router.push(`/manage-menu/list/${encodeURIComponent(row.sku || row.id)}/edit`)
+                              router.push(
+                                `/manage-menu/list/${encodeURIComponent(row.sku || row.id)}/edit`,
+                              )
                             }
                             className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
                           >
@@ -777,22 +870,30 @@ export default function MenuListClient() {
         ) : null}
       </section>
 
-
-      <Modal isOpen={variantOpen} onClose={closeVariant} className="max-w-md p-4 sm:p-6">
+      <Modal
+        isOpen={variantOpen}
+        onClose={closeVariant}
+        className="max-w-md p-4 sm:p-6"
+      >
         <div className="space-y-4">
-          <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add variant to item</h3>
+          <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+            Add variant to item
+          </h3>
           <form className="space-y-4" onSubmit={submitVariant} noValidate>
             <div>
               <Label>Variant</Label>
               <select
                 value={variantForm.variantId}
-                onChange={(ev) => setVariantForm((p) => ({ ...p, variantId: ev.target.value }))}
-                className={sortSelectClass + " w-full"}
+                onChange={(ev) =>
+                  setVariantForm((p) => ({ ...p, variantId: ev.target.value }))
+                }
+                className={sortSelectClass + ' w-full'}
               >
                 <option value="">Select variant</option>
                 {variants.map((variant) => (
                   <option key={variant.id} value={variant.id}>
-                    {formatVariantCategoryLabel(variant.categoryLabel)}: {variant.name}
+                    {formatVariantCategoryLabel(variant.categoryLabel)}:{' '}
+                    {variant.name}
                   </option>
                 ))}
               </select>
@@ -804,8 +905,8 @@ export default function MenuListClient() {
                 inputMode="decimal"
                 value={variantForm.varientPrice}
                 onChange={(ev) => {
-                  const next = ev.target.value.replace(",", ".");
-                  if (next === "" || DECIMAL_INPUT_RE.test(next)) {
+                  const next = ev.target.value.replace(',', '.');
+                  if (next === '' || DECIMAL_INPUT_RE.test(next)) {
                     setVariantForm((p) => ({ ...p, varientPrice: next }));
                   }
                 }}
@@ -813,27 +914,40 @@ export default function MenuListClient() {
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={closeVariant}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={closeVariant}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={variantSaving}>
-                {variantSaving ? "Saving..." : "Attach variant"}
+                {variantSaving ? 'Saving...' : 'Attach variant'}
               </Button>
             </div>
           </form>
         </div>
       </Modal>
 
-      <Modal isOpen={addonOpen} onClose={closeAddon} className="max-w-md p-4 sm:p-6">
+      <Modal
+        isOpen={addonOpen}
+        onClose={closeAddon}
+        className="max-w-md p-4 sm:p-6"
+      >
         <div className="space-y-4">
-          <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add add-on to item</h3>
+          <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+            Add add-on to item
+          </h3>
           <form className="space-y-4" onSubmit={submitAddon} noValidate>
             <div>
               <Label>Add-on</Label>
               <select
                 value={addonForm.addonId}
-                onChange={(ev) => setAddonForm((p) => ({ ...p, addonId: ev.target.value }))}
-                className={sortSelectClass + " w-full"}
+                onChange={(ev) =>
+                  setAddonForm((p) => ({ ...p, addonId: ev.target.value }))
+                }
+                className={sortSelectClass + ' w-full'}
               >
                 <option value="">Select add-on</option>
                 {addons.map((a) => (
@@ -850,8 +964,8 @@ export default function MenuListClient() {
                 inputMode="decimal"
                 value={addonForm.addonsPrice}
                 onChange={(ev) => {
-                  const next = ev.target.value.replace(",", ".");
-                  if (next === "" || DECIMAL_INPUT_RE.test(next)) {
+                  const next = ev.target.value.replace(',', '.');
+                  if (next === '' || DECIMAL_INPUT_RE.test(next)) {
                     setAddonForm((p) => ({ ...p, addonsPrice: next }));
                   }
                 }}
@@ -859,31 +973,46 @@ export default function MenuListClient() {
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={closeAddon}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={closeAddon}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={addonSaving}>
-                {addonSaving ? "Saving..." : "Attach add-on"}
+                {addonSaving ? 'Saving...' : 'Attach add-on'}
               </Button>
             </div>
           </form>
         </div>
       </Modal>
 
-      <Modal isOpen={ingredientOpen} onClose={closeIngredient} className="max-w-4xl p-4 sm:p-6">
+      <Modal
+        isOpen={ingredientOpen}
+        onClose={closeIngredient}
+        className="max-w-4xl p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Ingredient</h3>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Add Ingredient
+            </h3>
           </div>
 
           <form className="space-y-5" onSubmit={submitIngredient}>
             <div className="rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-              <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Menu Info</h4>
+              <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">
+                Menu Info
+              </h4>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <Label>Food Name</Label>
                   <Input
-                    value={items.find((it) => it.id === ingredientItemId)?.name ?? ""}
+                    value={
+                      items.find((it) => it.id === ingredientItemId)?.name ?? ''
+                    }
                     disabled
                   />
                 </div>
@@ -894,14 +1023,19 @@ export default function MenuListClient() {
                 <div>
                   <Label>Variant Price</Label>
                   <Input
-                    value={formatMoney(items.find((it) => it.id === ingredientItemId)?.sellingPrice ?? 0)}
+                    value={formatMoney(
+                      items.find((it) => it.id === ingredientItemId)
+                        ?.sellingPrice ?? 0,
+                    )}
                     disabled
                   />
                 </div>
                 <div>
                   <Label>Total Cost</Label>
                   <Input
-                    value={formatMoney(items.find((it) => it.id === ingredientItemId)?.cost ?? 0)}
+                    value={formatMoney(
+                      items.find((it) => it.id === ingredientItemId)?.cost ?? 0,
+                    )}
                     disabled
                   />
                 </div>
@@ -911,14 +1045,16 @@ export default function MenuListClient() {
             <div className="border-t border-gray-200 dark:border-gray-800" />
 
             <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-              <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients</h4>
+              <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Add Ingredients
+              </h4>
               <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
                 <div>
                   <Label>Ingredient Item</Label>
                   <select
                     value={menuIngredientDraft.ingredientId}
                     onChange={(ev) => onPickMenuIngredient(ev.target.value)}
-                    className={sortSelectClass + " w-full"}
+                    className={sortSelectClass + ' w-full'}
                   >
                     <option value="">Select Item</option>
                     {inventoryItems.map((inv) => (
@@ -936,7 +1072,10 @@ export default function MenuListClient() {
                     step={0.001}
                     value={menuIngredientDraft.quantity}
                     onChange={(ev) =>
-                      setMenuIngredientDraft((p) => ({ ...p, quantity: ev.target.value }))
+                      setMenuIngredientDraft((p) => ({
+                        ...p,
+                        quantity: ev.target.value,
+                      }))
                     }
                     placeholder="0"
                     className="h-10! py-2"
@@ -947,12 +1086,19 @@ export default function MenuListClient() {
                   <select
                     value={menuIngredientDraft.unit}
                     onChange={(ev) =>
-                      setMenuIngredientDraft((p) => ({ ...p, unit: ev.target.value }))
+                      setMenuIngredientDraft((p) => ({
+                        ...p,
+                        unit: ev.target.value,
+                      }))
                     }
-                    className={sortSelectClass + " w-full"}
+                    className={sortSelectClass + ' w-full'}
                   >
                     <option value="">Select Unit</option>
-                    {[...new Set(inventoryItems.map((i) => i.unit).filter(Boolean))].map((u) => (
+                    {[
+                      ...new Set(
+                        inventoryItems.map((i) => i.unit).filter(Boolean),
+                      ),
+                    ].map((u) => (
                       <option key={u} value={u}>
                         {u}
                       </option>
@@ -960,7 +1106,12 @@ export default function MenuListClient() {
                   </select>
                 </div>
                 <div className="flex items-end">
-                  <Button type="button" size="sm" className="h-10 w-full" onClick={addMenuIngredientRow}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-10 w-full"
+                    onClick={addMenuIngredientRow}
+                  >
                     Add
                   </Button>
                 </div>
@@ -968,7 +1119,9 @@ export default function MenuListClient() {
             </div>
 
             <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-              <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Add Ingredients for Addons</h4>
+              <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Add Ingredients for Addons
+              </h4>
               <div>
                 <Label>Select Addon</Label>
                 <select
@@ -982,7 +1135,7 @@ export default function MenuListClient() {
                       [addonId]: prev[addonId] ?? emptyIngredientDraft(),
                     }));
                   }}
-                  className={sortSelectClass + " w-full"}
+                  className={sortSelectClass + ' w-full'}
                 >
                   <option value="">Select Addon</option>
                   {addons.map((a) => (
@@ -1000,14 +1153,23 @@ export default function MenuListClient() {
               ) : (
                 <div className="space-y-3">
                   {addonGroupIds.map((addonId) => {
-                    const addonName = addons.find((a) => a.id === addonId)?.name ?? addonId;
-                    const addonDraft = addonIngredientDrafts[addonId] ?? emptyIngredientDraft();
-                    const rows = addonRows.filter((row) => row.addonId === addonId);
+                    const addonName =
+                      addons.find((a) => a.id === addonId)?.name ?? addonId;
+                    const addonDraft =
+                      addonIngredientDrafts[addonId] ?? emptyIngredientDraft();
+                    const rows = addonRows.filter(
+                      (row) => row.addonId === addonId,
+                    );
 
                     return (
-                      <div key={addonId} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                      <div
+                        key={addonId}
+                        className="rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+                      >
                         <div className="mb-3 flex items-center justify-between gap-2">
-                          <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{addonName}</h5>
+                          <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                            {addonName}
+                          </h5>
                         </div>
 
                         <div className="grid grid-cols-1 gap-2 lg:grid-cols-4 lg:items-end">
@@ -1015,8 +1177,10 @@ export default function MenuListClient() {
                             <Label>Ingredient Item</Label>
                             <select
                               value={addonDraft.ingredientId}
-                              onChange={(ev) => onPickAddonIngredient(addonId, ev.target.value)}
-                              className={sortSelectClass + " w-full"}
+                              onChange={(ev) =>
+                                onPickAddonIngredient(addonId, ev.target.value)
+                              }
+                              className={sortSelectClass + ' w-full'}
                             >
                               <option value="">Select Item</option>
                               {inventoryItems.map((inv) => (
@@ -1037,7 +1201,8 @@ export default function MenuListClient() {
                                 setAddonIngredientDrafts((prev) => ({
                                   ...prev,
                                   [addonId]: {
-                                    ...(prev[addonId] ?? emptyIngredientDraft()),
+                                    ...(prev[addonId] ??
+                                      emptyIngredientDraft()),
                                     quantity: ev.target.value,
                                   },
                                 }))
@@ -1054,15 +1219,22 @@ export default function MenuListClient() {
                                 setAddonIngredientDrafts((prev) => ({
                                   ...prev,
                                   [addonId]: {
-                                    ...(prev[addonId] ?? emptyIngredientDraft()),
+                                    ...(prev[addonId] ??
+                                      emptyIngredientDraft()),
                                     unit: ev.target.value,
                                   },
                                 }))
                               }
-                              className={sortSelectClass + " w-full"}
+                              className={sortSelectClass + ' w-full'}
                             >
                               <option value="">Select Unit</option>
-                              {[...new Set(inventoryItems.map((i) => i.unit).filter(Boolean))].map((u) => (
+                              {[
+                                ...new Set(
+                                  inventoryItems
+                                    .map((i) => i.unit)
+                                    .filter(Boolean),
+                                ),
+                              ].map((u) => (
                                 <option key={u} value={u}>
                                   {u}
                                 </option>
@@ -1085,8 +1257,12 @@ export default function MenuListClient() {
                           <table className="min-w-full text-left text-sm">
                             <thead>
                               <tr className="text-gray-500 dark:text-gray-400">
-                                <th className="pb-2 pr-3 font-medium">Ingredient Name</th>
-                                <th className="pb-2 pr-3 font-medium">Quantity</th>
+                                <th className="pb-2 pr-3 font-medium">
+                                  Ingredient Name
+                                </th>
+                                <th className="pb-2 pr-3 font-medium">
+                                  Quantity
+                                </th>
                                 <th className="pb-2 pr-3 font-medium">Unit</th>
                                 <th className="pb-2 font-medium">Action</th>
                               </tr>
@@ -1094,7 +1270,10 @@ export default function MenuListClient() {
                             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                               {rows.length === 0 ? (
                                 <tr>
-                                  <td colSpan={4} className="py-3 text-gray-500">
+                                  <td
+                                    colSpan={4}
+                                    className="py-3 text-gray-500"
+                                  >
                                     No ingredients added yet
                                   </td>
                                 </tr>
@@ -1104,14 +1283,20 @@ export default function MenuListClient() {
                                     <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">
                                       {row.ingredientName}
                                     </td>
-                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
-                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
+                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">
+                                      {row.quantity}
+                                    </td>
+                                    <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">
+                                      {row.unit}
+                                    </td>
                                     <td className="py-2">
                                       <button
                                         type="button"
                                         onClick={() =>
                                           setAddedIngredients((prev) =>
-                                            prev.filter((x) => x.rowKey !== row.rowKey)
+                                            prev.filter(
+                                              (x) => x.rowKey !== row.rowKey,
+                                            ),
                                           )
                                         }
                                         className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
@@ -1135,7 +1320,9 @@ export default function MenuListClient() {
             <div className="border-t border-gray-200 dark:border-gray-800" />
 
             <div className="space-y-3 rounded-xl border border-gray-200 p-5 sm:p-6 dark:border-gray-800">
-              <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">Added Ingredients</h4>
+              <h4 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                Added Ingredients
+              </h4>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-left text-sm">
                   <thead>
@@ -1159,13 +1346,19 @@ export default function MenuListClient() {
                           <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">
                             {row.ingredientName}
                           </td>
-                          <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.quantity}</td>
-                          <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">{row.unit}</td>
+                          <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">
+                            {row.quantity}
+                          </td>
+                          <td className="py-2 pr-3 text-gray-800 dark:text-gray-200">
+                            {row.unit}
+                          </td>
                           <td className="py-2">
                             <button
                               type="button"
                               onClick={() =>
-                                setAddedIngredients((prev) => prev.filter((x) => x.rowKey !== row.rowKey))
+                                setAddedIngredients((prev) =>
+                                  prev.filter((x) => x.rowKey !== row.rowKey),
+                                )
                               }
                               className="rounded-md border border-error-300 px-2.5 py-1 text-xs text-error-600 hover:bg-error-50 dark:border-error-500/50 dark:text-error-400 dark:hover:bg-error-500/10"
                             >
@@ -1181,11 +1374,16 @@ export default function MenuListClient() {
             </div>
 
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={closeIngredient}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={closeIngredient}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={ingredientSaving}>
-                {ingredientSaving ? "Saving..." : "Save Ingredients"}
+                {ingredientSaving ? 'Saving...' : 'Save Ingredients'}
               </Button>
             </div>
           </form>

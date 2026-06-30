@@ -9,18 +9,18 @@ export type PaginatedExtract<T> = {
 };
 
 const LIST_KEYS = [
-  "data",
-  "items",
-  "results",
-  "restaurants",
-  "users",
-  "admins",
-  "records",
+  'data',
+  'items',
+  'results',
+  'restaurants',
+  'users',
+  'admins',
+  'records',
 ] as const;
 
 function pickTotal(
   obj: Record<string, unknown>,
-  headerTotal: number | null
+  headerTotal: number | null,
 ): number | null {
   if (headerTotal !== null) return headerTotal;
 
@@ -40,8 +40,10 @@ function pickTotal(
   ];
 
   for (const c of candidates) {
-    if (typeof c === "number" && Number.isFinite(c)) return Math.max(0, Math.floor(c));
-    if (typeof c === "string" && /^\d+$/.test(c)) return Math.max(0, parseInt(c, 10));
+    if (typeof c === 'number' && Number.isFinite(c))
+      return Math.max(0, Math.floor(c));
+    if (typeof c === 'string' && /^\d+$/.test(c))
+      return Math.max(0, parseInt(c, 10));
   }
 
   return null;
@@ -50,7 +52,7 @@ function pickTotal(
 function pickItems(body: unknown): unknown[] {
   if (Array.isArray(body)) return body;
 
-  if (!body || typeof body !== "object") return [];
+  if (!body || typeof body !== 'object') return [];
 
   const obj = body as Record<string, unknown>;
 
@@ -72,7 +74,7 @@ export function extractPaginatedData<T>(
   page: number,
   limit: number,
   mapItem: (raw: unknown) => T | null,
-  headerTotal: number | null = null
+  headerTotal: number | null = null,
 ): PaginatedExtract<T> {
   const safePage = Math.max(1, page);
   const safeLimit = Math.max(1, limit);
@@ -87,7 +89,7 @@ export function extractPaginatedData<T>(
     };
   }
 
-  if (!body || typeof body !== "object") {
+  if (!body || typeof body !== 'object') {
     return { items: [], total: 0 };
   }
 
@@ -111,12 +113,15 @@ export function extractPaginatedData<T>(
   return { items, total };
 }
 
-export type PageEntry = number | "ellipsis";
+export type PageEntry = number | 'ellipsis';
 
 /**
  * Page buttons with ellipsis for large page counts (e.g. 1 … 8 9 10 … 24).
  */
-export function buildPageList(totalPages: number, currentPage: number): PageEntry[] {
+export function buildPageList(
+  totalPages: number,
+  currentPage: number,
+): PageEntry[] {
   if (totalPages < 1) return [];
 
   if (totalPages <= 7) {
@@ -135,7 +140,7 @@ export function buildPageList(totalPages: number, currentPage: number): PageEntr
 
   for (let i = 0; i < sorted.length; i++) {
     if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
-      result.push("ellipsis");
+      result.push('ellipsis');
     }
     result.push(sorted[i]);
   }

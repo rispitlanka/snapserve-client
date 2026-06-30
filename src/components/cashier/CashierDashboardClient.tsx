@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { CheckCircleIcon, InfoIcon, ReceiptIcon, TableIcon } from "@/icons";
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { CheckCircleIcon, InfoIcon, ReceiptIcon, TableIcon } from '@/icons';
 import {
   AuthSession,
   clearAuthSession,
@@ -18,14 +18,14 @@ import {
   ROLE_DASHBOARD_ROUTE,
   saveAuthSession,
   selectRegister,
-  UserRole
-} from "@/lib/auth";
-import { fetchAndCacheRestaurantPosSettings } from "@/lib/restaurant/restaurant-pos-settings-storage";
-import { applyRegisterSelection } from "@/lib/print";
-import { clearPosPrintCache } from "@/components/cashier/pos/domain/pos.print";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import toast from "react-hot-toast";
+  UserRole,
+} from '@/lib/auth';
+import { fetchAndCacheRestaurantPosSettings } from '@/lib/restaurant/restaurant-pos-settings-storage';
+import { applyRegisterSelection } from '@/lib/print';
+import { clearPosPrintCache } from '@/components/cashier/pos/domain/pos.print';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 
 type CurrentAccountSummary = {
   id: string;
@@ -57,44 +57,63 @@ type PaymentSummary = {
 };
 
 const getOccupiedCashierName = (register: Register): string | null => {
-  if (!register.occupiedBySession || typeof register.occupiedBySession !== "object") {
+  if (
+    !register.occupiedBySession ||
+    typeof register.occupiedBySession !== 'object'
+  ) {
     return null;
   }
   const session = register.occupiedBySession as Record<string, unknown>;
   const cashier = session.cashier as Record<string, unknown> | null;
   const name = cashier?.name;
-  return typeof name === "string" ? name : null;
+  return typeof name === 'string' ? name : null;
 };
 
-const isOwnedByCurrentCashier = (register: Register, currentCashierId: string | null | undefined): boolean => {
-  if (!currentCashierId || !register.occupiedBySessionId || !register.occupiedBySession) {
+const isOwnedByCurrentCashier = (
+  register: Register,
+  currentCashierId: string | null | undefined,
+): boolean => {
+  if (
+    !currentCashierId ||
+    !register.occupiedBySessionId ||
+    !register.occupiedBySession
+  ) {
     return false;
   }
   const session = register.occupiedBySession as Record<string, unknown>;
   const occupiedCashierId = session.cashierUserId;
-  return typeof occupiedCashierId === "string" && occupiedCashierId === currentCashierId;
+  return (
+    typeof occupiedCashierId === 'string' &&
+    occupiedCashierId === currentCashierId
+  );
 };
 
 const toRecord = (value: unknown): Record<string, unknown> | null => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
 };
 
-const readString = (source: Record<string, unknown> | null, keys: string[]): string => {
-  if (!source) return "";
+const readString = (
+  source: Record<string, unknown> | null,
+  keys: string[],
+): string => {
+  if (!source) return '';
   for (const key of keys) {
     const value = source[key];
-    if (typeof value === "string" && value.trim()) return value;
+    if (typeof value === 'string' && value.trim()) return value;
   }
-  return "";
+  return '';
 };
 
-const readNumber = (source: Record<string, unknown> | null, keys: string[]): number => {
+const readNumber = (
+  source: Record<string, unknown> | null,
+  keys: string[],
+): number => {
   if (!source) return 0;
   for (const key of keys) {
     const value = source[key];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.trim()) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim()) {
       const parsed = Number(value);
       if (Number.isFinite(parsed)) return parsed;
     }
@@ -103,45 +122,82 @@ const readNumber = (source: Record<string, unknown> | null, keys: string[]): num
 };
 
 const formatAmount = (value: number): string =>
-  `Rs. ${value.toLocaleString("en-IN", {
+  `Rs. ${value.toLocaleString('en-IN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 
 const formatDateTime = (value: string): string => {
-  if (!value) return "-";
+  if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
+  return new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
   }).format(date);
 };
 
-const normalizeCurrentAccount = (raw: unknown): CurrentAccountSummary | null => {
+const normalizeCurrentAccount = (
+  raw: unknown,
+): CurrentAccountSummary | null => {
   const root = toRecord(raw);
   if (!root) return null;
 
-  const data = toRecord(root.data) ?? toRecord(root.account) ?? toRecord(root.currentAccount) ?? root;
+  const data =
+    toRecord(root.data) ??
+    toRecord(root.account) ??
+    toRecord(root.currentAccount) ??
+    root;
   const register = toRecord(data.register);
   const openedBy = toRecord(data.openedBy) ?? toRecord(data.opened_by);
   const closedBy = toRecord(data.closedBy) ?? toRecord(data.closed_by);
 
-  const id = readString(data, ["id"]);
-  const registerId = readString(data, ["registerId", "register_id"]);
-  const registerName = readString(register ?? data, ["name", "registerName", "register_name", "terminal"]);
-  const openedByUserId = readString(data, ["openedByUserId", "opened_by_user_id"]);
-  const closedByUserId = readString(data, ["closedByUserId", "closed_by_user_id"]) || null;
-  const openedByName = readString(openedBy ?? data, ["name", "openedByName", "cashierName", "cashier_name"]);
-  const closedByName = readString(closedBy ?? data, ["name", "closedByName", "closed_by_name"]);
-  const openedAt = readString(data, ["openedAt", "opened_at", "createdAt", "created_at"]);
-  const closedAt = readString(data, ["closedAt", "closed_at"]) || null;
-  const totalOrders = readNumber(data, ["totalOrders", "total_orders"]);
-  const paidOrders = readNumber(data, ["paidOrders", "paid_orders"]);
-  const totalSales = readNumber(data, ["totalSales", "total_sales"]);
-  const totalRefunds = readNumber(data, ["totalRefunds", "total_refunds"]);
+  const id = readString(data, ['id']);
+  const registerId = readString(data, ['registerId', 'register_id']);
+  const registerName = readString(register ?? data, [
+    'name',
+    'registerName',
+    'register_name',
+    'terminal',
+  ]);
+  const openedByUserId = readString(data, [
+    'openedByUserId',
+    'opened_by_user_id',
+  ]);
+  const closedByUserId =
+    readString(data, ['closedByUserId', 'closed_by_user_id']) || null;
+  const openedByName = readString(openedBy ?? data, [
+    'name',
+    'openedByName',
+    'cashierName',
+    'cashier_name',
+  ]);
+  const closedByName = readString(closedBy ?? data, [
+    'name',
+    'closedByName',
+    'closed_by_name',
+  ]);
+  const openedAt = readString(data, [
+    'openedAt',
+    'opened_at',
+    'createdAt',
+    'created_at',
+  ]);
+  const closedAt = readString(data, ['closedAt', 'closed_at']) || null;
+  const totalOrders = readNumber(data, ['totalOrders', 'total_orders']);
+  const paidOrders = readNumber(data, ['paidOrders', 'paid_orders']);
+  const totalSales = readNumber(data, ['totalSales', 'total_sales']);
+  const totalRefunds = readNumber(data, ['totalRefunds', 'total_refunds']);
 
-  if (!registerName && !openedByName && !openedAt && totalOrders === 0 && paidOrders === 0 && totalSales === 0 && totalRefunds === 0) {
+  if (
+    !registerName &&
+    !openedByName &&
+    !openedAt &&
+    totalOrders === 0 &&
+    paidOrders === 0 &&
+    totalSales === 0 &&
+    totalRefunds === 0
+  ) {
     return null;
   }
 
@@ -168,59 +224,76 @@ export default function CashierDashboardClient() {
   // Read session synchronously on first render so `needsRegisterSelection`
   // is correct immediately — prevents the "Choose Terminal" modal from
   // flashing every time the dashboard mounts or the page is refreshed.
-  const [authSession, setAuthSession] = useState<AuthSession | null>(() => getAuthSession());
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
+    getAuthSession(),
+  );
   const [selectedRegister, setSelectedRegister] = useState<string>(
-    () => getAuthSession()?.user?.registerId ?? ""
+    () => getAuthSession()?.user?.registerId ?? '',
   );
 
   const [registers, setRegisters] = useState<Register[]>([]);
-  const [currentAccount, setCurrentAccount] = useState<CurrentAccountSummary | null>(null);
+  const [currentAccount, setCurrentAccount] =
+    useState<CurrentAccountSummary | null>(null);
   const [isLoadingRegisters, setIsLoadingRegisters] = useState(false);
   const [isSavingRegister, setIsSavingRegister] = useState(false);
   const [isLoadingCurrentAccount, setIsLoadingCurrentAccount] = useState(false);
   const [isClosingAccount, setIsClosingAccount] = useState(false);
-  const [currentAccountError, setCurrentAccountError] = useState<string | null>(null);
+  const [currentAccountError, setCurrentAccountError] = useState<string | null>(
+    null,
+  );
   // True while we haven't yet finished the initial session + registers load.
   // The modal is suppressed during this window to avoid a flash.
   const [isInitializing, setIsInitializing] = useState(true);
 
-  const [paymentSummary, setPaymentSummary] = useState<PaymentSummary | null>(null);
+  const [paymentSummary, setPaymentSummary] = useState<PaymentSummary | null>(
+    null,
+  );
   const [isCashMovementModalOpen, setIsCashMovementModalOpen] = useState(false);
-  const [cashMovementType, setCashMovementType] = useState<"CASH_IN" | "CASH_OUT">("CASH_IN");
-  const [cashMovementAmount, setCashMovementAmount] = useState("");
-  const [cashMovementMethod, setCashMovementMethod] = useState<"BANK" | "OWNER">("BANK");
-  const [cashMovementNote, setCashMovementNote] = useState("");
-  const [isSubmittingCashMovement, setIsSubmittingCashMovement] = useState(false);
+  const [cashMovementType, setCashMovementType] = useState<
+    'CASH_IN' | 'CASH_OUT'
+  >('CASH_IN');
+  const [cashMovementAmount, setCashMovementAmount] = useState('');
+  const [cashMovementMethod, setCashMovementMethod] = useState<
+    'BANK' | 'OWNER'
+  >('BANK');
+  const [cashMovementNote, setCashMovementNote] = useState('');
+  const [isSubmittingCashMovement, setIsSubmittingCashMovement] =
+    useState(false);
 
   const syncSelectedRegisterSession = useCallback(
     async (session: AuthSession, registerId: string) => {
-      const selectedRegisterObj = registers.find((register) => register.id === registerId);
-      const selectionResponse = await selectRegister(session.accessToken, registerId);
+      const selectedRegisterObj = registers.find(
+        (register) => register.id === registerId,
+      );
+      const selectionResponse = await selectRegister(
+        session.accessToken,
+        registerId,
+      );
 
       clearPosPrintCache();
       const updatedSession = applyRegisterSelection(
         selectionResponse,
         session,
         registerId,
-        selectedRegisterObj?.name
+        selectedRegisterObj?.name,
       );
       saveAuthSession(updatedSession);
       setAuthSession(updatedSession);
 
       return updatedSession;
     },
-    [registers]
+    [registers],
   );
 
   useEffect(() => {
     const loadSessionAndRegisters = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
 
-      if (session.user.role !== "cashier") {
+      if (session.user.role !== 'cashier') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role as UserRole]);
         return;
       }
@@ -233,7 +306,7 @@ export default function CashierDashboardClient() {
 
       void fetchAndCacheRestaurantPosSettings(
         session.accessToken,
-        session.user.restaurantId
+        session.user.restaurantId,
       ).catch(() => {
         /* keep cached settings from login if refresh fails */
       });
@@ -242,7 +315,7 @@ export default function CashierDashboardClient() {
       try {
         const availableRegisters = await listRegisters(
           session.accessToken,
-          session.user.restaurantId
+          session.user.restaurantId,
         );
         setRegisters(availableRegisters);
 
@@ -253,7 +326,7 @@ export default function CashierDashboardClient() {
         toast.error(
           err instanceof Error
             ? err.message
-            : "Failed to load registers. Please try again."
+            : 'Failed to load registers. Please try again.',
         );
       } finally {
         setIsLoadingRegisters(false);
@@ -263,7 +336,7 @@ export default function CashierDashboardClient() {
     };
 
     void loadSessionAndRegisters();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   useEffect(() => {
@@ -281,45 +354,61 @@ export default function CashierDashboardClient() {
       setCurrentAccountError(null);
 
       try {
-        const account = normalizeCurrentAccount(await getCurrentAccount(authSession.accessToken));
+        const account = normalizeCurrentAccount(
+          await getCurrentAccount(authSession.accessToken),
+        );
         if (!account) {
-          setCurrentAccountError("No active cashier account");
+          setCurrentAccountError('No active cashier account');
           return;
         }
         setCurrentAccount(account);
-        
+
         try {
-          const summary = await getCurrentAccountPaymentSummary(authSession.accessToken);
+          const summary = await getCurrentAccountPaymentSummary(
+            authSession.accessToken,
+          );
           if (summary) setPaymentSummary(summary as PaymentSummary);
         } catch (err) {
-          console.error("Failed to load payment summary", err);
+          console.error('Failed to load payment summary', err);
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to load current account.";
-        if (message.toLowerCase().includes("cashier has not selected a register")) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Failed to load current account.';
+        if (
+          message.toLowerCase().includes('cashier has not selected a register')
+        ) {
           try {
-            const refreshedSession = await syncSelectedRegisterSession(authSession, selectedRegister);
+            const refreshedSession = await syncSelectedRegisterSession(
+              authSession,
+              selectedRegister,
+            );
             const refreshedAccount = normalizeCurrentAccount(
-              await getCurrentAccount(refreshedSession.accessToken)
+              await getCurrentAccount(refreshedSession.accessToken),
             );
             if (refreshedAccount) {
               setCurrentAccount(refreshedAccount);
               setCurrentAccountError(null);
-              
+
               try {
-                const summary = await getCurrentAccountPaymentSummary(refreshedSession.accessToken);
+                const summary = await getCurrentAccountPaymentSummary(
+                  refreshedSession.accessToken,
+                );
                 if (summary) setPaymentSummary(summary as PaymentSummary);
               } catch (err) {
-                console.error("Failed to load payment summary", err);
+                console.error('Failed to load payment summary', err);
               }
               return;
             }
           } catch {
             // Fall through to the user-facing error below.
           }
-          setCurrentAccountError("Cashier has not selected a register");
-        } else if (message.toLowerCase().includes("no open account on this register")) {
-          setCurrentAccountError("No active cashier account");
+          setCurrentAccountError('Cashier has not selected a register');
+        } else if (
+          message.toLowerCase().includes('no open account on this register')
+        ) {
+          setCurrentAccountError('No active cashier account');
         } else {
           setCurrentAccountError(message);
         }
@@ -339,12 +428,12 @@ export default function CashierDashboardClient() {
       await syncSelectedRegisterSession(authSession, selectedRegister);
       setSelectedRegister(selectedRegister);
       setCurrentAccountError(null);
-      toast.success("Register selected successfully.");
+      toast.success('Register selected successfully.');
     } catch (err) {
       const message =
         err instanceof Error
           ? err.message
-          : "Failed to select register. Please try again.";
+          : 'Failed to select register. Please try again.';
       toast.error(message);
     } finally {
       setIsSavingRegister(false);
@@ -355,19 +444,19 @@ export default function CashierDashboardClient() {
     if (!authSession) return;
     try {
       await logout(authSession.refreshToken);
-      toast.success("Signed out successfully.");
+      toast.success('Signed out successfully.');
     } catch {
-      toast.error("Sign-out request failed. Clearing local session.");
+      toast.error('Sign-out request failed. Clearing local session.');
     } finally {
       clearAuthSession();
-      router.replace("/signin");
+      router.replace('/signin');
     }
   }, [authSession, router]);
 
   const handleCloseAccount = useCallback(async () => {
     if (!authSession) return;
     if (!currentAccount || currentAccount.closedAt) {
-      toast.error("No open account is available to close.");
+      toast.error('No open account is available to close.');
       return;
     }
 
@@ -382,13 +471,14 @@ export default function CashierDashboardClient() {
       }
 
       toast.success(
-        `Closed successfully${closedAccount?.closedByName ? ` by ${closedAccount.closedByName}` : ""}.`
+        `Closed successfully${closedAccount?.closedByName ? ` by ${closedAccount.closedByName}` : ''}.`,
       );
-      
+
       // Automatically log out after closing the shift
       await handleLogout();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to close current account.";
+      const message =
+        err instanceof Error ? err.message : 'Failed to close current account.';
       toast.error(message);
       setIsClosingAccount(false);
     }
@@ -400,7 +490,7 @@ export default function CashierDashboardClient() {
 
     const amount = Number(cashMovementAmount);
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast.error("Please enter a valid amount greater than 0");
+      toast.error('Please enter a valid amount greater than 0');
       return;
     }
 
@@ -412,16 +502,20 @@ export default function CashierDashboardClient() {
         method: cashMovementMethod,
         note: cashMovementNote.trim(),
       });
-      toast.success("Cash movement recorded successfully");
+      toast.success('Cash movement recorded successfully');
       setIsCashMovementModalOpen(false);
-      setCashMovementAmount("");
-      setCashMovementNote("");
-      
+      setCashMovementAmount('');
+      setCashMovementNote('');
+
       // Refresh summary
-      const summary = await getCurrentAccountPaymentSummary(authSession.accessToken);
+      const summary = await getCurrentAccountPaymentSummary(
+        authSession.accessToken,
+      );
       if (summary) setPaymentSummary(summary as PaymentSummary);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to record cash movement");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to record cash movement',
+      );
     } finally {
       setIsSubmittingCashMovement(false);
     }
@@ -432,9 +526,10 @@ export default function CashierDashboardClient() {
   // Only show the modal after we've finished loading registers so the user
   // never sees it flash on a refresh when they already have a register saved.
   const needsRegisterSelection =
-    !isInitializing && (authSession.requiresRegisterSelection || !selectedRegister);
+    !isInitializing &&
+    (authSession.requiresRegisterSelection || !selectedRegister);
   const currentCashierActiveRegister = registers.find(
-    (r) => r.accounts?.[0]?.openedByUserId === authSession.user.id
+    (r) => r.accounts?.[0]?.openedByUserId === authSession.user.id,
   );
   const availableRegisters = registers.filter((register) => {
     if (!register.isActive) return false;
@@ -442,9 +537,16 @@ export default function CashierDashboardClient() {
       return register.id === currentCashierActiveRegister.id;
     }
     const openAccount = register.accounts?.[0];
-    const isOccupiedByOtherCashier = openAccount && openAccount.openedByUserId !== authSession.user.id;
-    const occupiedByCurrentCashier = isOwnedByCurrentCashier(register, authSession.user.id);
-    return (!register.occupiedBySessionId || occupiedByCurrentCashier) && !isOccupiedByOtherCashier;
+    const isOccupiedByOtherCashier =
+      openAccount && openAccount.openedByUserId !== authSession.user.id;
+    const occupiedByCurrentCashier = isOwnedByCurrentCashier(
+      register,
+      authSession.user.id,
+    );
+    return (
+      (!register.occupiedBySessionId || occupiedByCurrentCashier) &&
+      !isOccupiedByOtherCashier
+    );
   });
 
   return (
@@ -478,10 +580,14 @@ export default function CashierDashboardClient() {
                       onClick={handleCloseAccount}
                       disabled={isClosingAccount}
                     >
-                      {isClosingAccount ? "Closing..." : "Close Shift"}
+                      {isClosingAccount ? 'Closing...' : 'Close Shift'}
                     </Button>
                   ) : null}
-                  <Button type="button" variant="outline" onClick={handleLogout}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleLogout}
+                  >
                     Log out
                   </Button>
                 </div>
@@ -494,7 +600,9 @@ export default function CashierDashboardClient() {
               <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                 <p className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
                   <InfoIcon className="mt-0.5 shrink-0" fontSize="small" />
-                  <span>Select a terminal to view current account details.</span>
+                  <span>
+                    Select a terminal to view current account details.
+                  </span>
                 </p>
               </div>
             ) : isLoadingCurrentAccount ? (
@@ -511,25 +619,33 @@ export default function CashierDashboardClient() {
               <>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Register</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Register
+                    </p>
                     <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {currentAccount.registerName || "-"}
+                      {currentAccount.registerName || '-'}
                     </p>
                   </article>
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Cashier</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Cashier
+                    </p>
                     <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {currentAccount.openedByName || "-"}
+                      {currentAccount.openedByName || '-'}
                     </p>
                   </article>
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Opened At</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Opened At
+                    </p>
                     <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
                       {formatDateTime(currentAccount.openedAt)}
                     </p>
                   </article>
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Total Sales</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Total Sales
+                    </p>
                     <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
                       {formatAmount(currentAccount.totalSales)}
                     </p>
@@ -538,25 +654,33 @@ export default function CashierDashboardClient() {
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Total Orders</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Total Orders
+                    </p>
                     <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
                       {currentAccount.totalOrders}
                     </p>
                   </article>
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Paid Orders</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Paid Orders
+                    </p>
                     <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
                       {currentAccount.paidOrders}
                     </p>
                   </article>
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Total Refunds</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Total Refunds
+                    </p>
                     <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
                       {formatAmount(currentAccount.totalRefunds)}
                     </p>
                   </article>
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Account Status</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Account Status
+                    </p>
                     <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
                       {currentAccount.closedAt ? `Closed` : `Open`}
                     </p>
@@ -565,43 +689,65 @@ export default function CashierDashboardClient() {
 
                 {paymentSummary && (
                   <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-4 dark:border-gray-700 dark:bg-gray-900/20">
-                    <h3 className="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">Drawer Summary</h3>
+                    <h3 className="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">
+                      Drawer Summary
+                    </h3>
                     <div className="space-y-2 text-sm text-gray-700 dark:text-gray-300">
                       <div className="flex justify-between">
                         <span>Opening Balance:</span>
-                        <span className="font-medium text-gray-900 dark:text-white">{formatAmount(paymentSummary.openingBalance)}</span>
+                        <span className="font-medium text-gray-900 dark:text-white">
+                          {formatAmount(paymentSummary.openingBalance)}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Total Cash Sales (+):</span>
-                        <span className="font-medium text-green-600">{formatAmount(paymentSummary.cashPayment)}</span>
+                        <span className="font-medium text-green-600">
+                          {formatAmount(paymentSummary.cashPayment)}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Credit Settlement Cash (+):</span>
-                        <span className="font-medium text-green-600">{formatAmount(paymentSummary.creditSettlementCash ?? 0)}</span>
+                        <span className="font-medium text-green-600">
+                          {formatAmount(
+                            paymentSummary.creditSettlementCash ?? 0,
+                          )}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Cash In (+):</span>
-                        <span className="font-medium text-green-600">{formatAmount(paymentSummary.cashInTotal)}</span>
+                        <span className="font-medium text-green-600">
+                          {formatAmount(paymentSummary.cashInTotal)}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Total Cash Purchases (-):</span>
-                        <span className="font-medium text-red-600">{formatAmount(paymentSummary.totalPurchases)}</span>
+                        <span className="font-medium text-red-600">
+                          {formatAmount(paymentSummary.totalPurchases)}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Total Cash Expenses (-):</span>
-                        <span className="font-medium text-red-600">{formatAmount(paymentSummary.totalExpenses)}</span>
+                        <span className="font-medium text-red-600">
+                          {formatAmount(paymentSummary.totalExpenses)}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Petty Cash (-):</span>
-                        <span className="font-medium text-red-600">{formatAmount(paymentSummary.pettyCashReimbursement)}</span>
+                        <span className="font-medium text-red-600">
+                          {formatAmount(paymentSummary.pettyCashReimbursement)}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Cash Out (-):</span>
-                        <span className="font-medium text-red-600">{formatAmount(paymentSummary.cashOutTotal)}</span>
+                        <span className="font-medium text-red-600">
+                          {formatAmount(paymentSummary.cashOutTotal)}
+                        </span>
                       </div>
                       <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 font-semibold text-gray-900 dark:border-gray-700 dark:text-white">
                         <span>Expected Closing Balance:</span>
-                        <span>{formatAmount(paymentSummary.expectedClosingBalance)}</span>
+                        <span>
+                          {formatAmount(paymentSummary.expectedClosingBalance)}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -609,7 +755,9 @@ export default function CashierDashboardClient() {
 
                 {currentAccount.closedAt ? (
                   <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Closed At</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Closed At
+                    </p>
                     <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
                       {formatDateTime(currentAccount.closedAt)}
                     </p>
@@ -631,7 +779,6 @@ export default function CashierDashboardClient() {
             )}
           </div>
         </section>
-
       </div>
 
       <Modal
@@ -651,7 +798,9 @@ export default function CashierDashboardClient() {
           <div className="mt-5">
             <Label>Available terminals</Label>
             {isLoadingRegisters ? (
-              <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">Loading registers...</p>
+              <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+                Loading registers...
+              </p>
             ) : null}
             {!isLoadingRegisters && registers.length === 0 ? (
               <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
@@ -662,15 +811,22 @@ export default function CashierDashboardClient() {
               <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {registers.map((register) => {
                   const openAccount = register.accounts?.[0];
-                  const isOccupiedByOtherCashier = openAccount && openAccount.openedByUserId !== authSession.user.id;
-                  const occupiedByCurrentCashier = isOwnedByCurrentCashier(register, authSession.user.id);
+                  const isOccupiedByOtherCashier =
+                    openAccount &&
+                    openAccount.openedByUserId !== authSession.user.id;
+                  const occupiedByCurrentCashier = isOwnedByCurrentCashier(
+                    register,
+                    authSession.user.id,
+                  );
                   let isDisabled = !register.isActive;
                   if (!isDisabled) {
                     if (currentCashierActiveRegister) {
-                      isDisabled = register.id !== currentCashierActiveRegister.id;
+                      isDisabled =
+                        register.id !== currentCashierActiveRegister.id;
                     } else {
                       isDisabled =
-                        (Boolean(register.occupiedBySessionId) && !occupiedByCurrentCashier) ||
+                        (Boolean(register.occupiedBySessionId) &&
+                          !occupiedByCurrentCashier) ||
                         Boolean(isOccupiedByOtherCashier);
                     }
                   }
@@ -684,9 +840,9 @@ export default function CashierDashboardClient() {
                       onClick={() => setSelectedRegister(register.id)}
                       className={`group rounded-xl border p-3 text-left transition ${
                         isSelected
-                          ? "border-brand-400 bg-brand-50/70 dark:border-brand-500 dark:bg-brand-500/10"
-                          : "border-gray-200 bg-white hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/5"
-                      } ${isDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                          ? 'border-brand-400 bg-brand-50/70 dark:border-brand-500 dark:bg-brand-500/10'
+                          : 'border-gray-200 bg-white hover:border-brand-300 hover:bg-brand-50/40 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/5'
+                      } ${isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
                       aria-pressed={isSelected}
                     >
                       <div className="flex items-start gap-3">
@@ -699,19 +855,24 @@ export default function CashierDashboardClient() {
                               {register.name}
                             </p>
                             {isSelected ? (
-                              <CheckCircleIcon fontSize="small" className="text-brand-500 dark:text-brand-400" />
+                              <CheckCircleIcon
+                                fontSize="small"
+                                className="text-brand-500 dark:text-brand-400"
+                              />
                             ) : null}
                           </div>
                           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                             {!register.isActive
-                              ? "Inactive terminal"
-                              : register.occupiedBySessionId && !occupiedByCurrentCashier
-                              ? `In use by ${occupiedCashierName || "someone"}`
-                              : register.occupiedBySessionId && occupiedByCurrentCashier
-                              ? "In use by you on another device"
-                              : isOccupiedByOtherCashier
-                              ? `Shift opened by ${openAccount.openedBy?.name || "another cashier"}`
-                              : "Available"}
+                              ? 'Inactive terminal'
+                              : register.occupiedBySessionId &&
+                                  !occupiedByCurrentCashier
+                                ? `In use by ${occupiedCashierName || 'someone'}`
+                                : register.occupiedBySessionId &&
+                                    occupiedByCurrentCashier
+                                  ? 'In use by you on another device'
+                                  : isOccupiedByOtherCashier
+                                    ? `Shift opened by ${openAccount.openedBy?.name || 'another cashier'}`
+                                    : 'Available'}
                           </p>
                         </div>
                       </div>
@@ -722,13 +883,20 @@ export default function CashierDashboardClient() {
             ) : null}
             {!isLoadingRegisters && registers.length > 0 ? (
               <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                {availableRegisters.length} of {registers.length} terminal(s) available.
+                {availableRegisters.length} of {registers.length} terminal(s)
+                available.
               </p>
             ) : null}
           </div>
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-            <Button type="button" size="sm" variant="outline" className="w-full sm:w-auto" onClick={handleLogout}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={handleLogout}
+            >
               Log out
             </Button>
             <Button
@@ -736,9 +904,11 @@ export default function CashierDashboardClient() {
               size="sm"
               className="w-full sm:w-auto"
               onClick={handleSelectRegister}
-              disabled={!selectedRegister || isSavingRegister || isLoadingRegisters}
+              disabled={
+                !selectedRegister || isSavingRegister || isLoadingRegisters
+              }
             >
-              {isSavingRegister ? "Saving..." : "Continue"}
+              {isSavingRegister ? 'Saving...' : 'Continue'}
             </Button>
           </div>
         </div>
@@ -755,26 +925,30 @@ export default function CashierDashboardClient() {
           </h2>
           <div className="flex gap-4">
             <label className="flex items-center gap-2">
-              <input 
-                type="radio" 
-                name="type" 
-                value="CASH_IN" 
-                checked={cashMovementType === "CASH_IN"} 
-                onChange={() => setCashMovementType("CASH_IN")}
+              <input
+                type="radio"
+                name="type"
+                value="CASH_IN"
+                checked={cashMovementType === 'CASH_IN'}
+                onChange={() => setCashMovementType('CASH_IN')}
                 className="text-brand-500 focus:ring-brand-500"
               />
-              <span className="text-sm font-medium text-gray-800 dark:text-white/90">Cash In</span>
+              <span className="text-sm font-medium text-gray-800 dark:text-white/90">
+                Cash In
+              </span>
             </label>
             <label className="flex items-center gap-2">
-              <input 
-                type="radio" 
-                name="type" 
-                value="CASH_OUT" 
-                checked={cashMovementType === "CASH_OUT"} 
-                onChange={() => setCashMovementType("CASH_OUT")}
+              <input
+                type="radio"
+                name="type"
+                value="CASH_OUT"
+                checked={cashMovementType === 'CASH_OUT'}
+                onChange={() => setCashMovementType('CASH_OUT')}
                 className="text-brand-500 focus:ring-brand-500"
               />
-              <span className="text-sm font-medium text-gray-800 dark:text-white/90">Cash Out</span>
+              <span className="text-sm font-medium text-gray-800 dark:text-white/90">
+                Cash Out
+              </span>
             </label>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -795,7 +969,9 @@ export default function CashierDashboardClient() {
             <select
               id="movement-method"
               value={cashMovementMethod}
-              onChange={(e) => setCashMovementMethod(e.target.value as "BANK" | "OWNER")}
+              onChange={(e) =>
+                setCashMovementMethod(e.target.value as 'BANK' | 'OWNER')
+              }
               className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
             >
               <option value="BANK">Bank</option>
@@ -813,11 +989,15 @@ export default function CashierDashboardClient() {
             />
           </div>
           <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={() => setIsCashMovementModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsCashMovementModalOpen(false)}
+            >
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmittingCashMovement}>
-              {isSubmittingCashMovement ? "Saving..." : "Save"}
+              {isSubmittingCashMovement ? 'Saving...' : 'Save'}
             </Button>
           </div>
         </form>

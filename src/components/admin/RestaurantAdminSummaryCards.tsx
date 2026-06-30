@@ -1,26 +1,40 @@
-"use client";
+'use client';
 
-import MetricCard from "@/components/common/MetricCard";
-import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
-import Button from "@/components/ui/button/Button";
-import { AlertIcon, CalenderIcon, DollarLineIcon, ReceiptIcon, SupplierIcon, UserIcon } from "@/icons";
-import { AUTH_API_BASE_URL, ROLE_DASHBOARD_ROUTE, getAuthSession, listSuppliers } from "@/lib/auth";
-import { listExpenses } from "@/lib/expenses";
-import { formatDateTimeForDisplay } from "@/lib/format";
-import { getLowStockItems, listInventoryItems } from "@/lib/inventory";
+import MetricCard from '@/components/common/MetricCard';
+import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
+import Button from '@/components/ui/button/Button';
 import {
-    getPurchaseOutstandingAmount,
-    listPurchases,
-    listPurchasesEligibleForCreditSettlement,
-} from "@/lib/purchases";
-import { fetchDashboardSummary, fetchTopSellingItems } from "@/lib/sales/api";
-import { formatSalesSummaryPaymentStatusCell } from "@/lib/sales/format";
-import type { ApexOptions } from "apexcharts";
-import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+  AlertIcon,
+  CalenderIcon,
+  DollarLineIcon,
+  ReceiptIcon,
+  SupplierIcon,
+  UserIcon,
+} from '@/icons';
+import {
+  AUTH_API_BASE_URL,
+  ROLE_DASHBOARD_ROUTE,
+  getAuthSession,
+  listSuppliers,
+} from '@/lib/auth';
+import { listExpenses } from '@/lib/expenses';
+import { formatDateTimeForDisplay } from '@/lib/format';
+import { getLowStockItems, listInventoryItems } from '@/lib/inventory';
+import {
+  getPurchaseOutstandingAmount,
+  listPurchases,
+  listPurchasesEligibleForCreditSettlement,
+} from '@/lib/purchases';
+import { fetchDashboardSummary, fetchTopSellingItems } from '@/lib/sales/api';
+import { formatSalesSummaryPaymentStatusCell } from '@/lib/sales/format';
+import type { ApexOptions } from 'apexcharts';
+import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 
-const ReactApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
+const ReactApexChart = dynamic(() => import('react-apexcharts'), {
+  ssr: false,
+});
 
 type RecentOrder = {
   invoiceId: string;
@@ -41,10 +55,26 @@ type AdminSummary = {
   weeklyAverageSalesLabels: string[];
   newCustomersInRange: number;
   newCustomersLast7Days: number;
-  lowStockItems: Array<{ id: string; name: string; stockQty: number; minStock: number }>;
-  purchaseCreditSummaries: Array<{ id: string; supplierName: string; amount: number; dateLabel: string }>;
+  lowStockItems: Array<{
+    id: string;
+    name: string;
+    stockQty: number;
+    minStock: number;
+  }>;
+  purchaseCreditSummaries: Array<{
+    id: string;
+    supplierName: string;
+    amount: number;
+    dateLabel: string;
+  }>;
   recentOrders: RecentOrder[];
-  topSellingItems: Array<{ rank: number; id: string; name: string; qty: number; revenue: number }>;
+  topSellingItems: Array<{
+    rank: number;
+    id: string;
+    name: string;
+    qty: number;
+    revenue: number;
+  }>;
 };
 
 type DateRangeFilter = {
@@ -54,40 +84,47 @@ type DateRangeFilter = {
 
 const getList = (raw: unknown): Array<Record<string, unknown>> => {
   if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
-  if (!raw || typeof raw !== "object") return [];
+  if (!raw || typeof raw !== 'object') return [];
   const body = raw as Record<string, unknown>;
   const candidates = [body.data, body.items, body.results, body.orders];
   for (const candidate of candidates) {
-    if (Array.isArray(candidate)) return candidate as Array<Record<string, unknown>>;
+    if (Array.isArray(candidate))
+      return candidate as Array<Record<string, unknown>>;
   }
   return [];
 };
 
 const toNumber = (value: unknown): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
     const parsed = Number(value);
     if (Number.isFinite(parsed)) return parsed;
   }
   return 0;
 };
 
-const getField = (record: Record<string, unknown>, keys: string[], fallback = "—"): string => {
+const getField = (
+  record: Record<string, unknown>,
+  keys: string[],
+  fallback = '—',
+): string => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value))
+      return String(value);
   }
   return fallback;
 };
 
 const getDate = (value: unknown): Date | null => {
-  if (typeof value !== "string" || !value.trim()) return null;
+  if (typeof value !== 'string' || !value.trim()) return null;
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
-const parseOrdersFromAny = (raw: unknown): Array<Record<string, unknown>> => getList(raw);
+const parseOrdersFromAny = (raw: unknown): Array<Record<string, unknown>> =>
+  getList(raw);
 
 /** Same net-total field priority as sales summary (`rowNetAmount`). */
 const getOrderSalesAmount = (order: Record<string, unknown>): number =>
@@ -99,17 +136,21 @@ const getOrderSalesAmount = (order: Record<string, unknown>): number =>
       order.total ??
       order.grandTotal ??
       order.netTotal ??
-      order.amount
+      order.amount,
   );
 
 const isVoidOrCancelledOrder = (order: Record<string, unknown>): boolean => {
-  const status = String(order.status ?? order.orderStatus ?? order.lifecycle ?? "").toLowerCase();
-  const paymentStatus = String(order.paymentStatus ?? order.payment_status ?? "").toLowerCase();
+  const status = String(
+    order.status ?? order.orderStatus ?? order.lifecycle ?? '',
+  ).toLowerCase();
+  const paymentStatus = String(
+    order.paymentStatus ?? order.payment_status ?? '',
+  ).toLowerCase();
   return (
-    status.includes("void") ||
-    status.includes("cancel") ||
-    paymentStatus.includes("void") ||
-    paymentStatus.includes("cancel")
+    status.includes('void') ||
+    status.includes('cancel') ||
+    paymentStatus.includes('void') ||
+    paymentStatus.includes('cancel')
   );
 };
 
@@ -131,36 +172,40 @@ const countWeekdaysInRange = (rangeStart: Date, rangeEnd: Date): number[] => {
 
 const toDateInputValue = (date: Date) => {
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
 
 const toRangeLabel = (startDate: string, endDate: string) => {
-  if (!startDate || !endDate) return "Selected Range";
+  if (!startDate || !endDate) return 'Selected Range';
   const start = new Date(`${startDate}T00:00:00`);
   const end = new Date(`${endDate}T00:00:00`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "Selected Range";
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()))
+    return 'Selected Range';
   if (startDate === endDate) {
-    return start.toLocaleDateString("en-LK", { day: "2-digit", month: "short" });
+    return start.toLocaleDateString('en-LK', {
+      day: '2-digit',
+      month: 'short',
+    });
   }
 
-  return `${start.toLocaleDateString("en-LK", { day: "2-digit", month: "short" })} - ${end.toLocaleDateString("en-LK", { day: "2-digit", month: "short" })}`;
+  return `${start.toLocaleDateString('en-LK', { day: '2-digit', month: 'short' })} - ${end.toLocaleDateString('en-LK', { day: '2-digit', month: 'short' })}`;
 };
 
 const fetchFirstWorkingJson = async (
   token: string,
-  paths: string[]
+  paths: string[],
 ): Promise<unknown | null> => {
   for (const path of paths) {
     try {
       const response = await fetch(`${AUTH_API_BASE_URL}${path}`, {
-        method: "GET",
+        method: 'GET',
         headers: {
-          "Content-Type": "application/json",
+          'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        credentials: "omit",
+        credentials: 'omit',
       });
       if (!response.ok) continue;
       return (await response.json()) as unknown;
@@ -187,10 +232,13 @@ export default function RestaurantAdminSummaryCards() {
     startDate: defaultStartDate,
     endDate: defaultEndDate,
   });
-  const [topItemsLimitInput, setTopItemsLimitInput] = useState(String(defaultTopItemsLimit));
-  const [appliedTopItemsLimit, setAppliedTopItemsLimit] = useState(defaultTopItemsLimit);
+  const [topItemsLimitInput, setTopItemsLimitInput] = useState(
+    String(defaultTopItemsLimit),
+  );
+  const [appliedTopItemsLimit, setAppliedTopItemsLimit] =
+    useState(defaultTopItemsLimit);
   const [showCustomRangePicker, setShowCustomRangePicker] = useState(false);
-  const [filterError, setFilterError] = useState("");
+  const [filterError, setFilterError] = useState('');
   const [summary, setSummary] = useState<AdminSummary>({
     totalSalesLkr: 0,
     totalExpensesLkr: 0,
@@ -199,7 +247,7 @@ export default function RestaurantAdminSummaryCards() {
     monthlyRevenueSeries: [],
     monthlyRevenueLabels: [],
     weeklyAverageSalesSeries: [],
-    weeklyAverageSalesLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    weeklyAverageSalesLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     newCustomersInRange: 0,
     newCustomersLast7Days: 0,
     lowStockItems: [],
@@ -208,23 +256,23 @@ export default function RestaurantAdminSummaryCards() {
     topSellingItems: [],
   });
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const loadSummary = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
 
-      if (session.user.role !== "admin") {
+      if (session.user.role !== 'admin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
 
       setIsLoading(true);
-      setError("");
+      setError('');
 
       try {
         const now = new Date();
@@ -233,41 +281,47 @@ export default function RestaurantAdminSummaryCards() {
         const rangeStart = new Date(`${appliedDateFilter.startDate}T00:00:00`);
         const rangeEnd = new Date(`${appliedDateFilter.endDate}T23:59:59.999`);
 
-        const [dashboardStats, inventoryItems, purchases, suppliers, orderPayload] =
-          await Promise.all([
-            fetchDashboardSummary(session.accessToken, appliedDateFilter),
-            listInventoryItems(session.accessToken),
-            listPurchases(session.accessToken),
-            listSuppliers(session.accessToken),
-            fetchFirstWorkingJson(session.accessToken, [
-              "/orders",
-              "/orders?limit=500",
-              "/reports/orders",
-              "/reports/sales",
-              "/sales/orders",
-            ]),
-          ]);
+        const [
+          dashboardStats,
+          inventoryItems,
+          purchases,
+          suppliers,
+          orderPayload,
+        ] = await Promise.all([
+          fetchDashboardSummary(session.accessToken, appliedDateFilter),
+          listInventoryItems(session.accessToken),
+          listPurchases(session.accessToken),
+          listSuppliers(session.accessToken),
+          fetchFirstWorkingJson(session.accessToken, [
+            '/orders',
+            '/orders?limit=500',
+            '/reports/orders',
+            '/reports/sales',
+            '/sales/orders',
+          ]),
+        ]);
 
         const orders = parseOrdersFromAny(orderPayload);
         let rangeSalesLkr = dashboardStats?.totalSales ?? 0;
         let rangeExpensesLkr = dashboardStats?.totalExpenses ?? 0;
         let rangePurchasesLkr = dashboardStats?.totalPurchases ?? 0;
-        let creditFutureSettlementLkr = dashboardStats?.totalCreditFutureSettlement ?? 0;
+        let creditFutureSettlementLkr =
+          dashboardStats?.totalCreditFutureSettlement ?? 0;
 
         const currentYear = new Date().getFullYear();
         const monthlyRevenueLabels = [
-          "Jan",
-          "Feb",
-          "Mar",
-          "Apr",
-          "May",
-          "Jun",
-          "Jul",
-          "Aug",
-          "Sep",
-          "Oct",
-          "Nov",
-          "Dec",
+          'Jan',
+          'Feb',
+          'Mar',
+          'Apr',
+          'May',
+          'Jun',
+          'Jul',
+          'Aug',
+          'Sep',
+          'Oct',
+          'Nov',
+          'Dec',
         ];
         const monthlyRevenueSeries = new Array<number>(12).fill(0);
 
@@ -275,24 +329,29 @@ export default function RestaurantAdminSummaryCards() {
         const weekdayDayCounts = countWeekdaysInRange(rangeStart, rangeEnd);
         const uniqueCustomersInRange = new Set<string>();
         const uniqueCustomersWeekly = new Set<string>();
-        const recentOrdersAccumulator: Array<{ createdAt: Date; row: RecentOrder }> = [];
+        const recentOrdersAccumulator: Array<{
+          createdAt: Date;
+          row: RecentOrder;
+        }> = [];
 
         for (const order of orders) {
           if (isVoidOrCancelledOrder(order)) continue;
 
           const createdAt = getDate(
-            order.createdAt ?? order.created_at ?? order.orderDate ?? order.date
+            order.createdAt ??
+              order.created_at ??
+              order.orderDate ??
+              order.date,
           );
           const amount = getOrderSalesAmount(order);
 
-          const inSelectedRange =
-            Boolean(
-              createdAt &&
-                !Number.isNaN(rangeStart.getTime()) &&
-                !Number.isNaN(rangeEnd.getTime()) &&
-                createdAt.getTime() >= rangeStart.getTime() &&
-                createdAt.getTime() <= rangeEnd.getTime()
-            );
+          const inSelectedRange = Boolean(
+            createdAt &&
+            !Number.isNaN(rangeStart.getTime()) &&
+            !Number.isNaN(rangeEnd.getTime()) &&
+            createdAt.getTime() >= rangeStart.getTime() &&
+            createdAt.getTime() <= rangeEnd.getTime(),
+          );
 
           const customerName = String(
             order.customerName ??
@@ -302,14 +361,14 @@ export default function RestaurantAdminSummaryCards() {
               order.customer_full_name ??
               order.userName ??
               order.name ??
-              "Walk-in Customer"
+              'Walk-in Customer',
           ).trim();
           const customerIdentity = String(
             order.customerId ??
               order.customer_id ??
               order.userId ??
               order.user_id ??
-              customerName
+              customerName,
           ).trim();
 
           if (!dashboardStats && inSelectedRange && createdAt) {
@@ -337,16 +396,16 @@ export default function RestaurantAdminSummaryCards() {
           }
 
           if (createdAt) {
-            const invoiceId = getField(order, ["invoiceId", "id"], "");
+            const invoiceId = getField(order, ['invoiceId', 'id'], '');
             const paymentStatus = formatSalesSummaryPaymentStatusCell(order);
 
             recentOrdersAccumulator.push({
               createdAt,
               row: {
-                invoiceId: invoiceId || "N/A",
-                customer: customerName || "Walk-in Customer",
+                invoiceId: invoiceId || 'N/A',
+                customer: customerName || 'Walk-in Customer',
                 amount,
-                paymentStatus: paymentStatus || "—",
+                paymentStatus: paymentStatus || '—',
                 timeLabel: formatDateTimeForDisplay(createdAt),
               },
             });
@@ -360,7 +419,10 @@ export default function RestaurantAdminSummaryCards() {
             const row = expense as Record<string, unknown>;
             const amount = toNumber(row.amount);
             const expenseDate = getDate(
-              row.expenseDate ?? row.expense_date ?? row.createdAt ?? row.created_at
+              row.expenseDate ??
+                row.expense_date ??
+                row.createdAt ??
+                row.created_at,
             );
             if (
               expenseDate &&
@@ -373,9 +435,14 @@ export default function RestaurantAdminSummaryCards() {
 
           for (const purchase of purchases) {
             const row = purchase as Record<string, unknown>;
-            const subTotal = toNumber(row.subTotal ?? row.sub_total ?? row.total ?? row.amount);
+            const subTotal = toNumber(
+              row.subTotal ?? row.sub_total ?? row.total ?? row.amount,
+            );
             const receiveDate = getDate(
-              row.receiveDate ?? row.receive_date ?? row.createdAt ?? row.created_at
+              row.receiveDate ??
+                row.receive_date ??
+                row.createdAt ??
+                row.created_at,
             );
             if (
               receiveDate &&
@@ -394,39 +461,52 @@ export default function RestaurantAdminSummaryCards() {
                 row.dueAmount ??
                 row.due_amount ??
                 row.creditOutstanding ??
-                row.credit_outstanding
+                row.credit_outstanding,
             );
             if (outstanding > 0) creditFutureSettlementLkr += outstanding;
           }
         }
 
         const weeklyAverageSalesSeries = weekdayTotals.map((total, index) =>
-          weekdayDayCounts[index] > 0 ? Math.round(total / weekdayDayCounts[index]) : 0
+          weekdayDayCounts[index] > 0
+            ? Math.round(total / weekdayDayCounts[index])
+            : 0,
         );
 
-        let topSellingItems: Array<{ rank: number; id: string; name: string; qty: number; revenue: number }> = [];
+        let topSellingItems: Array<{
+          rank: number;
+          id: string;
+          name: string;
+          qty: number;
+          revenue: number;
+        }> = [];
         try {
-          const apiTopSellingItems = await fetchTopSellingItems(session.accessToken, {
-            startDate: appliedDateFilter.startDate,
-            endDate: appliedDateFilter.endDate,
-            limit: appliedTopItemsLimit,
-          });
+          const apiTopSellingItems = await fetchTopSellingItems(
+            session.accessToken,
+            {
+              startDate: appliedDateFilter.startDate,
+              endDate: appliedDateFilter.endDate,
+              limit: appliedTopItemsLimit,
+            },
+          );
 
           topSellingItems = apiTopSellingItems.map((item, index) => ({
             rank: item.rank > 0 ? item.rank : index + 1,
             id: item.menuItemId,
-            name: item.menuItemName || "Unknown Item",
+            name: item.menuItemName || 'Unknown Item',
             qty: item.totalQuantitySold,
             revenue: item.totalRevenue,
           }));
         } catch {
-          topSellingItems = inventoryItems.slice(0, appliedTopItemsLimit).map((item, index) => ({
-            rank: index + 1,
-            id: item.id,
-            name: item.name,
-            qty: 0,
-            revenue: 0,
-          }));
+          topSellingItems = inventoryItems
+            .slice(0, appliedTopItemsLimit)
+            .map((item, index) => ({
+              rank: index + 1,
+              id: item.id,
+              name: item.name,
+              qty: 0,
+              revenue: 0,
+            }));
         }
 
         const lowStockItems = getLowStockItems(inventoryItems, { limit: 10 });
@@ -435,36 +515,52 @@ export default function RestaurantAdminSummaryCards() {
         for (const supplier of suppliers) {
           supplierNameById.set(supplier.id, supplier.name);
         }
-        const purchaseCreditSummaries = listPurchasesEligibleForCreditSettlement(purchases)
-          .map((purchase) => {
-            const row = purchase as Record<string, unknown>;
-            const amount = getPurchaseOutstandingAmount(row) ?? 0;
-            const date =
-              getDate(row.receiveDate ?? row.receive_date ?? row.createdAt ?? row.created_at) ??
-              new Date(0);
-            const supplierNameFromRow = String(
-              row.supplierName ?? row.supplier_name ?? row.vendorName ?? row.vendor_name ?? ""
-            ).trim();
-            const supplierId = String(row.supplierId ?? row.supplier_id ?? "").trim();
-            const supplierName =
-              supplierNameFromRow ||
-              supplierNameById.get(supplierId) ||
-              "Unknown Supplier";
-            return {
-              id: String(row.id ?? row.purchaseId ?? row.purchase_id ?? `${supplierName}-${date.getTime()}`),
-              supplierName,
-              amount,
-              date,
-            };
-          })
-          .sort((a, b) => b.date.getTime() - a.date.getTime())
-          .slice(0, 5)
-          .map((entry) => ({
-            id: entry.id,
-            supplierName: entry.supplierName,
-            amount: entry.amount,
-            dateLabel: formatDateTimeForDisplay(entry.date),
-          }));
+        const purchaseCreditSummaries =
+          listPurchasesEligibleForCreditSettlement(purchases)
+            .map((purchase) => {
+              const row = purchase as Record<string, unknown>;
+              const amount = getPurchaseOutstandingAmount(row) ?? 0;
+              const date =
+                getDate(
+                  row.receiveDate ??
+                    row.receive_date ??
+                    row.createdAt ??
+                    row.created_at,
+                ) ?? new Date(0);
+              const supplierNameFromRow = String(
+                row.supplierName ??
+                  row.supplier_name ??
+                  row.vendorName ??
+                  row.vendor_name ??
+                  '',
+              ).trim();
+              const supplierId = String(
+                row.supplierId ?? row.supplier_id ?? '',
+              ).trim();
+              const supplierName =
+                supplierNameFromRow ||
+                supplierNameById.get(supplierId) ||
+                'Unknown Supplier';
+              return {
+                id: String(
+                  row.id ??
+                    row.purchaseId ??
+                    row.purchase_id ??
+                    `${supplierName}-${date.getTime()}`,
+                ),
+                supplierName,
+                amount,
+                date,
+              };
+            })
+            .sort((a, b) => b.date.getTime() - a.date.getTime())
+            .slice(0, 5)
+            .map((entry) => ({
+              id: entry.id,
+              supplierName: entry.supplierName,
+              amount: entry.amount,
+              dateLabel: formatDateTimeForDisplay(entry.date),
+            }));
 
         const recentOrders = recentOrdersAccumulator
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
@@ -479,7 +575,15 @@ export default function RestaurantAdminSummaryCards() {
           monthlyRevenueSeries,
           monthlyRevenueLabels,
           weeklyAverageSalesSeries,
-          weeklyAverageSalesLabels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+          weeklyAverageSalesLabels: [
+            'Mon',
+            'Tue',
+            'Wed',
+            'Thu',
+            'Fri',
+            'Sat',
+            'Sun',
+          ],
           newCustomersInRange: uniqueCustomersInRange.size,
           newCustomersLast7Days: uniqueCustomersWeekly.size,
           lowStockItems,
@@ -491,7 +595,7 @@ export default function RestaurantAdminSummaryCards() {
         setError(
           err instanceof Error
             ? err.message
-            : "Failed to load dashboard summary."
+            : 'Failed to load dashboard summary.',
         );
       } finally {
         setIsLoading(false);
@@ -501,37 +605,40 @@ export default function RestaurantAdminSummaryCards() {
     void loadSummary();
   }, [router, appliedDateFilter, appliedTopItemsLimit]);
 
-  const statsRangeLabel = toRangeLabel(appliedDateFilter.startDate, appliedDateFilter.endDate);
+  const statsRangeLabel = toRangeLabel(
+    appliedDateFilter.startDate,
+    appliedDateFilter.endDate,
+  );
   const todayStr = useMemo(() => toDateInputValue(new Date()), []);
 
   const handleApplyDateFilter = () => {
     if (!dateFilter.startDate || !dateFilter.endDate) {
-      setFilterError("Start date and end date are required.");
+      setFilterError('Start date and end date are required.');
       return;
     }
 
     if (dateFilter.startDate > dateFilter.endDate) {
-      setFilterError("Start date cannot be after end date.");
+      setFilterError('Start date cannot be after end date.');
       return;
     }
 
-    setFilterError("");
+    setFilterError('');
     setAppliedDateFilter(dateFilter);
   };
 
   const handleApplyTopItemsLimit = () => {
     const parsedLimit = Number(topItemsLimitInput);
     if (!Number.isFinite(parsedLimit) || parsedLimit < 1 || parsedLimit > 20) {
-      setError("Top items limit must be a number between 1 and 20.");
+      setError('Top items limit must be a number between 1 and 20.');
       return;
     }
 
-    setError("");
+    setError('');
     setAppliedTopItemsLimit(Math.trunc(parsedLimit));
   };
 
   const handleResetDefaultRange = () => {
-    setFilterError("");
+    setFilterError('');
     const resetRange = {
       startDate: defaultStartDate,
       endDate: defaultEndDate,
@@ -545,18 +652,18 @@ export default function RestaurantAdminSummaryCards() {
 
   const monthlyChartOptions: ApexOptions = {
     chart: {
-      type: "line",
+      type: 'line',
       toolbar: { show: false },
-      fontFamily: "Outfit, sans-serif",
+      fontFamily: 'Outfit, sans-serif',
       animations: { enabled: true, speed: 400 },
     },
     stroke: {
-      curve: "smooth",
+      curve: 'smooth',
       width: 3,
     },
     markers: { size: 4 },
     dataLabels: { enabled: false },
-    colors: ["#22c55e"],
+    colors: ['#22c55e'],
     xaxis: {
       categories: summary.monthlyRevenueLabels,
       axisBorder: { show: false },
@@ -568,7 +675,7 @@ export default function RestaurantAdminSummaryCards() {
         formatter: (value) => `LKR ${Math.round(value).toLocaleString()}`,
       },
     },
-    grid: { borderColor: "#e5e7eb" },
+    grid: { borderColor: '#e5e7eb' },
     tooltip: {
       y: { formatter: (value) => `LKR ${Number(value).toLocaleString()}` },
     },
@@ -576,26 +683,26 @@ export default function RestaurantAdminSummaryCards() {
 
   const chartSeries = [
     {
-      name: "Monthly Revenue",
+      name: 'Monthly Revenue',
       data: summary.monthlyRevenueSeries,
     },
   ];
 
   const weeklyChartOptions: ApexOptions = {
     chart: {
-      type: "bar",
+      type: 'bar',
       toolbar: { show: false },
-      fontFamily: "Outfit, sans-serif",
+      fontFamily: 'Outfit, sans-serif',
       animations: { enabled: true, speed: 400 },
     },
     plotOptions: {
       bar: {
-        columnWidth: "48%",
+        columnWidth: '48%',
         borderRadius: 6,
       },
     },
     dataLabels: { enabled: false },
-    colors: ["#465fff"],
+    colors: ['#465fff'],
     xaxis: {
       categories: summary.weeklyAverageSalesLabels,
       axisBorder: { show: false },
@@ -606,7 +713,7 @@ export default function RestaurantAdminSummaryCards() {
         formatter: (value) => `LKR ${Math.round(value).toLocaleString()}`,
       },
     },
-    grid: { borderColor: "#e5e7eb" },
+    grid: { borderColor: '#e5e7eb' },
     tooltip: {
       y: { formatter: (value) => `LKR ${Number(value).toLocaleString()}` },
     },
@@ -614,7 +721,7 @@ export default function RestaurantAdminSummaryCards() {
 
   const weeklyChartSeries = [
     {
-      name: "Avg daily sales by weekday",
+      name: 'Avg daily sales by weekday',
       data: summary.weeklyAverageSalesSeries,
     },
   ];
@@ -633,7 +740,9 @@ export default function RestaurantAdminSummaryCards() {
               onClick={() => setShowCustomRangePicker((prev) => !prev)}
               className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 transition hover:border-brand-400 hover:text-brand-600 dark:border-gray-700 dark:text-gray-200 dark:hover:border-brand-500"
             >
-              {showCustomRangePicker ? "Hide Custom Date Range" : "Custom Date Range"}
+              {showCustomRangePicker
+                ? 'Hide Custom Date Range'
+                : 'Custom Date Range'}
             </button>
             <button
               type="button"
@@ -688,52 +797,60 @@ export default function RestaurantAdminSummaryCards() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           title="Total Sales"
-          value={new Intl.NumberFormat("en-LK", {
-            style: "currency",
-            currency: "LKR",
+          value={new Intl.NumberFormat('en-LK', {
+            style: 'currency',
+            currency: 'LKR',
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           }).format(summary.totalSalesLkr)}
-          icon={<DollarLineIcon className="size-6 text-success-600 dark:text-success-400" />}
+          icon={
+            <DollarLineIcon className="size-6 text-success-600 dark:text-success-400" />
+          }
           accentClassName="bg-success-50 dark:bg-success-500/10"
           description={`${statsRangeLabel} (filtered)`}
           isLoading={isLoading}
         />
         <MetricCard
           title="Total Expenses"
-          value={new Intl.NumberFormat("en-LK", {
-            style: "currency",
-            currency: "LKR",
+          value={new Intl.NumberFormat('en-LK', {
+            style: 'currency',
+            currency: 'LKR',
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           }).format(summary.totalExpensesLkr)}
-          icon={<ReceiptIcon className="size-6 text-error-600 dark:text-error-400" />}
+          icon={
+            <ReceiptIcon className="size-6 text-error-600 dark:text-error-400" />
+          }
           accentClassName="bg-error-50 dark:bg-error-500/10"
           description={`${statsRangeLabel} (filtered)`}
           isLoading={isLoading}
         />
         <MetricCard
           title="Total Purchases"
-          value={new Intl.NumberFormat("en-LK", {
-            style: "currency",
-            currency: "LKR",
+          value={new Intl.NumberFormat('en-LK', {
+            style: 'currency',
+            currency: 'LKR',
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           }).format(summary.totalPurchasesLkr)}
-          icon={<SupplierIcon className="size-6 text-brand-600 dark:text-brand-400" />}
+          icon={
+            <SupplierIcon className="size-6 text-brand-600 dark:text-brand-400" />
+          }
           accentClassName="bg-brand-50 dark:bg-brand-500/10"
           description={`${statsRangeLabel} (filtered)`}
           isLoading={isLoading}
         />
         <MetricCard
           title="Total Credit Future Settlement"
-          value={new Intl.NumberFormat("en-LK", {
-            style: "currency",
-            currency: "LKR",
+          value={new Intl.NumberFormat('en-LK', {
+            style: 'currency',
+            currency: 'LKR',
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           }).format(summary.totalCreditFutureSettlementLkr)}
-          icon={<DollarLineIcon className="size-6 text-brand-600 dark:text-brand-400" />}
+          icon={
+            <DollarLineIcon className="size-6 text-brand-600 dark:text-brand-400" />
+          }
           accentClassName="bg-brand-50 dark:bg-brand-500/10"
           description={`${statsRangeLabel} (filtered)`}
           isLoading={isLoading}
@@ -752,9 +869,16 @@ export default function RestaurantAdminSummaryCards() {
             {isLoading ? (
               <div className="h-[280px] animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
             ) : summary.monthlyRevenueSeries.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">No monthly sales data available.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                No monthly sales data available.
+              </p>
             ) : (
-              <ReactApexChart options={monthlyChartOptions} series={chartSeries} type="line" height={280} />
+              <ReactApexChart
+                options={monthlyChartOptions}
+                series={chartSeries}
+                type="line"
+                height={280}
+              />
             )}
           </div>
         </div>
@@ -764,15 +888,23 @@ export default function RestaurantAdminSummaryCards() {
             Weekly Sales Summary
           </h2>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Average daily sales per weekday in selected range (total ÷ number of Mon–Sun days; void/cancelled excluded)
+            Average daily sales per weekday in selected range (total ÷ number of
+            Mon–Sun days; void/cancelled excluded)
           </p>
           <div className="mt-4">
             {isLoading ? (
               <div className="h-[280px] animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
             ) : summary.weeklyAverageSalesSeries.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">No weekly sales data available.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                No weekly sales data available.
+              </p>
             ) : (
-              <ReactApexChart options={weeklyChartOptions} series={weeklyChartSeries} type="bar" height={280} />
+              <ReactApexChart
+                options={weeklyChartOptions}
+                series={weeklyChartSeries}
+                type="bar"
+                height={280}
+              />
             )}
           </div>
         </div>
@@ -785,19 +917,28 @@ export default function RestaurantAdminSummaryCards() {
               <UserIcon className="size-5 text-brand-600 dark:text-brand-400" />
               New Customers
             </h2>
-            <Button type="button" size="sm" variant="outline" onClick={() => router.push("/manage-customers")}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => router.push('/manage-customers')}
+            >
               View All
             </Button>
           </div>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-900/50">
-              <p className="text-xs text-gray-500 dark:text-gray-400">{statsRangeLabel}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {statsRangeLabel}
+              </p>
               <p className="text-xl font-semibold text-gray-800 dark:text-white/90">
                 {summary.newCustomersInRange.toLocaleString()}
               </p>
             </div>
             <div className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-900/50">
-              <p className="text-xs text-gray-500 dark:text-gray-400">Last 7 days</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Last 7 days
+              </p>
               <p className="text-xl font-semibold text-gray-800 dark:text-white/90">
                 {summary.newCustomersLast7Days.toLocaleString()}
               </p>
@@ -811,23 +952,36 @@ export default function RestaurantAdminSummaryCards() {
               <AlertIcon className="size-5 text-warning-600 dark:text-warning-400" />
               Low Stock Alert
             </h2>
-            <Button type="button" size="sm" variant="outline" onClick={() => router.push("/manage-inventory/items")}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => router.push('/manage-inventory/items')}
+            >
               View All
             </Button>
           </div>
           <div className="mt-4 max-h-48 space-y-2 overflow-y-auto pr-1">
             {isLoading ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Loading low stock items...</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Loading low stock items...
+              </p>
             ) : summary.lowStockItems.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">No low-stock alerts right now.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                No low-stock alerts right now.
+              </p>
             ) : (
               summary.lowStockItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
-                  <p className="truncate pr-3 text-sm text-gray-700 dark:text-gray-200">{item.name}</p>
-                  <p
-                    className="shrink-0 text-sm font-semibold text-error-600 dark:text-error-400"
-                  >
-                    {item.stockQty.toLocaleString()} left (min {item.minStock.toLocaleString()})
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800"
+                >
+                  <p className="truncate pr-3 text-sm text-gray-700 dark:text-gray-200">
+                    {item.name}
+                  </p>
+                  <p className="shrink-0 text-sm font-semibold text-error-600 dark:text-error-400">
+                    {item.stockQty.toLocaleString()} left (min{' '}
+                    {item.minStock.toLocaleString()})
                   </p>
                 </div>
               ))
@@ -841,7 +995,12 @@ export default function RestaurantAdminSummaryCards() {
               <DollarLineIcon className="size-5 text-brand-600 dark:text-brand-400" />
               Purchase Credit Summary
             </h2>
-            <Button type="button" size="sm" variant="outline" onClick={() => router.push("/manage-purchases/summary")}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => router.push('/manage-purchases/summary')}
+            >
               View All
             </Button>
           </div>
@@ -850,23 +1009,34 @@ export default function RestaurantAdminSummaryCards() {
           </p>
           <div className="mt-4 max-h-48 space-y-2 overflow-y-auto pr-1">
             {isLoading ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Loading purchase credits...</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Loading purchase credits...
+              </p>
             ) : summary.purchaseCreditSummaries.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">No pending purchase credits.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                No pending purchase credits.
+              </p>
             ) : (
               summary.purchaseCreditSummaries.map((record) => (
-                <div key={record.id} className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800">
+                <div
+                  key={record.id}
+                  className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800"
+                >
                   <div className="flex items-center justify-between gap-3">
-                    <p className="truncate text-sm font-medium text-gray-700 dark:text-gray-200">{record.supplierName}</p>
+                    <p className="truncate text-sm font-medium text-gray-700 dark:text-gray-200">
+                      {record.supplierName}
+                    </p>
                     <p className="shrink-0 text-sm font-semibold text-brand-700 dark:text-brand-300">
-                      {new Intl.NumberFormat("en-LK", {
-                        style: "currency",
-                        currency: "LKR",
+                      {new Intl.NumberFormat('en-LK', {
+                        style: 'currency',
+                        currency: 'LKR',
                         minimumFractionDigits: 2,
                       }).format(record.amount)}
                     </p>
                   </div>
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{record.dateLabel}</p>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {record.dateLabel}
+                  </p>
                 </div>
               ))
             )}
@@ -876,7 +1046,9 @@ export default function RestaurantAdminSummaryCards() {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.35fr_0.95fr]">
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
-          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">Recent Orders</h2>
+          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+            Recent Orders
+          </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
               <thead>
@@ -891,25 +1063,38 @@ export default function RestaurantAdminSummaryCards() {
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={5} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                    <td
+                      colSpan={5}
+                      className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                    >
                       Loading recent orders...
                     </td>
                   </tr>
                 ) : summary.recentOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                    <td
+                      colSpan={5}
+                      className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                    >
                       No recent orders available.
                     </td>
                   </tr>
                 ) : (
                   summary.recentOrders.map((order, idx) => (
-                    <tr key={`${order.invoiceId}-${idx}`} className="hover:bg-gray-50/70 dark:hover:bg-white/5">
-                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.invoiceId}</td>
-                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">{order.customer}</td>
+                    <tr
+                      key={`${order.invoiceId}-${idx}`}
+                      className="hover:bg-gray-50/70 dark:hover:bg-white/5"
+                    >
+                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
+                        {order.invoiceId}
+                      </td>
+                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
+                        {order.customer}
+                      </td>
                       <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
-                        {new Intl.NumberFormat("en-LK", {
-                          style: "currency",
-                          currency: "LKR",
+                        {new Intl.NumberFormat('en-LK', {
+                          style: 'currency',
+                          currency: 'LKR',
                           minimumFractionDigits: 2,
                         }).format(order.amount)}
                       </td>
@@ -918,7 +1103,9 @@ export default function RestaurantAdminSummaryCards() {
                           {order.paymentStatus}
                         </span>
                       </td>
-                      <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{order.timeLabel}</td>
+                      <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        {order.timeLabel}
+                      </td>
                     </tr>
                   ))
                 )}
@@ -934,14 +1121,18 @@ export default function RestaurantAdminSummaryCards() {
             </h2>
             <div className="flex items-end gap-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Limit</label>
+                <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">
+                  Limit
+                </label>
                 <input
                   type="number"
                   min={1}
                   max={20}
                   step={1}
                   value={topItemsLimitInput}
-                  onChange={(event) => setTopItemsLimitInput(event.target.value)}
+                  onChange={(event) =>
+                    setTopItemsLimitInput(event.target.value)
+                  }
                   className="h-9 w-20 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800 outline-none transition focus:border-brand-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
                 />
               </div>
@@ -956,15 +1147,23 @@ export default function RestaurantAdminSummaryCards() {
           </div>
           <div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
             {isLoading ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Loading top-selling items...</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Loading top-selling items...
+              </p>
             ) : summary.topSellingItems.length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">
                 No top-selling item data available yet.
               </p>
             ) : (
               summary.topSellingItems.map((item, index) => {
-                const maxQty = Math.max(...summary.topSellingItems.map((entry) => entry.qty), 1);
-                const fillPercent = item.qty > 0 ? Math.max(8, Math.round((item.qty / maxQty) * 100)) : 8;
+                const maxQty = Math.max(
+                  ...summary.topSellingItems.map((entry) => entry.qty),
+                  1,
+                );
+                const fillPercent =
+                  item.qty > 0
+                    ? Math.max(8, Math.round((item.qty / maxQty) * 100))
+                    : 8;
 
                 return (
                   <div
@@ -976,16 +1175,20 @@ export default function RestaurantAdminSummaryCards() {
                         <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-[11px] font-semibold text-brand-600 dark:text-brand-400">
                           {item.rank || index + 1}
                         </span>
-                        <span className="truncate text-gray-700 dark:text-gray-200">{item.name}</span>
+                        <span className="truncate text-gray-700 dark:text-gray-200">
+                          {item.name}
+                        </span>
                       </div>
                       <div className="text-right">
                         <p className="shrink-0 text-xs font-medium text-gray-600 dark:text-gray-300">
-                          {item.qty > 0 ? `${item.qty} sold` : "No sales qty yet"}
+                          {item.qty > 0
+                            ? `${item.qty} sold`
+                            : 'No sales qty yet'}
                         </p>
                         <p className="text-xs text-gray-500 dark:text-gray-400">
-                          {new Intl.NumberFormat("en-LK", {
-                            style: "currency",
-                            currency: "LKR",
+                          {new Intl.NumberFormat('en-LK', {
+                            style: 'currency',
+                            currency: 'LKR',
                             minimumFractionDigits: 2,
                           }).format(item.revenue)}
                         </p>

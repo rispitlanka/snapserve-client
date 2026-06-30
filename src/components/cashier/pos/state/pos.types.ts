@@ -1,11 +1,17 @@
-import type { Register } from "@/lib/auth";
-import type { CustomerChoice, MenuItem, MenuItemAddon, MenuItemVariant, OrderItem } from "../types";
+import type { Register } from '@/lib/auth';
+import type {
+  CustomerChoice,
+  MenuItem,
+  MenuItemAddon,
+  MenuItemVariant,
+  OrderItem,
+} from '../types';
 
-export type OrderType = "DINEIN" | "TAKEAWAY" | "DELIVERY";
-export type PaymentMethod = "CASH" | "CARD" | "BANK_TRANSFER" | "CREDIT";
+export type OrderType = 'DINEIN' | 'TAKEAWAY' | 'DELIVERY';
+export type PaymentMethod = 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'CREDIT';
 export type SplitPaymentLine = { method: PaymentMethod; amount: number };
-export type TableStatus = "AVAILABLE" | "OCCUPIED" | "INACTIVE";
-export type DiscountType = "PERCENT" | "AMOUNT";
+export type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'INACTIVE';
+export type DiscountType = 'PERCENT' | 'AMOUNT';
 
 export type PosTable = { id: string; name: string; status: TableStatus };
 export type WaiterOption = { id: string; name: string };
@@ -59,7 +65,7 @@ export type POSState = {
   isDiscountModalOpen: boolean;
   isPaymentModalOpen: boolean;
   isReceiptPreviewModalOpen: boolean;
-  receiptPreviewKind: "bill" | "kot";
+  receiptPreviewKind: 'bill' | 'kot';
   receiptPreviewHtml: string;
   isItemOptionsModalOpen: boolean;
   selectedMenuItem: MenuItem | null;
@@ -86,129 +92,129 @@ export type POSState = {
   imagePreviewOnPosScreen: boolean;
   brandColor: string | null;
   serviceChargeEnabled: boolean;
-  serviceChargeType: "PERCENTAGE" | "FIXED";
+  serviceChargeType: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue: number;
   extraCharges: { reason: string; amount: number }[];
   isExtraChargeModalOpen: boolean;
   isHydrated: boolean;
-  finalizeState: "DRAFT" | "FINALIZING" | "FINALIZED" | "FAILED";
+  finalizeState: 'DRAFT' | 'FINALIZING' | 'FINALIZED' | 'FAILED';
   activeOrders: ActiveDraftOrder[];
   activeOrderId: string;
 };
 
 export const createIdempotencyKey = () =>
-  globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  globalThis.crypto?.randomUUID?.() ??
+  `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export const ORDER_TYPE_TO_API = {
-  DINEIN: "DINEIN",
-  TAKEAWAY: "TAKE_AWAY",
-  DELIVERY: "DELIVERY",
+  DINEIN: 'DINEIN',
+  TAKEAWAY: 'TAKE_AWAY',
+  DELIVERY: 'DELIVERY',
 } as const satisfies Record<OrderType, string>;
 
 export const PAYMENT_METHOD_TO_API = {
-  CASH: "CASH",
-  CARD: "CARD",
-  BANK_TRANSFER: "BANK",
-  CREDIT: "CREDIT",
+  CASH: 'CASH',
+  CARD: 'CARD',
+  BANK_TRANSFER: 'BANK',
+  CREDIT: 'CREDIT',
 } as const satisfies Record<PaymentMethod, string>;
 
 export const orderTypeLabel: Record<OrderType, string> = {
-  DINEIN: "Dine-In",
-  TAKEAWAY: "Take-Away",
-  DELIVERY: "Delivery",
+  DINEIN: 'Dine-In',
+  TAKEAWAY: 'Take-Away',
+  DELIVERY: 'Delivery',
 };
 
 export const tableStatusClass: Record<TableStatus, string> = {
-  AVAILABLE: "border-success-500/70 bg-success-500/10 text-success-500",
-  OCCUPIED: "border-error-500/70 bg-error-500/10 text-error-500",
-  INACTIVE: "border-gray-500/60 bg-gray-500/10 text-gray-500",
+  AVAILABLE: 'border-success-500/70 bg-success-500/10 text-success-500',
+  OCCUPIED: 'border-error-500/70 bg-error-500/10 text-error-500',
+  INACTIVE: 'border-gray-500/60 bg-gray-500/10 text-gray-500',
 };
 
 export const SERVICE_CHARGE_PERCENT = 0; // Temporarily disabled until restaurant admin controls are added
 export const VAT_PERCENT = 0; // Temporarily disabled until restaurant admin controls are added
 
-
 export const createInitialDraft = (): ActiveDraftOrder => ({
-  id: "draft-1",
+  id: 'draft-1',
   idempotencyKey: createIdempotencyKey(),
-  label: "Order 1",
-  orderType: "DINEIN",
-  selectedTable: "",
-  selectedWaiterId: "",
+  label: 'Order 1',
+  orderType: 'DINEIN',
+  selectedTable: '',
+  selectedWaiterId: '',
   selectedCustomer: null,
-  deliveryCustomerName: "",
-  deliveryCustomerMobile: "",
-  deliveryAddress: "",
+  deliveryCustomerName: '',
+  deliveryCustomerMobile: '',
+  deliveryAddress: '',
   orderItems: [],
-  discountType: "PERCENT",
+  discountType: 'PERCENT',
   discountPercent: 0,
   discountFixedAmount: 0,
-  discountInput: "",
-  discountReason: "",
+  discountInput: '',
+  discountReason: '',
   extraCharges: [],
 });
 
 export const initialPOSState: POSState = {
-  businessId: "RESTAURANT",
+  businessId: 'RESTAURANT',
   menuItems: [],
   customers: [],
-  selectedCategory: "All",
-  orderType: "DINEIN",
-  selectedTable: "",
-  selectedWaiterId: "",
+  selectedCategory: 'All',
+  orderType: 'DINEIN',
+  selectedTable: '',
+  selectedWaiterId: '',
   selectedCustomer: null,
-  deliveryCustomerName: "",
-  deliveryCustomerMobile: "",
-  deliveryAddress: "",
+  deliveryCustomerName: '',
+  deliveryCustomerMobile: '',
+  deliveryAddress: '',
   orderItems: [],
-  discountType: "PERCENT",
+  discountType: 'PERCENT',
   discountPercent: 0,
   discountFixedAmount: 0,
-  discountInput: "",
-  discountReason: "",
-  searchQuery: "",
-  customerSearch: "",
+  discountInput: '',
+  discountReason: '',
+  searchQuery: '',
+  customerSearch: '',
   isCustomerModalOpen: false,
   isTableModalOpen: false,
   isOrdersModalOpen: false,
   isDiscountModalOpen: false,
   isPaymentModalOpen: false,
   isReceiptPreviewModalOpen: false,
-  receiptPreviewKind: "bill",
-  receiptPreviewHtml: "",
+  receiptPreviewKind: 'bill',
+  receiptPreviewHtml: '',
   isItemOptionsModalOpen: false,
   selectedMenuItem: null,
-  selectedVariantId: "",
+  selectedVariantId: '',
   selectedAddonIds: [],
-  editingItemLineId: "",
+  editingItemLineId: '',
   editQuantity: 1,
-  editDiscountType: "PERCENT",
+  editDiscountType: 'PERCENT',
   editDiscountPercent: 0,
   editDiscountAmount: 0,
   isSubmitting: false,
   isItemsLoading: false,
-  itemsError: "",
+  itemsError: '',
   tables: [],
   waiters: [],
   isTablesLoading: false,
-  tablesError: "",
+  tablesError: '',
   isCustomersLoading: false,
-  customersError: "",
-  waitersError: "",
-  sessionRegisterName: "",
-  sessionRegisterId: "",
+  customersError: '',
+  waitersError: '',
+  sessionRegisterName: '',
+  sessionRegisterId: '',
   registerCatalog: [],
   imagePreviewOnPosScreen: true,
   brandColor: null,
   serviceChargeEnabled: false,
-  serviceChargeType: "PERCENTAGE",
+  serviceChargeType: 'PERCENTAGE',
   serviceChargeValue: 0,
   extraCharges: [],
   isExtraChargeModalOpen: false,
   isHydrated: false,
-  finalizeState: "DRAFT",
+  finalizeState: 'DRAFT',
   activeOrders: [createInitialDraft()],
-  activeOrderId: "draft-1",
+  activeOrderId: 'draft-1',
 };
 
 export type POSDerived = {

@@ -1,1 +1,1 @@
-export * from "@/types/purchases.types";
+export * from '@/types/purchases.types';

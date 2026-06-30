@@ -1,13 +1,16 @@
-import type { AuthSession, UserRole } from "@/types/auth.types";
-import { getRestaurantDetails, listStaff } from "./api";
+import type { AuthSession, UserRole } from '@/types/auth.types';
+import { getRestaurantDetails, listStaff } from './api';
 import {
   loadRestaurantBrandingCache,
   restaurantDetailsToBranding,
   saveRestaurantBrandingCache,
-} from "@/lib/print-templates/restaurant-branding-storage";
+} from '@/lib/print-templates/restaurant-branding-storage';
 
-const getCachedRestaurantDisplayName = (restaurantId: string): string | null => {
-  const cached = loadRestaurantBrandingCache(restaurantId)?.store?.displayName?.trim();
+const getCachedRestaurantDisplayName = (
+  restaurantId: string,
+): string | null => {
+  const cached =
+    loadRestaurantBrandingCache(restaurantId)?.store?.displayName?.trim();
   return cached || null;
 };
 
@@ -18,36 +21,47 @@ const isGenericAuthDisplayName = (name: string, role: UserRole): boolean => {
 };
 
 const getAccessTokenDisplayName = (accessToken: string): string => {
-  const parts = accessToken.split(".");
-  if (parts.length < 2) return "";
+  const parts = accessToken.split('.');
+  if (parts.length < 2) return '';
 
-  const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
-  let decoded = "";
+  const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64.padEnd(
+    base64.length + ((4 - (base64.length % 4)) % 4),
+    '=',
+  );
+  let decoded = '';
   try {
-    if (typeof atob !== "function") return "";
+    if (typeof atob !== 'function') return '';
     decoded = atob(padded);
   } catch {
-    return "";
+    return '';
   }
 
   try {
     const payload = JSON.parse(decoded) as Record<string, unknown>;
-    for (const key of ["name", "username", "userName", "fullName", "displayName"]) {
+    for (const key of [
+      'name',
+      'username',
+      'userName',
+      'fullName',
+      'displayName',
+    ]) {
       const value = payload[key];
-      if (typeof value === "string" && value.trim()) return value.trim();
+      if (typeof value === 'string' && value.trim()) return value.trim();
     }
   } catch {
-    return "";
+    return '';
   }
 
-  return "";
+  return '';
 };
 
-const resolveCashierDisplayName = async (session: AuthSession): Promise<string> => {
+const resolveCashierDisplayName = async (
+  session: AuthSession,
+): Promise<string> => {
   const { name, restaurantId, role } = session.user;
-  const trimmedName = name?.trim() || "";
-  const trimmedRestaurantId = restaurantId?.trim() || "";
+  const trimmedName = name?.trim() || '';
+  const trimmedRestaurantId = restaurantId?.trim() || '';
 
   if (!isGenericAuthDisplayName(trimmedName, role)) {
     return trimmedName;
@@ -70,24 +84,26 @@ const resolveCashierDisplayName = async (session: AuthSession): Promise<string> 
     /* fall through */
   }
 
-  return "Cashier";
+  return 'Cashier';
 };
 
 /** Header profile label: superadmin name, cashier name, restaurant admin restaurant name. */
-export const resolveProfileDisplayName = async (session: AuthSession): Promise<string> => {
+export const resolveProfileDisplayName = async (
+  session: AuthSession,
+): Promise<string> => {
   const { role, name, restaurantId } = session.user;
-  const trimmedName = name?.trim() || "";
-  const trimmedRestaurantId = restaurantId?.trim() || "";
+  const trimmedName = name?.trim() || '';
+  const trimmedRestaurantId = restaurantId?.trim() || '';
 
-  if (role === "superadmin") {
-    return trimmedName || "Super Admin";
+  if (role === 'superadmin') {
+    return trimmedName || 'Super Admin';
   }
 
-  if (role === "cashier") {
+  if (role === 'cashier') {
     return resolveCashierDisplayName(session);
   }
 
-  if (role === "admin") {
+  if (role === 'admin') {
     const cachedName = trimmedRestaurantId
       ? getCachedRestaurantDisplayName(trimmedRestaurantId)
       : null;
@@ -98,7 +114,10 @@ export const resolveProfileDisplayName = async (session: AuthSession): Promise<s
       const displayName = details?.displayName?.trim();
       if (displayName) {
         if (trimmedRestaurantId) {
-          const branding = restaurantDetailsToBranding(trimmedRestaurantId, details);
+          const branding = restaurantDetailsToBranding(
+            trimmedRestaurantId,
+            details,
+          );
           if (branding) saveRestaurantBrandingCache(branding);
         }
         return displayName;
@@ -107,8 +126,8 @@ export const resolveProfileDisplayName = async (session: AuthSession): Promise<s
       /* fall through to restaurant id / name */
     }
 
-    return trimmedRestaurantId || trimmedName || "Restaurant";
+    return trimmedRestaurantId || trimmedName || 'Restaurant';
   }
 
-  return trimmedName || "User";
+  return trimmedName || 'User';
 };

@@ -1,9 +1,9 @@
-import TablesClient from "@/components/admin/TablesClient";
-import type { Metadata } from "next";
+import TablesClient from '@/components/admin/TablesClient';
+import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Tables",
-  description: "Manage dining tables",
+  title: 'Tables',
+  description: 'Manage dining tables',
 };
 
 export default function TablesPage() {

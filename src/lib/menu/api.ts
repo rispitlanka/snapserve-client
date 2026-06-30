@@ -9,12 +9,12 @@ import type {
   UpdateMenuItemPayload,
   UpdateMenuVariantPayload,
   UpsertMenuCategoryPayload,
-} from "@/types/menu.types";
-import { AUTH_API_BASE_URL } from "../auth/constants";
+} from '@/types/menu.types';
+import { AUTH_API_BASE_URL } from '../auth/constants';
 
 const getAuthHeaders = (accessToken?: string) => {
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    'Content-Type': 'application/json',
   };
 
   if (accessToken) {
@@ -26,13 +26,14 @@ const getAuthHeaders = (accessToken?: string) => {
 
 const parseErrorText = async (response: Response, fallbackMessage: string) => {
   try {
-    const contentType = response.headers.get("Content-Type") || "";
-    if (contentType.includes("application/json")) {
+    const contentType = response.headers.get('Content-Type') || '';
+    if (contentType.includes('application/json')) {
       const body = (await response.json()) as Record<string, unknown>;
       const rawMessage = body.message ?? body.error ?? body.detail;
-      if (typeof rawMessage === "string" && rawMessage.trim()) return rawMessage;
+      if (typeof rawMessage === 'string' && rawMessage.trim())
+        return rawMessage;
       if (Array.isArray(rawMessage) && rawMessage.length > 0) {
-        return rawMessage.join(", ");
+        return rawMessage.join(', ');
       }
     } else {
       const text = (await response.text()).trim();
@@ -49,10 +50,10 @@ const requestJson = async <TResponse>(
   path: string,
   accessToken: string,
   options: RequestInit,
-  fallbackMessage: string
+  fallbackMessage: string,
 ): Promise<TResponse> => {
   const isFormDataBody =
-    typeof FormData !== "undefined" && options.body instanceof FormData;
+    typeof FormData !== 'undefined' && options.body instanceof FormData;
 
   const authHeader: Record<string, string> = {};
   if (accessToken) {
@@ -61,7 +62,7 @@ const requestJson = async <TResponse>(
 
   const response = await fetch(`${AUTH_API_BASE_URL}${path}`, {
     ...options,
-    credentials: "omit",
+    credentials: 'omit',
     headers: {
       ...(isFormDataBody ? authHeader : getAuthHeaders(accessToken)),
       ...(options.headers ?? {}),
@@ -72,8 +73,8 @@ const requestJson = async <TResponse>(
     throw new Error(await parseErrorText(response, fallbackMessage));
   }
 
-  const contentType = response.headers.get("Content-Type") || "";
-  if (!contentType.includes("application/json")) {
+  const contentType = response.headers.get('Content-Type') || '';
+  if (!contentType.includes('application/json')) {
     return {} as TResponse;
   }
 
@@ -82,7 +83,7 @@ const requestJson = async <TResponse>(
 
 const extractList = <T>(body: unknown, keys: string[]): T[] => {
   if (Array.isArray(body)) return body as T[];
-  if (!body || typeof body !== "object") return [];
+  if (!body || typeof body !== 'object') return [];
 
   const obj = body as Record<string, unknown>;
   for (const key of keys) {
@@ -97,246 +98,254 @@ const extractList = <T>(body: unknown, keys: string[]): T[] => {
 export const createMenuItemIngredient = async (
   accessToken: string,
   menuItemId: string,
-  payload: MenuIngredientPayload
+  payload: MenuIngredientPayload,
 ) =>
   requestJson(
     `/menu/items/${encodeURIComponent(menuItemId)}/ingredients`,
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body: JSON.stringify(payload),
     },
-    "Failed to add menu ingredient."
+    'Failed to add menu ingredient.',
   );
 
 export const createMenuVariantIngredient = async (
   accessToken: string,
   menuItemId: string,
   variantId: string,
-  payload: MenuIngredientPayload
+  payload: MenuIngredientPayload,
 ) =>
   requestJson(
     `/menu/items/${encodeURIComponent(menuItemId)}/variants/${encodeURIComponent(variantId)}/ingredients`,
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body: JSON.stringify(payload),
     },
-    "Failed to add variant ingredient."
+    'Failed to add variant ingredient.',
   );
 
 export const createMenuAddonIngredient = async (
   accessToken: string,
   menuItemId: string,
   addonId: string,
-  payload: MenuIngredientPayload
+  payload: MenuIngredientPayload,
 ) =>
   requestJson(
     `/menu/items/${encodeURIComponent(menuItemId)}/addons/${encodeURIComponent(addonId)}/ingredients`,
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body: JSON.stringify(payload),
     },
-    "Failed to add addon ingredient."
+    'Failed to add addon ingredient.',
   );
 
 export const addAddonPriceToMenuItem = async (
   accessToken: string,
   menuItemId: string,
-  payload: MenuAddonPricePayload
+  payload: MenuAddonPricePayload,
 ) =>
   requestJson(
     `/menu/items/${encodeURIComponent(menuItemId)}/addons`,
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body: JSON.stringify(payload),
     },
-    "Failed to attach addon price to menu item."
+    'Failed to attach addon price to menu item.',
   );
 
 export const addVariantPriceToMenuItem = async (
   accessToken: string,
   menuItemId: string,
-  payload: MenuVariantPricePayload
+  payload: MenuVariantPricePayload,
 ) =>
   requestJson(
     `/menu/items/${encodeURIComponent(menuItemId)}/variants`,
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body: JSON.stringify(payload),
     },
-    "Failed to attach variant price to menu item."
+    'Failed to attach variant price to menu item.',
   );
 
 export const createMenuItem = async (
   accessToken: string,
   payload: CreateMenuItemPayload,
-  imageFile?: File
+  imageFile?: File,
 ) => {
   const body = new FormData();
-  body.append("data", JSON.stringify(payload));
+  body.append('data', JSON.stringify(payload));
   if (imageFile) {
-    body.append("image", imageFile);
+    body.append('image', imageFile);
   }
 
   return requestJson(
-    "/menu/items",
+    '/menu/items',
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body,
     },
-    "Failed to create menu item."
+    'Failed to create menu item.',
   );
 };
 
-export const listMenuItems = async <T = Record<string, unknown>>(accessToken: string) => {
+export const listMenuItems = async <T = Record<string, unknown>>(
+  accessToken: string,
+) => {
   const body = await requestJson<unknown>(
-    "/menu/items",
+    '/menu/items',
     accessToken,
-    { method: "GET" },
-    "Failed to load menu items."
+    { method: 'GET' },
+    'Failed to load menu items.',
   );
-  return extractList<T>(body, ["items", "menuItems", "results"]);
+  return extractList<T>(body, ['items', 'menuItems', 'results']);
 };
 
 export const updateMenuItem = async (
   accessToken: string,
   menuItemId: string,
-  payload: UpdateMenuItemPayload
+  payload: UpdateMenuItemPayload,
 ) => {
   const body = new FormData();
   if (Object.keys(payload).length > 0) {
-    body.append("data", JSON.stringify(payload));
+    body.append('data', JSON.stringify(payload));
   }
 
   return requestJson(
     `/menu/items/${encodeURIComponent(menuItemId)}`,
     accessToken,
     {
-      method: "PATCH",
+      method: 'PATCH',
       body,
     },
-    "Failed to update menu item."
+    'Failed to update menu item.',
   );
 };
 
 export const createMenuCategory = async (
   accessToken: string,
-  payload: UpsertMenuCategoryPayload
+  payload: UpsertMenuCategoryPayload,
 ) =>
   requestJson(
-    "/menu/categories",
+    '/menu/categories',
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body: JSON.stringify(payload),
     },
-    "Failed to create menu category."
+    'Failed to create menu category.',
   );
 
-export const listMenuCategories = async <T = Record<string, unknown>>(accessToken: string) => {
+export const listMenuCategories = async <T = Record<string, unknown>>(
+  accessToken: string,
+) => {
   const body = await requestJson<unknown>(
-    "/menu/categories",
+    '/menu/categories',
     accessToken,
-    { method: "GET" },
-    "Failed to load menu categories."
+    { method: 'GET' },
+    'Failed to load menu categories.',
   );
-  return extractList<T>(body, ["categories", "results"]);
+  return extractList<T>(body, ['categories', 'results']);
 };
 
 export const updateMenuCategory = async (
   accessToken: string,
   categoryId: string,
-  payload: UpsertMenuCategoryPayload
+  payload: UpsertMenuCategoryPayload,
 ) =>
   requestJson(
     `/menu/categories/${encodeURIComponent(categoryId)}`,
     accessToken,
     {
-      method: "PATCH",
+      method: 'PATCH',
       body: JSON.stringify(payload),
     },
-    "Failed to update menu category."
+    'Failed to update menu category.',
   );
 
 export const createMenuVariant = async (
   accessToken: string,
-  payload: CreateMenuVariantPayload
+  payload: CreateMenuVariantPayload,
 ) =>
   requestJson(
-    "/menu/variants",
+    '/menu/variants',
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body: JSON.stringify(payload),
     },
-    "Failed to create menu variant."
+    'Failed to create menu variant.',
   );
 
-export const listMenuVariants = async <T = Record<string, unknown>>(accessToken: string) => {
+export const listMenuVariants = async <T = Record<string, unknown>>(
+  accessToken: string,
+) => {
   const body = await requestJson<unknown>(
-    "/menu/variants",
+    '/menu/variants',
     accessToken,
-    { method: "GET" },
-    "Failed to load menu variants."
+    { method: 'GET' },
+    'Failed to load menu variants.',
   );
-  return extractList<T>(body, ["variants", "results"]);
+  return extractList<T>(body, ['variants', 'results']);
 };
 
 export const updateMenuVariant = async (
   accessToken: string,
   variantId: string,
-  payload: UpdateMenuVariantPayload
+  payload: UpdateMenuVariantPayload,
 ) =>
   requestJson(
     `/menu/variants/${encodeURIComponent(variantId)}`,
     accessToken,
     {
-      method: "PATCH",
+      method: 'PATCH',
       body: JSON.stringify(payload),
     },
-    "Failed to update menu variant."
+    'Failed to update menu variant.',
   );
 
 export const createMenuAddon = async (
   accessToken: string,
-  payload: CreateMenuAddonPayload
+  payload: CreateMenuAddonPayload,
 ) =>
   requestJson(
-    "/menu/addons",
+    '/menu/addons',
     accessToken,
     {
-      method: "POST",
+      method: 'POST',
       body: JSON.stringify(payload),
     },
-    "Failed to create menu addon."
+    'Failed to create menu addon.',
   );
 
-export const listMenuAddons = async <T = Record<string, unknown>>(accessToken: string) => {
+export const listMenuAddons = async <T = Record<string, unknown>>(
+  accessToken: string,
+) => {
   const body = await requestJson<unknown>(
-    "/menu/addons",
+    '/menu/addons',
     accessToken,
-    { method: "GET" },
-    "Failed to load menu addons."
+    { method: 'GET' },
+    'Failed to load menu addons.',
   );
-  return extractList<T>(body, ["addons", "results"]);
+  return extractList<T>(body, ['addons', 'results']);
 };
 
 export const updateMenuAddon = async (
   accessToken: string,
   addonId: string,
-  payload: UpdateMenuAddonPayload
+  payload: UpdateMenuAddonPayload,
 ) =>
   requestJson(
     `/menu/addons/${encodeURIComponent(addonId)}`,
     accessToken,
     {
-      method: "PATCH",
+      method: 'PATCH',
       body: JSON.stringify(payload),
     },
-    "Failed to update menu addon."
+    'Failed to update menu addon.',
   );

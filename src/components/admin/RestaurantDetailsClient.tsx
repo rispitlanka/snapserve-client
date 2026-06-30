@@ -1,69 +1,77 @@
-"use client";
+'use client';
 
-import AppLoader from "@/components/common/AppLoader";
-import Button from "@/components/ui/button/Button";
+import AppLoader from '@/components/common/AppLoader';
+import Button from '@/components/ui/button/Button';
 import RestaurantProfileFormFields, {
   type RestaurantProfileFormValues,
-} from "@/components/restaurant/RestaurantProfileFormFields";
+} from '@/components/restaurant/RestaurantProfileFormFields';
 import {
   getAuthSession,
   getRestaurantDetails,
   ROLE_DASHBOARD_ROUTE,
   updateMyRestaurantProfile,
   type RestaurantDetails,
-} from "@/lib/auth";
+} from '@/lib/auth';
 import {
   isValidOptionalWebsite,
   resolveOptionalUrlForSave,
   WEBSITE_VALIDATION_MESSAGE,
-} from "@/lib/restaurant-types";
+} from '@/lib/restaurant-types';
 import {
   restaurantDetailsToBranding,
   saveRestaurantBrandingCache,
-} from "@/lib/print-templates/restaurant-branding-storage";
+} from '@/lib/print-templates/restaurant-branding-storage';
 import {
   restaurantDetailsToPosSettings,
   saveRestaurantPosSettingsCache,
-} from "@/lib/restaurant/restaurant-pos-settings-storage";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/lib/restaurant/restaurant-pos-settings-storage';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 type RestaurantFormState = RestaurantProfileFormValues;
 
 const DEFAULT_DETAILS: RestaurantFormState = {
-  businessId: "rispit-downtown-01",
-  restaurantType: "Food Stall",
-  businessRegistrationNumber: "—",
-  taxId: "—",
-  displayName: "Rispit Downtown",
-  logoUrl: "",
-  addressLine1: "123 Main Street",
-  addressLine2: "Near Central Market",
-  city: "Colombo",
-  province: "Western",
-  postalCode: "00100",
-  country: "Sri Lanka",
-  mobileNumber: "+94 775 921 581",
-  email: "contact@rispitdowntown.lk",
-  website: "https://www.rispitdowntown.lk",
-  brandColor: "",
+  businessId: 'rispit-downtown-01',
+  restaurantType: 'Food Stall',
+  businessRegistrationNumber: '—',
+  taxId: '—',
+  displayName: 'Rispit Downtown',
+  logoUrl: '',
+  addressLine1: '123 Main Street',
+  addressLine2: 'Near Central Market',
+  city: 'Colombo',
+  province: 'Western',
+  postalCode: '00100',
+  country: 'Sri Lanka',
+  mobileNumber: '+94 775 921 581',
+  email: 'contact@rispitdowntown.lk',
+  website: 'https://www.rispitdowntown.lk',
+  brandColor: '',
   imagePreviewOnPosScreen: true,
   serviceChargeEnabled: false,
-  serviceChargeType: "PERCENTAGE",
+  serviceChargeType: 'PERCENTAGE',
   serviceChargeValue: 0,
 };
 
-const mapToForm = (details: RestaurantDetails | null, fallbackId: string): RestaurantFormState => {
+const mapToForm = (
+  details: RestaurantDetails | null,
+  fallbackId: string,
+): RestaurantFormState => {
   if (!details) {
-    return { ...DEFAULT_DETAILS, businessId: fallbackId || DEFAULT_DETAILS.businessId };
+    return {
+      ...DEFAULT_DETAILS,
+      businessId: fallbackId || DEFAULT_DETAILS.businessId,
+    };
   }
 
   return {
     businessId: details.id || fallbackId || DEFAULT_DETAILS.businessId,
     restaurantType: details.restaurantType || DEFAULT_DETAILS.restaurantType,
     businessRegistrationNumber:
-      details.businessRegistrationNumber || details.brn || DEFAULT_DETAILS.businessRegistrationNumber,
+      details.businessRegistrationNumber ||
+      details.brn ||
+      DEFAULT_DETAILS.businessRegistrationNumber,
     taxId: details.taxId || DEFAULT_DETAILS.taxId,
     displayName: details.displayName || DEFAULT_DETAILS.displayName,
     logoUrl: details.logoUrl || DEFAULT_DETAILS.logoUrl,
@@ -76,15 +84,19 @@ const mapToForm = (details: RestaurantDetails | null, fallbackId: string): Resta
     mobileNumber: details.mobileNumber || DEFAULT_DETAILS.mobileNumber,
     email: details.email || DEFAULT_DETAILS.email,
     website: details.website || DEFAULT_DETAILS.website,
-    brandColor: details.brandColor || "",
+    brandColor: details.brandColor || '',
     imagePreviewOnPosScreen: details.imagePreviewOnPosScreen ?? true,
     serviceChargeEnabled: details.serviceChargeEnabled ?? false,
-    serviceChargeType: details.serviceChargeType || "PERCENTAGE",
-    serviceChargeValue: details.serviceChargeValue !== undefined ? Number(details.serviceChargeValue) : 0,
+    serviceChargeType: details.serviceChargeType || 'PERCENTAGE',
+    serviceChargeValue:
+      details.serviceChargeValue !== undefined
+        ? Number(details.serviceChargeValue)
+        : 0,
   };
 };
 
-const normalizeMobileDigits = (value: string): string => value.replace(/\D/g, "");
+const normalizeMobileDigits = (value: string): string =>
+  value.replace(/\D/g, '');
 
 export default function RestaurantDetailsClient() {
   const router = useRouter();
@@ -105,15 +117,16 @@ export default function RestaurantDetailsClient() {
     const init = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
-      if (session.user.role !== "admin") {
+      if (session.user.role !== 'admin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
 
-      const restaurantId = session.user.restaurantId || DEFAULT_DETAILS.businessId;
+      const restaurantId =
+        session.user.restaurantId || DEFAULT_DETAILS.businessId;
       setReady(true);
       setLoading(true);
 
@@ -136,7 +149,7 @@ export default function RestaurantDetailsClient() {
 
   const logoPreviewSrc = useMemo(
     () => logoObjectUrl ?? (form.logoUrl.trim() || null),
-    [form.logoUrl, logoObjectUrl]
+    [form.logoUrl, logoObjectUrl],
   );
 
   const applyLogoFile = useCallback(
@@ -145,7 +158,7 @@ export default function RestaurantDetailsClient() {
       setLogoFile(file);
       setLogoObjectUrl(URL.createObjectURL(file));
     },
-    [logoObjectUrl]
+    [logoObjectUrl],
   );
 
   const onSave = async (e: React.FormEvent) => {
@@ -154,7 +167,7 @@ export default function RestaurantDetailsClient() {
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session not found.");
+      toast.error('Session not found.');
       return;
     }
 
@@ -166,8 +179,11 @@ export default function RestaurantDetailsClient() {
     }
 
     const normalizedMobileNumber = normalizeMobileDigits(form.mobileNumber);
-    if (normalizedMobileNumber.length < 10 || normalizedMobileNumber.length > 15) {
-      toast.error("Mobile number must contain 10 to 15 digits.");
+    if (
+      normalizedMobileNumber.length < 10 ||
+      normalizedMobileNumber.length > 15
+    ) {
+      toast.error('Mobile number must contain 10 to 15 digits.');
       return;
     }
 
@@ -189,31 +205,43 @@ export default function RestaurantDetailsClient() {
         serviceChargeEnabled: form.serviceChargeEnabled,
         serviceChargeType: form.serviceChargeType,
         serviceChargeValue: form.serviceChargeValue,
-        ...(logoFile ? {} : { logoUrl: resolveOptionalUrlForSave(form.logoUrl.trim()) }),
+        ...(logoFile
+          ? {}
+          : { logoUrl: resolveOptionalUrlForSave(form.logoUrl.trim()) }),
       };
 
       const updated = await updateMyRestaurantProfile(
         session.accessToken,
         payload,
-        logoFile ?? undefined
+        logoFile ?? undefined,
       );
       if (updated) {
         setForm(mapToForm(updated, form.businessId));
         if (logoObjectUrl) URL.revokeObjectURL(logoObjectUrl);
         setLogoFile(null);
         setLogoObjectUrl(null);
-        const branding = restaurantDetailsToBranding(session.user.restaurantId, updated);
+        const branding = restaurantDetailsToBranding(
+          session.user.restaurantId,
+          updated,
+        );
         if (branding) {
           saveRestaurantBrandingCache(branding);
         }
-        const posSettings = restaurantDetailsToPosSettings(session.user.restaurantId, updated);
+        const posSettings = restaurantDetailsToPosSettings(
+          session.user.restaurantId,
+          updated,
+        );
         if (posSettings) {
           saveRestaurantPosSettingsCache(posSettings);
         }
       }
-      toast.success("Restaurant details saved.");
+      toast.success('Restaurant details saved.');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save restaurant details.");
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Failed to save restaurant details.',
+      );
     } finally {
       setSaving(false);
     }
@@ -240,11 +268,15 @@ export default function RestaurantDetailsClient() {
           disabled={saving}
           className="shrink-0"
         >
-          {saving ? "Saving..." : "Save Restaurant Details"}
+          {saving ? 'Saving...' : 'Save Restaurant Details'}
         </Button>
       </div>
 
-      <form id="restaurant-details-form" className="p-5 sm:p-6" onSubmit={onSave}>
+      <form
+        id="restaurant-details-form"
+        className="p-5 sm:p-6"
+        onSubmit={onSave}
+      >
         <RestaurantProfileFormFields
           values={form}
           onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}

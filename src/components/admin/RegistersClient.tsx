@@ -1,12 +1,15 @@
-"use client";
+'use client';
 
-import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
-import AppLoader from "@/components/common/AppLoader";
-import StatusToggleControl from "@/components/common/StatusToggleControl";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
+import {
+  AdminTableFrame,
+  AdminTableSection,
+} from '@/components/admin/AdminTable';
+import AppLoader from '@/components/common/AppLoader';
+import StatusToggleControl from '@/components/common/StatusToggleControl';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
 import {
   createRegister,
   getAuthSession,
@@ -14,10 +17,10 @@ import {
   Register,
   ROLE_DASHBOARD_ROUTE,
   updateRegister,
-} from "@/lib/auth";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/lib/auth';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 const normalizeText = (v: string) => v.trim().toLowerCase();
 
@@ -26,34 +29,39 @@ export default function RegistersClient() {
   const [sessionReady, setSessionReady] = useState(false);
   const [registers, setRegisters] = useState<Register[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [nameError, setNameError] = useState("");
+  const [newName, setNewName] = useState('');
+  const [nameError, setNameError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  const loadRegisters = useCallback(async (accessToken: string, restaurantId: string) => {
-    setIsLoading(true);
-    try {
-      const rows = await listRegisters(accessToken, restaurantId);
-      setRegisters(rows);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load registers.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const loadRegisters = useCallback(
+    async (accessToken: string, restaurantId: string) => {
+      setIsLoading(true);
+      try {
+        const rows = await listRegisters(accessToken, restaurantId);
+        setRegisters(rows);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : 'Failed to load registers.',
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const init = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
-      if (session.user.role !== "admin") {
+      if (session.user.role !== 'admin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -78,20 +86,24 @@ export default function RegistersClient() {
       const updated = await updateRegister(session.accessToken, register.id, {
         isActive: !register.isActive,
       });
-      setRegisters((prev) => prev.map((r) => (r.id === register.id ? updated : r)));
+      setRegisters((prev) =>
+        prev.map((r) => (r.id === register.id ? updated : r)),
+      );
       toast.success(
-        `"${updated.name}" ${updated.isActive ? "activated" : "deactivated"}.`
+        `"${updated.name}" ${updated.isActive ? 'activated' : 'deactivated'}.`,
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update register.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update register.',
+      );
     } finally {
       setUpdatingId(null);
     }
   };
 
   const openAddModal = () => {
-    setNewName("");
-    setNameError("");
+    setNewName('');
+    setNameError('');
     setIsAddModalOpen(true);
   };
 
@@ -104,38 +116,45 @@ export default function RegistersClient() {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) {
-      setNameError("Register name is required.");
+      setNameError('Register name is required.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session expired. Please sign in again.");
+      toast.error('Session expired. Please sign in again.');
       return;
     }
 
     setIsSaving(true);
-    setNameError("");
+    setNameError('');
     try {
-      const created = await createRegister(session.accessToken, { name: trimmed });
+      const created = await createRegister(session.accessToken, {
+        name: trimmed,
+      });
       setRegisters((prev) => [...prev, created]);
       toast.success(`Register "${created.name}" created.`);
       setIsAddModalOpen(false);
     } catch (err) {
-      setNameError(err instanceof Error ? err.message : "Failed to create register.");
+      setNameError(
+        err instanceof Error ? err.message : 'Failed to create register.',
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
   if (!sessionReady) return <AppLoader message="Loading registers..." />;
-  if (isLoading && registers.length === 0) return <AppLoader message="Loading registers..." />;
+  if (isLoading && registers.length === 0)
+    return <AppLoader message="Loading registers..." />;
 
   return (
     <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Registers</h1>
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+            Registers
+          </h1>
         </div>
         <button
           type="button"
@@ -168,16 +187,22 @@ export default function RegistersClient() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoading ? (
                 <tr>
-                  <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={4}
+                    className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     Loading registers...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={4}
+                    className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     {registers.length === 0
-                      ? "No registers yet. Add one to get started."
-                      : "No registers match your search."}
+                      ? 'No registers yet. Add one to get started.'
+                      : 'No registers match your search.'}
                   </td>
                 </tr>
               ) : (
@@ -185,12 +210,15 @@ export default function RegistersClient() {
                   const isOccupied = Boolean(register.occupiedBySessionId);
                   const isUpdating = updatingId === register.id;
                   const createdDate = register.createdAt
-                    ? new Date(register.createdAt).toLocaleDateString(undefined, {
-                        year: "numeric",
-                        month: "short",
-                        day: "numeric",
-                      })
-                    : "—";
+                    ? new Date(register.createdAt).toLocaleDateString(
+                        undefined,
+                        {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        },
+                      )
+                    : '—';
 
                   return (
                     <tr
@@ -206,7 +234,7 @@ export default function RegistersClient() {
                           checked={register.isActive}
                           busy={isUpdating}
                           onChange={() => void handleToggle(register)}
-                          ariaLabel={`${register.name} is ${register.isActive ? "active" : "inactive"}`}
+                          ariaLabel={`${register.name} is ${register.isActive ? 'active' : 'inactive'}`}
                         />
                       </td>
 
@@ -214,11 +242,11 @@ export default function RegistersClient() {
                         <span
                           className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
                             isOccupied
-                              ? "bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400"
-                              : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                              ? 'bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400'
+                              : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
                           }`}
                         >
-                          {isOccupied ? "In use" : "Available"}
+                          {isOccupied ? 'In use' : 'Available'}
                         </span>
                       </td>
 
@@ -234,10 +262,16 @@ export default function RegistersClient() {
         </AdminTableFrame>
       </AdminTableSection>
 
-      <Modal isOpen={isAddModalOpen} onClose={closeAddModal} className="max-w-[480px] p-4 sm:p-6">
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={closeAddModal}
+        className="max-w-[480px] p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Register</h3>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Add Register
+            </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               Create a new POS terminal for cashiers to select.
             </p>
@@ -251,22 +285,30 @@ export default function RegistersClient() {
                 value={newName}
                 onChange={(e) => {
                   setNewName(e.target.value);
-                  setNameError("");
+                  setNameError('');
                 }}
                 placeholder="e.g. Counter 1, Terminal A"
                 disabled={isSaving}
               />
               {nameError ? (
-                <p className="mt-1 text-sm text-error-600 dark:text-error-400">{nameError}</p>
+                <p className="mt-1 text-sm text-error-600 dark:text-error-400">
+                  {nameError}
+                </p>
               ) : null}
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={closeAddModal} disabled={isSaving}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeAddModal}
+                disabled={isSaving}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isSaving}>
-                {isSaving ? "Creating..." : "Create Register"}
+                {isSaving ? 'Creating...' : 'Create Register'}
               </Button>
             </div>
           </form>

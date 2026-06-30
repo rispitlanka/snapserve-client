@@ -1,4 +1,4 @@
-import type { InventoryItem } from "./types";
+import type { InventoryItem } from './types';
 
 export type LowStockItemSummary = {
   id: string;
@@ -8,10 +8,12 @@ export type LowStockItemSummary = {
 };
 
 /** Parses on-hand quantity from API string/number (strips thousands separators). */
-export const parseInventoryQuantity = (value: string | number | null | undefined): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim()) {
-    const parsed = Number.parseFloat(value.replace(/,/g, "").trim());
+export const parseInventoryQuantity = (
+  value: string | number | null | undefined,
+): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number.parseFloat(value.replace(/,/g, '').trim());
     return Number.isFinite(parsed) ? parsed : 0;
   }
   return 0;
@@ -23,10 +25,11 @@ export const parseInventoryQuantity = (value: string | number | null | undefined
  * - `alertEnabled` omitted with `minStock` set → alert (matches typical API payloads)
  */
 export const isLowStockItem = (
-  item: Pick<InventoryItem, "currentStock" | "minStock" | "alertEnabled">
+  item: Pick<InventoryItem, 'currentStock' | 'minStock' | 'alertEnabled'>,
 ): boolean => {
   const minStock = item.minStock;
-  if (minStock == null || !Number.isFinite(minStock) || minStock <= 0) return false;
+  if (minStock == null || !Number.isFinite(minStock) || minStock <= 0)
+    return false;
   if (item.alertEnabled === false) return false;
 
   const stockQty = parseInventoryQuantity(item.currentStock);
@@ -35,7 +38,7 @@ export const isLowStockItem = (
 
 export const getLowStockItems = (
   items: InventoryItem[],
-  options?: { limit?: number }
+  options?: { limit?: number },
 ): LowStockItemSummary[] => {
   const limit = options?.limit ?? 10;
 

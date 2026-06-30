@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import {
   AdminTableFrame,
@@ -8,25 +8,25 @@ import {
   TableCell,
   TableHeader,
   TableRow,
-} from "@/components/admin/AdminTable";
-import AppLoader from "@/components/common/AppLoader";
-import ClientTablePagination from "@/components/common/ClientTablePagination";
-import MetricCard from "@/components/common/MetricCard";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import SearchableSelect from "@/components/form/SearchableSelect";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { BrandIcon, FolderIcon, SubcategoryIcon, TableIcon } from "@/icons";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE } from "@/lib/auth";
-import { formatDateTimeForDisplay } from "@/lib/format";
+} from '@/components/admin/AdminTable';
+import AppLoader from '@/components/common/AppLoader';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
+import MetricCard from '@/components/common/MetricCard';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import SearchableSelect from '@/components/form/SearchableSelect';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { BrandIcon, FolderIcon, SubcategoryIcon, TableIcon } from '@/icons';
+import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import { formatDateTimeForDisplay } from '@/lib/format';
 import type {
   InventoryBrand,
   InventoryCategory,
   InventoryItem,
   InventoryItemHistoryEntry,
   InventorySubCategory,
-} from "@/lib/inventory";
+} from '@/lib/inventory';
 import {
   createInventoryBrand,
   createInventoryCategory,
@@ -38,22 +38,22 @@ import {
   listInventoryItems,
   listInventorySubCategories,
   updateInventoryItemCurrentStock,
-} from "@/lib/inventory";
-import { useClientPagedSlice } from "@/lib/pagination/clientPaging";
-import { listPurchases, type Purchase } from "@/lib/purchases";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/lib/inventory';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
+import { listPurchases, type Purchase } from '@/lib/purchases';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
-type InventoryTab = "categories" | "subCategories" | "brands" | "items";
-type InventorySection = "overview" | InventoryTab;
+type InventoryTab = 'categories' | 'subCategories' | 'brands' | 'items';
+type InventorySection = 'overview' | InventoryTab;
 
 /** Allow only digits and a single decimal point (no spinner, no letters). */
 function sanitizeManualStockInput(raw: string): string {
-  let s = raw.replace(/[^\d.]/g, "");
-  const dot = s.indexOf(".");
+  let s = raw.replace(/[^\d.]/g, '');
+  const dot = s.indexOf('.');
   if (dot !== -1) {
-    s = `${s.slice(0, dot + 1)}${s.slice(dot + 1).replace(/\./g, "")}`;
+    s = `${s.slice(0, dot + 1)}${s.slice(dot + 1).replace(/\./g, '')}`;
   }
   return s;
 }
@@ -62,11 +62,12 @@ type CategoryFormState = { name: string };
 type SubCategoryFormState = { name: string; categoryId: string };
 type BrandFormState = { name: string };
 
-const emptyCategoryForm: CategoryFormState = { name: "" };
-const emptySubCategoryForm: SubCategoryFormState = { name: "", categoryId: "" };
-const emptyBrandForm: BrandFormState = { name: "" };
+const emptyCategoryForm: CategoryFormState = { name: '' };
+const emptySubCategoryForm: SubCategoryFormState = { name: '', categoryId: '' };
+const emptyBrandForm: BrandFormState = { name: '' };
 
-const localeSort = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
+const localeSort = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { sensitivity: 'base' });
 
 const createdAtTime = (value: string) => {
   const t = new Date(value).getTime();
@@ -76,40 +77,58 @@ const createdAtTime = (value: string) => {
 const sortByCreatedAtDesc = <T extends { createdAt: string }>(a: T, b: T) =>
   createdAtTime(b.createdAt) - createdAtTime(a.createdAt);
 
-type NameRecentSort = "name" | "recent";
-type SubCategorySortOption = "category" | "name" | "recent";
-type ItemSortOption = "name" | "category" | "stock" | "price";
+type NameRecentSort = 'name' | 'recent';
+type SubCategorySortOption = 'category' | 'name' | 'recent';
+type ItemSortOption = 'name' | 'category' | 'stock' | 'price';
 
-type PurchaseUnitPriceLookup = { byId: Map<string, number>; byNameNorm: Map<string, number> };
+type PurchaseUnitPriceLookup = {
+  byId: Map<string, number>;
+  byNameNorm: Map<string, number>;
+};
 
 function normalizeInventoryName(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function formatPriceDisplay(raw: string | undefined): string {
-  if (!raw?.trim()) return "—";
-  const n = Number.parseFloat(raw.replace(",", ""));
+  if (!raw?.trim()) return '—';
+  const n = Number.parseFloat(raw.replace(',', ''));
   if (!Number.isFinite(n)) return raw.trim();
-  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return n.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
-function getPurchaseLineRows(record: Record<string, unknown>): Array<Record<string, unknown>> {
-  const direct = record.items ?? record.lines ?? record.lineItems ?? record.orderItems;
+function getPurchaseLineRows(
+  record: Record<string, unknown>,
+): Array<Record<string, unknown>> {
+  const direct =
+    record.items ?? record.lines ?? record.lineItems ?? record.orderItems;
   if (Array.isArray(direct)) return direct as Array<Record<string, unknown>>;
 
   const nestedCandidates = [record.purchase, record.payload, record.data];
   for (const nested of nestedCandidates) {
-    if (!nested || typeof nested !== "object" || Array.isArray(nested)) continue;
+    if (!nested || typeof nested !== 'object' || Array.isArray(nested))
+      continue;
     const obj = nested as Record<string, unknown>;
-    const nestedRows = obj.items ?? obj.lines ?? obj.lineItems ?? obj.orderItems;
-    if (Array.isArray(nestedRows)) return nestedRows as Array<Record<string, unknown>>;
+    const nestedRows =
+      obj.items ?? obj.lines ?? obj.lineItems ?? obj.orderItems;
+    if (Array.isArray(nestedRows))
+      return nestedRows as Array<Record<string, unknown>>;
   }
 
   return [];
 }
 
 function purchaseHeaderDateTs(record: Record<string, unknown>): number {
-  const s = String(record.receiveDate ?? record.receive_date ?? record.createdAt ?? record.created_at ?? "").trim();
+  const s = String(
+    record.receiveDate ??
+      record.receive_date ??
+      record.createdAt ??
+      record.created_at ??
+      '',
+  ).trim();
   const t = Date.parse(s);
   return Number.isFinite(t) ? t : 0;
 }
@@ -117,13 +136,15 @@ function purchaseHeaderDateTs(record: Record<string, unknown>): number {
 function lineItemField(line: Record<string, unknown>, keys: string[]): string {
   for (const key of keys) {
     const v = line[key];
-    if (typeof v === "string" && v.trim()) return v.trim();
-    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+    if (typeof v === 'string' && v.trim()) return v.trim();
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   }
-  return "";
+  return '';
 }
 
-function extractPurchaseLineUnitPrice(line: Record<string, unknown>): number | null {
+function extractPurchaseLineUnitPrice(
+  line: Record<string, unknown>,
+): number | null {
   const fields = [
     line.purchasePrice,
     line.purchase_price,
@@ -134,9 +155,9 @@ function extractPurchaseLineUnitPrice(line: Record<string, unknown>): number | n
     line.cost_price,
   ];
   for (const v of fields) {
-    if (typeof v === "number" && Number.isFinite(v)) return v;
-    if (typeof v === "string" && v.trim()) {
-      const n = Number.parseFloat(v.replace(",", ""));
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (typeof v === 'string' && v.trim()) {
+      const n = Number.parseFloat(v.replace(',', ''));
       if (Number.isFinite(n)) return n;
     }
   }
@@ -144,7 +165,9 @@ function extractPurchaseLineUnitPrice(line: Record<string, unknown>): number | n
 }
 
 /** Latest unit price per inventory id or normalized item name (newest purchase wins). */
-function buildLatestPurchaseUnitPriceLookup(purchases: Purchase[]): PurchaseUnitPriceLookup {
+function buildLatestPurchaseUnitPriceLookup(
+  purchases: Purchase[],
+): PurchaseUnitPriceLookup {
   const byId = new Map<string, number>();
   const byNameNorm = new Map<string, number>();
 
@@ -153,15 +176,20 @@ function buildLatestPurchaseUnitPriceLookup(purchases: Purchase[]): PurchaseUnit
 
   for (const pr of rows) {
     for (const line of getPurchaseLineRows(pr)) {
-      const id = lineItemField(line, ["inventoryItemId", "inventory_item_id", "itemId", "item_id"]);
+      const id = lineItemField(line, [
+        'inventoryItemId',
+        'inventory_item_id',
+        'itemId',
+        'item_id',
+      ]);
       const name = lineItemField(line, [
-        "itemName",
-        "item_name",
-        "name",
-        "productName",
-        "product_name",
-        "orderName",
-        "order_name",
+        'itemName',
+        'item_name',
+        'name',
+        'productName',
+        'product_name',
+        'orderName',
+        'order_name',
       ]);
       const price = extractPurchaseLineUnitPrice(line);
       if (price == null) continue;
@@ -174,7 +202,10 @@ function buildLatestPurchaseUnitPriceLookup(purchases: Purchase[]): PurchaseUnit
   return { byId, byNameNorm };
 }
 
-function resolveItemCurrentPriceRaw(item: InventoryItem, lookup: PurchaseUnitPriceLookup): string | undefined {
+function resolveItemCurrentPriceRaw(
+  item: InventoryItem,
+  lookup: PurchaseUnitPriceLookup,
+): string | undefined {
   const api = item.lastPurchasePrice?.trim();
   if (api) return api;
   const idHit = lookup.byId.get(item.id);
@@ -187,29 +218,33 @@ function resolveItemCurrentPriceRaw(item: InventoryItem, lookup: PurchaseUnitPri
 }
 
 const inventorySelectClass =
-  "h-11 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+  'h-11 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
 type InventoryManagementClientProps = {
   section?: InventorySection;
 };
 
 export default function InventoryManagementClient({
-  section = "overview",
+  section = 'overview',
 }: InventoryManagementClientProps) {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
-  const [subCategories, setSubCategories] = useState<InventorySubCategory[]>([]);
+  const [subCategories, setSubCategories] = useState<InventorySubCategory[]>(
+    [],
+  );
   const [brands, setBrands] = useState<InventoryBrand[]>([]);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
-  const [itemHistory, setItemHistory] = useState<InventoryItemHistoryEntry[]>([]);
+  const [itemHistory, setItemHistory] = useState<InventoryItemHistoryEntry[]>(
+    [],
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [isItemDetailLoading, setIsItemDetailLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [itemDetailError, setItemDetailError] = useState("");
+  const [error, setError] = useState('');
+  const [itemDetailError, setItemDetailError] = useState('');
 
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isSubCategoryModalOpen, setIsSubCategoryModalOpen] = useState(false);
@@ -220,17 +255,19 @@ export default function InventoryManagementClient({
   const [isCreatingSubCategory, setIsCreatingSubCategory] = useState(false);
   const [isCreatingBrand, setIsCreatingBrand] = useState(false);
 
-  const [categoryForm, setCategoryForm] = useState<CategoryFormState>(emptyCategoryForm);
-  const [subCategoryForm, setSubCategoryForm] = useState<SubCategoryFormState>(emptySubCategoryForm);
+  const [categoryForm, setCategoryForm] =
+    useState<CategoryFormState>(emptyCategoryForm);
+  const [subCategoryForm, setSubCategoryForm] =
+    useState<SubCategoryFormState>(emptySubCategoryForm);
   const [brandForm, setBrandForm] = useState<BrandFormState>(emptyBrandForm);
 
-  const [categoryError, setCategoryError] = useState("");
-  const [subCategoryError, setSubCategoryError] = useState("");
-  const [brandError, setBrandError] = useState("");
+  const [categoryError, setCategoryError] = useState('');
+  const [subCategoryError, setSubCategoryError] = useState('');
+  const [brandError, setBrandError] = useState('');
 
-  const [categorySuccess, setCategorySuccess] = useState("");
-  const [subCategorySuccess, setSubCategorySuccess] = useState("");
-  const [brandSuccess, setBrandSuccess] = useState("");
+  const [categorySuccess, setCategorySuccess] = useState('');
+  const [subCategorySuccess, setSubCategorySuccess] = useState('');
+  const [brandSuccess, setBrandSuccess] = useState('');
 
   // Kept for flow control and toast messaging without inline banners.
   void error;
@@ -252,35 +289,37 @@ export default function InventoryManagementClient({
   const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState(10);
 
-  const [itemSearchQuery, setItemSearchQuery] = useState("");
-  const [categorySearchQuery, setCategorySearchQuery] = useState("");
-  const [brandSearchQuery, setBrandSearchQuery] = useState("");
-  const [subCategorySearchQuery, setSubCategorySearchQuery] = useState("");
-  const [itemSort, setItemSort] = useState<ItemSortOption>("name");
-  const [categorySort, setCategorySort] = useState<NameRecentSort>("name");
-  const [brandSort, setBrandSort] = useState<NameRecentSort>("name");
-  const [subCategorySort, setSubCategorySort] = useState<SubCategorySortOption>("category");
+  const [itemSearchQuery, setItemSearchQuery] = useState('');
+  const [categorySearchQuery, setCategorySearchQuery] = useState('');
+  const [brandSearchQuery, setBrandSearchQuery] = useState('');
+  const [subCategorySearchQuery, setSubCategorySearchQuery] = useState('');
+  const [itemSort, setItemSort] = useState<ItemSortOption>('name');
+  const [categorySort, setCategorySort] = useState<NameRecentSort>('name');
+  const [brandSort, setBrandSort] = useState<NameRecentSort>('name');
+  const [subCategorySort, setSubCategorySort] =
+    useState<SubCategorySortOption>('category');
 
   const [showManualStockInput, setShowManualStockInput] = useState(false);
-  const [manualStockInput, setManualStockInput] = useState("");
-  const [manualAdjustmentDescription, setManualAdjustmentDescription] = useState("");
+  const [manualStockInput, setManualStockInput] = useState('');
+  const [manualAdjustmentDescription, setManualAdjustmentDescription] =
+    useState('');
   const [isSavingStock, setIsSavingStock] = useState(false);
 
   const getScopedAdminSession = useCallback(() => {
     const session = getAuthSession();
     if (!session) {
-      router.replace("/signin");
+      router.replace('/signin');
       return null;
     }
 
-    if (session.user.role !== "admin") {
+    if (session.user.role !== 'admin') {
       router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
       return null;
     }
 
     if (!session.user.restaurantId) {
-      setError("Invalid session scope. Please sign in again.");
-      router.replace("/signin");
+      setError('Invalid session scope. Please sign in again.');
+      router.replace('/signin');
       return null;
     }
 
@@ -288,13 +327,14 @@ export default function InventoryManagementClient({
   }, [router]);
 
   const reloadInventory = async (accessToken: string) => {
-    const [categoryList, subCategoryList, brandList, itemList, purchaseList] = await Promise.all([
-      listInventoryCategories(accessToken),
-      listInventorySubCategories(accessToken),
-      listInventoryBrands(accessToken),
-      listInventoryItems(accessToken),
-      listPurchases(accessToken).catch(() => [] as Purchase[]),
-    ]);
+    const [categoryList, subCategoryList, brandList, itemList, purchaseList] =
+      await Promise.all([
+        listInventoryCategories(accessToken),
+        listInventorySubCategories(accessToken),
+        listInventoryBrands(accessToken),
+        listInventoryItems(accessToken),
+        listPurchases(accessToken).catch(() => [] as Purchase[]),
+      ]);
 
     setCategories(categoryList);
     setSubCategories(subCategoryList);
@@ -323,13 +363,15 @@ export default function InventoryManagementClient({
 
       setSessionReady(true);
       setIsLoading(true);
-      setError("");
-      setItemDetailError("");
+      setError('');
+      setItemDetailError('');
 
       try {
         await reloadInventory(session.accessToken);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load inventory data.");
+        setError(
+          err instanceof Error ? err.message : 'Failed to load inventory data.',
+        );
       } finally {
         setIsLoading(false);
       }
@@ -350,12 +392,14 @@ export default function InventoryManagementClient({
       if (!session) return;
 
       setIsItemDetailLoading(true);
-      setItemDetailError("");
+      setItemDetailError('');
 
       try {
         await reloadSelectedItem(session.accessToken, selectedItemId);
       } catch (err) {
-        setItemDetailError(err instanceof Error ? err.message : "Failed to load item details.");
+        setItemDetailError(
+          err instanceof Error ? err.message : 'Failed to load item details.',
+        );
         setSelectedItem(null);
         setItemHistory([]);
       } finally {
@@ -373,24 +417,31 @@ export default function InventoryManagementClient({
       brands: brands.length,
       items: items.length,
     }),
-    [categories.length, subCategories.length, brands.length, items.length]
+    [categories.length, subCategories.length, brands.length, items.length],
   );
 
   const categoryNameById = useMemo(() => {
-    return categories.reduce<Record<string, string>>((accumulator, category) => {
-      accumulator[category.id] = category.name;
-      return accumulator;
-    }, {});
+    return categories.reduce<Record<string, string>>(
+      (accumulator, category) => {
+        accumulator[category.id] = category.name;
+        return accumulator;
+      },
+      {},
+    );
   }, [categories]);
 
   const categorySelectOptions = useMemo(
-    () => categories.map((category) => ({ value: category.id, label: category.name })),
-    [categories]
+    () =>
+      categories.map((category) => ({
+        value: category.id,
+        label: category.name,
+      })),
+    [categories],
   );
 
   const purchaseUnitPriceLookup = useMemo(
     () => buildLatestPurchaseUnitPriceLookup(purchases),
-    [purchases]
+    [purchases],
   );
 
   const filteredCategories = useMemo(() => {
@@ -401,7 +452,7 @@ export default function InventoryManagementClient({
 
   const sortedCategories = useMemo(() => {
     const list = [...filteredCategories];
-    if (categorySort === "name") {
+    if (categorySort === 'name') {
       list.sort((a, b) => localeSort(a.name, b.name));
     } else {
       list.sort(sortByCreatedAtDesc);
@@ -417,7 +468,7 @@ export default function InventoryManagementClient({
 
   const sortedBrands = useMemo(() => {
     const list = [...filteredBrands];
-    if (brandSort === "name") {
+    if (brandSort === 'name') {
       list.sort((a, b) => localeSort(a.name, b.name));
     } else {
       list.sort(sortByCreatedAtDesc);
@@ -429,7 +480,7 @@ export default function InventoryManagementClient({
     const q = subCategorySearchQuery.trim().toLowerCase();
     if (!q) return subCategories;
     const categoryLabel = (sub: InventorySubCategory) =>
-      sub.category?.name ?? categoryNameById[sub.categoryId] ?? "";
+      sub.category?.name ?? categoryNameById[sub.categoryId] ?? '';
     return subCategories.filter((sub) => {
       const hay = `${sub.name} ${categoryLabel(sub)}`.toLowerCase();
       return hay.includes(q);
@@ -439,15 +490,15 @@ export default function InventoryManagementClient({
   const sortedSubCategories = useMemo(() => {
     const list = [...filteredSubCategories];
     const categoryLabel = (sub: InventorySubCategory) =>
-      sub.category?.name ?? categoryNameById[sub.categoryId] ?? "";
+      sub.category?.name ?? categoryNameById[sub.categoryId] ?? '';
 
-    if (subCategorySort === "category") {
+    if (subCategorySort === 'category') {
       list.sort((a, b) => {
         const byCat = localeSort(categoryLabel(a), categoryLabel(b));
         if (byCat !== 0) return byCat;
         return localeSort(a.name, b.name);
       });
-    } else if (subCategorySort === "name") {
+    } else if (subCategorySort === 'name') {
       list.sort((a, b) => localeSort(a.name, b.name));
     } else {
       list.sort(sortByCreatedAtDesc);
@@ -459,7 +510,10 @@ export default function InventoryManagementClient({
     const q = itemSearchQuery.trim().toLowerCase();
     if (!q) return items;
     return items.filter((item) => {
-      const resolvedPrice = resolveItemCurrentPriceRaw(item, purchaseUnitPriceLookup);
+      const resolvedPrice = resolveItemCurrentPriceRaw(
+        item,
+        purchaseUnitPriceLookup,
+      );
       const haystack = [
         item.name,
         item.category?.name,
@@ -469,7 +523,7 @@ export default function InventoryManagementClient({
         formatPriceDisplay(resolvedPrice),
       ]
         .filter(Boolean)
-        .join(" ")
+        .join(' ')
         .toLowerCase();
       return haystack.includes(q);
     });
@@ -478,8 +532,9 @@ export default function InventoryManagementClient({
   const sortedFilteredItems = useMemo(() => {
     const list = [...filteredItems];
 
-    const itemName = (item: InventoryItem) => item.name ?? "";
-    const categoryName = (item: InventoryItem) => item.category?.name ?? item.categoryId ?? "";
+    const itemName = (item: InventoryItem) => item.name ?? '';
+    const categoryName = (item: InventoryItem) =>
+      item.category?.name ?? item.categoryId ?? '';
     const stockValue = (item: InventoryItem) => {
       const parsed = Number(item.currentStock);
       return Number.isFinite(parsed) ? parsed : 0;
@@ -487,19 +542,19 @@ export default function InventoryManagementClient({
     const priceValue = (item: InventoryItem) => {
       const raw = resolveItemCurrentPriceRaw(item, purchaseUnitPriceLookup);
       if (!raw?.trim()) return -1;
-      const parsed = Number.parseFloat(raw.replace(",", ""));
+      const parsed = Number.parseFloat(raw.replace(',', ''));
       return Number.isFinite(parsed) ? parsed : -1;
     };
 
-    if (itemSort === "name") {
+    if (itemSort === 'name') {
       list.sort((a, b) => localeSort(itemName(a), itemName(b)));
-    } else if (itemSort === "category") {
+    } else if (itemSort === 'category') {
       list.sort((a, b) => {
         const byCategory = localeSort(categoryName(a), categoryName(b));
         if (byCategory !== 0) return byCategory;
         return localeSort(itemName(a), itemName(b));
       });
-    } else if (itemSort === "stock") {
+    } else if (itemSort === 'stock') {
       list.sort((a, b) => {
         const byStock = stockValue(b) - stockValue(a);
         if (byStock !== 0) return byStock;
@@ -518,25 +573,69 @@ export default function InventoryManagementClient({
     return list;
   }, [filteredItems, itemSort, purchaseUnitPriceLookup]);
 
-  const categoryTotalPages = Math.max(1, Math.ceil(sortedCategories.length / categoryPageSize));
-  const effectiveCategoryPage = Math.min(Math.max(1, categoryPage), categoryTotalPages);
-  const categoryPaged = useClientPagedSlice(sortedCategories, effectiveCategoryPage, categoryPageSize);
+  const categoryTotalPages = Math.max(
+    1,
+    Math.ceil(sortedCategories.length / categoryPageSize),
+  );
+  const effectiveCategoryPage = Math.min(
+    Math.max(1, categoryPage),
+    categoryTotalPages,
+  );
+  const categoryPaged = useClientPagedSlice(
+    sortedCategories,
+    effectiveCategoryPage,
+    categoryPageSize,
+  );
 
-  const subCategoryTotalPages = Math.max(1, Math.ceil(sortedSubCategories.length / subCategoryPageSize));
-  const effectiveSubCategoryPage = Math.min(Math.max(1, subCategoryPage), subCategoryTotalPages);
-  const subCategoryPaged = useClientPagedSlice(sortedSubCategories, effectiveSubCategoryPage, subCategoryPageSize);
+  const subCategoryTotalPages = Math.max(
+    1,
+    Math.ceil(sortedSubCategories.length / subCategoryPageSize),
+  );
+  const effectiveSubCategoryPage = Math.min(
+    Math.max(1, subCategoryPage),
+    subCategoryTotalPages,
+  );
+  const subCategoryPaged = useClientPagedSlice(
+    sortedSubCategories,
+    effectiveSubCategoryPage,
+    subCategoryPageSize,
+  );
 
-  const brandTotalPages = Math.max(1, Math.ceil(sortedBrands.length / brandPageSize));
+  const brandTotalPages = Math.max(
+    1,
+    Math.ceil(sortedBrands.length / brandPageSize),
+  );
   const effectiveBrandPage = Math.min(Math.max(1, brandPage), brandTotalPages);
-  const brandPaged = useClientPagedSlice(sortedBrands, effectiveBrandPage, brandPageSize);
+  const brandPaged = useClientPagedSlice(
+    sortedBrands,
+    effectiveBrandPage,
+    brandPageSize,
+  );
 
-  const itemTotalPages = Math.max(1, Math.ceil(sortedFilteredItems.length / itemPageSize));
+  const itemTotalPages = Math.max(
+    1,
+    Math.ceil(sortedFilteredItems.length / itemPageSize),
+  );
   const effectiveItemPage = Math.min(Math.max(1, itemPage), itemTotalPages);
-  const itemPaged = useClientPagedSlice(sortedFilteredItems, effectiveItemPage, itemPageSize);
+  const itemPaged = useClientPagedSlice(
+    sortedFilteredItems,
+    effectiveItemPage,
+    itemPageSize,
+  );
 
-  const historyTotalPages = Math.max(1, Math.ceil(itemHistory.length / historyPageSize));
-  const effectiveHistoryPage = Math.min(Math.max(1, historyPage), historyTotalPages);
-  const historyPaged = useClientPagedSlice(itemHistory, effectiveHistoryPage, historyPageSize);
+  const historyTotalPages = Math.max(
+    1,
+    Math.ceil(itemHistory.length / historyPageSize),
+  );
+  const effectiveHistoryPage = Math.min(
+    Math.max(1, historyPage),
+    historyTotalPages,
+  );
+  const historyPaged = useClientPagedSlice(
+    itemHistory,
+    effectiveHistoryPage,
+    historyPageSize,
+  );
 
   const renderEmptyState = (message: string) => (
     <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
@@ -545,8 +644,8 @@ export default function InventoryManagementClient({
   );
 
   const openCategoryModal = () => {
-    setCategoryError("");
-    setCategorySuccess("");
+    setCategoryError('');
+    setCategorySuccess('');
     setCategoryForm(emptyCategoryForm);
     setIsCategoryModalOpen(true);
   };
@@ -557,9 +656,9 @@ export default function InventoryManagementClient({
   };
 
   const openSubCategoryModal = () => {
-    setSubCategoryError("");
-    setSubCategorySuccess("");
-    setSubCategoryForm({ name: "", categoryId: categories[0]?.id ?? "" });
+    setSubCategoryError('');
+    setSubCategorySuccess('');
+    setSubCategoryForm({ name: '', categoryId: categories[0]?.id ?? '' });
     setIsSubCategoryModalOpen(true);
   };
 
@@ -569,8 +668,8 @@ export default function InventoryManagementClient({
   };
 
   const openBrandModal = () => {
-    setBrandError("");
-    setBrandSuccess("");
+    setBrandError('');
+    setBrandSuccess('');
     setBrandForm(emptyBrandForm);
     setIsBrandModalOpen(true);
   };
@@ -581,7 +680,7 @@ export default function InventoryManagementClient({
   };
 
   const openAddItemPage = () => {
-    router.push("/manage-inventory/items/add");
+    router.push('/manage-inventory/items/add');
   };
 
   const openItemDetailModal = (itemId?: string) => {
@@ -595,8 +694,8 @@ export default function InventoryManagementClient({
   const closeItemDetailModal = () => {
     setIsItemDetailModalOpen(false);
     setShowManualStockInput(false);
-    setManualStockInput("");
-    setManualAdjustmentDescription("");
+    setManualStockInput('');
+    setManualAdjustmentDescription('');
   };
 
   const handleToggleManualAdjustment = () => {
@@ -605,7 +704,7 @@ export default function InventoryManagementClient({
       if (next && selectedItem) {
         setManualStockInput(selectedItem.currentStock);
       } else {
-        setManualAdjustmentDescription("");
+        setManualAdjustmentDescription('');
       }
       return next;
     });
@@ -614,18 +713,20 @@ export default function InventoryManagementClient({
   const handleApplyManualStock = async () => {
     if (!selectedItemId || !selectedItem) return;
 
-    const parsed = Number.parseFloat(String(manualStockInput).trim().replace(",", ""));
+    const parsed = Number.parseFloat(
+      String(manualStockInput).trim().replace(',', ''),
+    );
     const reason = String(manualAdjustmentDescription).trim();
-    if (!Number.isFinite(parsed) || manualStockInput.trim() === "") {
-      toast.error("New current stock must be a valid number.");
+    if (!Number.isFinite(parsed) || manualStockInput.trim() === '') {
+      toast.error('New current stock must be a valid number.');
       return;
     }
     if (parsed < 0) {
-      toast.error("New current stock cannot be negative.");
+      toast.error('New current stock cannot be negative.');
       return;
     }
-    if (typeof reason !== "string" || reason.length < 2) {
-      toast.error("Reason must be a string with at least 2 characters.");
+    if (typeof reason !== 'string' || reason.length < 2) {
+      toast.error('Reason must be a string with at least 2 characters.');
       return;
     }
 
@@ -634,52 +735,68 @@ export default function InventoryManagementClient({
 
     setIsSavingStock(true);
     try {
-      const updated = await updateInventoryItemCurrentStock(session.accessToken, selectedItemId, {
-        count: parsed,
-        reason,
-      });
+      const updated = await updateInventoryItemCurrentStock(
+        session.accessToken,
+        selectedItemId,
+        {
+          count: parsed,
+          reason,
+        },
+      );
       setSelectedItem(updated);
       setItems((prev) =>
-        prev.map((item) => (item.id === updated.id ? { ...item, currentStock: updated.currentStock } : item))
+        prev.map((item) =>
+          item.id === updated.id
+            ? { ...item, currentStock: updated.currentStock }
+            : item,
+        ),
       );
-      const history = await getInventoryItemHistory(session.accessToken, selectedItemId);
+      const history = await getInventoryItemHistory(
+        session.accessToken,
+        selectedItemId,
+      );
       setItemHistory(history);
-      toast.success("Stock updated.");
+      toast.success('Stock updated.');
       setShowManualStockInput(false);
-      setManualAdjustmentDescription("");
+      setManualAdjustmentDescription('');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update stock.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update stock.',
+      );
     } finally {
       setIsSavingStock(false);
     }
   };
 
-  const handleCategorySave = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleCategorySave = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
-    setCategoryError("");
-    setCategorySuccess("");
+    setCategoryError('');
+    setCategorySuccess('');
 
     const trimmedName = categoryForm.name.trim();
     if (!trimmedName) {
-      setCategoryError("Category name is required.");
+      setCategoryError('Category name is required.');
       return;
     }
 
     const session = getScopedAdminSession();
     if (!session) {
-      setCategoryError("Session not found. Please sign in again.");
+      setCategoryError('Session not found. Please sign in again.');
       return;
     }
 
     setIsCreatingCategory(true);
     try {
       await createInventoryCategory(session.accessToken, { name: trimmedName });
-      setCategorySuccess("Category created successfully.");
-      toast.success("Category created successfully.");
+      setCategorySuccess('Category created successfully.');
+      toast.success('Category created successfully.');
       closeCategoryModal();
       await reloadInventory(session.accessToken);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to create category.";
+      const message =
+        err instanceof Error ? err.message : 'Failed to create category.';
       setCategoryError(message);
       toast.error(message);
     } finally {
@@ -687,25 +804,27 @@ export default function InventoryManagementClient({
     }
   };
 
-  const handleSubCategorySave = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubCategorySave = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
-    setSubCategoryError("");
-    setSubCategorySuccess("");
+    setSubCategoryError('');
+    setSubCategorySuccess('');
 
     const trimmedName = subCategoryForm.name.trim();
     if (!trimmedName) {
-      setSubCategoryError("Sub-category name is required.");
+      setSubCategoryError('Sub-category name is required.');
       return;
     }
 
     if (!subCategoryForm.categoryId) {
-      setSubCategoryError("Category is required.");
+      setSubCategoryError('Category is required.');
       return;
     }
 
     const session = getScopedAdminSession();
     if (!session) {
-      setSubCategoryError("Session not found. Please sign in again.");
+      setSubCategoryError('Session not found. Please sign in again.');
       return;
     }
 
@@ -715,12 +834,13 @@ export default function InventoryManagementClient({
         name: trimmedName,
         categoryId: subCategoryForm.categoryId,
       });
-      setSubCategorySuccess("Sub-category created successfully.");
-      toast.success("Sub-category created successfully.");
+      setSubCategorySuccess('Sub-category created successfully.');
+      toast.success('Sub-category created successfully.');
       closeSubCategoryModal();
       await reloadInventory(session.accessToken);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to create sub-category.";
+      const message =
+        err instanceof Error ? err.message : 'Failed to create sub-category.';
       setSubCategoryError(message);
       toast.error(message);
     } finally {
@@ -730,30 +850,31 @@ export default function InventoryManagementClient({
 
   const handleBrandSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setBrandError("");
-    setBrandSuccess("");
+    setBrandError('');
+    setBrandSuccess('');
 
     const trimmedName = brandForm.name.trim();
     if (!trimmedName) {
-      setBrandError("Brand name is required.");
+      setBrandError('Brand name is required.');
       return;
     }
 
     const session = getScopedAdminSession();
     if (!session) {
-      setBrandError("Session not found. Please sign in again.");
+      setBrandError('Session not found. Please sign in again.');
       return;
     }
 
     setIsCreatingBrand(true);
     try {
       await createInventoryBrand(session.accessToken, { name: trimmedName });
-      setBrandSuccess("Brand created successfully.");
-      toast.success("Brand created successfully.");
+      setBrandSuccess('Brand created successfully.');
+      toast.success('Brand created successfully.');
       closeBrandModal();
       await reloadInventory(session.accessToken);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to create brand.";
+      const message =
+        err instanceof Error ? err.message : 'Failed to create brand.';
       setBrandError(message);
       toast.error(message);
     } finally {
@@ -761,14 +882,12 @@ export default function InventoryManagementClient({
     }
   };
 
-
-
   if (!sessionReady) {
     return <AppLoader message="Loading inventory dashboard..." />;
   }
 
   const showInitialInventorySectionLoader =
-    section !== "overview" &&
+    section !== 'overview' &&
     isLoading &&
     categories.length === 0 &&
     subCategories.length === 0 &&
@@ -780,24 +899,32 @@ export default function InventoryManagementClient({
   }
 
   const sectionHeading =
-    section === "items"
-      ? "Manage Items"
-      : section === "brands"
-        ? "Manage Brands"
-        : section === "categories"
-          ? "Manage Category"
-          : section === "subCategories"
-            ? "Manage Sub Category"
-            : "Manage Inventory";
+    section === 'items'
+      ? 'Manage Items'
+      : section === 'brands'
+        ? 'Manage Brands'
+        : section === 'categories'
+          ? 'Manage Category'
+          : section === 'subCategories'
+            ? 'Manage Sub Category'
+            : 'Manage Inventory';
   const sectionAction =
-    section === "items"
-      ? { label: "Add Item", onClick: openAddItemPage, disabled: false }
-      : section === "brands"
-        ? { label: "Add Brand", onClick: openBrandModal, disabled: false }
-        : section === "categories"
-          ? { label: "Add Category", onClick: openCategoryModal, disabled: false }
-          : section === "subCategories"
-            ? { label: "Add Sub-category", onClick: openSubCategoryModal, disabled: categories.length === 0 }
+    section === 'items'
+      ? { label: 'Add Item', onClick: openAddItemPage, disabled: false }
+      : section === 'brands'
+        ? { label: 'Add Brand', onClick: openBrandModal, disabled: false }
+        : section === 'categories'
+          ? {
+              label: 'Add Category',
+              onClick: openCategoryModal,
+              disabled: false,
+            }
+          : section === 'subCategories'
+            ? {
+                label: 'Add Sub-category',
+                onClick: openSubCategoryModal,
+                disabled: categories.length === 0,
+              }
             : null;
 
   const headerSortClass = `${inventorySelectClass} min-w-[11rem] max-w-full sm:max-w-[min(100%,18rem)]`;
@@ -805,12 +932,16 @@ export default function InventoryManagementClient({
   return (
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-        <h1 className="min-w-0 shrink-0 text-2xl font-semibold text-gray-800 dark:text-white/90">{sectionHeading}</h1>
+        <h1 className="min-w-0 shrink-0 text-2xl font-semibold text-gray-800 dark:text-white/90">
+          {sectionHeading}
+        </h1>
 
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-3 lg:justify-end">
-          {section === "categories" && !isLoading && categories.length > 0 ? (
+          {section === 'categories' && !isLoading && categories.length > 0 ? (
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
-              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+                Sort
+              </span>
               <select
                 id="inventory-category-sort"
                 value={categorySort}
@@ -826,14 +957,20 @@ export default function InventoryManagementClient({
             </div>
           ) : null}
 
-          {section === "subCategories" && !isLoading && subCategories.length > 0 ? (
+          {section === 'subCategories' &&
+          !isLoading &&
+          subCategories.length > 0 ? (
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
-              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+                Sort
+              </span>
               <select
                 id="inventory-subcategory-sort"
                 value={subCategorySort}
                 onChange={(event) => {
-                  setSubCategorySort(event.target.value as SubCategorySortOption);
+                  setSubCategorySort(
+                    event.target.value as SubCategorySortOption,
+                  );
                   setSubCategoryPage(1);
                 }}
                 className={`${headerSortClass} sm:max-w-[min(100%,22rem)]`}
@@ -845,9 +982,11 @@ export default function InventoryManagementClient({
             </div>
           ) : null}
 
-          {section === "brands" && !isLoading && brands.length > 0 ? (
+          {section === 'brands' && !isLoading && brands.length > 0 ? (
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
-              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+              <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+                Sort
+              </span>
               <select
                 id="inventory-brand-sort"
                 value={brandSort}
@@ -863,10 +1002,12 @@ export default function InventoryManagementClient({
             </div>
           ) : null}
 
-          {section === "items" && !isLoading && items.length > 0 ? (
+          {section === 'items' && !isLoading && items.length > 0 ? (
             <div className="flex w-full min-w-0 flex-1 flex-wrap items-center gap-2 lg:justify-end">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">Sort</span>
+                <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+                  Sort
+                </span>
                 <select
                   id="inventory-items-sort"
                   value={itemSort}
@@ -874,7 +1015,8 @@ export default function InventoryManagementClient({
                     setItemSort(event.target.value as ItemSortOption);
                     setItemPage(1);
                   }}
-                  className={`${headerSortClass} h-10 min-w-48 py-2`}>
+                  className={`${headerSortClass} h-10 min-w-48 py-2`}
+                >
                   <option value="name">Name (A-Z)</option>
                   <option value="category">Category (A-Z)</option>
                   <option value="stock">Stock (high to low)</option>
@@ -886,7 +1028,7 @@ export default function InventoryManagementClient({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setItemSearchQuery("")}
+                  onClick={() => setItemSearchQuery('')}
                 >
                   Clear
                 </Button>
@@ -908,13 +1050,15 @@ export default function InventoryManagementClient({
         </div>
       </div>
 
-      {section === "overview" ? (
+      {section === 'overview' ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
             title="Categories"
             value={activeCounts.categories.toLocaleString()}
             description="Item categories available to this restaurant"
-            icon={<FolderIcon className="size-6 text-brand-600 dark:text-brand-400" />}
+            icon={
+              <FolderIcon className="size-6 text-brand-600 dark:text-brand-400" />
+            }
             accentClassName="bg-brand-50 dark:bg-brand-500/10"
             isLoading={isLoading}
             href="/manage-inventory/categories"
@@ -923,7 +1067,9 @@ export default function InventoryManagementClient({
             title="Sub-categories"
             value={activeCounts.subCategories.toLocaleString()}
             description="Nested category groups"
-            icon={<SubcategoryIcon className="size-6 text-success-600 dark:text-success-400" />}
+            icon={
+              <SubcategoryIcon className="size-6 text-success-600 dark:text-success-400" />
+            }
             accentClassName="bg-success-50 dark:bg-success-500/10"
             isLoading={isLoading}
             href="/manage-inventory/sub-categories"
@@ -932,7 +1078,9 @@ export default function InventoryManagementClient({
             title="Brands"
             value={activeCounts.brands.toLocaleString()}
             description="Inventory brands configured"
-            icon={<BrandIcon className="size-6 text-warning-600 dark:text-warning-400" />}
+            icon={
+              <BrandIcon className="size-6 text-warning-600 dark:text-warning-400" />
+            }
             accentClassName="bg-warning-50 dark:bg-warning-500/10"
             isLoading={isLoading}
             href="/manage-inventory/brands"
@@ -941,7 +1089,9 @@ export default function InventoryManagementClient({
             title="Items"
             value={activeCounts.items.toLocaleString()}
             description="Tracked inventory items"
-            icon={<TableIcon className="size-6 text-indigo-600 dark:text-indigo-400" />}
+            icon={
+              <TableIcon className="size-6 text-indigo-600 dark:text-indigo-400" />
+            }
             accentClassName="bg-indigo-50 dark:bg-indigo-500/10"
             isLoading={isLoading}
             href="/manage-inventory/items"
@@ -949,12 +1099,12 @@ export default function InventoryManagementClient({
         </div>
       ) : null}
 
-      {section === "categories" ? (
+      {section === 'categories' ? (
         <AdminTableSection>
           {isLoading ? (
-            renderEmptyState("Loading categories...")
+            renderEmptyState('Loading categories...')
           ) : categories.length === 0 ? (
-            renderEmptyState("No categories found.")
+            renderEmptyState('No categories found.')
           ) : (
             <>
               <Input
@@ -978,7 +1128,9 @@ export default function InventoryManagementClient({
                     <Table>
                       <TableHeader>
                         <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                          <TableCell isHeader className="px-3 py-3">Name</TableCell>
+                          <TableCell isHeader className="px-3 py-3">
+                            Name
+                          </TableCell>
                         </TableRow>
                       </TableHeader>
                       <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -1013,12 +1165,12 @@ export default function InventoryManagementClient({
         </AdminTableSection>
       ) : null}
 
-      {section === "subCategories" ? (
+      {section === 'subCategories' ? (
         <AdminTableSection>
           {isLoading ? (
-            renderEmptyState("Loading sub-categories...")
+            renderEmptyState('Loading sub-categories...')
           ) : subCategories.length === 0 ? (
-            renderEmptyState("No sub-categories found.")
+            renderEmptyState('No sub-categories found.')
           ) : (
             <>
               <Input
@@ -1042,8 +1194,12 @@ export default function InventoryManagementClient({
                     <Table>
                       <TableHeader>
                         <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                          <TableCell isHeader className="px-3 py-3">Name</TableCell>
-                          <TableCell isHeader className="px-3 py-3">Category</TableCell>
+                          <TableCell isHeader className="px-3 py-3">
+                            Name
+                          </TableCell>
+                          <TableCell isHeader className="px-3 py-3">
+                            Category
+                          </TableCell>
                         </TableRow>
                       </TableHeader>
                       <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -1053,7 +1209,9 @@ export default function InventoryManagementClient({
                               {subCategory.name}
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                              {subCategory.category?.name ?? categoryNameById[subCategory.categoryId] ?? "-"}
+                              {subCategory.category?.name ??
+                                categoryNameById[subCategory.categoryId] ??
+                                '-'}
                             </TableCell>
                           </TableRow>
                         ))}
@@ -1081,12 +1239,12 @@ export default function InventoryManagementClient({
         </AdminTableSection>
       ) : null}
 
-      {section === "brands" ? (
+      {section === 'brands' ? (
         <AdminTableSection>
           {isLoading ? (
-            renderEmptyState("Loading brands...")
+            renderEmptyState('Loading brands...')
           ) : brands.length === 0 ? (
-            renderEmptyState("No brands found.")
+            renderEmptyState('No brands found.')
           ) : (
             <>
               <Input
@@ -1110,7 +1268,9 @@ export default function InventoryManagementClient({
                     <Table>
                       <TableHeader>
                         <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                          <TableCell isHeader className="px-3 py-3">Name</TableCell>
+                          <TableCell isHeader className="px-3 py-3">
+                            Name
+                          </TableCell>
                         </TableRow>
                       </TableHeader>
                       <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -1145,14 +1305,14 @@ export default function InventoryManagementClient({
         </AdminTableSection>
       ) : null}
 
-      {section === "items" ? (
+      {section === 'items' ? (
         <AdminTableSection>
           {isLoading ? (
-            renderEmptyState("Loading inventory items...")
+            renderEmptyState('Loading inventory items...')
           ) : items.length === 0 ? (
-            renderEmptyState("No inventory items found.")
+            renderEmptyState('No inventory items found.')
           ) : sortedFilteredItems.length === 0 ? (
-            renderEmptyState("No items match your search.")
+            renderEmptyState('No items match your search.')
           ) : (
             <>
               <Input
@@ -1166,54 +1326,87 @@ export default function InventoryManagementClient({
                 placeholder="Search name, category, stock, current price…"
                 className="h-10! md:max-w-sm"
               />
-                <AdminTableFrame>
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                        <TableCell isHeader className="px-3 py-3">Name</TableCell>
-                        <TableCell isHeader className="px-3 py-3">Category</TableCell>
-                        <TableCell isHeader className="px-3 py-3">Stock</TableCell>
-                        <TableCell isHeader className="px-3 py-3 text-right">Current price</TableCell>
+              <AdminTableFrame>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      <TableCell isHeader className="px-3 py-3">
+                        Name
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3">
+                        Category
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3">
+                        Stock
+                      </TableCell>
+                      <TableCell isHeader className="px-3 py-3 text-right">
+                        Current price
+                      </TableCell>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {itemPaged.slice.map((item) => (
+                      <TableRow
+                        key={item.id}
+                        className="cursor-pointer"
+                        onClick={() => openItemDetailModal(item.id)}
+                      >
+                        <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
+                          {item.name}
+                        </TableCell>
+                        <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {item.category?.name ??
+                            categoryNameById[item.categoryId] ??
+                            '—'}
+                        </TableCell>
+                        <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {item.currentStock}
+                        </TableCell>
+                        <TableCell className="px-3 py-3 text-right text-sm tabular-nums text-gray-800 dark:text-gray-100">
+                          {formatPriceDisplay(
+                            resolveItemCurrentPriceRaw(
+                              item,
+                              purchaseUnitPriceLookup,
+                            ),
+                          )}
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                      {itemPaged.slice.map((item) => (
-                        <TableRow key={item.id} className="cursor-pointer" onClick={() => openItemDetailModal(item.id)}>
-                          <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">{item.name}</TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.category?.name ?? categoryNameById[item.categoryId] ?? "—"}</TableCell>
-                          <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">{item.currentStock}</TableCell>
-                          <TableCell className="px-3 py-3 text-right text-sm tabular-nums text-gray-800 dark:text-gray-100">
-                            {formatPriceDisplay(resolveItemCurrentPriceRaw(item, purchaseUnitPriceLookup))}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </AdminTableFrame>
-                <ClientTablePagination
-                  page={itemPaged.safePage}
-                  totalPages={itemPaged.totalPages}
-                  totalItems={itemPaged.total}
-                  pageSize={itemPageSize}
-                  rangeFrom={itemPaged.rangeFrom}
-                  rangeTo={itemPaged.rangeTo}
-                  onPageChange={setItemPage}
-                  onPageSizeChange={(size) => {
-                    setItemPageSize(size);
-                    setItemPage(1);
-                  }}
-                  disabled={isLoading}
-                />
+                    ))}
+                  </TableBody>
+                </Table>
+              </AdminTableFrame>
+              <ClientTablePagination
+                page={itemPaged.safePage}
+                totalPages={itemPaged.totalPages}
+                totalItems={itemPaged.total}
+                pageSize={itemPageSize}
+                rangeFrom={itemPaged.rangeFrom}
+                rangeTo={itemPaged.rangeTo}
+                onPageChange={setItemPage}
+                onPageSizeChange={(size) => {
+                  setItemPageSize(size);
+                  setItemPage(1);
+                }}
+                disabled={isLoading}
+              />
             </>
           )}
         </AdminTableSection>
       ) : null}
 
-      <Modal isOpen={isCategoryModalOpen} onClose={closeCategoryModal} className="max-w-130 p-4 sm:p-6">
+      <Modal
+        isOpen={isCategoryModalOpen}
+        onClose={closeCategoryModal}
+        className="max-w-130 p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Category</h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Create a new inventory category.</p>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Add Category
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Create a new inventory category.
+            </p>
           </div>
 
           <form className="space-y-4" onSubmit={handleCategorySave}>
@@ -1223,24 +1416,46 @@ export default function InventoryManagementClient({
                 id="category-name"
                 type="text"
                 value={categoryForm.name}
-                onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))}
+                onChange={(event) =>
+                  setCategoryForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
                 placeholder="Vegetables"
               />
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={closeCategoryModal}>Cancel</Button>
-              <Button type="submit" size="sm" disabled={isCreatingCategory}>{isCreatingCategory ? "Saving..." : "Save Category"}</Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeCategoryModal}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={isCreatingCategory}>
+                {isCreatingCategory ? 'Saving...' : 'Save Category'}
+              </Button>
             </div>
           </form>
         </div>
       </Modal>
 
-      <Modal isOpen={isSubCategoryModalOpen} onClose={closeSubCategoryModal} className="w-full max-w-md p-4 sm:p-6">
+      <Modal
+        isOpen={isSubCategoryModalOpen}
+        onClose={closeSubCategoryModal}
+        className="w-full max-w-md p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Sub-category</h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Create a new inventory sub-category.</p>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Add Sub-category
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Create a new inventory sub-category.
+            </p>
           </div>
 
           <form className="space-y-4" onSubmit={handleSubCategorySave}>
@@ -1251,12 +1466,17 @@ export default function InventoryManagementClient({
                 options={categorySelectOptions}
                 value={subCategoryForm.categoryId}
                 onChange={(value) =>
-                  setSubCategoryForm((current) => ({ ...current, categoryId: value }))
+                  setSubCategoryForm((current) => ({
+                    ...current,
+                    categoryId: value,
+                  }))
                 }
                 placeholder="Select category"
                 searchPlaceholder="Search categories..."
                 emptyMessage="No categories found."
-                disabled={isCreatingSubCategory || categorySelectOptions.length === 0}
+                disabled={
+                  isCreatingSubCategory || categorySelectOptions.length === 0
+                }
               />
             </div>
 
@@ -1266,24 +1486,46 @@ export default function InventoryManagementClient({
                 id="subcategory-name"
                 type="text"
                 value={subCategoryForm.name}
-                onChange={(event) => setSubCategoryForm((current) => ({ ...current, name: event.target.value }))}
+                onChange={(event) =>
+                  setSubCategoryForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
                 placeholder="Leafy"
               />
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={closeSubCategoryModal}>Cancel</Button>
-              <Button type="submit" size="sm" disabled={isCreatingSubCategory}>{isCreatingSubCategory ? "Saving..." : "Save Sub-category"}</Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeSubCategoryModal}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={isCreatingSubCategory}>
+                {isCreatingSubCategory ? 'Saving...' : 'Save Sub-category'}
+              </Button>
             </div>
           </form>
         </div>
       </Modal>
 
-      <Modal isOpen={isBrandModalOpen} onClose={closeBrandModal} className="max-w-130 p-4 sm:p-6">
+      <Modal
+        isOpen={isBrandModalOpen}
+        onClose={closeBrandModal}
+        className="max-w-130 p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Brand</h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Create a new inventory brand.</p>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Add Brand
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Create a new inventory brand.
+            </p>
           </div>
 
           <form className="space-y-4" onSubmit={handleBrandSave}>
@@ -1293,14 +1535,28 @@ export default function InventoryManagementClient({
                 id="brand-name"
                 type="text"
                 value={brandForm.name}
-                onChange={(event) => setBrandForm((current) => ({ ...current, name: event.target.value }))}
+                onChange={(event) =>
+                  setBrandForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
                 placeholder="FreshCo"
               />
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={closeBrandModal}>Cancel</Button>
-              <Button type="submit" size="sm" disabled={isCreatingBrand}>{isCreatingBrand ? "Saving..." : "Save Brand"}</Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeBrandModal}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={isCreatingBrand}>
+                {isCreatingBrand ? 'Saving...' : 'Save Brand'}
+              </Button>
             </div>
           </form>
         </div>
@@ -1315,22 +1571,29 @@ export default function InventoryManagementClient({
         <div className="min-w-0 space-y-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
             <div className="min-w-0 pr-0 sm:pr-2">
-              <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Purchase History</h3>
+              <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+                Purchase History
+              </h3>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {selectedItem ? selectedItem.name : "Item history records"}
+                {selectedItem ? selectedItem.name : 'Item history records'}
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:max-w-[min(100%,22rem)]">
               <Button
                 type="button"
                 size="sm"
-                variant={showManualStockInput ? "outline" : "primary"}
+                variant={showManualStockInput ? 'outline' : 'primary'}
                 onClick={handleToggleManualAdjustment}
                 disabled={!selectedItem || isItemDetailLoading}
               >
                 Manual Adjustment
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={closeItemDetailModal}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeItemDetailModal}
+              >
                 Close
               </Button>
             </div>
@@ -1349,14 +1612,26 @@ export default function InventoryManagementClient({
                     inputMode="decimal"
                     autoComplete="off"
                     value={manualStockInput}
-                    onChange={(e) => setManualStockInput(sanitizeManualStockInput(e.target.value))}
+                    onChange={(e) =>
+                      setManualStockInput(
+                        sanitizeManualStockInput(e.target.value),
+                      )
+                    }
                     onBlur={() => {
-                      const n = Number.parseFloat(String(manualStockInput).trim());
-                      if (!Number.isFinite(n) || manualStockInput.trim() === "" || manualStockInput === ".") {
+                      const n = Number.parseFloat(
+                        String(manualStockInput).trim(),
+                      );
+                      if (
+                        !Number.isFinite(n) ||
+                        manualStockInput.trim() === '' ||
+                        manualStockInput === '.'
+                      ) {
                         setManualStockInput(String(selectedItem.currentStock));
                         return;
                       }
-                      setManualStockInput(String(Number(Math.max(0, n).toFixed(2))));
+                      setManualStockInput(
+                        String(Number(Math.max(0, n).toFixed(2))),
+                      );
                     }}
                     placeholder={String(selectedItem.currentStock)}
                     className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs tabular-nums placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
@@ -1373,7 +1648,9 @@ export default function InventoryManagementClient({
                     minLength={2}
                     autoComplete="off"
                     value={manualAdjustmentDescription}
-                    onChange={(e) => setManualAdjustmentDescription(e.target.value)}
+                    onChange={(e) =>
+                      setManualAdjustmentDescription(e.target.value)
+                    }
                     placeholder="Min. 2 characters (e.g. stock recount)"
                     className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
                   />
@@ -1386,7 +1663,7 @@ export default function InventoryManagementClient({
                   onClick={handleApplyManualStock}
                   disabled={isSavingStock || isItemDetailLoading}
                 >
-                  {isSavingStock ? "Saving..." : "Update stock"}
+                  {isSavingStock ? 'Saving...' : 'Update stock'}
                 </Button>
                 <Button
                   type="button"
@@ -1394,7 +1671,7 @@ export default function InventoryManagementClient({
                   variant="outline"
                   onClick={() => {
                     setShowManualStockInput(false);
-                    setManualAdjustmentDescription("");
+                    setManualAdjustmentDescription('');
                   }}
                   disabled={isSavingStock}
                 >
@@ -1405,48 +1682,65 @@ export default function InventoryManagementClient({
           ) : null}
 
           {isItemDetailLoading ? (
-            renderEmptyState("Loading item details...")
+            renderEmptyState('Loading item details...')
           ) : itemDetailError ? (
             renderEmptyState(itemDetailError)
           ) : selectedItem ? (
             <>
               <div className="space-y-3">
                 {itemHistory.length === 0 ? (
-                  renderEmptyState("No purchase history found for this item.")
+                  renderEmptyState('No purchase history found for this item.')
                 ) : (
                   <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
                     <div className="overflow-x-auto">
                       <Table>
                         <TableHeader className="bg-gray-50 dark:bg-gray-900/60">
                           <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                            <TableCell isHeader className="whitespace-nowrap px-4 py-3 sm:px-5">
+                            <TableCell
+                              isHeader
+                              className="whitespace-nowrap px-4 py-3 sm:px-5"
+                            >
                               Date
                             </TableCell>
-                            <TableCell isHeader className="min-w-32 px-4 py-3 sm:px-5">
+                            <TableCell
+                              isHeader
+                              className="min-w-32 px-4 py-3 sm:px-5"
+                            >
                               Description
                             </TableCell>
-                            <TableCell isHeader className="whitespace-nowrap px-4 py-3 sm:px-5">
+                            <TableCell
+                              isHeader
+                              className="whitespace-nowrap px-4 py-3 sm:px-5"
+                            >
                               Qty
                             </TableCell>
-                            <TableCell isHeader className="whitespace-nowrap px-4 py-3 sm:px-5">
+                            <TableCell
+                              isHeader
+                              className="whitespace-nowrap px-4 py-3 sm:px-5"
+                            >
                               Ending Stock
                             </TableCell>
                           </TableRow>
                         </TableHeader>
                         <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
                           {historyPaged.slice.map((entry, index) => (
-                            <TableRow key={entry.id ?? `${entry.date}-${index}`} className="bg-white dark:bg-transparent">
+                            <TableRow
+                              key={entry.id ?? `${entry.date}-${index}`}
+                              className="bg-white dark:bg-transparent"
+                            >
                               <TableCell className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300 sm:px-5">
                                 {formatDateTimeForDisplay(entry.date)}
                               </TableCell>
                               <TableCell className="px-4 py-3 text-sm text-gray-800 dark:text-gray-100 sm:px-5">
-                                {entry.description || "History entry"}
+                                {entry.description || 'History entry'}
                               </TableCell>
                               <TableCell className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300 sm:px-5">
-                                {entry.qty !== "" ? entry.qty : "-"}
+                                {entry.qty !== '' ? entry.qty : '-'}
                               </TableCell>
                               <TableCell className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300 sm:px-5">
-                                {entry.endingStock !== "" ? entry.endingStock : "-"}
+                                {entry.endingStock !== ''
+                                  ? entry.endingStock
+                                  : '-'}
                               </TableCell>
                             </TableRow>
                           ))}
@@ -1473,7 +1767,7 @@ export default function InventoryManagementClient({
               </div>
             </>
           ) : (
-            renderEmptyState("Select an item to inspect details.")
+            renderEmptyState('Select an item to inspect details.')
           )}
         </div>
       </Modal>

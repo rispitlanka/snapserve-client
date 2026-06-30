@@ -1,13 +1,13 @@
-import ChangePasswordCard from "@/components/user-profile/ChangePasswordCard";
+import ChangePasswordCard from '@/components/user-profile/ChangePasswordCard';
 // import UserAddressCard from "@/components/user-profile/UserAddressCard";
 // import UserInfoCard from "@/components/user-profile/UserInfoCard";
-import UserMetaCard from "@/components/user-profile/UserMetaCard";
-import { Metadata } from "next";
+import UserMetaCard from '@/components/user-profile/UserMetaCard';
+import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Next.js Profile | SnapServe - Next.js Dashboard Template",
+  title: 'Next.js Profile | SnapServe - Next.js Dashboard Template',
   description:
-    "This is Next.js Profile page for SnapServe - Next.js Tailwind CSS Admin Dashboard Template",
+    'This is Next.js Profile page for SnapServe - Next.js Tailwind CSS Admin Dashboard Template',
 };
 
 export default function Profile() {

@@ -1,17 +1,23 @@
-"use client";
+'use client';
 
-import { AUTH_STORAGE_KEY, getAuthSession } from "@/lib/auth";
+import { AUTH_STORAGE_KEY, getAuthSession } from '@/lib/auth';
 import {
   fetchPublicPendingOrders,
   playPublicOrderNotificationSound,
   queuePublicOrderForPos,
   declinePublicOrder,
   type PublicOrder,
-} from "@/lib/public-orders";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import toast from "react-hot-toast";
-import PublicOrderPopupModal from "./PublicOrderPopupModal";
+} from '@/lib/public-orders';
+import { useRouter } from 'next/navigation';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import toast from 'react-hot-toast';
+import PublicOrderPopupModal from './PublicOrderPopupModal';
 
 const POLL_INTERVAL_MS = 3_000;
 
@@ -19,18 +25,22 @@ const subscribeAuth = (onStoreChange: () => void) => {
   const onStorage = (event: StorageEvent) => {
     if (event.key === null || event.key === AUTH_STORAGE_KEY) onStoreChange();
   };
-  window.addEventListener("storage", onStorage);
-  return () => window.removeEventListener("storage", onStorage);
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
 };
 
 const getCashierSnapshot = () => {
-  const role = getAuthSession()?.user?.role ?? "";
-  return role === "cashier" ? "cashier" : "";
+  const role = getAuthSession()?.user?.role ?? '';
+  return role === 'cashier' ? 'cashier' : '';
 };
 
 export default function CashierPublicOrderNotifier() {
   const router = useRouter();
-  const isCashier = useSyncExternalStore(subscribeAuth, getCashierSnapshot, () => "");
+  const isCashier = useSyncExternalStore(
+    subscribeAuth,
+    getCashierSnapshot,
+    () => '',
+  );
 
   const knownOrderIdsRef = useRef<Set<string>>(new Set());
   const hasSeededRef = useRef(false);
@@ -57,7 +67,7 @@ export default function CashierPublicOrderNotifier() {
       popupQueueRef.current.push(...orders);
       if (!isPopupOpen) showNextPopup();
     },
-    [isPopupOpen, showNextPopup]
+    [isPopupOpen, showNextPopup],
   );
 
   const pollOrders = useCallback(async () => {
@@ -74,7 +84,9 @@ export default function CashierPublicOrderNotifier() {
         return;
       }
 
-      const newOrders = orders.filter((order) => !knownOrderIdsRef.current.has(order.id));
+      const newOrders = orders.filter(
+        (order) => !knownOrderIdsRef.current.has(order.id),
+      );
       knownOrderIdsRef.current = currentIds;
 
       if (newOrders.length === 0) return;
@@ -115,7 +127,7 @@ export default function CashierPublicOrderNotifier() {
   const handleAddToPos = (order: PublicOrder) => {
     setIsAddingToPos(true);
     queuePublicOrderForPos(order);
-    router.push("/pos");
+    router.push('/pos');
     handleClosePopup();
     setIsAddingToPos(false);
   };
@@ -124,16 +136,20 @@ export default function CashierPublicOrderNotifier() {
     const session = getAuthSession();
     if (!session?.accessToken) return;
 
-    const confirmDecline = window.confirm("Are you sure you want to decline this order?");
+    const confirmDecline = window.confirm(
+      'Are you sure you want to decline this order?',
+    );
     if (!confirmDecline) return;
 
     setIsDeclining(true);
     try {
       await declinePublicOrder(session.accessToken, order.id);
-      toast.success("Order declined successfully.");
+      toast.success('Order declined successfully.');
       handleClosePopup();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to decline order.");
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to decline order.',
+      );
     } finally {
       setIsDeclining(false);
     }
@@ -152,7 +168,7 @@ export default function CashierPublicOrderNotifier() {
       onDecline={handleDecline}
       onViewAll={() => {
         handleClosePopup();
-        router.push("/public-orders");
+        router.push('/public-orders');
       }}
     />
   );

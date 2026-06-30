@@ -1,16 +1,17 @@
-"use client";
+'use client';
 
-import AppLoader from "@/components/common/AppLoader";
+import AppLoader from '@/components/common/AppLoader';
 import {
   getAuthSession,
   ROLE_DASHBOARD_ROUTE,
   type AuthSession,
-} from "@/lib/auth";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import PettyCashSection from "./PettyCashSection";
+} from '@/lib/auth';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import PettyCashSection from './PettyCashSection';
 
-const isAccessibleRole = (role: AuthSession["user"]["role"]) => role === "cashier";
+const isAccessibleRole = (role: AuthSession['user']['role']) =>
+  role === 'cashier';
 
 export default function PettyCashModuleClient() {
   const router = useRouter();
@@ -21,7 +22,7 @@ export default function PettyCashModuleClient() {
     const init = async () => {
       const authSession = getAuthSession();
       if (!authSession) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
 
@@ -42,5 +43,10 @@ export default function PettyCashModuleClient() {
   }
 
   const registerId = session.user.registerId || session.registerId || undefined;
-  return <PettyCashSection accessToken={session.accessToken} registerId={registerId} />;
+  return (
+    <PettyCashSection
+      accessToken={session.accessToken}
+      registerId={registerId}
+    />
+  );
 }

@@ -1,12 +1,16 @@
-import Input from "@/components/form/input/InputField";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { useMemo, useState } from "react";
-import { computeOrderItemDiscountAmount, computeOrderItemNetTotal, computePosBillBreakdown } from "../state/pos.selectors";
-import type { DiscountType } from "../state/pos.types";
-import type { OrderItem } from "../types";
+import Input from '@/components/form/input/InputField';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import { useMemo, useState } from 'react';
+import {
+  computeOrderItemDiscountAmount,
+  computeOrderItemNetTotal,
+  computePosBillBreakdown,
+} from '../state/pos.selectors';
+import type { DiscountType } from '../state/pos.types';
+import type { OrderItem } from '../types';
 
-type DiscountScope = "ORDER" | "ITEM";
+type DiscountScope = 'ORDER' | 'ITEM';
 
 type OrderDiscountModalProps = {
   isOpen: boolean;
@@ -19,8 +23,17 @@ type OrderDiscountModalProps = {
   discountAmount: number;
   discountReason: string;
   onDiscountReasonChange: (value: string) => void;
-  onApplyOrderDiscount: (type: DiscountType, value: number, reason: string) => void;
-  onApplyItemDiscount: (lineIds: string[], type: DiscountType, value: number, reason: string) => void;
+  onApplyOrderDiscount: (
+    type: DiscountType,
+    value: number,
+    reason: string,
+  ) => void;
+  onApplyItemDiscount: (
+    lineIds: string[],
+    type: DiscountType,
+    value: number,
+    reason: string,
+  ) => void;
 };
 
 export default function OrderDiscountModal(props: OrderDiscountModalProps) {
@@ -35,29 +48,32 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
     onApplyItemDiscount,
   } = props;
 
-  const [scope, setScope] = useState<DiscountScope>("ORDER");
-  const [mode, setMode] = useState<DiscountType>("PERCENT");
-  const [valueInput, setValueInput] = useState("");
+  const [scope, setScope] = useState<DiscountScope>('ORDER');
+  const [mode, setMode] = useState<DiscountType>('PERCENT');
+  const [valueInput, setValueInput] = useState('');
   const [selectedLineIds, setSelectedLineIds] = useState<string[]>([]);
 
   const parsedValue = Number(valueInput);
-  const safeValue = Number.isFinite(parsedValue) && parsedValue >= 0 ? parsedValue : 0;
+  const safeValue =
+    Number.isFinite(parsedValue) && parsedValue >= 0 ? parsedValue : 0;
 
   const itemPreviewTotal = useMemo(() => {
-    if (scope !== "ITEM" || selectedLineIds.length === 0) return 0;
-    const targets = orderItems.filter((item) => selectedLineIds.includes(item.lineId));
+    if (scope !== 'ITEM' || selectedLineIds.length === 0) return 0;
+    const targets = orderItems.filter((item) =>
+      selectedLineIds.includes(item.lineId),
+    );
     return targets.reduce((sum, item) => {
       const preview =
-        mode === "PERCENT"
+        mode === 'PERCENT'
           ? computeOrderItemDiscountAmount({
               ...item,
-              itemDiscountType: "PERCENT",
+              itemDiscountType: 'PERCENT',
               itemDiscountPercent: Math.min(safeValue, 100),
               itemDiscountAmount: 0,
             })
           : computeOrderItemDiscountAmount({
               ...item,
-              itemDiscountType: "AMOUNT",
+              itemDiscountType: 'AMOUNT',
               itemDiscountPercent: 0,
               itemDiscountAmount: safeValue,
             });
@@ -66,22 +82,27 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
   }, [scope, selectedLineIds, orderItems, mode, safeValue]);
 
   const orderPreview = useMemo(() => {
-    if (scope !== "ORDER") return null;
+    if (scope !== 'ORDER') return null;
     return computePosBillBreakdown({
       subtotal,
       discountType: mode,
-      discountPercent: mode === "PERCENT" ? Math.min(safeValue, 100) : 0,
-      discountFixedAmount: mode === "AMOUNT" ? Math.min(safeValue, subtotal) : 0,
+      discountPercent: mode === 'PERCENT' ? Math.min(safeValue, 100) : 0,
+      discountFixedAmount:
+        mode === 'AMOUNT' ? Math.min(safeValue, subtotal) : 0,
     });
   }, [scope, subtotal, mode, safeValue]);
 
   const toggleLine = (lineId: string) => {
-    setSelectedLineIds((prev) => (prev.includes(lineId) ? prev.filter((id) => id !== lineId) : [...prev, lineId]));
+    setSelectedLineIds((prev) =>
+      prev.includes(lineId)
+        ? prev.filter((id) => id !== lineId)
+        : [...prev, lineId],
+    );
   };
 
   const handleApply = () => {
     if (safeValue <= 0) return;
-    if (scope === "ORDER") {
+    if (scope === 'ORDER') {
       onApplyOrderDiscount(mode, safeValue, discountReason);
     } else if (selectedLineIds.length > 0) {
       onApplyItemDiscount(selectedLineIds, mode, safeValue, discountReason);
@@ -90,30 +111,42 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="mx-4 max-w-lg p-5 dark:bg-gray-900">
-      <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Apply Discount</h3>
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Apply to the whole order or selected line items.</p>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="mx-4 max-w-lg p-5 dark:bg-gray-900"
+    >
+      <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
+        Apply Discount
+      </h3>
+      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        Apply to the whole order or selected line items.
+      </p>
 
       <div className="mt-4 space-y-3">
         <div className="flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
-          {(["ORDER", "ITEM"] as const).map((entry) => (
+          {(['ORDER', 'ITEM'] as const).map((entry) => (
             <button
               key={entry}
               type="button"
               onClick={() => setScope(entry)}
               className={`min-h-10 flex-1 rounded-md text-sm font-medium ${
-                scope === entry ? "bg-brand-500 text-white" : "text-gray-600 dark:text-gray-300"
+                scope === entry
+                  ? 'bg-brand-500 text-white'
+                  : 'text-gray-600 dark:text-gray-300'
               }`}
             >
-              {entry === "ORDER" ? "Whole order" : "Selected items"}
+              {entry === 'ORDER' ? 'Whole order' : 'Selected items'}
             </button>
           ))}
         </div>
 
-        {scope === "ITEM" ? (
+        {scope === 'ITEM' ? (
           <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2 dark:border-gray-700">
             {orderItems.length === 0 ? (
-              <p className="text-xs text-gray-500">Add items to apply item discounts.</p>
+              <p className="text-xs text-gray-500">
+                Add items to apply item discounts.
+              </p>
             ) : (
               orderItems.map((item) => {
                 const checked = selectedLineIds.includes(item.lineId);
@@ -123,9 +156,18 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
                     key={item.lineId}
                     className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-800"
                   >
-                    <input type="checkbox" checked={checked} onChange={() => toggleLine(item.lineId)} className="h-4 w-4" />
-                    <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
-                    <span className="shrink-0 text-xs text-gray-500">LKR {lineNet.toFixed(2)}</span>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleLine(item.lineId)}
+                      className="h-4 w-4"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-sm">
+                      {item.name}
+                    </span>
+                    <span className="shrink-0 text-xs text-gray-500">
+                      LKR {lineNet.toFixed(2)}
+                    </span>
                   </label>
                 );
               })
@@ -134,16 +176,18 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
         ) : null}
 
         <div className="flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
-          {(["PERCENT", "AMOUNT"] as const).map((entry) => (
+          {(['PERCENT', 'AMOUNT'] as const).map((entry) => (
             <button
               key={entry}
               type="button"
               onClick={() => setMode(entry)}
               className={`min-h-10 flex-1 rounded-md text-sm font-medium ${
-                mode === entry ? "bg-brand-500 text-white" : "text-gray-600 dark:text-gray-300"
+                mode === entry
+                  ? 'bg-brand-500 text-white'
+                  : 'text-gray-600 dark:text-gray-300'
               }`}
             >
-              {entry === "PERCENT" ? "Percentage" : "Fixed amount"}
+              {entry === 'PERCENT' ? 'Percentage' : 'Fixed amount'}
             </button>
           ))}
         </div>
@@ -152,7 +196,7 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
           type="number"
           value={valueInput}
           onChange={(e) => setValueInput(e.target.value)}
-          placeholder={mode === "PERCENT" ? "Enter %" : "Enter LKR amount"}
+          placeholder={mode === 'PERCENT' ? 'Enter %' : 'Enter LKR amount'}
           className="h-11!"
         />
 
@@ -168,10 +212,13 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
           <div className="flex justify-between text-error-500">
             <span>Discount preview</span>
             <span>
-              -LKR {scope === "ORDER" ? (orderPreview?.discountAmount ?? 0).toFixed(2) : itemPreviewTotal.toFixed(2)}
+              -LKR{' '}
+              {scope === 'ORDER'
+                ? (orderPreview?.discountAmount ?? 0).toFixed(2)
+                : itemPreviewTotal.toFixed(2)}
             </span>
           </div>
-          {scope === "ORDER" && orderPreview ? (
+          {scope === 'ORDER' && orderPreview ? (
             <div className="mt-1 flex justify-between font-semibold">
               <span>After discount</span>
               <span>LKR {orderPreview.total.toFixed(2)}</span>
@@ -186,9 +233,13 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
           <Button
             type="button"
             onClick={handleApply}
-            disabled={safeValue <= 0 || (scope === "ITEM" && selectedLineIds.length === 0) || orderItems.length === 0}
+            disabled={
+              safeValue <= 0 ||
+              (scope === 'ITEM' && selectedLineIds.length === 0) ||
+              orderItems.length === 0
+            }
           >
-            Apply {scope === "ORDER" ? "order" : "item"} discount
+            Apply {scope === 'ORDER' ? 'order' : 'item'} discount
           </Button>
         </div>
       </div>

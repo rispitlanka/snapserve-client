@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
 export const metadata: Metadata = {
-  title: "Settings",
-  description: "Application settings",
+  title: 'Settings',
+  description: 'Application settings',
 };
 
 export default function SettingsPage() {
-  redirect("/settings/restaurant-details");
+  redirect('/settings/restaurant-details');
 }

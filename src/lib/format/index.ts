@@ -1,4 +1,4 @@
-export { formatDateTimeForDisplay } from "./dateDisplay";
+export { formatDateTimeForDisplay } from './dateDisplay';
 export {
   ASSET_TRANSACTION_REASON_LABELS,
   ASSET_TRANSACTION_TYPE_LABELS,
@@ -19,4 +19,4 @@ export {
   formatUserRoleLabel,
   formatVariantCategoryLabel,
   humanizeCodeLabel,
-} from "./displayLabel";
+} from './displayLabel';

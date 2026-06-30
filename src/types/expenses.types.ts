@@ -1,22 +1,22 @@
 export type ExpenseCategory =
-  | "CLEANING"
-  | "RENT"
-  | "UTILITIES"
-  | "SALARY"
-  | "TRANSPORT"
-  | "MAINTENANCE"
-  | "MARKETING"
-  | "OTHER"
+  | 'CLEANING'
+  | 'RENT'
+  | 'UTILITIES'
+  | 'SALARY'
+  | 'TRANSPORT'
+  | 'MAINTENANCE'
+  | 'MARKETING'
+  | 'OTHER'
   | string;
 
 export type ExpensePaymentMethod =
-  | "CASH"
-  | "CARD"
-  | "BANK_TRANSFER"
-  | "GCASH"
-  | "MAYA"
-  | "CHEQUE"
-  | "CREDIT"
+  | 'CASH'
+  | 'CARD'
+  | 'BANK_TRANSFER'
+  | 'GCASH'
+  | 'MAYA'
+  | 'CHEQUE'
+  | 'CREDIT'
   | string;
 
 export type ExpenseCreatedBy = {

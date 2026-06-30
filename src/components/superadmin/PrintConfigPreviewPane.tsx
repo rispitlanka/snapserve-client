@@ -1,12 +1,12 @@
-"use client";
+'use client';
 
-import type { GlobalTemplateType } from "@/lib/print-templates/admin-api";
+import type { GlobalTemplateType } from '@/lib/print-templates/admin-api';
 import {
   EMPTY_PREVIEW_MESSAGE,
   GLOBAL_TEMPLATE_EMPTY_HINT,
-} from "@/lib/print-templates/constants";
-import { buildGlobalTemplatePreviewHtml } from "@/lib/print-templates/global-template-preview";
-import { useMemo } from "react";
+} from '@/lib/print-templates/constants';
+import { buildGlobalTemplatePreviewHtml } from '@/lib/print-templates/global-template-preview';
+import { useMemo } from 'react';
 
 const PanelSkeleton = () => (
   <div className="animate-pulse space-y-3" aria-hidden="true">
@@ -21,7 +21,7 @@ const PanelSkeleton = () => (
   </div>
 );
 
-export type PrintConfigPreviewSyncStatus = "unsaved" | "saved" | "empty";
+export type PrintConfigPreviewSyncStatus = 'unsaved' | 'saved' | 'empty';
 
 export type PrintConfigPreviewPaneProps = {
   templateType: GlobalTemplateType;
@@ -33,18 +33,18 @@ export type PrintConfigPreviewPaneProps = {
 };
 
 const syncStatusLabel: Record<PrintConfigPreviewSyncStatus, string> = {
-  unsaved: "Unsaved",
-  saved: "Synced",
-  empty: "Not configured",
+  unsaved: 'Unsaved',
+  saved: 'Synced',
+  empty: 'Not configured',
 };
 
 const syncStatusClass: Record<PrintConfigPreviewSyncStatus, string> = {
   unsaved:
-    "bg-amber-50 text-amber-700 ring-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20",
+    'bg-amber-50 text-amber-700 ring-amber-200/80 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20',
   saved:
-    "bg-emerald-50 text-emerald-700 ring-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20",
+    'bg-emerald-50 text-emerald-700 ring-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20',
   empty:
-    "bg-gray-100 text-gray-600 ring-gray-200/80 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700",
+    'bg-gray-100 text-gray-600 ring-gray-200/80 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700',
 };
 
 export default function PrintConfigPreviewPane({
@@ -57,23 +57,23 @@ export default function PrintConfigPreviewPane({
 }: PrintConfigPreviewPaneProps) {
   const previewResult = useMemo(
     () => buildGlobalTemplatePreviewHtml(templateType, editorContent),
-    [templateType, editorContent]
+    [templateType, editorContent],
   );
 
   const previewAlertMessage = useMemo(() => {
     if (showEmptyPlaceholder) return null;
-    if (previewResult.mode === "error") return previewResult.message;
+    if (previewResult.mode === 'error') return previewResult.message;
     return null;
   }, [previewResult, showEmptyPlaceholder]);
 
   const displayPreviewHtml =
-    previewResult.mode === "error" ? "" : previewResult.html;
+    previewResult.mode === 'error' ? '' : previewResult.html;
 
   const previewModeHint =
-    previewResult.mode === "compiled"
-      ? "Handlebars · default settings"
-      : previewResult.mode === "raw"
-        ? "Static HTML"
+    previewResult.mode === 'compiled'
+      ? 'Handlebars · default settings'
+      : previewResult.mode === 'raw'
+        ? 'Static HTML'
         : null;
 
   return (
@@ -93,8 +93,11 @@ export default function PrintConfigPreviewPane({
           className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${syncStatusClass[syncStatus]}`}
           aria-live="polite"
         >
-          {syncStatus === "saved" ? (
-            <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+          {syncStatus === 'saved' ? (
+            <span
+              className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"
+              aria-hidden="true"
+            />
           ) : null}
           {syncStatusLabel[syncStatus]}
         </span>
@@ -131,7 +134,7 @@ export default function PrintConfigPreviewPane({
                 title={`${templateType} live preview`}
                 srcDoc={
                   displayPreviewHtml ||
-                  "<!DOCTYPE html><html><body></body></html>"
+                  '<!DOCTYPE html><html><body></body></html>'
                 }
                 sandbox=""
                 className="min-h-[min(520px,70vh)] w-full bg-white"

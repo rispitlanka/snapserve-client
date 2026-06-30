@@ -1,6 +1,6 @@
-export type PettyCashEntryType = "EXPENSE" | "REIMBURSEMENT" | string;
+export type PettyCashEntryType = 'EXPENSE' | 'REIMBURSEMENT' | string;
 
-export type PettyCashReimbursementSource = "BANK" | "REGISTER";
+export type PettyCashReimbursementSource = 'BANK' | 'REGISTER';
 
 export type PettyCashSummary = {
   hasOpeningBalance?: boolean;
@@ -40,7 +40,7 @@ export type CreatePettyCashEntryPayload = {
 
 export type UpdatePettyCashEntryPayload = CreatePettyCashEntryPayload;
 
-export type ListPettyCashEntriesScope = "current" | "all";
+export type ListPettyCashEntriesScope = 'current' | 'all';
 
 export type DeletePettyCashEntryResult = {
   success: boolean;

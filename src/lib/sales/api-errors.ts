@@ -1,7 +1,7 @@
 export const parseApiErrorMessage = (
   raw: string,
   fallback: string,
-  status?: number
+  status?: number,
 ): string => {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -11,11 +11,11 @@ export const parseApiErrorMessage = (
   try {
     const body = JSON.parse(trimmed) as Record<string, unknown>;
     const message =
-      typeof body.message === "string"
+      typeof body.message === 'string'
         ? body.message.trim()
-        : typeof body.error === "string"
+        : typeof body.error === 'string'
           ? body.error.trim()
-          : "";
+          : '';
     if (message) return message;
   } catch {
     /* not JSON */
@@ -29,7 +29,7 @@ export class SaleApiError extends Error {
 
   constructor(message: string, status: number) {
     super(message);
-    this.name = "SaleApiError";
+    this.name = 'SaleApiError';
     this.status = status;
   }
 }
@@ -42,8 +42,8 @@ export const isRegisterAccountClosedError = (error: unknown): boolean => {
   const message = error.message.toLowerCase();
   return (
     getSaleApiErrorStatus(error) === 403 ||
-    message.includes("register account is closed") ||
-    message.includes("new account must be opened")
+    message.includes('register account is closed') ||
+    message.includes('new account must be opened')
   );
 };
 
@@ -51,8 +51,8 @@ export const isInvoiceIdConflictError = (error: unknown): boolean => {
   if (!(error instanceof Error)) return false;
   const message = error.message.toLowerCase();
   return (
-    message.includes("unique invoice id") ||
-    message.includes("could not assign a unique invoice")
+    message.includes('unique invoice id') ||
+    message.includes('could not assign a unique invoice')
   );
 };
 
