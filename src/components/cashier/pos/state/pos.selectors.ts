@@ -73,7 +73,7 @@ export const computeDraftOrderNetTotal = (
     (sum, ec) => sum + ec.amount,
     0,
   );
-  return computePosBillBreakdown({
+  const computed = computePosBillBreakdown({
     subtotal: lineSubtotal,
     discountType: draft.discountType,
     discountPercent: draft.discountPercent,
@@ -83,6 +83,16 @@ export const computeDraftOrderNetTotal = (
     serviceChargeType: serviceChargeSettings.serviceChargeType,
     serviceChargeValue: serviceChargeSettings.serviceChargeValue,
   }).total;
+
+  if (draft.netAmount != null && draft.netAmount > 0) {
+    const looksLikeSubtotalOnly =
+      Math.abs(draft.netAmount - lineSubtotal) < 0.02 &&
+      computed > draft.netAmount + 0.02;
+    if (looksLikeSubtotalOnly) return computed;
+    return draft.netAmount;
+  }
+
+  return computed;
 };
 
 export const computeOrderItemDiscountAmount = (item: {
