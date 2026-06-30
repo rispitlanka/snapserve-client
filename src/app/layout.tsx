@@ -1,5 +1,5 @@
 import './globals.css';
-import "flatpickr/dist/flatpickr.css";
+import 'flatpickr/dist/flatpickr.css';
 import { SidebarProvider } from '@/context/SidebarContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import AppToaster from '@/components/common/AppToaster';
@@ -14,7 +14,10 @@ export default function RootLayout({
     <html lang="en">
       <body
         className="dark:bg-gray-900 antialiased"
-        style={{ fontFamily: "Inter, Outfit, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" }}
+        style={{
+          fontFamily:
+            'Inter, Outfit, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
+        }}
       >
         <ThemeProvider>
           <SidebarProvider>

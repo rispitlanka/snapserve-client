@@ -1,9 +1,9 @@
-import MenuItemAddClient from "@/components/admin/MenuItemAddClient";
-import type { Metadata } from "next";
+import MenuItemAddClient from '@/components/admin/MenuItemAddClient';
+import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Add Menu Item",
-  description: "Create a new menu item",
+  title: 'Add Menu Item',
+  description: 'Create a new menu item',
 };
 
 export default function AddMenuItemPage() {

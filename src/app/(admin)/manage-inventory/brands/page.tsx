@@ -1,9 +1,9 @@
-import InventoryManagementClient from "@/components/admin/InventoryManagementClient";
-import type { Metadata } from "next";
+import InventoryManagementClient from '@/components/admin/InventoryManagementClient';
+import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Inventory Brands",
-  description: "Manage inventory brands",
+  title: 'Inventory Brands',
+  description: 'Manage inventory brands',
 };
 
 export default function ManageInventoryBrandsPage() {

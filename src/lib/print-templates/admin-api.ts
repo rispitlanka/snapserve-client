@@ -1,6 +1,6 @@
-import { AUTH_API_BASE_URL } from "@/lib/auth/constants";
+import { AUTH_API_BASE_URL } from '@/lib/auth/constants';
 
-export type GlobalTemplateType = "KOT" | "BILL";
+export type GlobalTemplateType = 'KOT' | 'BILL';
 
 export interface GlobalTemplateResult {
   type: GlobalTemplateType;
@@ -11,19 +11,16 @@ export interface GlobalTemplateResult {
 
 export const fetchGlobalTemplate = async (
   accessToken: string,
-  type: GlobalTemplateType
+  type: GlobalTemplateType,
 ): Promise<GlobalTemplateResult | null> => {
-  const response = await fetch(
-    `${AUTH_API_BASE_URL}/admin/templates/${type}`,
-    {
-      method: "GET",
-      credentials: "omit",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: "application/json",
-      },
-    }
-  );
+  const response = await fetch(`${AUTH_API_BASE_URL}/admin/templates/${type}`, {
+    method: 'GET',
+    credentials: 'omit',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+    },
+  });
 
   if (response.status === 404) return null;
 
@@ -32,9 +29,9 @@ export const fetchGlobalTemplate = async (
     try {
       const body = (await response.json()) as Record<string, unknown>;
       const msg =
-        typeof body.message === "string"
+        typeof body.message === 'string'
           ? body.message
-          : typeof body.error === "string"
+          : typeof body.error === 'string'
             ? body.error
             : null;
       if (msg) message = msg;
@@ -48,18 +45,18 @@ export const fetchGlobalTemplate = async (
 
   // Handle { htmlContent: "..." }, { data: { htmlContent: "..." } }, or plain string body
   const candidate =
-    typeof body.data === "object" && body.data !== null
+    typeof body.data === 'object' && body.data !== null
       ? (body.data as Record<string, unknown>)
       : body;
 
   const htmlContent =
-    typeof candidate.htmlContent === "string"
+    typeof candidate.htmlContent === 'string'
       ? candidate.htmlContent
-      : typeof candidate.html === "string"
+      : typeof candidate.html === 'string'
         ? candidate.html
-        : typeof candidate.template === "string"
+        : typeof candidate.template === 'string'
           ? candidate.template
-          : "";
+          : '';
 
   return {
     type,
@@ -72,20 +69,20 @@ export const fetchGlobalTemplate = async (
 export const uploadGlobalTemplate = async (
   accessToken: string,
   type: GlobalTemplateType,
-  htmlContent: string
+  htmlContent: string,
 ): Promise<void> => {
-  const blob = new Blob([htmlContent], { type: "text/html" });
+  const blob = new Blob([htmlContent], { type: 'text/html' });
   const file = new File([blob], `${type.toLowerCase()}-template.html`, {
-    type: "text/html",
+    type: 'text/html',
   });
 
   const form = new FormData();
-  form.append("type", type);
-  form.append("template", file);
+  form.append('type', type);
+  form.append('template', file);
 
   const response = await fetch(`${AUTH_API_BASE_URL}/admin/templates`, {
-    method: "POST",
-    credentials: "omit",
+    method: 'POST',
+    credentials: 'omit',
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
@@ -97,9 +94,9 @@ export const uploadGlobalTemplate = async (
     try {
       const body = (await response.json()) as Record<string, unknown>;
       const msg =
-        typeof body.message === "string"
+        typeof body.message === 'string'
           ? body.message
-          : typeof body.error === "string"
+          : typeof body.error === 'string'
             ? body.error
             : null;
       if (msg) message = msg;

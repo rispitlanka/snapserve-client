@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import Input from "@/components/form/input/InputField";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import IconActionButton from "@/components/ui/button/IconActionButton";
-import { useState } from "react";
+import Input from '@/components/form/input/InputField';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import IconActionButton from '@/components/ui/button/IconActionButton';
+import { useState } from 'react';
 
 type ExtraCharge = {
   reason: string;
@@ -22,8 +22,8 @@ export default function ExtraChargeModal(props: ExtraChargeModalProps) {
   const { isOpen, onClose, extraCharges, onApplyExtraCharges } = props;
 
   const [list, setList] = useState<ExtraCharge[]>(extraCharges);
-  const [reasonInput, setReasonInput] = useState("");
-  const [amountInput, setAmountInput] = useState("");
+  const [reasonInput, setReasonInput] = useState('');
+  const [amountInput, setAmountInput] = useState('');
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,8 +34,8 @@ export default function ExtraChargeModal(props: ExtraChargeModalProps) {
     if (Number.isNaN(amountVal) || amountVal <= 0) return;
 
     setList((prev) => [...prev, { reason: trimmedReason, amount: amountVal }]);
-    setReasonInput("");
-    setAmountInput("");
+    setReasonInput('');
+    setAmountInput('');
   };
 
   const handleDelete = (index: number) => {
@@ -50,10 +50,17 @@ export default function ExtraChargeModal(props: ExtraChargeModalProps) {
   const totalExtra = list.reduce((sum, item) => sum + item.amount, 0);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="mx-4 max-w-lg p-5 dark:bg-gray-900">
-      <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Extra Charges</h3>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      className="mx-4 max-w-lg p-5 dark:bg-gray-900"
+    >
+      <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
+        Extra Charges
+      </h3>
       <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        Add custom extra fees (e.g. packaging fee, delivery charge) to this order.
+        Add custom extra fees (e.g. packaging fee, delivery charge) to this
+        order.
       </p>
 
       {/* Applied Charges List */}
@@ -95,7 +102,10 @@ export default function ExtraChargeModal(props: ExtraChargeModalProps) {
       ) : null}
 
       {/* Add New Charge Form */}
-      <form onSubmit={handleAdd} className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-800">
+      <form
+        onSubmit={handleAdd}
+        className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-800"
+      >
         <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">
           Add New Charge
         </h4>

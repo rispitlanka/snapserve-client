@@ -5,8 +5,8 @@ export {
   AUTH_API_BASE_URL,
   AUTH_STORAGE_KEY,
   REGISTER_OPTIONS as MOCK_REGISTERS,
-  ROLE_DASHBOARD_ROUTE
-} from "@/lib/auth";
+  ROLE_DASHBOARD_ROUTE,
+} from '@/lib/auth';
 
 export {
   clearAuthSession as clearStoredSession,
@@ -18,16 +18,15 @@ export {
   parseAuthSession as parseLoginSession,
   refreshSession as refreshApi,
   selectRegister as selectRegisterApi,
-  saveAuthSession as setStoredSession
-} from "@/lib/auth";
+  saveAuthSession as setStoredSession,
+} from '@/lib/auth';
 
 export type {
   AuthSession,
   AuthUser,
   RegisterOption as MockRegister,
   Restaurant,
-  UserRole
-} from "@/lib/auth";
+  UserRole,
+} from '@/lib/auth';
 
-export { AUTH_STORAGE_KEY as MOCK_AUTH_STORAGE_KEY } from "@/lib/auth";
-
+export { AUTH_STORAGE_KEY as MOCK_AUTH_STORAGE_KEY } from '@/lib/auth';

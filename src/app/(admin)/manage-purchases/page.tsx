@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { redirect } from 'next/navigation';
 
 export default function ManagePurchasesIndexPage() {
-  redirect("/manage-purchases/summary");
+  redirect('/manage-purchases/summary');
 }

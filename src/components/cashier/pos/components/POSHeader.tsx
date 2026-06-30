@@ -1,4 +1,4 @@
-import type { OrderType, WaiterOption } from "../state/pos.types";
+import type { OrderType, WaiterOption } from '../state/pos.types';
 
 type POSHeaderProps = {
   businessId: string;
@@ -38,14 +38,16 @@ export default function POSHeader(props: POSHeaderProps) {
     onOpenCustomerModal,
     onOpenOrdersModal,
   } = props;
-  const isDineIn = orderType === "DINEIN";
+  const isDineIn = orderType === 'DINEIN';
 
   return (
     <div className="mb-3 flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900 md:flex-row md:items-center md:justify-between">
       <div className="flex flex-col gap-0.5">
         <p className="text-lg font-semibold tracking-wide">{businessId}</p>
         {resolvedRegisterId ? (
-          <p className="text-xs font-medium text-success-600 dark:text-success-400">Register: {registerDisplayLabel}</p>
+          <p className="text-xs font-medium text-success-600 dark:text-success-400">
+            Register: {registerDisplayLabel}
+          </p>
         ) : (
           <p className="text-xs font-medium text-warning-500 dark:text-warning-400">
             No register selected — visit Cashier Dashboard to pick a terminal
@@ -71,11 +73,11 @@ export default function POSHeader(props: POSHeaderProps) {
             disabled={!isDineIn}
             className={`h-10 rounded-lg border px-3 text-left text-sm ${
               isDineIn
-                ? "border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-                : "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                ? 'border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
+                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
             }`}
           >
-            {selectedTableName || "Table"}
+            {selectedTableName || 'Table'}
           </button>
           <select
             value={selectedWaiterId}
@@ -83,8 +85,8 @@ export default function POSHeader(props: POSHeaderProps) {
             disabled={!isDineIn}
             className={`h-10 rounded-lg border px-3 text-sm ${
               isDineIn
-                ? "border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-                : "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                ? 'border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
+                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
             }`}
           >
             <option value="">Waiter</option>
@@ -95,7 +97,11 @@ export default function POSHeader(props: POSHeaderProps) {
             ))}
           </select>
         </div>
-        {waitersError ? <p className="text-xs text-error-500 dark:text-error-400">{waitersError}</p> : null}
+        {waitersError ? (
+          <p className="text-xs text-error-500 dark:text-error-400">
+            {waitersError}
+          </p>
+        ) : null}
         <div className="flex items-center gap-2 md:pl-2">
           <button
             type="button"
@@ -103,8 +109,8 @@ export default function POSHeader(props: POSHeaderProps) {
             disabled={!isDineIn}
             className={`relative inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs ${
               isDineIn
-                ? "border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-                : "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                ? 'border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
+                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
             }`}
           >
             Tables

@@ -1,6 +1,6 @@
-"use client";
-import { ArrowDownIcon, ArrowUpIcon, BoxIconLine, GroupIcon } from "@/icons";
-import Badge from "../ui/badge/Badge";
+'use client';
+import { ArrowDownIcon, ArrowUpIcon, BoxIconLine, GroupIcon } from '@/icons';
+import Badge from '../ui/badge/Badge';
 
 export const EcommerceMetrics = () => {
   return (

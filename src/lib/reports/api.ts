@@ -1,31 +1,36 @@
-import { AUTH_API_BASE_URL } from "@/lib/auth/constants";
+import { AUTH_API_BASE_URL } from '@/lib/auth/constants';
 
 const authHeaders = (accessToken: string) => ({
-  "Content-Type": "application/json",
+  'Content-Type': 'application/json',
   Authorization: `Bearer ${accessToken}`,
 });
 
 const unwrapPayload = (raw: unknown): unknown => {
-  if (!raw || typeof raw !== "object") return raw;
+  if (!raw || typeof raw !== 'object') return raw;
   const body = raw as Record<string, unknown>;
-  if ("data" in body && body.data !== undefined) return body.data;
+  if ('data' in body && body.data !== undefined) return body.data;
   return raw;
 };
 
 const toNumber = (value: unknown): number => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim()) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
     const parsed = Number(value);
     if (Number.isFinite(parsed)) return parsed;
   }
   return 0;
 };
 
-const getString = (record: Record<string, unknown>, keys: string[], fallback = ""): string => {
+const getString = (
+  record: Record<string, unknown>,
+  keys: string[],
+  fallback = '',
+): string => {
   for (const key of keys) {
     const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value))
+      return String(value);
   }
   return fallback;
 };
@@ -35,19 +40,23 @@ const parseReportError = (text: string, status: number): string => {
   try {
     const parsed = JSON.parse(text) as Record<string, unknown>;
     const rawMessage = parsed.message ?? parsed.error ?? parsed.detail;
-    if (typeof rawMessage === "string" && rawMessage.trim()) message = rawMessage;
+    if (typeof rawMessage === 'string' && rawMessage.trim())
+      message = rawMessage;
   } catch {
     // use default message
   }
   return message;
 };
 
-const fetchReportJson = async (accessToken: string, path: string): Promise<unknown> => {
+const fetchReportJson = async (
+  accessToken: string,
+  path: string,
+): Promise<unknown> => {
   const response = await fetch(`${AUTH_API_BASE_URL}${path}`, {
-    method: "GET",
+    method: 'GET',
     headers: authHeaders(accessToken),
-    credentials: "omit",
-    cache: "no-store",
+    credentials: 'omit',
+    cache: 'no-store',
   });
 
   const text = (await response.text()).trim();
@@ -59,7 +68,7 @@ const fetchReportJson = async (accessToken: string, path: string): Promise<unkno
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw new Error("Invalid report response.");
+    throw new Error('Invalid report response.');
   }
 };
 
@@ -84,7 +93,7 @@ export type SalesReportResponse = {
 
 const normalizeSalesReport = (raw: unknown): SalesReportResponse => {
   const body =
-    raw && typeof raw === "object" && !Array.isArray(raw)
+    raw && typeof raw === 'object' && !Array.isArray(raw)
       ? (unwrapPayload(raw) as Record<string, unknown>)
       : {};
 
@@ -94,11 +103,18 @@ const normalizeSalesReport = (raw: unknown): SalesReportResponse => {
     : [];
 
   return {
-    registerId: getString(body, ["registerId", "register_id"]),
-    registerName: getString(body, ["registerName", "register_name"], "Register"),
-    startDate: getString(body, ["startDate", "start_date"]),
-    endDate: getString(body, ["endDate", "end_date"]),
-    totalOrders: Math.max(0, Math.trunc(toNumber(body.totalOrders ?? body.total_orders))),
+    registerId: getString(body, ['registerId', 'register_id']),
+    registerName: getString(
+      body,
+      ['registerName', 'register_name'],
+      'Register',
+    ),
+    startDate: getString(body, ['startDate', 'start_date']),
+    endDate: getString(body, ['endDate', 'end_date']),
+    totalOrders: Math.max(
+      0,
+      Math.trunc(toNumber(body.totalOrders ?? body.total_orders)),
+    ),
     totalSales: toNumber(body.totalSales ?? body.total_sales),
     totalRefunds: toNumber(body.totalRefunds ?? body.total_refunds),
     netSales: toNumber(body.netSales ?? body.net_sales),
@@ -110,7 +126,7 @@ const normalizeSalesReport = (raw: unknown): SalesReportResponse => {
 /** GET /reports/sales?registerId=&startDate=&endDate= */
 export const fetchSalesReport = async (
   accessToken: string,
-  params: SalesReportParams
+  params: SalesReportParams,
 ): Promise<SalesReportResponse> => {
   const query = new URLSearchParams({
     registerId: params.registerId.trim(),
@@ -118,7 +134,10 @@ export const fetchSalesReport = async (
     endDate: params.endDate.trim(),
   });
 
-  const raw = await fetchReportJson(accessToken, `/reports/sales?${query.toString()}`);
+  const raw = await fetchReportJson(
+    accessToken,
+    `/reports/sales?${query.toString()}`,
+  );
   return normalizeSalesReport(raw);
 };
 
@@ -145,9 +164,11 @@ export type CustomerSalesReportResponse = {
   orders: Array<Record<string, unknown>>;
 };
 
-const normalizeCustomerSalesReport = (raw: unknown): CustomerSalesReportResponse => {
+const normalizeCustomerSalesReport = (
+  raw: unknown,
+): CustomerSalesReportResponse => {
   const body =
-    raw && typeof raw === "object" && !Array.isArray(raw)
+    raw && typeof raw === 'object' && !Array.isArray(raw)
       ? (unwrapPayload(raw) as Record<string, unknown>)
       : {};
 
@@ -157,19 +178,36 @@ const normalizeCustomerSalesReport = (raw: unknown): CustomerSalesReportResponse
     : [];
 
   return {
-    customerId: getString(body, ["customerId", "customer_id"]),
-    customerName: getString(body, ["customerName", "customer_name"], "Customer"),
-    customerMobile: getString(body, ["customerMobile", "customer_mobile", "mobile"]),
-    startDate: getString(body, ["startDate", "start_date"]),
-    endDate: getString(body, ["endDate", "end_date"]),
-    totalOrders: Math.max(0, Math.trunc(toNumber(body.totalOrders ?? body.total_orders))),
+    customerId: getString(body, ['customerId', 'customer_id']),
+    customerName: getString(
+      body,
+      ['customerName', 'customer_name'],
+      'Customer',
+    ),
+    customerMobile: getString(body, [
+      'customerMobile',
+      'customer_mobile',
+      'mobile',
+    ]),
+    startDate: getString(body, ['startDate', 'start_date']),
+    endDate: getString(body, ['endDate', 'end_date']),
+    totalOrders: Math.max(
+      0,
+      Math.trunc(toNumber(body.totalOrders ?? body.total_orders)),
+    ),
     totalSales: toNumber(body.totalSales ?? body.total_sales),
     totalRefunds: toNumber(body.totalRefunds ?? body.total_refunds),
     netSales: toNumber(body.netSales ?? body.net_sales),
     creditSales: toNumber(body.creditSales ?? body.credit_sales),
-    totalCashPayments: toNumber(body.totalCashPayments ?? body.total_cash_payments),
-    totalCardPayments: toNumber(body.totalCardPayments ?? body.total_card_payments),
-    totalBankPayments: toNumber(body.totalBankPayments ?? body.total_bank_payments),
+    totalCashPayments: toNumber(
+      body.totalCashPayments ?? body.total_cash_payments,
+    ),
+    totalCardPayments: toNumber(
+      body.totalCardPayments ?? body.total_card_payments,
+    ),
+    totalBankPayments: toNumber(
+      body.totalBankPayments ?? body.total_bank_payments,
+    ),
     orders,
   };
 };
@@ -177,7 +215,7 @@ const normalizeCustomerSalesReport = (raw: unknown): CustomerSalesReportResponse
 /** GET /reports/customer-sales?customerId=&startDate=&endDate= */
 export const fetchCustomerSalesReport = async (
   accessToken: string,
-  params: CustomerSalesReportParams
+  params: CustomerSalesReportParams,
 ): Promise<CustomerSalesReportResponse> => {
   const query = new URLSearchParams({
     customerId: params.customerId.trim(),
@@ -185,7 +223,10 @@ export const fetchCustomerSalesReport = async (
     endDate: params.endDate.trim(),
   });
 
-  const raw = await fetchReportJson(accessToken, `/reports/customer-sales?${query.toString()}`);
+  const raw = await fetchReportJson(
+    accessToken,
+    `/reports/customer-sales?${query.toString()}`,
+  );
   return normalizeCustomerSalesReport(raw);
 };
 
@@ -222,11 +263,13 @@ export type MenuSalesReportResponse = {
   items: MenuSalesItem[];
 };
 
-const normalizeMenuSalesLine = (raw: Record<string, unknown>): MenuSalesLine => ({
-  orderId: getString(raw, ["orderId", "order_id", "id"]),
-  invoiceId: getString(raw, ["invoiceId", "invoice_id"]),
-  invoiceDate: getString(raw, ["invoiceDate", "invoice_date", "date"]),
-  variantName: getString(raw, ["variantName", "variant_name"], "—"),
+const normalizeMenuSalesLine = (
+  raw: Record<string, unknown>,
+): MenuSalesLine => ({
+  orderId: getString(raw, ['orderId', 'order_id', 'id']),
+  invoiceId: getString(raw, ['invoiceId', 'invoice_id']),
+  invoiceDate: getString(raw, ['invoiceDate', 'invoice_date', 'date']),
+  variantName: getString(raw, ['variantName', 'variant_name'], '—'),
   quantity: toNumber(raw.quantity),
   unitPrice: toNumber(raw.unitPrice ?? raw.unit_price),
   netAmount: toNumber(raw.netAmount ?? raw.net_amount),
@@ -234,7 +277,7 @@ const normalizeMenuSalesLine = (raw: Record<string, unknown>): MenuSalesLine => 
 
 const normalizeMenuSalesReport = (raw: unknown): MenuSalesReportResponse => {
   const body =
-    raw && typeof raw === "object" && !Array.isArray(raw)
+    raw && typeof raw === 'object' && !Array.isArray(raw)
       ? (unwrapPayload(raw) as Record<string, unknown>)
       : {};
 
@@ -244,13 +287,19 @@ const normalizeMenuSalesReport = (raw: unknown): MenuSalesReportResponse => {
         const row = entry as Record<string, unknown>;
         const salesRaw = row.sales;
         const sales = Array.isArray(salesRaw)
-          ? salesRaw.map((sale) => normalizeMenuSalesLine(sale as Record<string, unknown>))
+          ? salesRaw.map((sale) =>
+              normalizeMenuSalesLine(sale as Record<string, unknown>),
+            )
           : [];
         return {
-          menuItemId: getString(row, ["menuItemId", "menu_item_id"]),
-          menuItemName: getString(row, ["menuItemName", "menu_item_name", "name"], "Item"),
-          categoryId: getString(row, ["categoryId", "category_id"]),
-          categoryName: getString(row, ["categoryName", "category_name"]),
+          menuItemId: getString(row, ['menuItemId', 'menu_item_id']),
+          menuItemName: getString(
+            row,
+            ['menuItemName', 'menu_item_name', 'name'],
+            'Item',
+          ),
+          categoryId: getString(row, ['categoryId', 'category_id']),
+          categoryName: getString(row, ['categoryName', 'category_name']),
           quantitySold: toNumber(row.quantitySold ?? row.quantity_sold),
           sales,
         };
@@ -258,10 +307,14 @@ const normalizeMenuSalesReport = (raw: unknown): MenuSalesReportResponse => {
     : [];
 
   return {
-    categoryId: getString(body, ["categoryId", "category_id"]),
-    categoryName: getString(body, ["categoryName", "category_name"], "Category"),
-    startDate: getString(body, ["startDate", "start_date"]),
-    endDate: getString(body, ["endDate", "end_date"]),
+    categoryId: getString(body, ['categoryId', 'category_id']),
+    categoryName: getString(
+      body,
+      ['categoryName', 'category_name'],
+      'Category',
+    ),
+    startDate: getString(body, ['startDate', 'start_date']),
+    endDate: getString(body, ['endDate', 'end_date']),
     items,
   };
 };
@@ -269,7 +322,7 @@ const normalizeMenuSalesReport = (raw: unknown): MenuSalesReportResponse => {
 /** GET /reports/menu-sales?categoryId=&startDate=&endDate= */
 export const fetchMenuSalesReport = async (
   accessToken: string,
-  params: MenuSalesReportParams
+  params: MenuSalesReportParams,
 ): Promise<MenuSalesReportResponse> => {
   const query = new URLSearchParams({
     categoryId: params.categoryId.trim(),
@@ -277,7 +330,10 @@ export const fetchMenuSalesReport = async (
     endDate: params.endDate.trim(),
   });
 
-  const raw = await fetchReportJson(accessToken, `/reports/menu-sales?${query.toString()}`);
+  const raw = await fetchReportJson(
+    accessToken,
+    `/reports/menu-sales?${query.toString()}`,
+  );
   return normalizeMenuSalesReport(raw);
 };
 
@@ -306,9 +362,11 @@ export type InventoryUsageReportResponse = {
   usage: InventoryUsageDay[];
 };
 
-const normalizeInventoryUsageReport = (raw: unknown): InventoryUsageReportResponse => {
+const normalizeInventoryUsageReport = (
+  raw: unknown,
+): InventoryUsageReportResponse => {
   const body =
-    raw && typeof raw === "object" && !Array.isArray(raw)
+    raw && typeof raw === 'object' && !Array.isArray(raw)
       ? (unwrapPayload(raw) as Record<string, unknown>)
       : {};
 
@@ -317,22 +375,22 @@ const normalizeInventoryUsageReport = (raw: unknown): InventoryUsageReportRespon
     ? usageRaw.map((entry) => {
         const row = entry as Record<string, unknown>;
         return {
-          date: getString(row, ["date"]),
-          itemId: getString(row, ["itemId", "item_id"]),
-          itemName: getString(row, ["itemName", "item_name", "name"]),
+          date: getString(row, ['date']),
+          itemId: getString(row, ['itemId', 'item_id']),
+          itemName: getString(row, ['itemName', 'item_name', 'name']),
           quantityUsed: toNumber(row.quantityUsed ?? row.quantity_used),
-          unit: getString(row, ["unit"], "—"),
+          unit: getString(row, ['unit'], '—'),
         };
       })
     : [];
 
   return {
-    itemId: getString(body, ["itemId", "item_id"]),
-    itemName: getString(body, ["itemName", "item_name", "name"], "Item"),
-    itemSku: getString(body, ["itemSku", "item_sku", "sku"]),
-    unit: getString(body, ["unit"], "—"),
-    startDate: getString(body, ["startDate", "start_date"]),
-    endDate: getString(body, ["endDate", "end_date"]),
+    itemId: getString(body, ['itemId', 'item_id']),
+    itemName: getString(body, ['itemName', 'item_name', 'name'], 'Item'),
+    itemSku: getString(body, ['itemSku', 'item_sku', 'sku']),
+    unit: getString(body, ['unit'], '—'),
+    startDate: getString(body, ['startDate', 'start_date']),
+    endDate: getString(body, ['endDate', 'end_date']),
     usage,
   };
 };
@@ -340,7 +398,7 @@ const normalizeInventoryUsageReport = (raw: unknown): InventoryUsageReportRespon
 /** GET /reports/inventory-usage?itemId=&startDate=&endDate= */
 export const fetchInventoryUsageReport = async (
   accessToken: string,
-  params: InventoryUsageReportParams
+  params: InventoryUsageReportParams,
 ): Promise<InventoryUsageReportResponse> => {
   const query = new URLSearchParams({
     itemId: params.itemId.trim(),
@@ -348,7 +406,10 @@ export const fetchInventoryUsageReport = async (
     endDate: params.endDate.trim(),
   });
 
-  const raw = await fetchReportJson(accessToken, `/reports/inventory-usage?${query.toString()}`);
+  const raw = await fetchReportJson(
+    accessToken,
+    `/reports/inventory-usage?${query.toString()}`,
+  );
   return normalizeInventoryUsageReport(raw);
 };
 
@@ -377,52 +438,80 @@ export type ProfitAndLossReportResponse = {
   purchaseCreditSummaries: ProfitAndLossPurchaseCreditSummary[];
 };
 
-const normalizePurchaseCreditSummaries = (raw: unknown): ProfitAndLossPurchaseCreditSummary[] => {
+const normalizePurchaseCreditSummaries = (
+  raw: unknown,
+): ProfitAndLossPurchaseCreditSummary[] => {
   if (!Array.isArray(raw)) return [];
 
   return raw
     .map((entry) => {
-      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+        return null;
       const row = entry as Record<string, unknown>;
-      const id = getString(row, ["id", "purchaseId", "purchase_id"]);
-      const supplierName = getString(row, ["supplierName", "supplier_name", "supplier"]);
-      const amount = toNumber(row.amount ?? row.outstanding ?? row.outstandingAmount ?? row.outstanding_amount);
-      const date = getString(row, ["date", "receiveDate", "receive_date", "createdAt", "created_at"]);
-      const referenceNo = getString(row, ["referenceNo", "reference_no", "refNo", "ref_no", "reference"]);
+      const id = getString(row, ['id', 'purchaseId', 'purchase_id']);
+      const supplierName = getString(row, [
+        'supplierName',
+        'supplier_name',
+        'supplier',
+      ]);
+      const amount = toNumber(
+        row.amount ??
+          row.outstanding ??
+          row.outstandingAmount ??
+          row.outstanding_amount,
+      );
+      const date = getString(row, [
+        'date',
+        'receiveDate',
+        'receive_date',
+        'createdAt',
+        'created_at',
+      ]);
+      const referenceNo = getString(row, [
+        'referenceNo',
+        'reference_no',
+        'refNo',
+        'ref_no',
+        'reference',
+      ]);
       if (!id && !supplierName) return null;
       return {
         id: id || `${supplierName}-${date}`,
-        supplierName: supplierName || "Unknown Supplier",
+        supplierName: supplierName || 'Unknown Supplier',
         amount,
         date,
         ...(referenceNo ? { referenceNo } : {}),
       };
     })
-    .filter((entry): entry is ProfitAndLossPurchaseCreditSummary => entry !== null);
+    .filter(
+      (entry): entry is ProfitAndLossPurchaseCreditSummary => entry !== null,
+    );
 };
 
-const normalizeProfitAndLossReport = (raw: unknown): ProfitAndLossReportResponse => {
+const normalizeProfitAndLossReport = (
+  raw: unknown,
+): ProfitAndLossReportResponse => {
   const body =
-    raw && typeof raw === "object" && !Array.isArray(raw)
+    raw && typeof raw === 'object' && !Array.isArray(raw)
       ? (unwrapPayload(raw) as Record<string, unknown>)
       : {};
 
   return {
-    startDate: getString(body, ["startDate", "start_date"]),
-    endDate: getString(body, ["endDate", "end_date"]),
+    startDate: getString(body, ['startDate', 'start_date']),
+    endDate: getString(body, ['endDate', 'end_date']),
     totalSales: toNumber(body.totalSales ?? body.total_sales),
     creditSettlement: toNumber(body.creditSettlement ?? body.credit_settlement),
     creditFutureSettlement: toNumber(
       body.creditFutureSettlement ??
         body.credit_future_settlement ??
         body.totalCreditFutureSettlement ??
-        body.total_credit_future_settlement
+        body.total_credit_future_settlement,
     ),
     totalPurchases: toNumber(body.totalPurchases ?? body.total_purchases),
     totalExpenses: toNumber(body.totalExpenses ?? body.total_expenses),
     netProfit: toNumber(body.netProfit ?? body.net_profit),
     purchaseCreditSummaries: normalizePurchaseCreditSummaries(
-      body.purchaseCreditSummaries ?? body.purchase_credit_summaries
+      body.purchaseCreditSummaries ?? body.purchase_credit_summaries,
     ),
   };
 };
@@ -430,14 +519,17 @@ const normalizeProfitAndLossReport = (raw: unknown): ProfitAndLossReportResponse
 /** GET /reports/profit-and-loss?startDate=&endDate= */
 export const fetchProfitAndLossReport = async (
   accessToken: string,
-  params: ProfitAndLossReportParams
+  params: ProfitAndLossReportParams,
 ): Promise<ProfitAndLossReportResponse> => {
   const query = new URLSearchParams({
     startDate: params.startDate.trim(),
     endDate: params.endDate.trim(),
   });
 
-  const raw = await fetchReportJson(accessToken, `/reports/profit-and-loss?${query.toString()}`);
+  const raw = await fetchReportJson(
+    accessToken,
+    `/reports/profit-and-loss?${query.toString()}`,
+  );
   return normalizeProfitAndLossReport(raw);
 };
 
@@ -466,7 +558,7 @@ export type PurchaseReportResponse = {
 
 const normalizePurchaseReport = (raw: unknown): PurchaseReportResponse => {
   const body =
-    raw && typeof raw === "object" && !Array.isArray(raw)
+    raw && typeof raw === 'object' && !Array.isArray(raw)
       ? (unwrapPayload(raw) as Record<string, unknown>)
       : {};
 
@@ -475,20 +567,26 @@ const normalizePurchaseReport = (raw: unknown): PurchaseReportResponse => {
     ? itemsRaw.map((entry) => {
         const row = entry as Record<string, unknown>;
         return {
-          itemName: getString(row, ["itemName", "item_name", "name"], "Item"),
-          date: getString(row, ["date", "receiveDate", "receive_date"]),
-          unitPurchased: toNumber(row.unitPurchased ?? row.unit_purchased ?? row.quantity),
-          purchaseRate: toNumber(row.purchaseRate ?? row.purchase_rate ?? row.purchasePrice),
+          itemName: getString(row, ['itemName', 'item_name', 'name'], 'Item'),
+          date: getString(row, ['date', 'receiveDate', 'receive_date']),
+          unitPurchased: toNumber(
+            row.unitPurchased ?? row.unit_purchased ?? row.quantity,
+          ),
+          purchaseRate: toNumber(
+            row.purchaseRate ?? row.purchase_rate ?? row.purchasePrice,
+          ),
           total: toNumber(row.total),
         };
       })
     : [];
 
   return {
-    startDate: getString(body, ["startDate", "start_date"]),
-    endDate: getString(body, ["endDate", "end_date"]),
-    itemId: getString(body, ["itemId", "item_id"]),
-    overallTotalAmount: toNumber(body.overallTotalAmount ?? body.overall_total_amount),
+    startDate: getString(body, ['startDate', 'start_date']),
+    endDate: getString(body, ['endDate', 'end_date']),
+    itemId: getString(body, ['itemId', 'item_id']),
+    overallTotalAmount: toNumber(
+      body.overallTotalAmount ?? body.overall_total_amount,
+    ),
     items,
   };
 };
@@ -496,16 +594,19 @@ const normalizePurchaseReport = (raw: unknown): PurchaseReportResponse => {
 /** GET /reports/purchase?startDate=&endDate=&itemId= */
 export const fetchPurchaseReport = async (
   accessToken: string,
-  params: PurchaseReportParams
+  params: PurchaseReportParams,
 ): Promise<PurchaseReportResponse> => {
   const query = new URLSearchParams({
     startDate: params.startDate.trim(),
     endDate: params.endDate.trim(),
   });
   if (params.itemId?.trim()) {
-    query.set("itemId", params.itemId.trim());
+    query.set('itemId', params.itemId.trim());
   }
 
-  const raw = await fetchReportJson(accessToken, `/reports/purchase?${query.toString()}`);
+  const raw = await fetchReportJson(
+    accessToken,
+    `/reports/purchase?${query.toString()}`,
+  );
   return normalizePurchaseReport(raw);
 };

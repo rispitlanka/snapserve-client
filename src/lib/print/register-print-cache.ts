@@ -1,13 +1,13 @@
-import type { BillPrintSettings } from "./contracts";
-import { DEFAULT_BILL_PRINT_SETTINGS } from "./defaults";
-import { saveLocalKotPrintTemplate } from "@/lib/print-templates/kot-template-storage";
+import type { BillPrintSettings } from './contracts';
+import { DEFAULT_BILL_PRINT_SETTINGS } from './defaults';
+import { saveLocalKotPrintTemplate } from '@/lib/print-templates/kot-template-storage';
 import {
   parseRestaurantBrandingFromResponse,
   saveRestaurantBrandingCache,
-} from "@/lib/print-templates/restaurant-branding-storage";
-import { parseRestaurantPrintSettings } from "./parse-response";
+} from '@/lib/print-templates/restaurant-branding-storage';
+import { parseRestaurantPrintSettings } from './parse-response';
 
-const CACHE_KEY_PREFIX = "snapserve:registerPrintCache:v1:";
+const CACHE_KEY_PREFIX = 'snapserve:registerPrintCache:v1:';
 
 export type CachedPrintTemplate = {
   html: string;
@@ -24,27 +24,27 @@ export type RegisterPrintCache = {
 };
 
 const storageKey = (restaurantId: string) =>
-  `${CACHE_KEY_PREFIX}${restaurantId.trim() || "unknown"}`;
+  `${CACHE_KEY_PREFIX}${restaurantId.trim() || 'unknown'}`;
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value)
+  value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 
 const readHtml = (value: unknown): string => {
-  if (typeof value === "string") return value.trim();
+  if (typeof value === 'string') return value.trim();
   const row = asRecord(value);
-  if (!row) return "";
+  if (!row) return '';
   const html =
-    typeof row.html === "string"
+    typeof row.html === 'string'
       ? row.html
-      : typeof row.htmlContent === "string"
+      : typeof row.htmlContent === 'string'
         ? row.htmlContent
-        : typeof row.template === "string"
+        : typeof row.template === 'string'
           ? row.template
-          : typeof row.templateHtml === "string"
+          : typeof row.templateHtml === 'string'
             ? row.templateHtml
-            : "";
+            : '';
   return html.trim();
 };
 
@@ -52,7 +52,7 @@ const readVersion = (value: unknown): number | undefined => {
   const row = asRecord(value);
   if (!row) return undefined;
   const v = row.version ?? row.templateVersion;
-  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 };
 
 const readBillSettings = (root: Record<string, unknown>): BillPrintSettings => {
@@ -63,7 +63,7 @@ const readBillSettings = (root: Record<string, unknown>): BillPrintSettings => {
     asRecord(print?.billSettings) ??
     asRecord(print?.settings);
 
-  if (settingsRoot && "showLogo" in settingsRoot) {
+  if (settingsRoot && 'showLogo' in settingsRoot) {
     return {
       ...DEFAULT_BILL_PRINT_SETTINGS,
       ...(settingsRoot as Partial<BillPrintSettings>),
@@ -71,8 +71,11 @@ const readBillSettings = (root: Record<string, unknown>): BillPrintSettings => {
   }
 
   const nested = parseRestaurantPrintSettings(
-    { type: "BILL", settings: settingsRoot ?? print?.billSettings ?? root.billSettings },
-    "BILL"
+    {
+      type: 'BILL',
+      settings: settingsRoot ?? print?.billSettings ?? root.billSettings,
+    },
+    'BILL',
   );
   return nested?.settings ?? { ...DEFAULT_BILL_PRINT_SETTINGS };
 };
@@ -83,7 +86,7 @@ const readBillSettings = (root: Record<string, unknown>): BillPrintSettings => {
 export const parseRegisterPrintBundle = (
   raw: unknown,
   restaurantId: string,
-  registerId: string
+  registerId: string,
 ): RegisterPrintCache | null => {
   const root = asRecord(raw) ?? {};
   const data = asRecord(root.data) ?? root;
@@ -126,7 +129,7 @@ export const parseRegisterPrintBundle = (
 };
 
 export const saveRegisterPrintCache = (cache: RegisterPrintCache): void => {
-  if (typeof window === "undefined") return;
+  if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(storageKey(cache.restaurantId), JSON.stringify(cache));
   } catch {
@@ -135,21 +138,21 @@ export const saveRegisterPrintCache = (cache: RegisterPrintCache): void => {
 };
 
 export const loadRegisterPrintCache = (
-  restaurantId: string
+  restaurantId: string,
 ): RegisterPrintCache | null => {
-  if (typeof window === "undefined") return null;
+  if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(storageKey(restaurantId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<RegisterPrintCache>;
-    if (!parsed || typeof parsed !== "object") return null;
-    const billHtml = parsed.bill?.html?.trim() ?? "";
-    const kotHtml = parsed.kot?.html?.trim() ?? "";
+    if (!parsed || typeof parsed !== 'object') return null;
+    const billHtml = parsed.bill?.html?.trim() ?? '';
+    const kotHtml = parsed.kot?.html?.trim() ?? '';
     if (!billHtml && !kotHtml) return null;
     return {
       restaurantId: String(parsed.restaurantId ?? restaurantId).trim(),
-      registerId: String(parsed.registerId ?? "").trim(),
-      cachedAt: String(parsed.cachedAt ?? ""),
+      registerId: String(parsed.registerId ?? '').trim(),
+      cachedAt: String(parsed.cachedAt ?? ''),
       bill: { html: billHtml, version: parsed.bill?.version },
       kot: { html: kotHtml, version: parsed.kot?.version },
       billSettings: {
@@ -163,7 +166,7 @@ export const loadRegisterPrintCache = (
 };
 
 export const clearRegisterPrintCache = (restaurantId?: string): void => {
-  if (typeof window === "undefined") return;
+  if (typeof window === 'undefined') return;
   try {
     if (restaurantId?.trim()) {
       localStorage.removeItem(storageKey(restaurantId));
@@ -184,7 +187,7 @@ export const clearRegisterPrintCache = (restaurantId?: string): void => {
 export const persistRegisterPrintCacheFromResponse = (
   raw: unknown,
   restaurantId: string,
-  registerId: string
+  registerId: string,
 ): boolean => {
   const bundle = parseRegisterPrintBundle(raw, restaurantId, registerId);
   if (!bundle) return false;
@@ -195,11 +198,11 @@ export const persistRegisterPrintCacheFromResponse = (
     registerId: bundle.registerId,
     cachedAt: bundle.cachedAt,
     bill: {
-      html: bundle.bill.html || existing?.bill.html || "",
+      html: bundle.bill.html || existing?.bill.html || '',
       version: bundle.bill.version ?? existing?.bill?.version,
     },
     kot: {
-      html: bundle.kot.html || existing?.kot.html || "",
+      html: bundle.kot.html || existing?.kot.html || '',
       version: bundle.kot.version ?? existing?.kot?.version,
     },
     billSettings: bundle.billSettings,

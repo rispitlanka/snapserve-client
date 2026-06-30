@@ -1,12 +1,15 @@
-"use client";
+'use client';
 
-import { AdminTableFrame, AdminTableSection } from "@/components/admin/AdminTable";
-import AppLoader from "@/components/common/AppLoader";
-import StatusToggleControl from "@/components/common/StatusToggleControl";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
+import {
+  AdminTableFrame,
+  AdminTableSection,
+} from '@/components/admin/AdminTable';
+import AppLoader from '@/components/common/AppLoader';
+import StatusToggleControl from '@/components/common/StatusToggleControl';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
 import {
   createTable,
   getAuthSession,
@@ -14,10 +17,10 @@ import {
   RestaurantTable,
   ROLE_DASHBOARD_ROUTE,
   updateTable,
-} from "@/lib/auth";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/lib/auth';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
 const normalizeText = (v: string) => v.trim().toLowerCase();
 
@@ -26,39 +29,46 @@ export default function TablesClient() {
   const [sessionReady, setSessionReady] = useState(false);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [nameError, setNameError] = useState("");
+  const [newName, setNewName] = useState('');
+  const [nameError, setNameError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  const [editingTable, setEditingTable] = useState<RestaurantTable | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editNameError, setEditNameError] = useState("");
+  const [editingTable, setEditingTable] = useState<RestaurantTable | null>(
+    null,
+  );
+  const [editName, setEditName] = useState('');
+  const [editNameError, setEditNameError] = useState('');
   const [isEditSaving, setIsEditSaving] = useState(false);
 
-  const loadTables = useCallback(async (accessToken: string, restaurantId: string) => {
-    setIsLoading(true);
-    try {
-      const rows = await listTables(accessToken, restaurantId);
-      setTables(rows);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load tables.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const loadTables = useCallback(
+    async (accessToken: string, restaurantId: string) => {
+      setIsLoading(true);
+      try {
+        const rows = await listTables(accessToken, restaurantId);
+        setTables(rows);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : 'Failed to load tables.',
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const init = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
-      if (session.user.role !== "admin") {
+      if (session.user.role !== 'admin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -77,14 +87,14 @@ export default function TablesClient() {
   const openEditModal = (table: RestaurantTable) => {
     setEditingTable(table);
     setEditName(table.name);
-    setEditNameError("");
+    setEditNameError('');
   };
 
   const closeEditModal = () => {
     if (isEditSaving) return;
     setEditingTable(null);
-    setEditName("");
-    setEditNameError("");
+    setEditName('');
+    setEditNameError('');
   };
 
   const handleToggle = async (table: RestaurantTable) => {
@@ -97,9 +107,13 @@ export default function TablesClient() {
         isActive: !table.isActive,
       });
       setTables((prev) => prev.map((t) => (t.id === table.id ? updated : t)));
-      toast.success(`"${updated.name}" ${updated.isActive ? "activated" : "deactivated"}.`);
+      toast.success(
+        `"${updated.name}" ${updated.isActive ? 'activated' : 'deactivated'}.`,
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update table.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update table.',
+      );
     } finally {
       setUpdatingId(null);
     }
@@ -111,37 +125,41 @@ export default function TablesClient() {
 
     const trimmed = editName.trim();
     if (!trimmed) {
-      setEditNameError("Table name is required.");
+      setEditNameError('Table name is required.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session expired. Please sign in again.");
+      toast.error('Session expired. Please sign in again.');
       return;
     }
 
     setIsEditSaving(true);
-    setEditNameError("");
+    setEditNameError('');
     try {
       const updated = await updateTable(session.accessToken, editingTable.id, {
         name: trimmed,
       });
-      setTables((prev) => prev.map((t) => (t.id === editingTable.id ? updated : t)));
+      setTables((prev) =>
+        prev.map((t) => (t.id === editingTable.id ? updated : t)),
+      );
       toast.success(`Table renamed to "${updated.name}".`);
       setEditingTable(null);
-      setEditName("");
-      setEditNameError("");
+      setEditName('');
+      setEditNameError('');
     } catch (err) {
-      setEditNameError(err instanceof Error ? err.message : "Failed to update table.");
+      setEditNameError(
+        err instanceof Error ? err.message : 'Failed to update table.',
+      );
     } finally {
       setIsEditSaving(false);
     }
   };
 
   const openAddModal = () => {
-    setNewName("");
-    setNameError("");
+    setNewName('');
+    setNameError('');
     setIsAddModalOpen(true);
   };
 
@@ -154,38 +172,43 @@ export default function TablesClient() {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) {
-      setNameError("Table name is required.");
+      setNameError('Table name is required.');
       return;
     }
 
     const session = getAuthSession();
     if (!session) {
-      toast.error("Session expired. Please sign in again.");
+      toast.error('Session expired. Please sign in again.');
       return;
     }
 
     setIsSaving(true);
-    setNameError("");
+    setNameError('');
     try {
       const created = await createTable(session.accessToken, { name: trimmed });
       setTables((prev) => [...prev, created]);
       toast.success(`Table "${created.name}" created.`);
       setIsAddModalOpen(false);
     } catch (err) {
-      setNameError(err instanceof Error ? err.message : "Failed to create table.");
+      setNameError(
+        err instanceof Error ? err.message : 'Failed to create table.',
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
   if (!sessionReady) return <AppLoader message="Loading tables..." />;
-  if (isLoading && tables.length === 0) return <AppLoader message="Loading tables..." />;
+  if (isLoading && tables.length === 0)
+    return <AppLoader message="Loading tables..." />;
 
   return (
     <div className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">Tables</h1>
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+            Tables
+          </h1>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             Manage dining tables for your restaurant.
           </p>
@@ -220,16 +243,22 @@ export default function TablesClient() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {isLoading ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={3}
+                    className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     Loading tables...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400">
+                  <td
+                    colSpan={3}
+                    className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
+                  >
                     {tables.length === 0
-                      ? "No tables yet. Add one to get started."
-                      : "No tables match your search."}
+                      ? 'No tables yet. Add one to get started.'
+                      : 'No tables match your search.'}
                   </td>
                 </tr>
               ) : (
@@ -237,33 +266,33 @@ export default function TablesClient() {
                   const isUpdating = updatingId === table.id;
 
                   return (
-                  <tr
-                    key={table.id}
-                    className="transition-colors hover:bg-gray-50/70 dark:hover:bg-white/5"
-                  >
-                    <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
-                      {table.name}
-                    </td>
+                    <tr
+                      key={table.id}
+                      className="transition-colors hover:bg-gray-50/70 dark:hover:bg-white/5"
+                    >
+                      <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
+                        {table.name}
+                      </td>
 
-                    <td className="px-3 py-3 text-sm">
-                      <StatusToggleControl
-                        checked={table.isActive}
-                        busy={isUpdating}
-                        onChange={() => void handleToggle(table)}
-                        ariaLabel={`${table.name} is ${table.isActive ? "active" : "inactive"}`}
-                      />
-                    </td>
+                      <td className="px-3 py-3 text-sm">
+                        <StatusToggleControl
+                          checked={table.isActive}
+                          busy={isUpdating}
+                          onChange={() => void handleToggle(table)}
+                          ariaLabel={`${table.name} is ${table.isActive ? 'active' : 'inactive'}`}
+                        />
+                      </td>
 
-                    <td className="px-3 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(table)}
-                        className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                      >
-                        Edit
-                      </button>
-                    </td>
-                  </tr>
+                      <td className="px-3 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(table)}
+                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
                   );
                 })
               )}
@@ -272,10 +301,16 @@ export default function TablesClient() {
         </AdminTableFrame>
       </AdminTableSection>
 
-      <Modal isOpen={isAddModalOpen} onClose={closeAddModal} className="max-w-[480px] p-4 sm:p-6">
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={closeAddModal}
+        className="max-w-[480px] p-4 sm:p-6"
+      >
         <div className="space-y-5">
           <div>
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Add Table</h3>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Add Table
+            </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               Create a new dining table for your restaurant.
             </p>
@@ -289,22 +324,30 @@ export default function TablesClient() {
                 value={newName}
                 onChange={(e) => {
                   setNewName(e.target.value);
-                  setNameError("");
+                  setNameError('');
                 }}
                 placeholder="e.g. Table 1, Window Seat"
                 disabled={isSaving}
               />
               {nameError ? (
-                <p className="mt-1 text-sm text-error-600 dark:text-error-400">{nameError}</p>
+                <p className="mt-1 text-sm text-error-600 dark:text-error-400">
+                  {nameError}
+                </p>
               ) : null}
             </div>
 
             <div className="flex items-center justify-end gap-3">
-              <Button type="button" size="sm" variant="outline" onClick={closeAddModal} disabled={isSaving}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={closeAddModal}
+                disabled={isSaving}
+              >
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isSaving}>
-                {isSaving ? "Creating..." : "Create Table"}
+                {isSaving ? 'Creating...' : 'Create Table'}
               </Button>
             </div>
           </form>
@@ -319,7 +362,9 @@ export default function TablesClient() {
       >
         <div className="space-y-5">
           <div>
-            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">Rename Table</h3>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Rename Table
+            </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               Update the table name shown in POS and reports.
             </p>
@@ -333,13 +378,15 @@ export default function TablesClient() {
                 value={editName}
                 onChange={(e) => {
                   setEditName(e.target.value);
-                  setEditNameError("");
+                  setEditNameError('');
                 }}
                 placeholder="e.g. Table 1, Window Seat"
                 disabled={isEditSaving}
               />
               {editNameError ? (
-                <p className="mt-1 text-sm text-error-600 dark:text-error-400">{editNameError}</p>
+                <p className="mt-1 text-sm text-error-600 dark:text-error-400">
+                  {editNameError}
+                </p>
               ) : null}
             </div>
 
@@ -354,7 +401,7 @@ export default function TablesClient() {
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isEditSaving}>
-                {isEditSaving ? "Saving..." : "Save Name"}
+                {isEditSaving ? 'Saving...' : 'Save Name'}
               </Button>
             </div>
           </form>

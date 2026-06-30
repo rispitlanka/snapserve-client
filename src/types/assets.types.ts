@@ -41,7 +41,8 @@ export type AssetTransactionPayload = {
   notes?: string;
 };
 
-export type AssetTransactionReason = "BROKEN" | "LOST" | "PURCHASED" | "RETURNED";
+export type AssetTransactionReason =
+  'BROKEN' | 'LOST' | 'PURCHASED' | 'RETURNED';
 
 export type CreateAssetLocationPayload = {
   name: string;

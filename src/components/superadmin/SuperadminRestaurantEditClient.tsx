@@ -1,26 +1,31 @@
-"use client";
+'use client';
 
-import AppLoader from "@/components/common/AppLoader";
-import RestaurantProfileFormFields from "@/components/restaurant/RestaurantProfileFormFields";
-import Button from "@/components/ui/button/Button";
-import { getAuthSession, ROLE_DASHBOARD_ROUTE, updateRestaurantDetails } from "@/lib/auth";
+import AppLoader from '@/components/common/AppLoader';
+import RestaurantProfileFormFields from '@/components/restaurant/RestaurantProfileFormFields';
+import Button from '@/components/ui/button/Button';
+import {
+  getAuthSession,
+  ROLE_DASHBOARD_ROUTE,
+  updateRestaurantDetails,
+} from '@/lib/auth';
 import {
   restaurantToEditForm,
   loadSuperadminRestaurantById,
   type SuperadminRestaurant,
   type SuperadminRestaurantEditForm,
-} from "@/lib/superadmin/restaurant-list";
+} from '@/lib/superadmin/restaurant-list';
 import {
   WEBSITE_VALIDATION_MESSAGE,
   isValidOptionalWebsite,
   normalizeRestaurantType,
   resolveOptionalUrlForSave,
-} from "@/lib/restaurant-types";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/lib/restaurant-types';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
-const normalizeMobileDigits = (value: string): string => value.replace(/\D/g, "");
+const normalizeMobileDigits = (value: string): string =>
+  value.replace(/\D/g, '');
 
 type SuperadminRestaurantEditClientProps = {
   restaurantId: string;
@@ -33,7 +38,9 @@ export default function SuperadminRestaurantEditClient({
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [restaurant, setRestaurant] = useState<SuperadminRestaurant | null>(null);
+  const [restaurant, setRestaurant] = useState<SuperadminRestaurant | null>(
+    null,
+  );
   const [form, setForm] = useState<SuperadminRestaurantEditForm | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoObjectUrl, setLogoObjectUrl] = useState<string | null>(null);
@@ -48,10 +55,10 @@ export default function SuperadminRestaurantEditClient({
     const init = async () => {
       const session = getAuthSession();
       if (!session) {
-        router.replace("/signin");
+        router.replace('/signin');
         return;
       }
-      if (session.user.role !== "superadmin") {
+      if (session.user.role !== 'superadmin') {
         router.replace(ROLE_DASHBOARD_ROUTE[session.user.role]);
         return;
       }
@@ -60,18 +67,23 @@ export default function SuperadminRestaurantEditClient({
       setLoading(true);
 
       try {
-        const loaded = await loadSuperadminRestaurantById(session.accessToken, restaurantId);
+        const loaded = await loadSuperadminRestaurantById(
+          session.accessToken,
+          restaurantId,
+        );
         if (!loaded) {
-          toast.error("Restaurant not found.");
-          router.replace("/manage-restaurent");
+          toast.error('Restaurant not found.');
+          router.replace('/manage-restaurent');
           return;
         }
 
         setRestaurant(loaded);
         setForm(restaurantToEditForm(loaded));
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to load restaurant.");
-        router.replace("/manage-restaurent");
+        toast.error(
+          err instanceof Error ? err.message : 'Failed to load restaurant.',
+        );
+        router.replace('/manage-restaurent');
       } finally {
         setLoading(false);
       }
@@ -82,7 +94,7 @@ export default function SuperadminRestaurantEditClient({
 
   const logoPreviewSrc = useMemo(
     () => logoObjectUrl ?? (form?.logoUrl.trim() || null),
-    [form?.logoUrl, logoObjectUrl]
+    [form?.logoUrl, logoObjectUrl],
   );
 
   const applyLogoFile = useCallback(
@@ -91,7 +103,7 @@ export default function SuperadminRestaurantEditClient({
       setLogoFile(file);
       setLogoObjectUrl(URL.createObjectURL(file));
     },
-    [logoObjectUrl]
+    [logoObjectUrl],
   );
 
   const onSave = async (e: React.FormEvent) => {
@@ -104,12 +116,15 @@ export default function SuperadminRestaurantEditClient({
     const normalizedMobileNumber = normalizeMobileDigits(form.mobileNumber);
 
     if (!trimmedDisplayName) {
-      toast.error("Display name is required.");
+      toast.error('Display name is required.');
       return;
     }
 
-    if (normalizedMobileNumber.length < 10 || normalizedMobileNumber.length > 15) {
-      toast.error("Mobile number must contain 10 to 15 digits.");
+    if (
+      normalizedMobileNumber.length < 10 ||
+      normalizedMobileNumber.length > 15
+    ) {
+      toast.error('Mobile number must contain 10 to 15 digits.');
       return;
     }
 
@@ -121,7 +136,7 @@ export default function SuperadminRestaurantEditClient({
     setSaving(true);
     try {
       const session = getAuthSession();
-      if (!session) throw new Error("Session not found");
+      if (!session) throw new Error('Session not found');
 
       await updateRestaurantDetails(
         session.accessToken,
@@ -146,15 +161,19 @@ export default function SuperadminRestaurantEditClient({
           serviceChargeEnabled: form.serviceChargeEnabled,
           serviceChargeType: form.serviceChargeType,
           serviceChargeValue: form.serviceChargeValue,
-          ...(logoFile ? {} : { logoUrl: resolveOptionalUrlForSave(form.logoUrl.trim()) }),
+          ...(logoFile
+            ? {}
+            : { logoUrl: resolveOptionalUrlForSave(form.logoUrl.trim()) }),
         },
-        logoFile ?? undefined
+        logoFile ?? undefined,
       );
 
-      toast.success("Restaurant updated successfully.");
-      router.push("/manage-restaurent");
+      toast.success('Restaurant updated successfully.');
+      router.push('/manage-restaurent');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update restaurant.");
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update restaurant.',
+      );
     } finally {
       setSaving(false);
     }
@@ -166,23 +185,31 @@ export default function SuperadminRestaurantEditClient({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
-      <form id="superadmin-restaurant-edit-form" className="p-5 sm:p-6" onSubmit={onSave}>
+      <form
+        id="superadmin-restaurant-edit-form"
+        className="p-5 sm:p-6"
+        onSubmit={onSave}
+      >
         <div className="mb-5 flex justify-end">
           <Button type="submit" size="sm" disabled={saving}>
-            {saving ? "Saving..." : "Save"}
+            {saving ? 'Saving...' : 'Save'}
           </Button>
         </div>
 
         <RestaurantProfileFormFields
           values={form}
-          onChange={(patch) => setForm((prev) => (prev ? { ...prev, ...patch } : prev))}
+          onChange={(patch) =>
+            setForm((prev) => (prev ? { ...prev, ...patch } : prev))
+          }
           logoPreviewSrc={logoPreviewSrc}
           onLogoFileSelect={applyLogoFile}
           restaurantTypeAccess="editable"
           businessRegistrationNumberAccess="editable"
           taxIdAccess="editable"
           isActive={form.isActive}
-          onIsActiveChange={(value) => setForm((prev) => (prev ? { ...prev, isActive: value } : prev))}
+          onIsActiveChange={(value) =>
+            setForm((prev) => (prev ? { ...prev, isActive: value } : prev))
+          }
           legalSectionDescription="Manage legal identifiers and restaurant activation status."
           showPosSettings
         />

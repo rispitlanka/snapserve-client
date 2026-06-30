@@ -1,13 +1,13 @@
-import MenuItemEditClient from "@/components/admin/MenuItemEditClient";
-import type { Metadata } from "next";
+import MenuItemEditClient from '@/components/admin/MenuItemEditClient';
+import type { Metadata } from 'next';
 
 type PageProps = {
   params: Promise<{ sku: string }>;
 };
 
 export const metadata: Metadata = {
-  title: "Update Menu Item",
-  description: "Update an existing menu item",
+  title: 'Update Menu Item',
+  description: 'Update an existing menu item',
 };
 
 export default async function EditMenuItemPage({ params }: PageProps) {

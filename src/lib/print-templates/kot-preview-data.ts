@@ -1,12 +1,12 @@
-import type { OrderItem } from "@/components/cashier/pos/types";
-import { formatPrintTime } from "@/lib/print-templates/format-print-datetime";
+import type { OrderItem } from '@/components/cashier/pos/types';
+import { formatPrintTime } from '@/lib/print-templates/format-print-datetime';
 import {
   ORDER_TYPE_TO_API,
   orderTypeLabel,
   type OrderType,
   type POSDerived,
   type POSState,
-} from "@/components/cashier/pos/state/pos.types";
+} from '@/components/cashier/pos/state/pos.types';
 
 export type KotLineContext = {
   orderLineId: string;
@@ -22,23 +22,26 @@ export type KotLineContext = {
 
 const escapeHtml = (value: string): string =>
   value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
 export const mapKotLinesToContext = (lines: OrderItem[]): KotLineContext[] =>
   lines.map((item) => {
-    const name = item.name?.trim() || "Item";
+    const name = item.name?.trim() || 'Item';
     const quantity = Math.max(1, item.quantity);
-    const variantName = item.variantName?.trim() ?? "";
-    const addons = (item.addons ?? []).map((a) => ({ name: a.name, quantity: 1 }));
+    const variantName = item.variantName?.trim() ?? '';
+    const addons = (item.addons ?? []).map((a) => ({
+      name: a.name,
+      quantity: 1,
+    }));
     return {
       orderLineId: item.serverOrderLineId ?? item.lineId,
       name,
       quantity,
       variantName,
-      notes: item.notes?.trim() ?? "",
+      notes: item.notes?.trim() ?? '',
       addons,
       itemName: name,
       menuItemName: name,
@@ -48,55 +51,57 @@ export const mapKotLinesToContext = (lines: OrderItem[]): KotLineContext[] =>
 
 /** Pre-rendered rows for legacy templates that use {{{itemsHtml}}}. */
 export const buildKotItemsHtml = (lines: KotLineContext[]): string => {
-  if (lines.length === 0) return "";
+  if (lines.length === 0) return '';
   const rows = lines
     .map((line) => {
-      const variant = line.variantName ? ` <small>(${escapeHtml(line.variantName)})</small>` : "";
+      const variant = line.variantName
+        ? ` <small>(${escapeHtml(line.variantName)})</small>`
+        : '';
       const addons = (line.addons ?? [])
         .map((a) => `<br><small>+ ${escapeHtml(a.name)}</small>`)
-        .join("");
+        .join('');
       const note = line.notes?.trim()
         ? `<br><small class="item-note">Note: ${escapeHtml(line.notes.trim())}</small>`
-        : "";
+        : '';
       return `<tr><td style="text-align:right;padding:2px 4px;">${line.quantity}</td><td style="padding:2px 4px;"><strong>${escapeHtml(line.name)}</strong>${variant}${addons}${note}</td></tr>`;
     })
-    .join("");
+    .join('');
   return `<table style="width:100%;border-collapse:collapse;font-size:12px;">${rows}</table>`;
 };
 
 /** Rows for legacy `kot_ticket.html` layout (Item | Qty | Time). */
 export const buildLegacyKotTbodyRows = (
   lines: KotLineContext[],
-  time: string
+  time: string,
 ): string => {
-  if (lines.length === 0) return "";
+  if (lines.length === 0) return '';
   const timeLabel = escapeHtml(time);
   return lines
     .map((line) => {
       const variant = line.variantName
         ? `<br><small>${escapeHtml(line.variantName)}</small>`
-        : "";
+        : '';
       const addons = (line.addons ?? [])
         .map((a) => `<br><small>+ ${escapeHtml(a.name)}</small>`)
-        .join("");
+        .join('');
       const note = line.notes?.trim()
         ? `<br><small class="item-note">Note: ${escapeHtml(line.notes.trim())}</small>`
-        : "";
+        : '';
       return `<tr><td class="item-name">${escapeHtml(line.name)}${variant}${addons}${note}</td><td class="right">${line.quantity}</td><td class="right">${timeLabel}</td></tr>`;
     })
-    .join("");
+    .join('');
 };
 
 const asLineRecord = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value)
+  value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 
 /** Normalize `lines` / `items` / `orderLines` arrays from a render context. */
 export const extractKotLinesFromContext = (
-  context: Record<string, unknown>
+  context: Record<string, unknown>,
 ): KotLineContext[] => {
-  for (const key of ["lines", "orderLines", "items"]) {
+  for (const key of ['lines', 'orderLines', 'items']) {
     const candidate = context[key];
     if (!Array.isArray(candidate) || candidate.length === 0) continue;
 
@@ -104,19 +109,21 @@ export const extractKotLinesFromContext = (
       .map((row) => {
         const line = asLineRecord(row);
         if (!line) return null;
-        const name = String(line.name ?? line.itemName ?? line.menuItemName ?? "").trim();
+        const name = String(
+          line.name ?? line.itemName ?? line.menuItemName ?? '',
+        ).trim();
         if (!name) return null;
         const quantity = Math.max(
           1,
-          Number(line.quantity ?? line.qty ?? 1) || 1
+          Number(line.quantity ?? line.qty ?? 1) || 1,
         );
-        const variantName = String(line.variantName ?? "").trim();
+        const variantName = String(line.variantName ?? '').trim();
         const addonsRaw = Array.isArray(line.addons) ? line.addons : [];
         const addons = addonsRaw
           .map((addon) => {
             const a = asLineRecord(addon);
             if (!a) return null;
-            const addonName = String(a.name ?? "").trim();
+            const addonName = String(a.name ?? '').trim();
             if (!addonName) return null;
             return {
               name: addonName,
@@ -126,11 +133,11 @@ export const extractKotLinesFromContext = (
           .filter((a): a is { name: string; quantity: number } => Boolean(a));
 
         return {
-          orderLineId: String(line.orderLineId ?? line.id ?? ""),
+          orderLineId: String(line.orderLineId ?? line.id ?? ''),
           name,
           quantity,
           variantName,
-          notes: String(line.notes ?? "").trim(),
+          notes: String(line.notes ?? '').trim(),
           addons,
           itemName: name,
           menuItemName: name,
@@ -148,22 +155,25 @@ export const extractKotLinesFromContext = (
 const replaceElementInnerHtml = (
   html: string,
   elementId: string,
-  innerHtml: string
+  innerHtml: string,
 ): string =>
   html.replace(
     new RegExp(
       `(<[^>]*\\bid=["']${elementId}["'][^>]*>)([\\s\\S]*?)(</[^>]+>)`,
-      "i"
+      'i',
     ),
-    `$1${innerHtml}$3`
+    `$1${innerHtml}$3`,
   );
 
 const isEmptyTbody = (html: string, elementId: string): boolean => {
   const match = html.match(
-    new RegExp(`<tbody[^>]*\\bid=["']${elementId}["'][^>]*>([\\s\\S]*?)</tbody>`, "i")
+    new RegExp(
+      `<tbody[^>]*\\bid=["']${elementId}["'][^>]*>([\\s\\S]*?)</tbody>`,
+      'i',
+    ),
   );
   if (!match) return false;
-  return match[1].replace(/\s/g, "").length === 0;
+  return match[1].replace(/\s/g, '').length === 0;
 };
 
 /**
@@ -172,39 +182,39 @@ const isEmptyTbody = (html: string, elementId: string): boolean => {
  */
 export const hydrateLegacyKotTemplate = (
   html: string,
-  context: Record<string, unknown>
+  context: Record<string, unknown>,
 ): string => {
   const lines = extractKotLinesFromContext(context);
-  let out = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  let out = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 
-  const orderDate = String(context.orderDate ?? "").trim();
+  const orderDate = String(context.orderDate ?? '').trim();
   const orderNo = String(
-    context.orderNo ?? context.invoiceNumber ?? context.invoiceId ?? ""
+    context.orderNo ?? context.invoiceNumber ?? context.invoiceId ?? '',
   ).trim();
   const orderType = String(
-    context.orderTypeLabel ?? context.orderType ?? ""
+    context.orderTypeLabel ?? context.orderType ?? '',
   ).trim();
-  const orderTime = String(context.orderTime ?? "").trim();
+  const orderTime = String(context.orderTime ?? '').trim();
 
   if (orderDate) {
-    out = replaceElementInnerHtml(out, "order-date", escapeHtml(orderDate));
+    out = replaceElementInnerHtml(out, 'order-date', escapeHtml(orderDate));
   }
   if (orderNo) {
     out = replaceElementInnerHtml(
       out,
-      "order-no",
-      `Order No: <strong>${escapeHtml(orderNo)}</strong>`
+      'order-no',
+      `Order No: <strong>${escapeHtml(orderNo)}</strong>`,
     );
   }
   if (orderType) {
-    out = replaceElementInnerHtml(out, "order-type", escapeHtml(orderType));
+    out = replaceElementInnerHtml(out, 'order-type', escapeHtml(orderType));
   }
 
-  if (lines.length > 0 && isEmptyTbody(out, "kot-items")) {
+  if (lines.length > 0 && isEmptyTbody(out, 'kot-items')) {
     const rows = buildLegacyKotTbodyRows(lines, orderTime);
     out = out.replace(
       /(<tbody[^>]*\bid=["']kot-items["'][^>]*>)\s*(<\/tbody>)/i,
-      `$1${rows}$2`
+      `$1${rows}$2`,
     );
   }
 
@@ -215,7 +225,7 @@ export const buildKotPreviewContext = (
   state: POSState,
   derived: POSDerived,
   lines: OrderItem[],
-  options?: { invoiceNumber?: string; cashierName?: string }
+  options?: { invoiceNumber?: string; cashierName?: string },
 ): Record<string, unknown> => {
   const createdAt = new Date().toISOString();
   const createdDate = new Date(createdAt);
@@ -229,18 +239,19 @@ export const buildKotPreviewContext = (
     invoiceNumber,
     invoiceId: invoiceNumber,
     orderNo: invoiceNumber,
-    tableName: derived.selectedTableName || "",
-    table: derived.selectedTableName || "",
+    tableName: derived.selectedTableName || '',
+    table: derived.selectedTableName || '',
     orderType: ORDER_TYPE_TO_API[orderType],
     orderTypeLabel: orderTypeLabel[orderType],
     saleType: ORDER_TYPE_TO_API[orderType],
-    tokenNumber: "",
+    tokenNumber: '',
     createdAt,
     orderDate: createdDate.toLocaleDateString(),
     orderTime,
-    cashierName: options?.cashierName ?? "Cashier",
+    cashierName: options?.cashierName ?? 'Cashier',
     customerName:
-      (state.selectedCustomer?.name ?? state.deliveryCustomerName.trim()) || "Walk-in Guest",
+      (state.selectedCustomer?.name ?? state.deliveryCustomerName.trim()) ||
+      'Walk-in Guest',
     showItemDetails: true,
     lines: mappedLines,
     orderLines: mappedLines,

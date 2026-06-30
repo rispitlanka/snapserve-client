@@ -1,14 +1,14 @@
-import { AUTH_API_BASE_URL } from "../auth/constants";
+import { AUTH_API_BASE_URL } from '../auth/constants';
 import type {
   CreateExpensePayload,
   DeleteExpenseResult,
   Expense,
   UpdateExpensePayload,
-} from "./types";
+} from './types';
 
 const getAuthHeaders = (accessToken?: string) => {
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    'Content-Type': 'application/json',
   };
 
   if (accessToken) {
@@ -18,11 +18,16 @@ const getAuthHeaders = (accessToken?: string) => {
   return headers;
 };
 
-const getString = (obj: Record<string, unknown>, keys: string[], fallback = "") => {
+const getString = (
+  obj: Record<string, unknown>,
+  keys: string[],
+  fallback = '',
+) => {
   for (const key of keys) {
     const value = obj[key];
-    if (typeof value === "string" && value.trim()) return value;
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === 'string' && value.trim()) return value;
+    if (typeof value === 'number' && Number.isFinite(value))
+      return String(value);
   }
 
   return fallback;
@@ -30,7 +35,7 @@ const getString = (obj: Record<string, unknown>, keys: string[], fallback = "") 
 
 const getListData = (body: unknown): unknown[] => {
   if (Array.isArray(body)) return body;
-  if (!body || typeof body !== "object") return [];
+  if (!body || typeof body !== 'object') return [];
 
   const obj = body as Record<string, unknown>;
   const candidates = [obj.data, obj.items, obj.results, obj.expenses];
@@ -44,23 +49,25 @@ const getListData = (body: unknown): unknown[] => {
 
 const parseApiError = async (response: Response, fallbackMessage: string) => {
   try {
-    const contentType = response.headers.get("Content-Type") || "";
+    const contentType = response.headers.get('Content-Type') || '';
 
-    if (contentType.includes("application/json")) {
+    if (contentType.includes('application/json')) {
       const body = (await response.json()) as Record<string, unknown>;
       const rawMessage = body.message;
       if (Array.isArray(rawMessage)) {
-        const messages = rawMessage.filter((entry): entry is string => typeof entry === "string");
+        const messages = rawMessage.filter(
+          (entry): entry is string => typeof entry === 'string',
+        );
         if (messages.length > 0) {
-          return messages.join(", ");
+          return messages.join(', ');
         }
       }
 
-      if (typeof rawMessage === "string" && rawMessage.trim()) {
+      if (typeof rawMessage === 'string' && rawMessage.trim()) {
         return rawMessage;
       }
 
-      const message = getString(body, ["error", "detail"]);
+      const message = getString(body, ['error', 'detail']);
       if (message) return message;
     } else {
       const text = (await response.text()).trim();
@@ -73,19 +80,24 @@ const parseApiError = async (response: Response, fallbackMessage: string) => {
   return fallbackMessage;
 };
 
-const makeRequest = async (url: string, options: RequestInit): Promise<Response> => {
+const makeRequest = async (
+  url: string,
+  options: RequestInit,
+): Promise<Response> => {
   try {
     return await fetch(url, {
       ...options,
-      credentials: "omit",
+      credentials: 'omit',
     });
   } catch (error) {
     const baseMessage =
-      error instanceof Error && error.message ? error.message : "Network request failed.";
+      error instanceof Error && error.message
+        ? error.message
+        : 'Network request failed.';
 
     if (error instanceof TypeError) {
       throw new Error(
-        `Unable to reach the API (${url}). Check NEXT_PUBLIC_API_URL and backend CORS configuration.`
+        `Unable to reach the API (${url}). Check NEXT_PUBLIC_API_URL and backend CORS configuration.`,
       );
     }
 
@@ -105,17 +117,17 @@ const parseUnknownBody = async (response: Response): Promise<unknown> => {
 };
 
 const mapExpense = (raw: unknown): Expense | null => {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
   const obj = raw as Record<string, unknown>;
-  const id = getString(obj, ["id", "_id", "expenseId", "expense_id"]);
+  const id = getString(obj, ['id', '_id', 'expenseId', 'expense_id']);
   if (!id) return null;
 
   return { ...obj, id } as Expense;
 };
 
 const mapMutationResultExpense = (body: unknown): Expense | null => {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return mapExpense(body);
   }
 
@@ -127,12 +139,12 @@ const mapMutationResultExpense = (body: unknown): Expense | null => {
 /** GET /expenses — list all expenses for this restaurant. */
 export const listExpenses = async (accessToken: string): Promise<Expense[]> => {
   const response = await makeRequest(`${AUTH_API_BASE_URL}/expenses`, {
-    method: "GET",
+    method: 'GET',
     headers: getAuthHeaders(accessToken),
   });
 
   if (!response.ok) {
-    throw new Error(await parseApiError(response, "Failed to load expenses."));
+    throw new Error(await parseApiError(response, 'Failed to load expenses.'));
   }
 
   const body = (await response.json()) as unknown;
@@ -143,22 +155,22 @@ export const listExpenses = async (accessToken: string): Promise<Expense[]> => {
 /** POST /expenses — create new expense row. */
 export const createExpense = async (
   accessToken: string,
-  payload: CreateExpensePayload
+  payload: CreateExpensePayload,
 ): Promise<Expense> => {
   const response = await makeRequest(`${AUTH_API_BASE_URL}/expenses`, {
-    method: "POST",
+    method: 'POST',
     headers: getAuthHeaders(accessToken),
     body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
-    throw new Error(await parseApiError(response, "Failed to create expense."));
+    throw new Error(await parseApiError(response, 'Failed to create expense.'));
   }
 
   const body = await parseUnknownBody(response);
   const mapped = mapMutationResultExpense(body);
   if (!mapped) {
-    throw new Error("Unexpected create expense response.");
+    throw new Error('Unexpected create expense response.');
   }
 
   return mapped;
@@ -168,22 +180,25 @@ export const createExpense = async (
 export const updateExpense = async (
   accessToken: string,
   expenseId: string,
-  payload: UpdateExpensePayload
+  payload: UpdateExpensePayload,
 ): Promise<Expense> => {
-  const response = await makeRequest(`${AUTH_API_BASE_URL}/expenses/${encodeURIComponent(expenseId)}`, {
-    method: "PATCH",
-    headers: getAuthHeaders(accessToken),
-    body: JSON.stringify(payload),
-  });
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/expenses/${encodeURIComponent(expenseId)}`,
+    {
+      method: 'PATCH',
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(payload),
+    },
+  );
 
   if (!response.ok) {
-    throw new Error(await parseApiError(response, "Failed to update expense."));
+    throw new Error(await parseApiError(response, 'Failed to update expense.'));
   }
 
   const body = await parseUnknownBody(response);
   const mapped = mapMutationResultExpense(body);
   if (!mapped) {
-    throw new Error("Unexpected update expense response.");
+    throw new Error('Unexpected update expense response.');
   }
 
   return mapped;
@@ -192,28 +207,35 @@ export const updateExpense = async (
 /** DELETE /expenses/{id} — remove expense row. */
 export const deleteExpense = async (
   accessToken: string,
-  expenseId: string
+  expenseId: string,
 ): Promise<DeleteExpenseResult> => {
-  const response = await makeRequest(`${AUTH_API_BASE_URL}/expenses/${encodeURIComponent(expenseId)}`, {
-    method: "DELETE",
-    headers: getAuthHeaders(accessToken),
-  });
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/expenses/${encodeURIComponent(expenseId)}`,
+    {
+      method: 'DELETE',
+      headers: getAuthHeaders(accessToken),
+    },
+  );
 
   if (!response.ok) {
-    throw new Error(await parseApiError(response, "Failed to delete expense."));
+    throw new Error(await parseApiError(response, 'Failed to delete expense.'));
   }
 
   const body = await parseUnknownBody(response);
-  if (body && typeof body === "object" && !Array.isArray(body)) {
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
     const obj = body as Record<string, unknown>;
     return {
       success: true,
-      message: getString(obj, ["message", "detail"], "Expense deleted successfully."),
+      message: getString(
+        obj,
+        ['message', 'detail'],
+        'Expense deleted successfully.',
+      ),
     };
   }
 
   return {
     success: true,
-    message: "Expense deleted successfully.",
+    message: 'Expense deleted successfully.',
   };
 };

@@ -1,12 +1,15 @@
-import { computeOrderItemDiscountAmount, computeOrderItemNetTotal } from "../state/pos.selectors";
-import type { POSDerived } from "../state/pos.types";
+import {
+  computeOrderItemDiscountAmount,
+  computeOrderItemNetTotal,
+} from '../state/pos.selectors';
+import type { POSDerived } from '../state/pos.types';
 import {
   ORDER_TYPE_TO_API,
   PAYMENT_METHOD_TO_API,
   type PaymentMethod,
   type POSState,
   type SplitPaymentLine,
-} from "../state/pos.types";
+} from '../state/pos.types';
 
 type BuildPayloadArgs = {
   method?: PaymentMethod;
@@ -14,7 +17,7 @@ type BuildPayloadArgs = {
   state: POSState;
   derived: POSDerived;
   actorId: string;
-  intent?: "DRAFT" | "FINAL";
+  intent?: 'DRAFT' | 'FINAL';
   idempotencyKey?: string;
 };
 
@@ -24,16 +27,18 @@ export const buildSalePayload = ({
   state,
   derived,
   actorId,
-  intent = "FINAL",
+  intent = 'FINAL',
   idempotencyKey,
 }: BuildPayloadArgs) => {
-  const toMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-  const effectiveMethod: PaymentMethod = method ?? payments?.[0]?.method ?? "CASH";
-  const includePaymentDetails = intent !== "DRAFT";
+  const toMoney = (value: number) =>
+    Math.round((value + Number.EPSILON) * 100) / 100;
+  const effectiveMethod: PaymentMethod =
+    method ?? payments?.[0]?.method ?? 'CASH';
+  const includePaymentDetails = intent !== 'DRAFT';
   const normalizedPayments = includePaymentDetails
     ? payments !== undefined
       ? payments
-          .filter((payment) => payment.method !== "CREDIT")
+          .filter((payment) => payment.method !== 'CREDIT')
           .map((payment) => ({
             method: PAYMENT_METHOD_TO_API[payment.method],
             amount: toMoney(Math.max(payment.amount, 0)),
@@ -42,15 +47,18 @@ export const buildSalePayload = ({
       : [
           {
             method: PAYMENT_METHOD_TO_API[effectiveMethod],
-            amount: effectiveMethod === "CREDIT" ? 0 : toMoney(derived.total),
+            amount: effectiveMethod === 'CREDIT' ? 0 : toMoney(derived.total),
           },
         ]
     : [];
   const paymentStatus = includePaymentDetails
-    ? derived.total > 0 && normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0) + 0.01 < derived.total
-      ? "CREDIT"
-      : "PAID"
-    : "PENDING";
+    ? derived.total > 0 &&
+      normalizedPayments.reduce((sum, payment) => sum + payment.amount, 0) +
+        0.01 <
+        derived.total
+      ? 'CREDIT'
+      : 'PAID'
+    : 'PENDING';
   const normalizedDiscountAmount = toMoney(Math.max(derived.discountAmount, 0));
 
   const lineItems = state.orderItems.map((item) => {
@@ -59,8 +67,8 @@ export const buildSalePayload = ({
     return {
       id: item.menuItemId,
       name: item.name,
-      variantId: item.variantId || "",
-      variantName: item.variantName || "",
+      variantId: item.variantId || '',
+      variantName: item.variantName || '',
       price: toMoney(item.price),
       quantity: item.quantity,
       discount: lineDiscountAmount,
@@ -80,11 +88,13 @@ export const buildSalePayload = ({
     billTotal: toMoney(derived.subtotal),
     vatAmount: toMoney(derived.vatAmount),
     serviceChargePercent:
-      state.serviceChargeEnabled && state.serviceChargeType === "PERCENTAGE"
+      state.serviceChargeEnabled && state.serviceChargeType === 'PERCENTAGE'
         ? state.serviceChargeValue
         : 0,
     serviceChargeType: state.serviceChargeType,
-    serviceChargeValue: state.serviceChargeEnabled ? state.serviceChargeValue : 0,
+    serviceChargeValue: state.serviceChargeEnabled
+      ? state.serviceChargeValue
+      : 0,
     serviceChargeAmount: toMoney(derived.serviceChargeAmount),
     extraCharges: (state.extraCharges ?? []).map((ec) => ({
       reason: ec.reason.trim(),
@@ -96,16 +106,18 @@ export const buildSalePayload = ({
     // Avoid table hints on DRAFT — some backends infer table assignment from remarks/waiter and lock the table.
     // On FINAL dine-in with `tableId`, omit duplicate "Table:" remarks so the server does not open a second table binding.
     remarks:
-      intent === "FINAL" &&
+      intent === 'FINAL' &&
       derived.selectedTableName &&
-      !(state.orderType === "DINEIN" && state.selectedTable)
+      !(state.orderType === 'DINEIN' && state.selectedTable)
         ? `Table: ${derived.selectedTableName}`
-        : "",
+        : '',
     loyaltyPointsUsed: 0,
     idempotencyKey:
       idempotencyKey ||
-      state.activeOrders.find((order) => order.id === state.activeOrderId)?.idempotencyKey ||
-      (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`),
+      state.activeOrders.find((order) => order.id === state.activeOrderId)
+        ?.idempotencyKey ||
+      (globalThis.crypto?.randomUUID?.() ??
+        `${Date.now()}-${Math.random().toString(36).slice(2)}`),
   };
 
   payload.payments = includePaymentDetails ? normalizedPayments : [];
@@ -113,17 +125,23 @@ export const buildSalePayload = ({
 
   if (normalizedDiscountAmount > 0) {
     payload.billDiscount = {
-      type: state.discountType === "PERCENT" ? "PERCENTAGE" : "AMOUNT",
+      type: state.discountType === 'PERCENT' ? 'PERCENTAGE' : 'AMOUNT',
       value:
-        state.discountType === "PERCENT"
+        state.discountType === 'PERCENT'
           ? toMoney(Math.min(Math.max(state.discountPercent, 0), 100))
           : normalizedDiscountAmount,
     };
   }
 
   // Only attach table / waiter on final checkout so KOT (DRAFT) does not open a table-bound bill.
-  if (state.orderType === "DINEIN" && state.selectedTable && intent === "FINAL") payload.tableId = state.selectedTable;
-  if (state.orderType === "DINEIN" && state.selectedWaiterId && intent === "FINAL") payload.waiterUserId = state.selectedWaiterId;
+  if (state.orderType === 'DINEIN' && state.selectedTable && intent === 'FINAL')
+    payload.tableId = state.selectedTable;
+  if (
+    state.orderType === 'DINEIN' &&
+    state.selectedWaiterId &&
+    intent === 'FINAL'
+  )
+    payload.waiterUserId = state.selectedWaiterId;
   if (actorId) {
     payload.placedByUserId = actorId;
     payload.receivedByUserId = actorId;
@@ -149,7 +167,9 @@ export const buildSalePayload = ({
   delete payload.orderStatus;
   delete payload.order_status;
 
-  const activeOrder = state.activeOrders.find((order) => order.id === state.activeOrderId);
+  const activeOrder = state.activeOrders.find(
+    (order) => order.id === state.activeOrderId,
+  );
   if (activeOrder?.publicOrderId) {
     payload.publicOrderId = activeOrder.publicOrderId;
   }

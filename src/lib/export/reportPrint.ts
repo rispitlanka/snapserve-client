@@ -1,6 +1,6 @@
 type ReportPrintColumn = {
   header: string;
-  align?: "left" | "right" | "center";
+  align?: 'left' | 'right' | 'center';
 };
 
 type ReportPrintSection = {
@@ -20,30 +20,33 @@ type ReportPrintOptions = {
 
 const escapeHtml = (value: string): string =>
   value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
-const buildReportTableHtml = (columns: ReportPrintColumn[], rows: string[][]): string => {
+const buildReportTableHtml = (
+  columns: ReportPrintColumn[],
+  rows: string[][],
+): string => {
   const headerCells = columns
     .map(
       (col) =>
-        `<th style="text-align:${col.align ?? "left"};padding:8px 10px;border:1px solid #ddd;background:#f5f5f5;font-size:12px;">${escapeHtml(col.header)}</th>`
+        `<th style="text-align:${col.align ?? 'left'};padding:8px 10px;border:1px solid #ddd;background:#f5f5f5;font-size:12px;">${escapeHtml(col.header)}</th>`,
     )
-    .join("");
+    .join('');
 
   const bodyRows = rows
     .map((row) => {
       const cells = row
         .map((cell, index) => {
-          const align = columns[index]?.align ?? "left";
+          const align = columns[index]?.align ?? 'left';
           return `<td style="text-align:${align};padding:8px 10px;border:1px solid #ddd;font-size:12px;">${escapeHtml(cell)}</td>`;
         })
-        .join("");
+        .join('');
       return `<tr>${cells}</tr>`;
     })
-    .join("");
+    .join('');
 
   return `<table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table>`;
 };
@@ -61,7 +64,7 @@ export const buildReportPrintHtml = ({
     (columns && rows
       ? [
           {
-            title: "",
+            title: '',
             columns,
             rows,
           },
@@ -72,18 +75,18 @@ export const buildReportPrintHtml = ({
     .map((section) => {
       const titleBlock = section.title
         ? `<h2 style="margin:20px 0 8px;font-size:16px;">${escapeHtml(section.title)}</h2>`
-        : "";
+        : '';
       return `${titleBlock}${buildReportTableHtml(section.columns, section.rows)}`;
     })
-    .join("");
+    .join('');
 
   const subtitleBlock = subtitle
     ? `<p style="margin:0 0 12px;color:#555;font-size:13px;">${escapeHtml(subtitle)}</p>`
-    : "";
+    : '';
 
   const footerBlock = footerNote
     ? `<p style="margin:16px 0 0;color:#777;font-size:11px;">${escapeHtml(footerNote)}</p>`
-    : "";
+    : '';
 
   return `<!DOCTYPE html>
 <html>

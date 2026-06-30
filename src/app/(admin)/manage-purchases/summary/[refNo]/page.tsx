@@ -1,9 +1,9 @@
-import PurchaseItemsViewClient from "@/components/admin/PurchaseItemsViewClient";
-import type { Metadata } from "next";
+import PurchaseItemsViewClient from '@/components/admin/PurchaseItemsViewClient';
+import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: "Purchases — View Items",
-  description: "View purchase line items",
+  title: 'Purchases — View Items',
+  description: 'View purchase line items',
 };
 
 type PageProps = {
@@ -14,4 +14,3 @@ export default async function PurchaseItemsPage({ params }: PageProps) {
   const { refNo } = await params;
   return <PurchaseItemsViewClient purchaseId={refNo} />;
 }
-

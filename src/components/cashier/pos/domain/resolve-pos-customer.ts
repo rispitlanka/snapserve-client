@@ -1,34 +1,39 @@
-import { createCustomer, listCustomers } from "@/lib/customers";
-import type { CustomerChoice } from "../types";
-import { normalizePosCustomers } from "./pos.normalizers";
+import { createCustomer, listCustomers } from '@/lib/customers';
+import type { CustomerChoice } from '../types';
+import { normalizePosCustomers } from './pos.normalizers';
 
-const normalizeMobile = (mobile: string): string => mobile.replace(/\D/g, "");
+const normalizeMobile = (mobile: string): string => mobile.replace(/\D/g, '');
 
 export const findPosCustomerByMobile = (
   customers: CustomerChoice[],
-  mobile: string
+  mobile: string,
 ): CustomerChoice | null => {
   const normalizedMobile = normalizeMobile(mobile);
   if (!normalizedMobile) return null;
 
   return (
-    customers.find((customer) => normalizeMobile(customer.mobileNumber) === normalizedMobile) ?? null
+    customers.find(
+      (customer) => normalizeMobile(customer.mobileNumber) === normalizedMobile,
+    ) ?? null
   );
 };
 
 const isDuplicateCustomerError = (error: unknown): boolean => {
-  const message = error instanceof Error ? error.message.toLowerCase() : "";
-  return message.includes("already exist") || message.includes("duplicate");
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  return message.includes('already exist') || message.includes('duplicate');
 };
 
 const mergeCustomerIntoList = (
   customers: CustomerChoice[],
-  customer: CustomerChoice
-): CustomerChoice[] => (customers.some((row) => row.id === customer.id) ? customers : [customer, ...customers]);
+  customer: CustomerChoice,
+): CustomerChoice[] =>
+  customers.some((row) => row.id === customer.id)
+    ? customers
+    : [customer, ...customers];
 
 const lookupCustomerOnServer = async (
   accessToken: string,
-  mobile: string
+  mobile: string,
 ): Promise<CustomerChoice | null> => {
   const normalizedMobile = normalizeMobile(mobile);
   if (!normalizedMobile) return null;
@@ -50,7 +55,7 @@ export const resolvePosCustomerByMobile = async (
   accessToken: string,
   customers: CustomerChoice[],
   name: string,
-  mobile: string
+  mobile: string,
 ): Promise<ResolvePosCustomerResult> => {
   const normalizedMobile = normalizeMobile(mobile);
   const trimmedName = name.trim();
@@ -61,7 +66,10 @@ export const resolvePosCustomerByMobile = async (
   }
 
   try {
-    const serverMatch = await lookupCustomerOnServer(accessToken, normalizedMobile);
+    const serverMatch = await lookupCustomerOnServer(
+      accessToken,
+      normalizedMobile,
+    );
     if (serverMatch) {
       return {
         selectedCustomer: serverMatch,
@@ -91,7 +99,10 @@ export const resolvePosCustomerByMobile = async (
   } catch (error) {
     if (isDuplicateCustomerError(error)) {
       try {
-        const existing = await lookupCustomerOnServer(accessToken, normalizedMobile);
+        const existing = await lookupCustomerOnServer(
+          accessToken,
+          normalizedMobile,
+        );
         if (existing) {
           return {
             selectedCustomer: existing,

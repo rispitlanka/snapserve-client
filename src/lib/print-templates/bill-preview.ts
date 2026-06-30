@@ -1,6 +1,6 @@
-import { renderBillPreviewHtml } from "./render-bill";
-import type { BillPrintConfiguration } from "./bill-config";
-import type { BillPreviewStoreInfo } from "./bill-preview-data";
+import { renderBillPreviewHtml } from './render-bill';
+import type { BillPrintConfiguration } from './bill-config';
+import type { BillPreviewStoreInfo } from './bill-preview-data';
 
 /**
  * Global templates often use src="{{logoUrl}}". In an iframe on /settings/printing
@@ -8,12 +8,14 @@ import type { BillPreviewStoreInfo } from "./bill-preview-data";
  */
 export const sanitizePreviewPlaceholderUrls = (
   html: string,
-  options: { logoUrl: string; showLogo: boolean }
+  options: { logoUrl: string; showLogo: boolean },
 ): string => {
   const TRANSPARENT_PIXEL =
-    "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const logoSrc =
-    options.showLogo && options.logoUrl.trim() ? options.logoUrl.trim() : TRANSPARENT_PIXEL;
+    options.showLogo && options.logoUrl.trim()
+      ? options.logoUrl.trim()
+      : TRANSPARENT_PIXEL;
 
   let out = html
     .replace(/\bsrc\s*=\s*"\{\{[^"]+\}\}"/gi, `src="${logoSrc}"`)
@@ -22,7 +24,11 @@ export const sanitizePreviewPlaceholderUrls = (
     .replace(/\bhref\s*=\s*"\{\{[^"]+\}\}"/gi, 'href="#"')
     .replace(/\bhref\s*=\s*'\{\{[^']+\}\}'/gi, "href='#'");
 
-  if (typeof window !== "undefined" && /<head[\s>]/i.test(out) && !/<base\s/i.test(out)) {
+  if (
+    typeof window !== 'undefined' &&
+    /<head[\s>]/i.test(out) &&
+    !/<base\s/i.test(out)
+  ) {
     const baseHref = `${window.location.origin}/`;
     out = out.replace(/<head([^>]*)>/i, `<head$1>\n<base href="${baseHref}">`);
   }
@@ -36,26 +42,30 @@ export const sanitizePreviewPlaceholderUrls = (
 export const buildBillPreviewHtml = (
   baseTemplate: string,
   config: BillPrintConfiguration,
-  options?: { logoUrl?: string; store?: BillPreviewStoreInfo }
+  options?: { logoUrl?: string; store?: BillPreviewStoreInfo },
 ): string => {
-  if (!baseTemplate.trim()) return "";
+  if (!baseTemplate.trim()) return '';
 
-  const logoUrl = options?.logoUrl?.trim() ?? "";
+  const logoUrl = options?.logoUrl?.trim() ?? '';
 
   try {
     const html = renderBillPreviewHtml(baseTemplate, config, {
       logoUrl,
       store: options?.store,
     });
-    if (!html.trim()) return "";
+    if (!html.trim()) return '';
     return sanitizePreviewPlaceholderUrls(html, {
       logoUrl,
       showLogo: config.showLogo,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Preview render failed.";
+    const message =
+      error instanceof Error ? error.message : 'Preview render failed.';
     return `<!DOCTYPE html><html><body><p style="font-family:sans-serif;padding:16px;color:#b45309;">${message}</p></body></html>`;
   }
 };
 
-export { SAMPLE_BILL_PREVIEW_DATA, PREVIEW_LOGO_URL } from "./bill-preview-data";
+export {
+  SAMPLE_BILL_PREVIEW_DATA,
+  PREVIEW_LOGO_URL,
+} from './bill-preview-data';

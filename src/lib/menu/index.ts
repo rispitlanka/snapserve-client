@@ -16,9 +16,9 @@ export {
   updateMenuCategory,
   updateMenuItem,
   updateMenuVariant,
-} from "./api";
+} from './api';
 
-export { DEFAULT_VARIANT_NAME, isDefaultVariantName } from "./constants";
+export { DEFAULT_VARIANT_NAME, isDefaultVariantName } from './constants';
 
 export type {
   CreateMenuAddonPayload,
@@ -32,4 +32,4 @@ export type {
   UpdateMenuItemPayload,
   UpdateMenuVariantPayload,
   UpsertMenuCategoryPayload,
-} from "@/types/menu.types";
+} from '@/types/menu.types';

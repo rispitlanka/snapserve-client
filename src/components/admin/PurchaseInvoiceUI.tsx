@@ -1,27 +1,38 @@
-"use client";
+'use client';
 
-import FlatpickrDateInput from "@/components/form/FlatpickrDateInput";
+import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
 import {
   statusToggleButtonClass,
   statusToggleButtonKnobClass,
-} from "@/components/common/StatusToggleControl";
-import Input from "@/components/form/input/InputField";
-import Label from "@/components/form/Label";
-import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { formatPaymentMethodCode } from "@/lib/format";
-import type { InventoryBrand, InventoryCategory, InventoryItem, InventorySubCategory } from "@/lib/inventory";
-import { FC, useCallback, useEffect, useMemo, useState } from "react";
-import toast from "react-hot-toast";
+} from '@/components/common/StatusToggleControl';
+import Input from '@/components/form/input/InputField';
+import Label from '@/components/form/Label';
+import Button from '@/components/ui/button/Button';
+import { Modal } from '@/components/ui/modal';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { formatPaymentMethodCode } from '@/lib/format';
+import type {
+  InventoryBrand,
+  InventoryCategory,
+  InventoryItem,
+  InventorySubCategory,
+} from '@/lib/inventory';
+import { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 
-const PAYMENT_METHODS = ["CASH", "CREDIT"] as const;
+const PAYMENT_METHODS = ['CASH', 'CREDIT'] as const;
 
 function getTodayDateString(): string {
   const today = new Date();
   const y = today.getFullYear();
-  const m = String(today.getMonth() + 1).padStart(2, "0");
-  const d = String(today.getDate()).padStart(2, "0");
+  const m = String(today.getMonth() + 1).padStart(2, '0');
+  const d = String(today.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
@@ -30,7 +41,7 @@ function normalizeReferenceNo(value: string): string {
 }
 
 const selectClass =
-  "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+  'h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
 interface LineItem {
   id: string;
@@ -71,7 +82,11 @@ export interface PurchaseInvoiceSubmitPayload {
 
 interface PurchaseInvoiceUIProps {
   suppliers: Array<{ id: string; name: string }>;
-  registers: Array<{ id: string; name: string; occupiedBySessionId?: string | null }>;
+  registers: Array<{
+    id: string;
+    name: string;
+    occupiedBySessionId?: string | null;
+  }>;
   inventoryItems: InventoryItem[];
   inventoryCategories: InventoryCategory[];
   inventorySubCategories: InventorySubCategory[];
@@ -114,61 +129,73 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   const [isItemSuggestionsOpen, setIsItemSuggestionsOpen] = useState(false);
 
   const [purchaseDetails, setPurchaseDetails] = useState<PurchaseHeaderForm>({
-    supplier: "",
+    supplier: '',
     invoice_date: todayDate,
-    credit_due_date: "",
-    reference_no: "",
-    payment_method: "CASH",
-    notes: "",
-    registerId: "",
+    credit_due_date: '',
+    reference_no: '',
+    payment_method: 'CASH',
+    notes: '',
+    registerId: '',
   });
 
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
 
   const [currentLineItem, setCurrentLineItem] = useState({
-    item_name: "",
-    quantity: "",
-    unit_price: "",
+    item_name: '',
+    quantity: '',
+    unit_price: '',
   });
   const [createItemForm, setCreateItemForm] = useState({
-    sku: "",
-    name: "",
-    categoryId: "",
-    subCategoryId: "",
-    brandId: "",
-    unit: "PCS",
+    sku: '',
+    name: '',
+    categoryId: '',
+    subCategoryId: '',
+    brandId: '',
+    unit: 'PCS',
     alertEnabled: false,
-    minStock: "",
-    expiryDate: "",
+    minStock: '',
+    expiryDate: '',
   });
 
-  const [purchaseDetailsCompleted, setPurchaseDetailsCompleted] = useState(false);
+  const [purchaseDetailsCompleted, setPurchaseDetailsCompleted] =
+    useState(false);
   const normalizedInventoryNames = useMemo(
-    () => new Set(inventoryItems.map((item) => item.name.trim().toLowerCase()).filter(Boolean)),
-    [inventoryItems]
+    () =>
+      new Set(
+        inventoryItems
+          .map((item) => item.name.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    [inventoryItems],
   );
   const isCurrentItemKnown = useMemo(
-    () => normalizedInventoryNames.has(currentLineItem.item_name.trim().toLowerCase()),
-    [currentLineItem.item_name, normalizedInventoryNames]
+    () =>
+      normalizedInventoryNames.has(
+        currentLineItem.item_name.trim().toLowerCase(),
+      ),
+    [currentLineItem.item_name, normalizedInventoryNames],
   );
   const filteredCreateSubCategories = useMemo(() => {
     if (!createItemForm.categoryId) return inventorySubCategories;
-    return inventorySubCategories.filter((item) => item.categoryId === createItemForm.categoryId);
+    return inventorySubCategories.filter(
+      (item) => item.categoryId === createItemForm.categoryId,
+    );
   }, [createItemForm.categoryId, inventorySubCategories]);
   const filteredInventorySuggestions = useMemo(() => {
     const query = currentLineItem.item_name.trim().toLowerCase();
     if (!query) return [];
     return inventoryItems
       .filter((item) => {
-        const searchable = [item.name, item.sku || ''].join(" ").toLowerCase();
+        const searchable = [item.name, item.sku || ''].join(' ').toLowerCase();
         return searchable.includes(query);
       })
       .slice(0, 6);
   }, [currentLineItem.item_name, inventoryItems]);
 
   const existingReferenceNoSet = useMemo(
-    () => new Set(existingReferenceNos.map(normalizeReferenceNo).filter(Boolean)),
-    [existingReferenceNos]
+    () =>
+      new Set(existingReferenceNos.map(normalizeReferenceNo).filter(Boolean)),
+    [existingReferenceNos],
   );
 
   const isReferenceNoDuplicate = useMemo(() => {
@@ -183,17 +210,18 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       !isReferenceNoDuplicate &&
       isReceiveDateValid(purchaseDetails.invoice_date) &&
       Boolean(purchaseDetails.payment_method.trim()) &&
-      (purchaseDetails.payment_method.trim() !== "CASH" || Boolean(purchaseDetails.registerId)) &&
-      (purchaseDetails.payment_method.trim().toUpperCase() !== "CREDIT" ||
+      (purchaseDetails.payment_method.trim() !== 'CASH' ||
+        Boolean(purchaseDetails.registerId)) &&
+      (purchaseDetails.payment_method.trim().toUpperCase() !== 'CREDIT' ||
         Boolean(purchaseDetails.credit_due_date.trim())),
-    [purchaseDetails, isReferenceNoDuplicate]
+    [purchaseDetails, isReferenceNoDuplicate],
   );
 
   const isLineItemValid = useMemo(() => {
     const qty = Number(currentLineItem.quantity);
     const price = Number(currentLineItem.unit_price);
     return (
-      currentLineItem.item_name.trim() !== "" &&
+      currentLineItem.item_name.trim() !== '' &&
       Number.isFinite(qty) &&
       qty > 0 &&
       Number.isFinite(price) &&
@@ -208,37 +236,51 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     return qty * price;
   }, [currentLineItem.quantity, currentLineItem.unit_price]);
 
-  const subtotal = useMemo(() => lineItems.reduce((sum, item) => sum + item.total, 0), [lineItems]);
+  const subtotal = useMemo(
+    () => lineItems.reduce((sum, item) => sum + item.total, 0),
+    [lineItems],
+  );
 
   const handleCompletePurchaseDetails = useCallback(() => {
     if (isReferenceNoDuplicate) {
-      toast.error("This reference number is already used by another purchase.");
+      toast.error('This reference number is already used by another purchase.');
       return;
     }
     if (!isPurchaseDetailsValid) {
       if (!isReceiveDateValid(purchaseDetails.invoice_date)) {
-        toast.error("Receive date cannot be in the future.");
+        toast.error('Receive date cannot be in the future.');
         return;
       }
-      if (purchaseDetails.payment_method === "CASH" && !purchaseDetails.registerId) {
-        toast.error("A register must be selected when payment method is Cash.");
+      if (
+        purchaseDetails.payment_method === 'CASH' &&
+        !purchaseDetails.registerId
+      ) {
+        toast.error('A register must be selected when payment method is Cash.');
         return;
       }
-      toast.error("Please fill in supplier, reference number, receive date, and payment method.");
+      toast.error(
+        'Please fill in supplier, reference number, receive date, and payment method.',
+      );
       return;
     }
     setPurchaseDetailsCompleted(true);
-    toast.success("Purchase details saved. You can add line items.");
-  }, [isPurchaseDetailsValid, isReferenceNoDuplicate, purchaseDetails.invoice_date, purchaseDetails.payment_method, purchaseDetails.registerId]);
+    toast.success('Purchase details saved. You can add line items.');
+  }, [
+    isPurchaseDetailsValid,
+    isReferenceNoDuplicate,
+    purchaseDetails.invoice_date,
+    purchaseDetails.payment_method,
+    purchaseDetails.registerId,
+  ]);
 
   const handleAddLineItem = useCallback(() => {
     if (!isLineItemValid) {
-      toast.error("Enter item name, quantity, and unit price.");
+      toast.error('Enter item name, quantity, and unit price.');
       return;
     }
 
     if (!isCurrentItemKnown) {
-      toast.error("This item is not in inventory yet. Add it first.");
+      toast.error('This item is not in inventory yet. Add it first.');
       return;
     }
 
@@ -255,8 +297,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     };
 
     setLineItems((prev) => [...prev, newItem]);
-    setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
-    toast.success("Line added.");
+    setCurrentLineItem({ item_name: '', quantity: '', unit_price: '' });
+    toast.success('Line added.');
   }, [currentLineItem, isCurrentItemKnown, isLineItemValid]);
 
   const handleRemoveLineItem = useCallback((id: string) => {
@@ -265,12 +307,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
 
   const handleSubmitPurchase = useCallback(async () => {
     if (lineItems.length === 0) {
-      toast.error("Add at least one line item.");
+      toast.error('Add at least one line item.');
       return;
     }
 
     if (isReferenceNoDuplicate) {
-      toast.error("This reference number is already used by another purchase.");
+      toast.error('This reference number is already used by another purchase.');
       return;
     }
 
@@ -281,16 +323,16 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
         subtotal,
       });
       setPurchaseDetails({
-        supplier: "",
+        supplier: '',
         invoice_date: getTodayDateString(),
-        credit_due_date: "",
-        reference_no: "",
-        payment_method: "CASH",
-        notes: "",
-        registerId: "",
+        credit_due_date: '',
+        reference_no: '',
+        payment_method: 'CASH',
+        notes: '',
+        registerId: '',
       });
       setLineItems([]);
-      setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
+      setCurrentLineItem({ item_name: '', quantity: '', unit_price: '' });
       setPurchaseDetailsCompleted(false);
     } catch {
       // Parent shows toast
@@ -300,22 +342,22 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   const handleEditPurchaseDetails = useCallback(() => {
     setPurchaseDetailsCompleted(false);
     setLineItems([]);
-    setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
+    setCurrentLineItem({ item_name: '', quantity: '', unit_price: '' });
   }, []);
 
   const openCreateInventoryItemModal = useCallback(() => {
     const prefilledName = currentLineItem.item_name.trim();
     setIsItemSuggestionsOpen(false);
     setCreateItemForm({
-      sku: "",
+      sku: '',
       name: prefilledName,
-      categoryId: "",
-      subCategoryId: "",
-      brandId: "",
-      unit: "PCS",
+      categoryId: '',
+      subCategoryId: '',
+      brandId: '',
+      unit: 'PCS',
       alertEnabled: false,
-      minStock: "",
-      expiryDate: "",
+      minStock: '',
+      expiryDate: '',
     });
     setIsCreateItemModalOpen(true);
   }, [currentLineItem.item_name]);
@@ -332,15 +374,15 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     const trimmedExpiryDate = createItemForm.expiryDate.trim();
 
     if (!trimmedSku) {
-      toast.error("Inventory item SKU is required.");
+      toast.error('Inventory item SKU is required.');
       return;
     }
     if (!trimmedName) {
-      toast.error("Inventory item name is required.");
+      toast.error('Inventory item name is required.');
       return;
     }
     if (!createItemForm.categoryId) {
-      toast.error("Category is required.");
+      toast.error('Category is required.');
       return;
     }
 
@@ -348,14 +390,16 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     if (trimmedMinStock) {
       const parsedMinStock = Number.parseFloat(trimmedMinStock);
       if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
-        toast.error("Minimum stock must be a valid number greater than or equal to 0.");
+        toast.error(
+          'Minimum stock must be a valid number greater than or equal to 0.',
+        );
         return;
       }
       normalizedMinStock = parsedMinStock;
     }
 
     if (createItemForm.alertEnabled && normalizedMinStock === null) {
-      toast.error("Please set minimum stock when low-stock alert is enabled.");
+      toast.error('Please set minimum stock when low-stock alert is enabled.');
       return;
     }
 
@@ -365,16 +409,20 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
         sku: trimmedSku,
         name: trimmedName,
         categoryId: createItemForm.categoryId,
-        ...(createItemForm.subCategoryId ? { subCategoryId: createItemForm.subCategoryId } : {}),
+        ...(createItemForm.subCategoryId
+          ? { subCategoryId: createItemForm.subCategoryId }
+          : {}),
         ...(createItemForm.brandId ? { brandId: createItemForm.brandId } : {}),
         unit: createItemForm.unit,
         alertEnabled: createItemForm.alertEnabled,
-        ...(normalizedMinStock !== null ? { minStock: normalizedMinStock } : {}),
+        ...(normalizedMinStock !== null
+          ? { minStock: normalizedMinStock }
+          : {}),
         ...(trimmedExpiryDate ? { expiryDate: trimmedExpiryDate } : {}),
       });
       setCurrentLineItem((prev) => ({ ...prev, item_name: trimmedName }));
       setIsCreateItemModalOpen(false);
-      toast.success("Inventory item added. You can continue this purchase.");
+      toast.success('Inventory item added. You can continue this purchase.');
     } catch {
       // Parent shows toast.
     } finally {
@@ -382,7 +430,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     }
   }, [createItemForm, onCreateInventoryItem]);
 
-  const supplierName = suppliers.find((s) => s.id === purchaseDetails.supplier)?.name ?? "—";
+  const supplierName =
+    suppliers.find((s) => s.id === purchaseDetails.supplier)?.name ?? '—';
 
   useEffect(() => {
     if (!onDraftChange) return;
@@ -397,37 +446,42 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
     if (!initialData) return;
 
     const nextHeader: PurchaseHeaderForm = {
-      supplier: initialData.purchase_details.supplier ?? "",
-      invoice_date: normalizeReceiveDate(initialData.purchase_details.invoice_date ?? ""),
-      credit_due_date: initialData.purchase_details.credit_due_date ?? "",
-      reference_no: initialData.purchase_details.reference_no ?? "",
-      payment_method: initialData.purchase_details.payment_method ?? "CASH",
-      notes: initialData.purchase_details.notes ?? "",
-      registerId: initialData.purchase_details.registerId ?? "",
+      supplier: initialData.purchase_details.supplier ?? '',
+      invoice_date: normalizeReceiveDate(
+        initialData.purchase_details.invoice_date ?? '',
+      ),
+      credit_due_date: initialData.purchase_details.credit_due_date ?? '',
+      reference_no: initialData.purchase_details.reference_no ?? '',
+      payment_method: initialData.purchase_details.payment_method ?? 'CASH',
+      notes: initialData.purchase_details.notes ?? '',
+      registerId: initialData.purchase_details.registerId ?? '',
     };
 
-    const nextLines: LineItem[] = (initialData.line_items ?? []).map((line, index) => ({
-      id: line.id || `restored-line-${index + 1}`,
-      item_name: line.item_name,
-      quantity: line.quantity,
-      unit_price: line.unit_price,
-      total: line.total,
-    }));
+    const nextLines: LineItem[] = (initialData.line_items ?? []).map(
+      (line, index) => ({
+        id: line.id || `restored-line-${index + 1}`,
+        item_name: line.item_name,
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        total: line.total,
+      }),
+    );
 
     const nextHeaderIsValid =
       Boolean(nextHeader.supplier.trim()) &&
       Boolean(nextHeader.invoice_date.trim()) &&
       Boolean(nextHeader.reference_no.trim()) &&
       Boolean(nextHeader.payment_method.trim()) &&
-      (nextHeader.payment_method.trim() !== "CASH" || Boolean(nextHeader.registerId)) &&
-      (nextHeader.payment_method.trim().toUpperCase() !== "CREDIT" ||
+      (nextHeader.payment_method.trim() !== 'CASH' ||
+        Boolean(nextHeader.registerId)) &&
+      (nextHeader.payment_method.trim().toUpperCase() !== 'CREDIT' ||
         Boolean(nextHeader.credit_due_date.trim()));
 
     // Schedule state updates asynchronously so they don't run synchronously inside effect.
     Promise.resolve().then(() => {
       setPurchaseDetails(nextHeader);
       setLineItems(nextLines);
-      setCurrentLineItem({ item_name: "", quantity: "", unit_price: "" });
+      setCurrentLineItem({ item_name: '', quantity: '', unit_price: '' });
       setPurchaseDetailsCompleted(nextLines.length > 0 || nextHeaderIsValid);
     });
   }, [initialData]);
@@ -437,9 +491,16 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       {/* Step 1 — Purchase details (supplier first, then rest) */}
       <div className="space-y-3 rounded-xl border border-gray-200 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/20">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-gray-900 dark:text-white/90">Purchase details</h2>
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-white/90">
+            Purchase details
+          </h2>
           {purchaseDetailsCompleted ? (
-            <Button type="button" onClick={handleEditPurchaseDetails} size="sm" variant="outline">
+            <Button
+              type="button"
+              onClick={handleEditPurchaseDetails}
+              size="sm"
+              variant="outline"
+            >
               Edit header
             </Button>
           ) : null}
@@ -457,7 +518,10 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                     id="invoice-supplier"
                     value={purchaseDetails.supplier}
                     onChange={(e) =>
-                      setPurchaseDetails((prev) => ({ ...prev, supplier: e.target.value }))
+                      setPurchaseDetails((prev) => ({
+                        ...prev,
+                        supplier: e.target.value,
+                      }))
                     }
                     className={selectClass}
                   >
@@ -469,114 +533,132 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                     ))}
                   </select>
                 </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="invoice-ref">
+                    Reference no. <span className="text-red-500">*</span>
+                  </Label>
+                  <Input
+                    id="invoice-ref"
+                    type="text"
+                    placeholder="e.g. INV-2024-001"
+                    value={purchaseDetails.reference_no}
+                    onChange={(e) =>
+                      setPurchaseDetails((prev) => ({
+                        ...prev,
+                        reference_no: e.target.value,
+                      }))
+                    }
+                  />
+                  {isReferenceNoDuplicate ? (
+                    <p className="text-sm text-red-600 dark:text-red-400">
+                      This reference number is already used by another purchase.
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="invoice-receive-date">
+                    Receive date <span className="text-red-500">*</span>
+                  </Label>
+                  <FlatpickrDateInput
+                    label="Receive date"
+                    hideLabel
+                    value={purchaseDetails.invoice_date}
+                    maxDate={todayDate}
+                    onChange={(dateStr) =>
+                      setPurchaseDetails((prev) => ({
+                        ...prev,
+                        invoice_date: dateStr,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="invoice-pay">
+                    Payment method <span className="text-red-500">*</span>
+                  </Label>
+                  <select
+                    id="invoice-pay"
+                    value={purchaseDetails.payment_method}
+                    onChange={(e) =>
+                      setPurchaseDetails((prev) => ({
+                        ...prev,
+                        payment_method: e.target.value,
+                        credit_due_date:
+                          e.target.value.toUpperCase() === 'CREDIT'
+                            ? prev.credit_due_date
+                            : '',
+                      }))
+                    }
+                    className={selectClass}
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m} value={m}>
+                        {m === 'CASH' ? 'Cash' : 'Credit'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="invoice-notes">Note</Label>
+                  <Input
+                    id="invoice-notes"
+                    type="text"
+                    value={purchaseDetails.notes}
+                    onChange={(e) =>
+                      setPurchaseDetails((prev) => ({
+                        ...prev,
+                        notes: e.target.value,
+                      }))
+                    }
+                    placeholder="Optional note"
+                  />
+                </div>
+                {purchaseDetails.payment_method === 'CASH' ? (
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="invoice-ref">
-                      Reference no. <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="invoice-ref"
-                      type="text"
-                      placeholder="e.g. INV-2024-001"
-                      value={purchaseDetails.reference_no}
-                      onChange={(e) =>
-                        setPurchaseDetails((prev) => ({ ...prev, reference_no: e.target.value }))
-                      }
-                    />
-                    {isReferenceNoDuplicate ? (
-                      <p className="text-sm text-red-600 dark:text-red-400">
-                        This reference number is already used by another purchase.
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="invoice-receive-date">
-                      Receive date <span className="text-red-500">*</span>
-                    </Label>
-                    <FlatpickrDateInput
-                      label="Receive date"
-                      hideLabel
-                      value={purchaseDetails.invoice_date}
-                      maxDate={todayDate}
-                      onChange={(dateStr) =>
-                        setPurchaseDetails((prev) => ({ ...prev, invoice_date: dateStr }))
-                      }
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="invoice-pay">
-                      Payment method <span className="text-red-500">*</span>
+                    <Label htmlFor="invoice-register">
+                      Register <span className="text-red-500">*</span>
                     </Label>
                     <select
-                      id="invoice-pay"
-                      value={purchaseDetails.payment_method}
+                      id="invoice-register"
+                      value={purchaseDetails.registerId}
                       onChange={(e) =>
                         setPurchaseDetails((prev) => ({
                           ...prev,
-                          payment_method: e.target.value,
-                          credit_due_date:
-                            e.target.value.toUpperCase() === "CREDIT" ? prev.credit_due_date : "",
+                          registerId: e.target.value,
                         }))
                       }
                       className={selectClass}
                     >
-                      {PAYMENT_METHODS.map((m) => (
-                        <option key={m} value={m}>
-                          {m === "CASH" ? "Cash" : "Credit"}
+                      <option value="">Select register</option>
+                      {registers.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}{' '}
+                          {r.occupiedBySessionId ? '(In Use)' : '(Closed)'}
                         </option>
                       ))}
                     </select>
                   </div>
+                ) : null}
+                {purchaseDetails.payment_method.toUpperCase() === 'CREDIT' ? (
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="invoice-notes">Note</Label>
-                    <Input
-                      id="invoice-notes"
-                      type="text"
-                      value={purchaseDetails.notes}
-                      onChange={(e) =>
-                        setPurchaseDetails((prev) => ({ ...prev, notes: e.target.value }))
+                    <Label>
+                      Due date <span className="text-red-500">*</span>
+                    </Label>
+                    <FlatpickrDateInput
+                      label="Due date"
+                      hideLabel
+                      value={purchaseDetails.credit_due_date}
+                      minDate={todayDate}
+                      onChange={(dateStr) =>
+                        setPurchaseDetails((prev) => ({
+                          ...prev,
+                          credit_due_date: dateStr,
+                        }))
                       }
-                      placeholder="Optional note"
                     />
                   </div>
-                  {purchaseDetails.payment_method === "CASH" ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="invoice-register">
-                        Register <span className="text-red-500">*</span>
-                      </Label>
-                      <select
-                        id="invoice-register"
-                        value={purchaseDetails.registerId}
-                        onChange={(e) =>
-                          setPurchaseDetails((prev) => ({ ...prev, registerId: e.target.value }))
-                        }
-                        className={selectClass}
-                      >
-                        <option value="">Select register</option>
-                        {registers.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name} {r.occupiedBySessionId ? "(In Use)" : "(Closed)"}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : null}
-                  {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Label>
-                        Due date <span className="text-red-500">*</span>
-                      </Label>
-                      <FlatpickrDateInput
-                        label="Due date"
-                        hideLabel
-                        value={purchaseDetails.credit_due_date}
-                        minDate={todayDate}
-                        onChange={(dateStr) =>
-                          setPurchaseDetails((prev) => ({ ...prev, credit_due_date: dateStr }))
-                        }
-                      />
-                    </div>
-                  ) : null}
-                </div>
+                ) : null}
+              </div>
               <div className="flex justify-end pt-1">
                 <Button
                   type="button"
@@ -594,33 +676,58 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
             <table className="min-w-160 w-full text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-100 text-gray-600 dark:border-gray-700 dark:bg-gray-900/80 dark:text-gray-400">
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">Supplier</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">Reference</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">Receive date</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">Payment</th>
-                  {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
-                    <th className="whitespace-nowrap px-3 py-2 font-medium">Due date</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">
+                    Supplier
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">
+                    Reference
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">
+                    Receive date
+                  </th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">
+                    Payment
+                  </th>
+                  {purchaseDetails.payment_method.toUpperCase() === 'CREDIT' ? (
+                    <th className="whitespace-nowrap px-3 py-2 font-medium">
+                      Due date
+                    </th>
                   ) : null}
                   <th className="min-w-24 px-3 py-2 font-medium">Note</th>
                 </tr>
               </thead>
               <tbody>
                 <tr className="text-gray-900 dark:text-white/90">
-                  <td className="max-w-40 truncate px-3 py-2 font-medium" title={supplierName}>
+                  <td
+                    className="max-w-40 truncate px-3 py-2 font-medium"
+                    title={supplierName}
+                  >
                     {supplierName}
                   </td>
-                  <td className="max-w-32 truncate px-3 py-2" title={purchaseDetails.reference_no}>
+                  <td
+                    className="max-w-32 truncate px-3 py-2"
+                    title={purchaseDetails.reference_no}
+                  >
                     {purchaseDetails.reference_no}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{purchaseDetails.invoice_date}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{formatPaymentMethodCode(purchaseDetails.payment_method)}</td>
-                  {purchaseDetails.payment_method.toUpperCase() === "CREDIT" ? (
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                    {purchaseDetails.invoice_date}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {formatPaymentMethodCode(purchaseDetails.payment_method)}
+                  </td>
+                  {purchaseDetails.payment_method.toUpperCase() === 'CREDIT' ? (
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums">
-                      {purchaseDetails.credit_due_date.trim() ? purchaseDetails.credit_due_date : "—"}
+                      {purchaseDetails.credit_due_date.trim()
+                        ? purchaseDetails.credit_due_date
+                        : '—'}
                     </td>
                   ) : null}
-                  <td className="max-w-48 truncate px-3 py-2 text-gray-600 dark:text-gray-400" title={purchaseDetails.notes || undefined}>
-                    {purchaseDetails.notes.trim() ? purchaseDetails.notes : "—"}
+                  <td
+                    className="max-w-48 truncate px-3 py-2 text-gray-600 dark:text-gray-400"
+                    title={purchaseDetails.notes || undefined}
+                  >
+                    {purchaseDetails.notes.trim() ? purchaseDetails.notes : '—'}
                   </td>
                 </tr>
               </tbody>
@@ -632,7 +739,9 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       {/* After header is locked: line items table first, then add form, then actions */}
       {purchaseDetailsCompleted ? (
         <div className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-          <h2 className="text-sm font-semibold text-gray-900 dark:text-white/90">Line items</h2>
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-white/90">
+            Line items
+          </h2>
 
           <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
             <Table>
@@ -721,10 +830,16 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                     value={currentLineItem.item_name}
                     onFocus={() => setIsItemSuggestionsOpen(true)}
                     onBlur={() => {
-                      window.setTimeout(() => setIsItemSuggestionsOpen(false), 120);
+                      window.setTimeout(
+                        () => setIsItemSuggestionsOpen(false),
+                        120,
+                      );
                     }}
                     onChange={(e) => {
-                      setCurrentLineItem((prev) => ({ ...prev, item_name: e.target.value }));
+                      setCurrentLineItem((prev) => ({
+                        ...prev,
+                        item_name: e.target.value,
+                      }));
                       setIsItemSuggestionsOpen(true);
                     }}
                     className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
@@ -740,12 +855,20 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                               className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
                               onMouseDown={(event) => {
                                 event.preventDefault();
-                                setCurrentLineItem((prev) => ({ ...prev, item_name: item.name }));
+                                setCurrentLineItem((prev) => ({
+                                  ...prev,
+                                  item_name: item.name,
+                                }));
                                 setIsItemSuggestionsOpen(false);
                               }}
                             >
-                              <span className="truncate">{item.sku ? `${item.sku} - ` : ''}{item.name}</span>
-                              <span className="ml-3 shrink-0 text-xs text-gray-400">{item.unit}</span>
+                              <span className="truncate">
+                                {item.sku ? `${item.sku} - ` : ''}
+                                {item.name}
+                              </span>
+                              <span className="ml-3 shrink-0 text-xs text-gray-400">
+                                {item.unit}
+                              </span>
                             </button>
                           ))}
                         </div>
@@ -763,8 +886,13 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                             openCreateInventoryItemModal();
                           }}
                         >
-                          <span>Add &quot;{currentLineItem.item_name.trim()}&quot; to inventory</span>
-                          <span className="text-xs text-gray-400">New item</span>
+                          <span>
+                            Add &quot;{currentLineItem.item_name.trim()}&quot;
+                            to inventory
+                          </span>
+                          <span className="text-xs text-gray-400">
+                            New item
+                          </span>
                         </button>
                       ) : null}
                     </div>
@@ -783,7 +911,10 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   placeholder="0"
                   value={currentLineItem.quantity}
                   onChange={(e) =>
-                    setCurrentLineItem((prev) => ({ ...prev, quantity: e.target.value }))
+                    setCurrentLineItem((prev) => ({
+                      ...prev,
+                      quantity: e.target.value,
+                    }))
                   }
                 />
               </div>
@@ -799,7 +930,10 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   placeholder="0.00"
                   value={currentLineItem.unit_price}
                   onChange={(e) =>
-                    setCurrentLineItem((prev) => ({ ...prev, unit_price: e.target.value }))
+                    setCurrentLineItem((prev) => ({
+                      ...prev,
+                      unit_price: e.target.value,
+                    }))
                   }
                 />
               </div>
@@ -834,7 +968,10 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   Subtotal
                 </p>
                 <p className="mt-0.5 text-xl font-semibold tabular-nums text-gray-900 dark:text-white/90">
-                  {subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {subtotal.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 sm:justify-end">
@@ -847,8 +984,13 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 >
                   Start over
                 </Button>
-                <Button type="button" onClick={handleSubmitPurchase} size="sm" disabled={isLoading}>
-                  {isLoading ? "Creating…" : "Create purchase"}
+                <Button
+                  type="button"
+                  onClick={handleSubmitPurchase}
+                  size="sm"
+                  disabled={isLoading}
+                >
+                  {isLoading ? 'Creating…' : 'Create purchase'}
                 </Button>
               </div>
             </div>
@@ -863,9 +1005,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       >
         <div className="space-y-5">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white/90">Add inventory item</h3>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white/90">
+              Add inventory item
+            </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              The typed name is already filled in. Add the remaining details, then continue the purchase.
+              The typed name is already filled in. Add the remaining details,
+              then continue the purchase.
             </p>
           </div>
 
@@ -878,7 +1023,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 id="create-item-sku"
                 type="text"
                 value={createItemForm.sku}
-                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, sku: e.target.value }))}
+                onChange={(e) =>
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    sku: e.target.value,
+                  }))
+                }
                 placeholder="Inventory item SKU"
                 required
               />
@@ -891,7 +1041,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 id="create-item-name"
                 type="text"
                 value={createItemForm.name}
-                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, name: e.target.value }))}
+                onChange={(e) =>
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    name: e.target.value,
+                  }))
+                }
                 placeholder="Inventory item name"
               />
             </div>
@@ -906,7 +1061,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   setCreateItemForm((prev) => ({
                     ...prev,
                     categoryId: e.target.value,
-                    subCategoryId: "",
+                    subCategoryId: '',
                   }))
                 }
                 className={selectClass}
@@ -924,7 +1079,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
               <select
                 id="create-item-sub-category"
                 value={createItemForm.subCategoryId}
-                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, subCategoryId: e.target.value }))}
+                onChange={(e) =>
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    subCategoryId: e.target.value,
+                  }))
+                }
                 className={selectClass}
               >
                 <option value="">Select sub-category</option>
@@ -940,7 +1100,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
               <select
                 id="create-item-brand"
                 value={createItemForm.brandId}
-                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, brandId: e.target.value }))}
+                onChange={(e) =>
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    brandId: e.target.value,
+                  }))
+                }
                 className={selectClass}
               >
                 <option value="">Select brand</option>
@@ -956,7 +1121,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
               <select
                 id="create-item-unit"
                 value={createItemForm.unit}
-                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, unit: e.target.value }))}
+                onChange={(e) =>
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    unit: e.target.value,
+                  }))
+                }
                 className={selectClass}
               >
                 <option value="PCS">PCS</option>
@@ -971,7 +1141,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 type="text"
                 inputMode="decimal"
                 value={createItemForm.minStock}
-                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, minStock: e.target.value }))}
+                onChange={(e) =>
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    minStock: e.target.value,
+                  }))
+                }
                 placeholder="Low-stock threshold"
               />
             </div>
@@ -983,13 +1158,27 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 role="switch"
                 aria-checked={createItemForm.alertEnabled}
                 onClick={() =>
-                  setCreateItemForm((prev) => ({ ...prev, alertEnabled: !prev.alertEnabled }))
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    alertEnabled: !prev.alertEnabled,
+                  }))
                 }
                 className="flex h-11 w-full items-center justify-between rounded-lg border border-gray-300 px-4 text-left dark:border-gray-700"
               >
-                <span className="text-sm text-gray-700 dark:text-gray-300">Enable alert</span>
-                <span className={statusToggleButtonClass(createItemForm.alertEnabled)} aria-hidden="true">
-                  <span className={statusToggleButtonKnobClass(createItemForm.alertEnabled)} />
+                <span className="text-sm text-gray-700 dark:text-gray-300">
+                  Enable alert
+                </span>
+                <span
+                  className={statusToggleButtonClass(
+                    createItemForm.alertEnabled,
+                  )}
+                  aria-hidden="true"
+                >
+                  <span
+                    className={statusToggleButtonKnobClass(
+                      createItemForm.alertEnabled,
+                    )}
+                  />
                 </span>
               </button>
             </div>
@@ -999,7 +1188,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 id="create-item-expiry"
                 type="date"
                 value={createItemForm.expiryDate}
-                onChange={(e) => setCreateItemForm((prev) => ({ ...prev, expiryDate: e.target.value }))}
+                onChange={(e) =>
+                  setCreateItemForm((prev) => ({
+                    ...prev,
+                    expiryDate: e.target.value,
+                  }))
+                }
               />
             </div>
           </div>
@@ -1013,8 +1207,12 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
             >
               Cancel
             </Button>
-            <Button type="button" onClick={handleCreateInventoryItem} disabled={isCreatingInventoryItem}>
-              {isCreatingInventoryItem ? "Saving..." : "Save inventory item"}
+            <Button
+              type="button"
+              onClick={handleCreateInventoryItem}
+              disabled={isCreatingInventoryItem}
+            >
+              {isCreatingInventoryItem ? 'Saving...' : 'Save inventory item'}
             </Button>
           </div>
         </div>

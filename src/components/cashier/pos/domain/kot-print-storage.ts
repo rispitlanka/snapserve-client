@@ -1,6 +1,6 @@
-import type { OrderItem } from "../types";
+import type { OrderItem } from '../types';
 
-const STORAGE_PREFIX = "snapserve:kotPrinted:v1:";
+const STORAGE_PREFIX = 'snapserve:kotPrinted:v1:';
 
 export type KotPrintedRecord = {
   orderId: string;
@@ -18,20 +18,26 @@ const storageKey = (orderId: string) => `${STORAGE_PREFIX}${orderId.trim()}`;
 
 const isKotEligible = (item: OrderItem): boolean => item.kotEnabled !== false;
 
-export const loadKotPrintedRecord = (orderId: string): KotPrintedRecord | null => {
-  if (typeof window === "undefined" || !orderId.trim()) return null;
+export const loadKotPrintedRecord = (
+  orderId: string,
+): KotPrintedRecord | null => {
+  if (typeof window === 'undefined' || !orderId.trim()) return null;
   try {
     const raw = localStorage.getItem(storageKey(orderId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<KotPrintedRecord>;
-    if (!parsed || typeof parsed !== "object") return null;
+    if (!parsed || typeof parsed !== 'object') return null;
     const printedItems = parsed.printedItems;
-    if (!printedItems || typeof printedItems !== "object" || Array.isArray(printedItems)) {
+    if (
+      !printedItems ||
+      typeof printedItems !== 'object' ||
+      Array.isArray(printedItems)
+    ) {
       return null;
     }
     const normalized: Record<string, number> = {};
     for (const [key, value] of Object.entries(printedItems)) {
-      if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
         normalized[key] = value;
       }
     }
@@ -42,7 +48,7 @@ export const loadKotPrintedRecord = (orderId: string): KotPrintedRecord | null =
 };
 
 export const saveKotPrintedRecord = (record: KotPrintedRecord): void => {
-  if (typeof window === "undefined" || !record.orderId.trim()) return;
+  if (typeof window === 'undefined' || !record.orderId.trim()) return;
   try {
     localStorage.setItem(storageKey(record.orderId), JSON.stringify(record));
   } catch {
@@ -51,7 +57,7 @@ export const saveKotPrintedRecord = (record: KotPrintedRecord): void => {
 };
 
 export const clearKotPrintedRecord = (orderId: string): void => {
-  if (typeof window === "undefined" || !orderId.trim()) return;
+  if (typeof window === 'undefined' || !orderId.trim()) return;
   try {
     localStorage.removeItem(storageKey(orderId));
   } catch {
@@ -60,7 +66,10 @@ export const clearKotPrintedRecord = (orderId: string): void => {
 };
 
 /** Move printed-qty history when a draft receives its first stable server order id. */
-export const migrateKotPrintedRecord = (fromOrderId: string, toOrderId: string): void => {
+export const migrateKotPrintedRecord = (
+  fromOrderId: string,
+  toOrderId: string,
+): void => {
   const from = fromOrderId.trim();
   const to = toOrderId.trim();
   if (!from || !to || from === to) return;
@@ -78,7 +87,7 @@ export const migrateKotPrintedRecord = (fromOrderId: string, toOrderId: string):
 };
 
 const aggregateCurrentQuantities = (
-  items: OrderItem[]
+  items: OrderItem[],
 ): Map<string, { total: number; lines: OrderItem[] }> => {
   const byKey = new Map<string, { total: number; lines: OrderItem[] }>();
   for (const item of items.filter(isKotEligible)) {
@@ -103,7 +112,7 @@ export type KotPrintPlan = {
  */
 export const getKotPrintPlan = (
   orderId: string,
-  items: OrderItem[]
+  items: OrderItem[],
 ): KotPrintPlan | null => {
   const orderKey = orderId.trim();
   if (!orderKey) return null;
@@ -143,5 +152,7 @@ export const getKotPrintPlan = (
   };
 };
 
-export const hasKotPrintDelta = (orderId: string, items: OrderItem[]): boolean =>
-  getKotPrintPlan(orderId, items) !== null;
+export const hasKotPrintDelta = (
+  orderId: string,
+  items: OrderItem[],
+): boolean => getKotPrintPlan(orderId, items) !== null;

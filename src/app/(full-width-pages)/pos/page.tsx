@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
-import POSNewBillClient from "@/components/cashier/pos/POSNewBillClient";
+import type { Metadata } from 'next';
+import POSNewBillClient from '@/components/cashier/pos/POSNewBillClient';
 
 export const metadata: Metadata = {
-  title: "POS",
-  description: "Fullscreen cashier POS screen",
+  title: 'POS',
+  description: 'Fullscreen cashier POS screen',
 };
 
 export default function POSPage() {

@@ -1,24 +1,24 @@
 /**
  * Opens a hidden iframe, loads HTML, triggers the browser print dialog, then removes the iframe.
  */
-export const openPrintWindow = (html: string, title = "Print"): void => {
-  if (typeof document === "undefined") return;
+export const openPrintWindow = (html: string, title = 'Print'): void => {
+  if (typeof document === 'undefined') return;
 
   const trimmed = html.trim();
   if (!trimmed) {
-    throw new Error("Nothing to print.");
+    throw new Error('Nothing to print.');
   }
 
-  const iframe = document.createElement("iframe");
-  iframe.setAttribute("title", title);
-  iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
-  iframe.style.border = "none";
-  iframe.style.opacity = "0";
-  iframe.style.pointerEvents = "none";
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('title', title);
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = 'none';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
 
   let didPrint = false;
 
@@ -53,7 +53,7 @@ export const openPrintWindow = (html: string, title = "Print"): void => {
   document.body.appendChild(iframe);
 
   const doc = iframe.contentDocument;
-  if (doc?.readyState === "complete") {
+  if (doc?.readyState === 'complete') {
     window.setTimeout(triggerPrint, 150);
   }
 };

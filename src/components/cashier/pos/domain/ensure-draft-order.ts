@@ -1,48 +1,64 @@
-import { createSaleOrder, updateSaleOrder } from "@/lib/sales/api";
-import { isInvoiceIdConflictError, getSaleApiErrorStatus } from "@/lib/sales/api-errors";
-import { mapApiOrderLineToCart } from "@/lib/print/order-line";
-import { buildSalePayload } from "./pos.payload";
+import { createSaleOrder, updateSaleOrder } from '@/lib/sales/api';
+import {
+  isInvoiceIdConflictError,
+  getSaleApiErrorStatus,
+} from '@/lib/sales/api-errors';
+import { mapApiOrderLineToCart } from '@/lib/print/order-line';
+import { buildSalePayload } from './pos.payload';
 import {
   createIdempotencyKey,
   type PaymentMethod,
   type POSDerived,
   type POSState,
   type SplitPaymentLine,
-} from "../state/pos.types";
-import type { OrderItem } from "../types";
+} from '../state/pos.types';
+import type { OrderItem } from '../types';
 
 const INVOICE_ID_RETRY_ATTEMPTS = 5;
 const RETRY_BASE_DELAY_MS = 250;
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value)
+  value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 
-const getStringFromKeys = (record: Record<string, unknown>, keys: string[]): string => {
+const getStringFromKeys = (
+  record: Record<string, unknown>,
+  keys: string[],
+): string => {
   for (const key of keys) {
     const v = record[key];
-    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === 'string' && v.trim()) return v.trim();
   }
-  return "";
+  return '';
 };
 
 const resolveOrderId = (orderResponse: unknown): string => {
   const root = asRecord(orderResponse);
   const data = asRecord(root?.data);
   const order = asRecord(data?.order) ?? asRecord(root?.order);
-  const nodes = [root, data, order].filter((n): n is Record<string, unknown> => Boolean(n));
-  const idKeys = ["id", "saleOrderId", "sale_order_id", "orderId", "order_id"];
+  const nodes = [root, data, order].filter((n): n is Record<string, unknown> =>
+    Boolean(n),
+  );
+  const idKeys = ['id', 'saleOrderId', 'sale_order_id', 'orderId', 'order_id'];
   for (const node of nodes) {
     const id = getStringFromKeys(node, idKeys);
     if (id) return id;
   }
-  return "";
+  return '';
 };
 
-const getOrderLineRecords = (order: Record<string, unknown>): Record<string, unknown>[] => {
+const getOrderLineRecords = (
+  order: Record<string, unknown>,
+): Record<string, unknown>[] => {
   const lines: Record<string, unknown>[] = [];
-  for (const key of ["orderLines", "lines", "orderLineItems", "lineItems", "items"]) {
+  for (const key of [
+    'orderLines',
+    'lines',
+    'orderLineItems',
+    'lineItems',
+    'items',
+  ]) {
     const candidate = order[key];
     if (!Array.isArray(candidate)) continue;
     for (const row of candidate) {
@@ -65,16 +81,18 @@ const delay = (ms: number): Promise<void> =>
 const parseDraftOrderResponse = (
   orderResponse: unknown,
   cartItems: OrderItem[],
-  fallbackOrderId?: string
+  fallbackOrderId?: string,
 ): { orderId: string; orderItems: OrderItem[] } => {
-  const orderId = resolveOrderId(orderResponse) || fallbackOrderId?.trim() || "";
+  const orderId =
+    resolveOrderId(orderResponse) || fallbackOrderId?.trim() || '';
   if (!orderId) {
-    throw new Error("Server did not return an order id for the draft.");
+    throw new Error('Server did not return an order id for the draft.');
   }
 
   const root = asRecord(orderResponse);
   const data = asRecord(root?.data);
-  const orderNode = asRecord(data?.order) ?? asRecord(root?.order) ?? data ?? root;
+  const orderNode =
+    asRecord(data?.order) ?? asRecord(root?.order) ?? data ?? root;
   const lineRows = orderNode ? getOrderLineRecords(orderNode) : [];
 
   return {
@@ -97,11 +115,32 @@ export const ensureDraftOrder = async (
   state: POSState,
   derived: POSDerived,
   actorId: string,
-  existingOrderId?: string
+  existingOrderId?: string,
 ): Promise<EnsureDraftOrderResult> => {
   const existingId = existingOrderId?.trim();
 
   if (existingId && !needsServerLineSync(state.orderItems)) {
+    try {
+      const idempotencyKey = createIdempotencyKey();
+      const payload = buildSalePayload({
+        state,
+        derived,
+        actorId,
+        intent: 'DRAFT',
+        idempotencyKey,
+      });
+      await updateSaleOrder(accessToken, existingId, payload);
+      return {
+        orderId: existingId,
+        orderItems: state.orderItems,
+        idempotencyKey,
+      };
+    } catch (error) {
+      const status = getSaleApiErrorStatus(error);
+      if (status !== 404 && status !== 405) {
+        throw error;
+      }
+    }
     return { orderId: existingId, orderItems: state.orderItems };
   }
 
@@ -112,11 +151,19 @@ export const ensureDraftOrder = async (
         state,
         derived,
         actorId,
-        intent: "DRAFT",
+        intent: 'DRAFT',
         idempotencyKey,
       });
-      const orderResponse = await updateSaleOrder(accessToken, existingId, payload);
-      const parsed = parseDraftOrderResponse(orderResponse, state.orderItems, existingId);
+      const orderResponse = await updateSaleOrder(
+        accessToken,
+        existingId,
+        payload,
+      );
+      const parsed = parseDraftOrderResponse(
+        orderResponse,
+        state.orderItems,
+        existingId,
+      );
       return { ...parsed, idempotencyKey };
     } catch (error) {
       const status = getSaleApiErrorStatus(error);
@@ -139,7 +186,7 @@ export const ensureDraftOrder = async (
       state,
       derived,
       actorId,
-      intent: "DRAFT",
+      intent: 'DRAFT',
       idempotencyKey,
     });
 
@@ -149,14 +196,19 @@ export const ensureDraftOrder = async (
       return { ...parsed, idempotencyKey };
     } catch (error) {
       lastError = error;
-      if (isInvoiceIdConflictError(error) && attempt < INVOICE_ID_RETRY_ATTEMPTS - 1) {
+      if (
+        isInvoiceIdConflictError(error) &&
+        attempt < INVOICE_ID_RETRY_ATTEMPTS - 1
+      ) {
         continue;
       }
       throw error;
     }
   }
 
-  throw lastError instanceof Error ? lastError : new Error("Failed to create draft order.");
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Failed to create draft order.');
 };
 
 export type FinalizeSaleOrderOptions = {
@@ -175,10 +227,12 @@ export const finalizeSaleOrder = async (
   state: POSState,
   derived: POSDerived,
   actorId: string,
-  options: FinalizeSaleOrderOptions
+  options: FinalizeSaleOrderOptions,
 ): Promise<unknown> => {
   const existingId = options.existingOrderId?.trim();
-  const canPatchExisting = Boolean(existingId && !existingId.startsWith("local-"));
+  const canPatchExisting = Boolean(
+    existingId && !existingId.startsWith('local-'),
+  );
 
   const buildFinalPayload = (idempotencyKey: string) =>
     buildSalePayload({
@@ -187,14 +241,14 @@ export const finalizeSaleOrder = async (
       state,
       derived,
       actorId,
-      intent: "FINAL",
+      intent: 'FINAL',
       idempotencyKey,
     });
 
   if (canPatchExisting && existingId) {
     try {
       const payload = buildFinalPayload(
-        options.idempotencyKey?.trim() || createIdempotencyKey()
+        options.idempotencyKey?.trim() || createIdempotencyKey(),
       );
       return await updateSaleOrder(accessToken, existingId, payload);
     } catch (error) {
@@ -219,19 +273,24 @@ export const finalizeSaleOrder = async (
       return await createSaleOrder(accessToken, payload);
     } catch (error) {
       lastError = error;
-      if (isInvoiceIdConflictError(error) && attempt < INVOICE_ID_RETRY_ATTEMPTS - 1) {
+      if (
+        isInvoiceIdConflictError(error) &&
+        attempt < INVOICE_ID_RETRY_ATTEMPTS - 1
+      ) {
         continue;
       }
       throw error;
     }
   }
 
-  throw lastError instanceof Error ? lastError : new Error("Failed to finalize sale.");
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Failed to finalize sale.');
 };
 
 export const syncCartLinesWithServer = (
   cartItems: OrderItem[],
-  serverLines: Record<string, unknown>[]
+  serverLines: Record<string, unknown>[],
 ): OrderItem[] => {
   if (serverLines.length === 0) return cartItems;
 
@@ -242,7 +301,10 @@ export const syncCartLinesWithServer = (
     const matchIndex = serverLines.findIndex((row, index) => {
       if (used.has(index)) return false;
       const apiLine = mapApiOrderLineToCart(row);
-      return apiLine.menuItemId === menuId || apiLine.id === cartLine.serverOrderLineId;
+      return (
+        apiLine.menuItemId === menuId ||
+        apiLine.id === cartLine.serverOrderLineId
+      );
     });
 
     if (matchIndex < 0) return cartLine;
@@ -260,9 +322,11 @@ export const syncCartLinesWithServer = (
 
 export const markLinesKotPrinted = (
   items: OrderItem[],
-  printedLineIds: string[]
+  printedLineIds: string[],
 ): OrderItem[] => {
-  const printed = new Set(printedLineIds.map((id) => id.trim()).filter(Boolean));
+  const printed = new Set(
+    printedLineIds.map((id) => id.trim()).filter(Boolean),
+  );
   return items.map((item) => {
     const serverId = item.serverOrderLineId?.trim();
     if (serverId && printed.has(serverId)) {

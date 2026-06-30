@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
 export const metadata: Metadata = {
-  title: "Manage Inventory",
-  description: "Inventory management",
+  title: 'Manage Inventory',
+  description: 'Inventory management',
 };
 
 export default function ManageInventoryPage() {
-  redirect("/manage-inventory/items");
+  redirect('/manage-inventory/items');
 }
