@@ -37,6 +37,7 @@ export type ActiveDraftOrder = {
   discountReason: string;
   publicOrderId?: string;
   extraCharges: { reason: string; amount: number }[];
+  netAmount?: number;
 };
 
 export type POSState = {
