@@ -310,6 +310,17 @@ const resolveOrderCustomerFieldsFromRecord = (
   };
 };
 
+const pickNumberFromOrderRoots = (
+  order: Record<string, unknown>,
+  keys: string[],
+): number => {
+  for (const root of getOrderRecordRoots(order)) {
+    const value = getNumberFromKeys(root, keys);
+    if (value > 0) return value;
+  }
+  return 0;
+};
+
 const resolveOrderNetAmountFromRecord = (
   order: Record<string, unknown>,
   args: {
@@ -322,30 +333,31 @@ const resolveOrderNetAmountFromRecord = (
 ): number => {
   const roundMoney = (value: number) =>
     Math.round((value + Number.EPSILON) * 100) / 100;
-  const billTotal = getNumberFromKeys(order, [
+  const billTotal = pickNumberFromOrderRoots(order, [
     'billTotal',
     'subtotal',
     'bill_total',
   ]);
-  const vatAmount = getNumberFromKeys(order, [
+  const vatAmount = pickNumberFromOrderRoots(order, [
     'vatAmount',
     'vat_amount',
     'vat',
     'tax',
   ]);
-  const serviceChargeAmount = getNumberFromKeys(order, [
+  const serviceChargeAmount = pickNumberFromOrderRoots(order, [
     'serviceChargeAmount',
     'service_charge_amount',
     'serviceCharge',
     'service_charge',
   ]);
-  const explicitNet = getNumberFromKeys(order, [
-    'totalAmount',
-    'netAmount',
-    'net_amount',
-    'grandTotal',
-    'grand_total',
-  ]);
+  const explicitNet =
+    pickNumberFromOrderRoots(order, ['netAmount', 'net_amount']) ||
+    pickNumberFromOrderRoots(order, [
+      'totalAmount',
+      'total_amount',
+      'grandTotal',
+      'grand_total',
+    ]);
 
   const base = billTotal > 0 ? billTotal : args.lineSubtotal;
   const discountAmount =
