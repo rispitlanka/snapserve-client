@@ -4,6 +4,7 @@ import { isDefaultVariantName } from '@/lib/menu/constants';
 import type { MenuItem, MenuItemAddon, MenuItemVariant } from '../types';
 import {
   VAT_PERCENT,
+  type ActiveDraftOrder,
   type DiscountType,
   type POSDerived,
   type POSState,
@@ -54,6 +55,34 @@ export const computePosBillBreakdown = (args: {
     extraChargesAmount,
     total,
   };
+};
+
+export const computeDraftOrderNetTotal = (
+  draft: ActiveDraftOrder,
+  serviceChargeSettings: {
+    serviceChargeEnabled: boolean;
+    serviceChargeType: 'PERCENTAGE' | 'FIXED';
+    serviceChargeValue: number;
+  },
+): number => {
+  const lineSubtotal = draft.orderItems.reduce(
+    (sum, item) => sum + computeOrderItemNetTotal(item),
+    0,
+  );
+  const extraChargesSum = (draft.extraCharges ?? []).reduce(
+    (sum, ec) => sum + ec.amount,
+    0,
+  );
+  return computePosBillBreakdown({
+    subtotal: lineSubtotal,
+    discountType: draft.discountType,
+    discountPercent: draft.discountPercent,
+    discountFixedAmount: draft.discountFixedAmount,
+    extraChargesAmount: extraChargesSum,
+    serviceChargeEnabled: serviceChargeSettings.serviceChargeEnabled,
+    serviceChargeType: serviceChargeSettings.serviceChargeType,
+    serviceChargeValue: serviceChargeSettings.serviceChargeValue,
+  }).total;
 };
 
 export const computeOrderItemDiscountAmount = (item: {
@@ -201,7 +230,7 @@ export const derivePOSState = (state: POSState): POSDerived => {
     (order) => order.orderItems.length > 0,
   );
   const dineInOpenOrdersCount = openOrders.filter(
-    (order) => order.orderType === 'DINEIN',
+    (order) => order.orderType === 'DINEIN' && Boolean(order.selectedTable),
   ).length;
   const nonDineInOpenOrdersCount = openOrders.filter(
     (order) =>

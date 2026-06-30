@@ -23,6 +23,7 @@ import { printOrderKOT } from '@/lib/print/print-order-api';
 import {
   getOpenOrderByTable,
   fetchCurrentAccountOrders,
+  fetchOrderById,
 } from '@/lib/sales/api';
 import {
   ensureDraftOrder,
@@ -68,7 +69,10 @@ import {
   normalizePosCustomers,
 } from '../domain/pos.normalizers';
 import { posReducer } from '../state/pos.reducer';
-import { derivePOSState } from '../state/pos.selectors';
+import {
+  computeOrderItemNetTotal,
+  derivePOSState,
+} from '../state/pos.selectors';
 import {
   createIdempotencyKey,
   initialPOSState,
@@ -149,17 +153,20 @@ const resolveDraftOrderType = (
   return 'TAKEAWAY';
 };
 
-const getOrderLineRecords = (
+const getOrderRecordRoots = (
   order: Record<string, unknown>,
-): Record<string, unknown>[] => {
-  const roots = [
+): Record<string, unknown>[] =>
+  [
     order,
     asRecord(order.order),
     asRecord(order.data),
     asRecord(asRecord(order.data)?.order),
   ].filter((node): node is Record<string, unknown> => Boolean(node));
-  const lines: Record<string, unknown>[] = [];
-  for (const root of roots) {
+
+const getOrderLineRecords = (
+  order: Record<string, unknown>,
+): Record<string, unknown>[] => {
+  for (const root of getOrderRecordRoots(order)) {
     for (const key of [
       'orderLines',
       'lines',
@@ -169,6 +176,7 @@ const getOrderLineRecords = (
     ]) {
       const candidate = root[key];
       if (!Array.isArray(candidate)) continue;
+      const lines: Record<string, unknown>[] = [];
       for (const row of candidate) {
         const parsed = asRecord(row);
         if (parsed) lines.push(parsed);
@@ -176,8 +184,217 @@ const getOrderLineRecords = (
       if (lines.length > 0) return lines;
     }
   }
-  return lines;
+  return [];
 };
+
+const resolveOrderExtraChargesFromRecord = (
+  order: Record<string, unknown>,
+): Array<{ reason: string; amount: number }> => {
+  for (const root of getOrderRecordRoots(order)) {
+    const candidate = root.extraCharges ?? root.extra_charges;
+    if (!Array.isArray(candidate)) continue;
+    const extraCharges: Array<{ reason: string; amount: number }> = [];
+    for (const ec of candidate) {
+      const rec = asRecord(ec);
+      if (!rec) continue;
+      const amount = getNumberFromKeys(rec, ['amount', 'value']);
+      if (amount <= 0) continue;
+      extraCharges.push({
+        reason:
+          getStringFromKeys(rec, ['reason', 'name', 'description']) ||
+          'Extra Charge',
+        amount,
+      });
+    }
+    if (extraCharges.length > 0) return extraCharges;
+  }
+  return [];
+};
+
+const resolveOrderBillDiscountFromRecord = (
+  order: Record<string, unknown>,
+): {
+  discountType: DiscountType;
+  discountPercent: number;
+  discountFixedAmount: number;
+  discountInput: string;
+  discountReason: string;
+} => {
+  let billDiscount: Record<string, unknown> | null = null;
+  for (const root of getOrderRecordRoots(order)) {
+    const candidate =
+      asRecord(root.billDiscount) ?? asRecord(root.bill_discount);
+    if (candidate) {
+      billDiscount = candidate;
+      break;
+    }
+  }
+
+  const rawDiscountType = getStringFromKeys(billDiscount ?? order, [
+    'type',
+    'discountType',
+  ]).toUpperCase();
+  const rawDiscountValue = billDiscount
+    ? getNumberFromKeys(billDiscount, ['value', 'amount'])
+    : getNumberFromKeys(order, [
+        'billDiscountValue',
+        'bill_discount',
+        'discount',
+        'discountAmount',
+      ]);
+  const discountType: DiscountType = rawDiscountType.includes('AMOUNT')
+    ? 'AMOUNT'
+    : 'PERCENT';
+  const discountPercent =
+    discountType === 'PERCENT'
+      ? Math.min(Math.max(rawDiscountValue, 0), 100)
+      : 0;
+  const discountFixedAmount =
+    discountType === 'AMOUNT' ? Math.max(rawDiscountValue, 0) : 0;
+  const discountInput = rawDiscountValue > 0 ? String(rawDiscountValue) : '';
+  const discountReason = getStringFromKeys(billDiscount ?? order, [
+    'reason',
+    'discountReason',
+  ]);
+
+  return {
+    discountType,
+    discountPercent,
+    discountFixedAmount,
+    discountInput,
+    discountReason,
+  };
+};
+
+const resolveOrderCustomerFieldsFromRecord = (
+  order: Record<string, unknown>,
+): {
+  customerId: string;
+  customerName: string;
+  customerMobile: string;
+  deliveryAddress: string;
+} => {
+  const customerRecord = asRecord(order.customer);
+  return {
+    customerId:
+      getStringFromKeys(order, ['customerId', 'customer_id']) ||
+      getStringFromKeys(customerRecord ?? {}, [
+        'id',
+        'customerId',
+        'customer_id',
+      ]),
+    customerName:
+      getStringFromKeys(order, ['customerName', 'customer_name']) ||
+      getStringFromKeys(customerRecord ?? {}, [
+        'name',
+        'fullName',
+        'customerName',
+      ]),
+    customerMobile:
+      getStringFromKeys(order, [
+        'customerMobile',
+        'customer_mobile',
+        'mobileNumber',
+        'mobile_number',
+      ]) ||
+      getStringFromKeys(customerRecord ?? {}, [
+        'mobileNumber',
+        'mobile_number',
+        'phone',
+      ]),
+    deliveryAddress: getStringFromKeys(order, [
+      'deliveryAddress',
+      'delivery_address',
+      'address',
+    ]),
+  };
+};
+
+const resolveOrderNetAmountFromRecord = (
+  order: Record<string, unknown>,
+  args: {
+    lineSubtotal: number;
+    discountType: DiscountType;
+    discountPercent: number;
+    discountFixedAmount: number;
+    extraChargesSum: number;
+  },
+): number => {
+  const roundMoney = (value: number) =>
+    Math.round((value + Number.EPSILON) * 100) / 100;
+  const billTotal = getNumberFromKeys(order, [
+    'billTotal',
+    'subtotal',
+    'bill_total',
+  ]);
+  const vatAmount = getNumberFromKeys(order, [
+    'vatAmount',
+    'vat_amount',
+    'vat',
+    'tax',
+  ]);
+  const serviceChargeAmount = getNumberFromKeys(order, [
+    'serviceChargeAmount',
+    'service_charge_amount',
+    'serviceCharge',
+    'service_charge',
+  ]);
+  const explicitNet = getNumberFromKeys(order, [
+    'totalAmount',
+    'netAmount',
+    'net_amount',
+    'grandTotal',
+    'grand_total',
+  ]);
+
+  const base = billTotal > 0 ? billTotal : args.lineSubtotal;
+  const discountAmount =
+    args.discountType === 'AMOUNT'
+      ? Math.min(Math.max(args.discountFixedAmount, 0), base)
+      : (base * args.discountPercent) / 100;
+  const computedNet = roundMoney(
+    Math.max(
+      0,
+      base -
+        discountAmount +
+        vatAmount +
+        serviceChargeAmount +
+        args.extraChargesSum,
+    ),
+  );
+
+  if (explicitNet > 0) {
+    const looksLikeSubtotalOnly =
+      Math.abs(explicitNet - base) < 0.02 && computedNet > explicitNet + 0.02;
+    if (looksLikeSubtotalOnly) return computedNet;
+    if (explicitNet >= computedNet - 0.02) return explicitNet;
+  }
+
+  return computedNet > 0 ? computedNet : explicitNet;
+};
+
+const snapshotActiveDraftOrder = (
+  order: ActiveDraftOrder,
+  state: POSState,
+  netTotal: number,
+): ActiveDraftOrder => ({
+  ...order,
+  orderType: state.orderType,
+  selectedTable: state.selectedTable,
+  selectedWaiterId: state.selectedWaiterId,
+  selectedCustomer: state.selectedCustomer,
+  deliveryCustomerName: state.deliveryCustomerName,
+  deliveryCustomerMobile: state.deliveryCustomerMobile,
+  deliveryAddress: state.deliveryAddress,
+  orderItems: state.orderItems,
+  discountType: state.discountType,
+  discountPercent: state.discountPercent,
+  discountFixedAmount: state.discountFixedAmount,
+  discountInput: state.discountInput,
+  discountReason: state.discountReason,
+  extraCharges: state.extraCharges,
+  netAmount: netTotal,
+});
 
 const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
   const lineRows = getOrderLineRecords(order);
@@ -378,22 +595,8 @@ const mapServerOrderToDraft = (
     'waiterId',
     'waiter_id',
   ]);
-  const customerId = getStringFromKeys(order, ['customerId', 'customer_id']);
-  const customerName = getStringFromKeys(order, [
-    'customerName',
-    'customer_name',
-  ]);
-  const customerMobile = getStringFromKeys(order, [
-    'customerMobile',
-    'customer_mobile',
-    'mobileNumber',
-    'mobile_number',
-  ]);
-  const deliveryAddress = getStringFromKeys(order, [
-    'deliveryAddress',
-    'delivery_address',
-    'address',
-  ]);
+  const { customerId, customerName, customerMobile, deliveryAddress } =
+    resolveOrderCustomerFieldsFromRecord(order);
 
   const selectedCustomer =
     customers.find((customer) =>
@@ -406,22 +609,26 @@ const mapServerOrderToDraft = (
             : false,
     ) ?? null;
 
-  const billDiscount = asRecord(order.billDiscount);
-  const rawDiscountType = getStringFromKeys(billDiscount ?? {}, [
-    'type',
-  ]).toUpperCase();
-  const rawDiscountValue = getNumberFromKeys(billDiscount ?? {}, ['value']);
-  const discountType: DiscountType = rawDiscountType.includes('AMOUNT')
-    ? 'AMOUNT'
-    : 'PERCENT';
-  const discountPercent =
-    discountType === 'PERCENT'
-      ? Math.min(Math.max(rawDiscountValue, 0), 100)
-      : 0;
-  const discountFixedAmount =
-    discountType === 'AMOUNT' ? Math.max(rawDiscountValue, 0) : 0;
-  const discountInput = rawDiscountValue > 0 ? String(rawDiscountValue) : '';
-  const discountReason = getStringFromKeys(billDiscount ?? {}, ['reason']);
+  const {
+    discountType,
+    discountPercent,
+    discountFixedAmount,
+    discountInput,
+    discountReason,
+  } = resolveOrderBillDiscountFromRecord(order);
+  const extraCharges = resolveOrderExtraChargesFromRecord(order);
+  const extraChargesSum = extraCharges.reduce((sum, ec) => sum + ec.amount, 0);
+  const lineSubtotal = restoredItems.reduce(
+    (sum, item) => sum + computeOrderItemNetTotal(item),
+    0,
+  );
+  const netAmount = resolveOrderNetAmountFromRecord(order, {
+    lineSubtotal,
+    discountType,
+    discountPercent,
+    discountFixedAmount,
+    extraChargesSum,
+  });
 
   let label = '';
   if (restoredOrderType === 'DINEIN' && restoredTableId) {
@@ -431,22 +638,6 @@ const mapServerOrderToDraft = (
   } else {
     const invoiceId = getStringFromKeys(order, ['invoiceId', 'invoice_id']);
     label = invoiceId || `Order ${orderId.slice(-4)}`;
-  }
-  const rawExtraCharges =
-    order.extraCharges ?? asRecord(order.order)?.extraCharges;
-  const extraCharges: Array<{ reason: string; amount: number }> = [];
-  if (Array.isArray(rawExtraCharges)) {
-    for (const ec of rawExtraCharges) {
-      const rec = asRecord(ec);
-      if (rec) {
-        extraCharges.push({
-          reason:
-            getStringFromKeys(rec, ['reason', 'name', 'description']) ||
-            'Extra Charge',
-          amount: getNumberFromKeys(rec, ['amount', 'value']),
-        });
-      }
-    }
   }
 
   return {
@@ -472,6 +663,7 @@ const mapServerOrderToDraft = (
     discountInput,
     discountReason,
     extraCharges,
+    ...(netAmount > 0 ? { netAmount } : {}),
   };
 };
 
@@ -481,9 +673,9 @@ const mergeServerOrders = (
 ): ActiveDraftOrder[] => {
   const merged: ActiveDraftOrder[] = [];
 
-  // Keep local drafts that have items and no backendOrderId
+  // Keep local-only drafts (empty working cart or unsynced in-progress orders).
   for (const local of localOrders) {
-    if (!local.backendOrderId && local.orderItems.length > 0) {
+    if (!local.backendOrderId) {
       merged.push(local);
     }
   }
@@ -696,43 +888,58 @@ export const usePOSController = () => {
           state.activeOrders,
           mappedDrafts,
         );
-        let nextActiveOrderId = state.activeOrderId;
+
+        const findEmptyWorkingDraft = (orders: ActiveDraftOrder[]) =>
+          orders.find(
+            (order) =>
+              order.orderItems.length === 0 && !order.backendOrderId?.trim(),
+          );
+
+        let ordersWithWorkingDraft = nextActiveOrders;
+        let emptyDraft = findEmptyWorkingDraft(ordersWithWorkingDraft);
+        if (!emptyDraft) {
+          emptyDraft = createFreshDraft(
+            getNextOrderLabel(ordersWithWorkingDraft),
+          );
+          ordersWithWorkingDraft = [...ordersWithWorkingDraft, emptyDraft];
+        }
+
         const currentActiveOrder = state.activeOrders.find(
           (o) => o.id === state.activeOrderId,
         );
+        const keepCurrentEmptyDraft =
+          currentActiveOrder &&
+          ordersWithWorkingDraft.some((o) => o.id === state.activeOrderId) &&
+          currentActiveOrder.orderItems.length === 0 &&
+          !currentActiveOrder.backendOrderId?.trim();
 
-        if (
-          (!currentActiveOrder ||
-            (currentActiveOrder.orderItems.length === 0 &&
-              !currentActiveOrder.backendOrderId)) &&
-          mappedDrafts.length > 0
-        ) {
-          nextActiveOrderId = mappedDrafts[0].id;
-        } else if (!nextActiveOrders.some((o) => o.id === nextActiveOrderId)) {
-          nextActiveOrderId = nextActiveOrders[0]?.id || '';
-        }
+        const nextActiveOrderId = keepCurrentEmptyDraft
+          ? state.activeOrderId
+          : emptyDraft.id;
 
-        const activeDraft = nextActiveOrders.find(
-          (o) => o.id === nextActiveOrderId,
-        );
+        const activeDraft =
+          ordersWithWorkingDraft.find((o) => o.id === nextActiveOrderId) ??
+          emptyDraft;
 
         dispatch({
           type: 'PATCH',
           payload: {
-            activeOrders: nextActiveOrders,
+            activeOrders: ordersWithWorkingDraft,
             activeOrderId: nextActiveOrderId,
-            orderType: activeDraft?.orderType ?? 'TAKEAWAY',
-            selectedTable: activeDraft?.selectedTable ?? '',
-            selectedWaiterId: activeDraft?.selectedWaiterId ?? '',
-            selectedCustomer: activeDraft?.selectedCustomer ?? null,
-            deliveryCustomerName: activeDraft?.deliveryCustomerName ?? '',
-            deliveryCustomerMobile: activeDraft?.deliveryCustomerMobile ?? '',
-            deliveryAddress: activeDraft?.deliveryAddress ?? '',
-            orderItems: activeDraft?.orderItems ?? [],
-            discountType: activeDraft?.discountType ?? 'PERCENT',
-            discountPercent: activeDraft?.discountPercent ?? 0,
-            discountFixedAmount: activeDraft?.discountFixedAmount ?? 0,
-            discountInput: activeDraft?.discountInput ?? '',
+            orderType: activeDraft.orderType,
+            selectedTable: activeDraft.selectedTable,
+            selectedWaiterId: activeDraft.selectedWaiterId,
+            selectedCustomer: activeDraft.selectedCustomer,
+            deliveryCustomerName: activeDraft.deliveryCustomerName,
+            deliveryCustomerMobile: activeDraft.deliveryCustomerMobile,
+            deliveryAddress: activeDraft.deliveryAddress,
+            orderItems: activeDraft.orderItems,
+            discountType: activeDraft.discountType,
+            discountPercent: activeDraft.discountPercent,
+            discountFixedAmount: activeDraft.discountFixedAmount,
+            discountInput: activeDraft.discountInput,
+            discountReason: activeDraft.discountReason,
+            extraCharges: activeDraft.extraCharges ?? [],
             finalizeState: 'DRAFT',
           },
         });
@@ -1026,6 +1233,7 @@ export const usePOSController = () => {
             discountFixedAmount: state.discountFixedAmount,
             discountInput: state.discountInput,
             extraCharges: state.extraCharges,
+            netAmount: derived.total,
           }
         : order,
     );
@@ -1581,49 +1789,17 @@ export const usePOSController = () => {
       }
     },
     clearOrder: () => {
-      const session = getAuthSession();
       const activeDraft =
         state.activeOrders.find((order) => order.id === state.activeOrderId) ??
         null;
-      const backendOrderId =
-        activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
+      const isEmptyWorkingDraft =
+        !activeDraft ||
+        (activeDraft.orderItems.length === 0 &&
+          !activeDraft.backendOrderId?.trim());
 
-      void (async () => {
-        if (session?.accessToken && backendOrderId) {
-          // Backend PATCH /orders/{id}/close is not used yet.
-          /*
-          try {
-            await closeOrderBill(session.accessToken, backendOrderId, true);
-          } catch (error) {
-            if (!isOrderAlreadyClosedError(error)) {
-              toast.error(error instanceof Error ? error.message : "Failed to cancel the order on the server.");
-            }
-          }
-          */
-          clearKotPrintedRecord(backendOrderId);
-        }
+      currentOrderIdRef.current = '';
 
-        currentOrderIdRef.current = '';
-        const updatedOrders = state.activeOrders.filter(
-          (o) => o.id !== state.activeOrderId,
-        );
-        const nextDraft = updatedOrders[0] ?? null;
-
-        dispatch({
-          type: 'SET_ACTIVE_ORDERS',
-          payload: updatedOrders,
-        });
-
-        if (updatedOrders.length > 0) {
-          const nextOrderId = nextDraft?.id ?? updatedOrders[0].id;
-          dispatch({ type: 'SET_ACTIVE_ORDER_ID', payload: nextOrderId });
-          if (nextDraft) {
-            dispatch({ type: 'LOAD_DRAFT', payload: nextDraft });
-          }
-          return;
-        }
-
-        dispatch({ type: 'SET_ACTIVE_ORDER_ID', payload: '' });
+      if (isEmptyWorkingDraft) {
         dispatch({
           type: 'PATCH',
           payload: {
@@ -1639,11 +1815,33 @@ export const usePOSController = () => {
             discountPercent: 0,
             discountFixedAmount: 0,
             discountInput: '',
+            discountReason: '',
             extraCharges: [],
             finalizeState: 'DRAFT',
           },
         });
-      })();
+        return;
+      }
+
+      let updatedOrders = [...state.activeOrders];
+      let emptyDraft = updatedOrders.find(
+        (order) =>
+          order.id !== state.activeOrderId &&
+          order.orderItems.length === 0 &&
+          !order.backendOrderId?.trim(),
+      );
+
+      if (!emptyDraft) {
+        emptyDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
+        updatedOrders = [...updatedOrders, emptyDraft];
+      }
+
+      dispatch({
+        type: 'SET_ACTIVE_ORDERS',
+        payload: updatedOrders,
+      });
+      dispatch({ type: 'SET_ACTIVE_ORDER_ID', payload: emptyDraft.id });
+      dispatch({ type: 'LOAD_DRAFT', payload: emptyDraft });
     },
     updateQty: (lineId: string, delta: number) =>
       dispatch({
@@ -1791,11 +1989,51 @@ export const usePOSController = () => {
       });
     },
     switchDraftOrder: (draftId: string) => {
-      const target = state.activeOrders.find((order) => order.id === draftId);
-      if (!target) return;
-      dispatch({ type: 'LOAD_DRAFT', payload: target });
-      dispatch({ type: 'SET_ACTIVE_ORDER_ID', payload: target.id });
-      currentOrderIdRef.current = target.backendOrderId?.trim() ?? '';
+      const session = getAuthSession();
+      const netTotal = derived.total;
+
+      void (async () => {
+        let updatedOrders = state.activeOrders.map((order) =>
+          order.id === state.activeOrderId
+            ? snapshotActiveDraftOrder(order, state, netTotal)
+            : order,
+        );
+
+        let target = updatedOrders.find((order) => order.id === draftId);
+        if (!target) return;
+
+        const backendOrderId = target.backendOrderId?.trim();
+        if (session?.accessToken && backendOrderId) {
+          try {
+            const freshOrder = await fetchOrderById(
+              session.accessToken,
+              backendOrderId,
+            );
+            if (freshOrder) {
+              const remapped = mapServerOrderToDraft(
+                freshOrder,
+                state.tables,
+                state.customers,
+              );
+              target = {
+                ...remapped,
+                id: target.id,
+                label: target.label.trim() || remapped.label,
+              };
+              updatedOrders = updatedOrders.map((order) =>
+                order.id === draftId ? target! : order,
+              );
+            }
+          } catch {
+            /* use cached draft */
+          }
+        }
+
+        dispatch({ type: 'SET_ACTIVE_ORDERS', payload: updatedOrders });
+        dispatch({ type: 'LOAD_DRAFT', payload: target });
+        dispatch({ type: 'SET_ACTIVE_ORDER_ID', payload: target.id });
+        currentOrderIdRef.current = target.backendOrderId?.trim() ?? '';
+      })();
     },
     saveCurrentAsDraftAndClear: () => {
       if (state.orderItems.length === 0)
