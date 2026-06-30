@@ -1,16 +1,14 @@
 import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
-import { DeliveryIcon, PendingIcon, PurchasesIcon, UserIcon } from '@/icons';
+import { DeliveryIcon, PendingIcon, PurchasesIcon } from '@/icons';
 import { formatSaleTypeLabel } from '@/lib/format';
 import PhoneRoundedIcon from '@mui/icons-material/PhoneRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { useState } from 'react';
-import { computeDraftOrderNetTotal } from '../state/pos.selectors';
 import type {
   ActiveDraftOrder,
   DiscountType,
-  OrderType,
   PosTable,
   SplitPaymentLine,
   TableStatus,
@@ -30,6 +28,13 @@ function getDraftCustomerDisplay(draft: ActiveDraftOrder) {
   return { name, phone };
 }
 
+function getDraftOrderTypeLabel(draft: ActiveDraftOrder): string {
+  if (draft.orderType === 'DINEIN' && !draft.selectedTable) {
+    return 'Dine-In (no table)';
+  }
+  return formatSaleTypeLabel(draft.orderType);
+}
+
 function getDraftOrderTypeMeta(draft: ActiveDraftOrder): {
   label: string;
   Icon: SvgIconComponent;
@@ -37,20 +42,20 @@ function getDraftOrderTypeMeta(draft: ActiveDraftOrder): {
 } {
   if (draft.orderType === 'DINEIN' && !draft.selectedTable) {
     return {
-      label: 'Take-Away (Dine-In Queue)',
+      label: getDraftOrderTypeLabel(draft),
       Icon: PendingIcon,
       iconClassName: 'text-warning-600 dark:text-warning-400',
     };
   }
   if (draft.orderType === 'DELIVERY') {
     return {
-      label: formatSaleTypeLabel('DELIVERY'),
+      label: getDraftOrderTypeLabel(draft),
       Icon: DeliveryIcon,
       iconClassName: 'text-brand-600 dark:text-brand-400',
     };
   }
   return {
-    label: formatSaleTypeLabel(draft.orderType as OrderType),
+    label: getDraftOrderTypeLabel(draft),
     Icon: PurchasesIcon,
     iconClassName: 'text-gray-600 dark:text-gray-300',
   };
@@ -127,9 +132,6 @@ type POSModalsProps = {
   extraCharges: { reason: string; amount: number }[];
   onCloseExtraChargeModal: () => void;
   onApplyExtraCharges: (charges: { reason: string; amount: number }[]) => void;
-  serviceChargeEnabled: boolean;
-  serviceChargeType: 'PERCENTAGE' | 'FIXED';
-  serviceChargeValue: number;
 };
 
 export default function POSModals(props: POSModalsProps) {
@@ -189,9 +191,6 @@ export default function POSModals(props: POSModalsProps) {
     extraCharges,
     onCloseExtraChargeModal,
     onApplyExtraCharges,
-    serviceChargeEnabled,
-    serviceChargeType,
-    serviceChargeValue,
   } = props;
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerMobile, setNewCustomerMobile] = useState('');
@@ -377,113 +376,78 @@ export default function POSModals(props: POSModalsProps) {
               No active delivery or take-away orders.
             </div>
           ) : (
-            nonDineInOrders.map((draft) =>
-              (() => {
-                const netTotal = computeDraftOrderNetTotal(draft, {
-                  serviceChargeEnabled,
-                  serviceChargeType,
-                  serviceChargeValue,
-                });
-                const { name: customerName, phone: customerPhone } =
-                  getDraftCustomerDisplay(draft);
-                const orderTypeMeta = getDraftOrderTypeMeta(draft);
-                const OrderTypeIcon = orderTypeMeta.Icon;
+            nonDineInOrders.map((draft) => {
+              const { name: customerName, phone: customerPhone } =
+                getDraftCustomerDisplay(draft);
+              const invoiceLabel =
+                draft.invoiceId?.trim() || draft.label.trim() || 'Order';
+              const netAmount =
+                typeof draft.netAmount === 'number' && draft.netAmount > 0
+                  ? draft.netAmount
+                  : null;
+              const orderTypeMeta = getDraftOrderTypeMeta(draft);
+              const OrderTypeIcon = orderTypeMeta.Icon;
 
-                return (
-                  <button
-                    key={draft.id}
-                    type="button"
-                    onClick={() => {
-                      onSwitchDraftOrder(draft.id);
-                      onCloseOrdersModal();
-                    }}
-                    className={`w-full rounded-lg border px-3 py-3 text-left ${
-                      draft.id === activeOrderId
-                        ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
-                        : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <span
-                        className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
-                      >
-                        <OrderTypeIcon fontSize="small" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
-                              {draft.label}
-                            </p>
-                            <p className="mt-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-                              {orderTypeMeta.label}
-                            </p>
-                          </div>
-                          <span className="shrink-0 rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                            {draft.orderItems.length} items
-                          </span>
+              return (
+                <button
+                  key={draft.id}
+                  type="button"
+                  onClick={() => {
+                    onSwitchDraftOrder(draft.id);
+                    onCloseOrdersModal();
+                  }}
+                  className={`w-full rounded-lg border px-3 py-3 text-left ${
+                    draft.id === activeOrderId
+                      ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
+                      : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <span
+                      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
+                    >
+                      <OrderTypeIcon fontSize="small" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                            {invoiceLabel}
+                          </p>
+                          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                            {orderTypeMeta.label}
+                          </p>
                         </div>
-
-                        {customerName || customerPhone ? (
-                          <div className="mt-2 space-y-1 rounded-lg border border-gray-200 bg-white px-2.5 py-2 dark:border-gray-600 dark:bg-gray-900/60">
-                            {customerName ? (
-                              <p className="flex items-center gap-1.5 text-sm font-medium text-gray-800 dark:text-gray-100">
-                                <UserIcon
-                                  fontSize="inherit"
-                                  className="shrink-0 text-gray-500 dark:text-gray-400"
-                                />
-                                <span className="truncate">{customerName}</span>
-                              </p>
-                            ) : null}
-                            {customerPhone ? (
-                              <p className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
-                                <PhoneRoundedIcon
-                                  sx={{ fontSize: 16 }}
-                                  className="shrink-0 text-gray-500 dark:text-gray-400"
-                                />
-                                <span className="truncate">
-                                  {customerPhone}
-                                </span>
-                              </p>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <p className="mt-2 text-xs italic text-gray-400 dark:text-gray-500">
-                            No customer assigned
-                          </p>
-                        )}
-
-                        {draft.discountPercent > 0 ||
-                        draft.discountFixedAmount > 0 ? (
-                          <p className="mt-2 text-xs text-error-500">
-                            Discount:{' '}
-                            {draft.discountType === 'PERCENT'
-                              ? `${draft.discountPercent}%`
-                              : `LKR ${draft.discountFixedAmount.toFixed(2)}`}
-                          </p>
-                        ) : null}
-                        {draft.extraCharges.length > 0 ? (
-                          <div className="mt-1 space-y-0.5">
-                            {draft.extraCharges.map((ec, idx) => (
-                              <p
-                                key={`${draft.id}-ec-${idx}`}
-                                className="text-xs text-gray-500 dark:text-gray-400"
-                              >
-                                + {ec.reason}: LKR {ec.amount.toFixed(2)}
-                              </p>
-                            ))}
-                          </div>
-                        ) : null}
-
-                        <p className="mt-2 text-sm font-semibold text-brand-600 dark:text-brand-300">
-                          Total: LKR {netTotal.toFixed(2)}
+                        <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
+                          {netAmount != null
+                            ? `LKR ${netAmount.toFixed(2)}`
+                            : '—'}
                         </p>
                       </div>
+                      {customerName || customerPhone ? (
+                        <div className="mt-2 text-sm text-gray-700 dark:text-gray-200">
+                          {customerName ? (
+                            <p className="truncate font-medium">
+                              {customerName}
+                            </p>
+                          ) : null}
+                          {customerPhone ? (
+                            <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+                              <PhoneRoundedIcon sx={{ fontSize: 14 }} />
+                              <span className="truncate">{customerPhone}</span>
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-xs italic text-gray-400 dark:text-gray-500">
+                          No customer assigned
+                        </p>
+                      )}
                     </div>
-                  </button>
-                );
-              })(),
-            )
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
       </Modal>

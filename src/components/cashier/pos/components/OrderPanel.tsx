@@ -94,6 +94,17 @@ export default function OrderPanel(props: OrderPanelProps) {
         ? `Order discount (${discountPercent}%)`
         : `Order discount (LKR ${discountFixedAmount.toFixed(2)})`;
 
+  const displayCustomerName =
+    selectedCustomer?.name?.trim() || deliveryCustomerName.trim();
+  const displayCustomerMobile =
+    selectedCustomer?.mobileNumber?.trim() || deliveryCustomerMobile.trim();
+  const displayCustomerAddress =
+    selectedCustomer?.address?.trim() || deliveryAddress.trim();
+  const hasCustomerDetails =
+    Boolean(displayCustomerName) ||
+    Boolean(displayCustomerMobile) ||
+    Boolean(displayCustomerAddress);
+
   return (
     <section className="flex h-full max-h-[calc(100dvh-6rem)] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
       <div className="shrink-0">
@@ -105,13 +116,20 @@ export default function OrderPanel(props: OrderPanelProps) {
             {orderItems.length} items
           </span>
         </div>
-        {selectedCustomer ? (
+        {hasCustomerDetails ? (
           <div className="mb-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
-            Customer:{' '}
-            <span className="font-semibold">{selectedCustomer.name}</span>
-            {selectedCustomer.mobileNumber
-              ? ` (${selectedCustomer.mobileNumber})`
-              : ''}
+            <p>
+              Customer:{' '}
+              <span className="font-semibold">
+                {displayCustomerName || '—'}
+              </span>
+            </p>
+            {displayCustomerMobile ? (
+              <p className="mt-0.5">Tel: {displayCustomerMobile}</p>
+            ) : null}
+            {displayCustomerAddress ? (
+              <p className="mt-0.5">Address: {displayCustomerAddress}</p>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -202,18 +220,24 @@ export default function OrderPanel(props: OrderPanelProps) {
           })
         )}
 
-        {orderType === 'DINEIN' &&
-        (selectedCustomer || deliveryCustomerName.trim()) ? (
+        {orderType === 'DINEIN' && hasCustomerDetails ? (
           <div className="space-y-1 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
             <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
               Customer
             </p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
-              {selectedCustomer?.name || deliveryCustomerName}
-            </p>
-            {selectedCustomer?.mobileNumber || deliveryCustomerMobile.trim() ? (
+            {displayCustomerName ? (
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+                {displayCustomerName}
+              </p>
+            ) : null}
+            {displayCustomerMobile ? (
               <p className="text-sm text-gray-600 dark:text-gray-300">
-                {selectedCustomer?.mobileNumber || deliveryCustomerMobile}
+                Tel: {displayCustomerMobile}
+              </p>
+            ) : null}
+            {displayCustomerAddress ? (
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                {displayCustomerAddress}
               </p>
             ) : null}
           </div>

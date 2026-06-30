@@ -203,9 +203,6 @@ function POSNewBillScreen() {
         extraCharges={state.extraCharges}
         onCloseExtraChargeModal={handlers.closeExtraChargeModal}
         onApplyExtraCharges={handlers.applyExtraCharges}
-        serviceChargeEnabled={state.serviceChargeEnabled}
-        serviceChargeType={state.serviceChargeType}
-        serviceChargeValue={state.serviceChargeValue}
       />
     </div>
   );

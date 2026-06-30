@@ -69,10 +69,7 @@ import {
   normalizePosCustomers,
 } from '../domain/pos.normalizers';
 import { posReducer } from '../state/pos.reducer';
-import {
-  computeOrderItemNetTotal,
-  derivePOSState,
-} from '../state/pos.selectors';
+import { derivePOSState } from '../state/pos.selectors';
 import {
   createIdempotencyKey,
   initialPOSState,
@@ -85,7 +82,7 @@ import {
   type POSState,
   type SplitPaymentLine,
 } from '../state/pos.types';
-import type { MenuItem, OrderItem } from '../types';
+import type { CustomerChoice, MenuItem, OrderItem } from '../types';
 import { usePOSBootstrapData } from './usePOSBootstrapData';
 
 const asRecord = (value: unknown): Record<string, unknown> | null => {
@@ -187,202 +184,15 @@ const getOrderLineRecords = (
   return [];
 };
 
-const resolveOrderExtraChargesFromRecord = (
-  order: Record<string, unknown>,
-): Array<{ reason: string; amount: number }> => {
-  for (const root of getOrderRecordRoots(order)) {
-    const candidate = root.extraCharges ?? root.extra_charges;
-    if (!Array.isArray(candidate)) continue;
-    const extraCharges: Array<{ reason: string; amount: number }> = [];
-    for (const ec of candidate) {
-      const rec = asRecord(ec);
-      if (!rec) continue;
-      const amount = getNumberFromKeys(rec, ['amount', 'value']);
-      if (amount <= 0) continue;
-      extraCharges.push({
-        reason:
-          getStringFromKeys(rec, ['reason', 'name', 'description']) ||
-          'Extra Charge',
-        amount,
-      });
-    }
-    if (extraCharges.length > 0) return extraCharges;
-  }
-  return [];
+const readApiString = (value: unknown): string => {
+  if (typeof value === 'string') return value.trim();
+  if (value == null) return '';
+  return String(value).trim();
 };
 
-const resolveOrderBillDiscountFromRecord = (
-  order: Record<string, unknown>,
-): {
-  discountType: DiscountType;
-  discountPercent: number;
-  discountFixedAmount: number;
-  discountInput: string;
-  discountReason: string;
-} => {
-  let billDiscount: Record<string, unknown> | null = null;
-  for (const root of getOrderRecordRoots(order)) {
-    const candidate =
-      asRecord(root.billDiscount) ?? asRecord(root.bill_discount);
-    if (candidate) {
-      billDiscount = candidate;
-      break;
-    }
-  }
-
-  const rawDiscountType = getStringFromKeys(billDiscount ?? order, [
-    'type',
-    'discountType',
-  ]).toUpperCase();
-  const rawDiscountValue = billDiscount
-    ? getNumberFromKeys(billDiscount, ['value', 'amount'])
-    : getNumberFromKeys(order, [
-        'billDiscountValue',
-        'bill_discount',
-        'discount',
-        'discountAmount',
-      ]);
-  const discountType: DiscountType = rawDiscountType.includes('AMOUNT')
-    ? 'AMOUNT'
-    : 'PERCENT';
-  const discountPercent =
-    discountType === 'PERCENT'
-      ? Math.min(Math.max(rawDiscountValue, 0), 100)
-      : 0;
-  const discountFixedAmount =
-    discountType === 'AMOUNT' ? Math.max(rawDiscountValue, 0) : 0;
-  const discountInput = rawDiscountValue > 0 ? String(rawDiscountValue) : '';
-  const discountReason = getStringFromKeys(billDiscount ?? order, [
-    'reason',
-    'discountReason',
-  ]);
-
-  return {
-    discountType,
-    discountPercent,
-    discountFixedAmount,
-    discountInput,
-    discountReason,
-  };
-};
-
-const resolveOrderCustomerFieldsFromRecord = (
-  order: Record<string, unknown>,
-): {
-  customerId: string;
-  customerName: string;
-  customerMobile: string;
-  deliveryAddress: string;
-} => {
-  const customerRecord = asRecord(order.customer);
-  return {
-    customerId:
-      getStringFromKeys(order, ['customerId', 'customer_id']) ||
-      getStringFromKeys(customerRecord ?? {}, [
-        'id',
-        'customerId',
-        'customer_id',
-      ]),
-    customerName:
-      getStringFromKeys(order, ['customerName', 'customer_name']) ||
-      getStringFromKeys(customerRecord ?? {}, [
-        'name',
-        'fullName',
-        'customerName',
-      ]),
-    customerMobile:
-      getStringFromKeys(order, [
-        'customerMobile',
-        'customer_mobile',
-        'mobileNumber',
-        'mobile_number',
-      ]) ||
-      getStringFromKeys(customerRecord ?? {}, [
-        'mobileNumber',
-        'mobile_number',
-        'phone',
-      ]),
-    deliveryAddress: getStringFromKeys(order, [
-      'deliveryAddress',
-      'delivery_address',
-      'address',
-    ]),
-  };
-};
-
-const pickNumberFromOrderRoots = (
-  order: Record<string, unknown>,
-  keys: string[],
-): number => {
-  for (const root of getOrderRecordRoots(order)) {
-    const value = getNumberFromKeys(root, keys);
-    if (value > 0) return value;
-  }
-  return 0;
-};
-
-const resolveOrderNetAmountFromRecord = (
-  order: Record<string, unknown>,
-  args: {
-    lineSubtotal: number;
-    discountType: DiscountType;
-    discountPercent: number;
-    discountFixedAmount: number;
-    extraChargesSum: number;
-  },
-): number => {
-  const roundMoney = (value: number) =>
-    Math.round((value + Number.EPSILON) * 100) / 100;
-  const billTotal = pickNumberFromOrderRoots(order, [
-    'billTotal',
-    'subtotal',
-    'bill_total',
-  ]);
-  const vatAmount = pickNumberFromOrderRoots(order, [
-    'vatAmount',
-    'vat_amount',
-    'vat',
-    'tax',
-  ]);
-  const serviceChargeAmount = pickNumberFromOrderRoots(order, [
-    'serviceChargeAmount',
-    'service_charge_amount',
-    'serviceCharge',
-    'service_charge',
-  ]);
-  const explicitNet =
-    pickNumberFromOrderRoots(order, ['netAmount', 'net_amount']) ||
-    pickNumberFromOrderRoots(order, [
-      'totalAmount',
-      'total_amount',
-      'grandTotal',
-      'grand_total',
-    ]);
-
-  const base = billTotal > 0 ? billTotal : args.lineSubtotal;
-  const discountAmount =
-    args.discountType === 'AMOUNT'
-      ? Math.min(Math.max(args.discountFixedAmount, 0), base)
-      : (base * args.discountPercent) / 100;
-  const computedNet = roundMoney(
-    Math.max(
-      0,
-      base -
-        discountAmount +
-        vatAmount +
-        serviceChargeAmount +
-        args.extraChargesSum,
-    ),
-  );
-
-  if (explicitNet > 0) {
-    const looksLikeSubtotalOnly =
-      Math.abs(explicitNet - base) < 0.02 && computedNet > explicitNet + 0.02;
-    if (looksLikeSubtotalOnly) return computedNet;
-    if (explicitNet >= computedNet - 0.02) return explicitNet;
-  }
-
-  return computedNet > 0 ? computedNet : explicitNet;
+const readApiNumber = (value: unknown): number => {
+  const parsed = Number(readApiString(value));
+  return Number.isFinite(parsed) ? parsed : 0;
 };
 
 const snapshotActiveDraftOrder = (
@@ -409,38 +219,29 @@ const snapshotActiveDraftOrder = (
 });
 
 const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
-  const lineRows = getOrderLineRecords(order);
+  const nested = asRecord(order.order);
+  const linesRaw = nested?.lines;
+  const lineRows = Array.isArray(linesRaw)
+    ? linesRaw
+        .map((row) => asRecord(row))
+        .filter((row): row is Record<string, unknown> => Boolean(row))
+    : getOrderLineRecords(order);
+
   return lineRows
     .map((row, index) => {
       const quantity = Math.max(
         1,
-        Math.floor(getNumberFromKeys(row, ['quantity', 'qty']) || 1),
+        Math.floor(readApiNumber(row.quantity) || 1),
       );
-      const lineNetAmount = getNumberFromKeys(row, [
-        'netAmount',
-        'net_amount',
-        'total',
-        'totalAmount',
-        'amount',
-      ]);
-      const unitPriceCandidate = getNumberFromKeys(row, [
-        'price',
-        'unitPrice',
-        'unit_price',
-        'sellingPrice',
-        'rate',
-      ]);
+      const lineNetAmount = readApiNumber(row.netAmount);
+      const unitPriceCandidate = readApiNumber(row.unitPrice);
       const unitPrice =
         unitPriceCandidate > 0
           ? unitPriceCandidate
           : lineNetAmount > 0
             ? lineNetAmount / quantity
             : 0;
-      const lineDiscount = getNumberFromKeys(row, [
-        'discount',
-        'discountAmount',
-        'discount_amount',
-      ]);
+      const lineDiscount = readApiNumber(row.discount);
       const addonsRaw = row.addons;
       const addons = Array.isArray(addonsRaw)
         ? addonsRaw
@@ -477,47 +278,23 @@ const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
 
       const apiLine = mapApiOrderLineToCart(row);
       const lineId =
-        apiLine.id ||
-        getStringFromKeys(row, [
-          'orderLineId',
-          'order_line_id',
-          'lineId',
-          'line_id',
-          'id',
-        ]) ||
-        `restored-line-${index + 1}`;
-      const menuItemId =
-        apiLine.menuItemId ||
-        getStringFromKeys(row, [
-          'menuItemId',
-          'menu_item_id',
-          'itemId',
-          'item_id',
-          'id',
-        ]) ||
-        lineId;
-      const name =
-        getStringFromKeys(row, [
-          'menuItemName',
-          'itemName',
-          'name',
-          'productName',
-          'title',
-        ]) || `Item ${index + 1}`;
+        readApiString(row.id) || apiLine.id || `restored-line-${index + 1}`;
+      const menuItemId = readApiString(row.menuItemId) || lineId;
+      const name = readApiString(row.menuItemName) || `Item ${index + 1}`;
 
       return {
         id: menuItemId,
         menuItemId,
         lineId,
-        serverOrderLineId: apiLine.id || undefined,
-        kotPrinted: apiLine.kotPrinted,
+        serverOrderLineId: readApiString(row.id) || apiLine.id || undefined,
+        kotPrinted: apiLine.kotPrinted ?? Boolean(row.kotPrintedAt),
         kotEnabled: apiLine.kotEnabled,
         name,
         category: 'General',
         price: Math.max(0, unitPrice),
         quantity,
-        variantId: getStringFromKeys(row, ['variantId', 'variant_id']),
-        variantName: getStringFromKeys(row, ['variantName', 'variant_name']),
+        variantId: readApiString(row.variantId) || undefined,
+        variantName: readApiString(row.variantName) || undefined,
         addons,
         itemDiscountType: lineDiscount > 0 ? 'AMOUNT' : 'PERCENT',
         itemDiscountPercent: 0,
@@ -595,85 +372,85 @@ const normalizeOrderLabels = (
 const mapServerOrderToDraft = (
   order: Record<string, unknown>,
   tables: Array<{ id: string; name: string }>,
-  customers: Array<{ id: string; name: string; mobileNumber: string }>,
+  customers: CustomerChoice[],
 ): ActiveDraftOrder => {
-  const orderId = getOrderIdFromRecord(order);
-  const restoredTableId = getTableIdFromOrder(order);
-  const restoredOrderType = resolveDraftOrderType(order);
+  const orderId = readApiString(order.id);
+  const invoiceId = readApiString(order.invoiceId);
+  const nested = asRecord(order.order) ?? {};
+
+  const typeRaw = readApiString(order.type).toUpperCase();
+  const orderType =
+    typeRaw === 'DINEIN'
+      ? 'DINEIN'
+      : typeRaw === 'DELIVERY'
+        ? 'DELIVERY'
+        : 'TAKEAWAY';
+
+  const netAmount = readApiNumber(order.netAmount);
+  const discountAmount = readApiNumber(order.discount);
+
+  const extraCharges: Array<{ reason: string; amount: number }> = [];
+  const extraChargesRaw = nested.extraCharges;
+  if (Array.isArray(extraChargesRaw)) {
+    for (const ec of extraChargesRaw) {
+      const rec = asRecord(ec);
+      if (!rec) continue;
+      extraCharges.push({
+        reason: readApiString(rec.reason) || 'Extra Charge',
+        amount: readApiNumber(rec.amount),
+      });
+    }
+  }
+
+  const customer = asRecord(nested.customer);
+  const customerId = readApiString(customer?.id);
+  const customerName = readApiString(customer?.name);
+  const customerMobile = readApiString(customer?.mobileNumber);
+  const customerAddress = readApiString(customer?.address);
+
+  const selectedCustomer: CustomerChoice | null =
+    customerId || customerName || customerMobile
+      ? (customers.find((row) => row.id === customerId) ?? {
+          id: customerId || `order-customer-${customerName}`,
+          name: customerName,
+          mobileNumber: customerMobile,
+          ...(customerAddress ? { address: customerAddress } : {}),
+        })
+      : null;
+
+  const table = asRecord(nested.table);
+  const tableId = table ? readApiString(table.id) : '';
+  const waiter = asRecord(nested.waiter);
+  const waiterId = waiter ? readApiString(waiter.id) : '';
+
   const restoredItems = toRestoredOrderItems(order);
-  const restoredWaiterId = getStringFromKeys(order, [
-    'waiterUserId',
-    'waiter_user_id',
-    'waiterId',
-    'waiter_id',
-  ]);
-  const { customerId, customerName, customerMobile, deliveryAddress } =
-    resolveOrderCustomerFieldsFromRecord(order);
 
-  const selectedCustomer =
-    customers.find((customer) =>
-      customerId
-        ? customer.id === customerId
-        : customerMobile
-          ? customer.mobileNumber.trim() === customerMobile
-          : customerName
-            ? customer.name.trim().toLowerCase() === customerName.toLowerCase()
-            : false,
-    ) ?? null;
-
-  const {
-    discountType,
-    discountPercent,
-    discountFixedAmount,
-    discountInput,
-    discountReason,
-  } = resolveOrderBillDiscountFromRecord(order);
-  const extraCharges = resolveOrderExtraChargesFromRecord(order);
-  const extraChargesSum = extraCharges.reduce((sum, ec) => sum + ec.amount, 0);
-  const lineSubtotal = restoredItems.reduce(
-    (sum, item) => sum + computeOrderItemNetTotal(item),
-    0,
-  );
-  const netAmount = resolveOrderNetAmountFromRecord(order, {
-    lineSubtotal,
-    discountType,
-    discountPercent,
-    discountFixedAmount,
-    extraChargesSum,
-  });
-
-  let label = '';
-  if (restoredOrderType === 'DINEIN' && restoredTableId) {
-    const tableName =
-      tables.find((t) => t.id === restoredTableId)?.name ?? restoredTableId;
+  let label = invoiceId || `Order ${orderId.slice(-4)}`;
+  if (orderType === 'DINEIN' && tableId) {
+    const tableName = tables.find((t) => t.id === tableId)?.name ?? tableId;
     label = `Table ${tableName}`;
-  } else {
-    const invoiceId = getStringFromKeys(order, ['invoiceId', 'invoice_id']);
-    label = invoiceId || `Order ${orderId.slice(-4)}`;
   }
 
   return {
     id: `draft-server-${orderId}`,
     backendOrderId: orderId,
+    invoiceId: invoiceId || undefined,
     idempotencyKey:
-      getStringFromKeys(order, ['idempotencyKey', 'idempotency_key']) ||
-      createIdempotencyKey(),
+      readApiString(order.idempotencyKey) || createIdempotencyKey(),
     label,
-    orderType: restoredOrderType,
-    selectedTable: restoredTableId,
-    selectedWaiterId: restoredWaiterId,
+    orderType,
+    selectedTable: tableId,
+    selectedWaiterId: waiterId,
     selectedCustomer,
-    deliveryCustomerName:
-      customerName || (selectedCustomer ? selectedCustomer.name : ''),
-    deliveryCustomerMobile:
-      customerMobile || (selectedCustomer ? selectedCustomer.mobileNumber : ''),
-    deliveryAddress: deliveryAddress || '',
+    deliveryCustomerName: customerName,
+    deliveryCustomerMobile: customerMobile,
+    deliveryAddress: customerAddress,
     orderItems: restoredItems,
-    discountType,
-    discountPercent,
-    discountFixedAmount,
-    discountInput,
-    discountReason,
+    discountType: 'AMOUNT',
+    discountPercent: 0,
+    discountFixedAmount: discountAmount,
+    discountInput: discountAmount > 0 ? String(discountAmount) : '',
+    discountReason: '',
     extraCharges,
     ...(netAmount > 0 ? { netAmount } : {}),
   };
@@ -2031,6 +1808,15 @@ export const usePOSController = () => {
                 ...remapped,
                 id: target.id,
                 label: target.label.trim() || remapped.label,
+                selectedCustomer:
+                  remapped.selectedCustomer ?? target.selectedCustomer,
+                deliveryCustomerName:
+                  remapped.deliveryCustomerName || target.deliveryCustomerName,
+                deliveryCustomerMobile:
+                  remapped.deliveryCustomerMobile ||
+                  target.deliveryCustomerMobile,
+                deliveryAddress:
+                  remapped.deliveryAddress || target.deliveryAddress,
               };
               updatedOrders = updatedOrders.map((order) =>
                 order.id === draftId ? target! : order,
