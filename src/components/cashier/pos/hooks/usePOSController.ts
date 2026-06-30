@@ -1571,9 +1571,7 @@ export const usePOSController = () => {
           },
         });
 
-        if (state.receiptPreviewKind === 'kot') {
-          submitAndClearActiveOrder(finalItems, finalBackendOrderId);
-        }
+        submitAndClearActiveOrder(finalItems, finalBackendOrderId);
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : 'Failed to print receipt.',
