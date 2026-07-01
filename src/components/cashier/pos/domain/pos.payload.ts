@@ -69,8 +69,6 @@ export const buildSalePayload = ({
     return {
       // `id` / `menuItemId` are catalog ids — never the server order-line id (see order-line.ts).
       id: menuItemId,
-      menuItemId,
-      ...(serverLineId ? { orderLineId: serverLineId } : {}),
       name: item.name,
       variantId: item.variantId || '',
       variantName: item.variantName || '',
