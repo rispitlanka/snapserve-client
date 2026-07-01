@@ -781,18 +781,18 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                         {item.item_name}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right text-sm tabular-nums text-gray-700 dark:text-gray-300">
-                        {item.quantity}
+                        {item.quantity.toLocaleString(undefined, {
+                          maximumFractionDigits: 3,
+                        })}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right text-sm tabular-nums text-gray-700 dark:text-gray-300">
                         {item.unit_price.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
+                          maximumFractionDigits: 3,
                         })}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right text-sm font-medium tabular-nums text-gray-900 dark:text-white/90">
                         {item.total.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
+                          maximumFractionDigits: 3,
                         })}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-center">
@@ -907,7 +907,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   id="line-qty"
                   type="number"
                   min="0"
-                  step={0.01}
+                  step={0.001}
                   placeholder="0"
                   value={currentLineItem.quantity}
                   onChange={(e) =>
@@ -926,8 +926,8 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   id="line-price"
                   type="number"
                   min="0"
-                  step={0.01}
-                  placeholder="0.00"
+                  step={0.001}
+                  placeholder="0.000"
                   value={currentLineItem.unit_price}
                   onChange={(e) =>
                     setCurrentLineItem((prev) => ({
@@ -941,8 +941,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 <Label>Line total</Label>
                 <div className="flex h-11 items-center rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm font-medium tabular-nums text-gray-800 dark:border-gray-700 dark:bg-gray-900/60 dark:text-white/90">
                   {lineItemTotal.toLocaleString(undefined, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
+                    maximumFractionDigits: 3,
                   })}
                 </div>
               </div>
@@ -969,8 +968,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                 </p>
                 <p className="mt-0.5 text-xl font-semibold tabular-nums text-gray-900 dark:text-white/90">
                   {subtotal.toLocaleString(undefined, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
+                    maximumFractionDigits: 3,
                   })}
                 </p>
               </div>

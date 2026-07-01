@@ -1,368 +1,374 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bill Receipt</title>
 
-    <style>
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bill Receipt</title>
+  <!-- Google Fonts: Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;900&display=swap" rel="stylesheet">
 
-      @page {
-        size: 80mm auto;
-        margin: 0;
-      }
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    @page {
+      size: 80mm auto;
+      margin: 0;
+    }
+
+    html,
+    body {
+      width: 80mm;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: #f0f0f0;
+      font-weight: 700;
+      color: #000;
+      display: flex;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .receipt {
+      width: 300px;
+      background: #fff;
+      padding: 18px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+      position: relative;
+    }
+
+    .receipt::before {
+      content: '';
+      display: block;
+      height: 10px;
+      background: repeating-linear-gradient(90deg,
+          #fff 0px,
+          #fff 10px,
+          transparent 10px,
+          transparent 14px);
+      position: absolute;
+      top: -10px;
+      left: 0;
+      right: 0;
+    }
+
+    .header {
+      text-align: center;
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .logo {
+      display: block;
+      margin: 0 auto 8px;
+      object-fit: contain;
+    }
+
+    .shop-name {
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+    }
+
+    .header-text,
+    .footer-text {
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    .order-type {
+      margin-top: 4px;
+      font-size: 12px;
+      text-transform: uppercase;
+    }
+
+    .divider {
+      border: none;
+      border-top: 1px dashed #555;
+      margin: 8px 0;
+    }
+
+    .info-table,
+    .summary-table,
+    .payment-table,
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+
+    .info-table td,
+    .summary-table td,
+    .payment-table td {
+      padding: 3px 0;
+      vertical-align: top;
+    }
+
+    .items-table {
+      margin-top: 4px;
+    }
+
+    .items-table th {
+      text-align: left;
+      border-bottom: 1px solid #000;
+      padding: 4px 2px;
+    }
+
+    .items-table td {
+      padding: 5px 2px;
+      vertical-align: top;
+    }
+
+    .items-table th:nth-child(2),
+    .items-table th:nth-child(3),
+    .items-table th:nth-child(4),
+    .items-table td:nth-child(2),
+    .items-table td:nth-child(3),
+    .items-table td:nth-child(4) {
+      text-align: right;
+    }
+
+    .item-name {
+      font-weight: bold;
+    }
+
+    .item-meta {
+      font-size: 10px;
+      font-weight: normal;
+      line-height: 1.4;
+    }
+
+    .right {
+      text-align: right;
+    }
+
+    .total-row {
+      border-top: 1px solid #000;
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    .total-row td {
+      padding-top: 8px;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 14px;
+      font-size: 10px;
+      line-height: 1.7;
+    }
+
+    .powered {
+      font-size: 9px;
+      color: #666;
+      border-top: 1px dashed #aaa;
+      padding-top: 6px;
+      margin-top: 8px;
+    }
+
+    @media print {
 
       html,
       body {
         width: 80mm;
         margin: 0;
         padding: 0;
+        background: #fff;
       }
 
       body {
-        font-family: 'Courier New', Courier, monospace;
-        background: #f0f0f0;
-        font-weight: 700;
-        color: #000;
-        display: flex;
-        justify-content: center;
-        padding: 20px;
+        padding: 0;
       }
 
       .receipt {
-        width: 300px;
-        background: #fff;
-        padding: 18px;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
-        position: relative;
+        width: 80mm;
+        box-shadow: none;
       }
+    }
+  </style>
+</head>
 
-      .receipt::before {
-        content: '';
-        display: block;
-        height: 10px;
-        background: repeating-linear-gradient(
-          90deg,
-          #fff 0px,
-          #fff 10px,
-          transparent 10px,
-          transparent 14px
-        );
-        position: absolute;
-        top: -10px;
-        left: 0;
-        right: 0;
-      }
-
-      .header {
-        text-align: center;
-        font-size: 11px;
-        line-height: 1.6;
-      }
-
-      .logo {
-        display: block;
-        margin: 0 auto 8px;
-        object-fit: contain;
-      }
-
-      .shop-name {
-        font-size: 14px;
-        font-weight: bold;
-        letter-spacing: 0.5px;
-      }
-
-      .header-text,
-      .footer-text {
-        font-size: 11px;
-        line-height: 1.5;
-        white-space: pre-wrap;
-      }
-
-      .order-type {
-        margin-top: 4px;
-        font-size: 12px;
-        text-transform: uppercase;
-      }
-
-      .divider {
-        border: none;
-        border-top: 1px dashed #555;
-        margin: 8px 0;
-      }
-
-      .info-table,
-      .summary-table,
-      .payment-table,
-      .items-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 11px;
-      }
-
-      .info-table td,
-      .summary-table td,
-      .payment-table td {
-        padding: 3px 0;
-        vertical-align: top;
-      }
-
-      .items-table {
-        margin-top: 4px;
-      }
-
-      .items-table th {
-        text-align: left;
-        border-bottom: 1px solid #000;
-        padding: 4px 2px;
-      }
-
-      .items-table td {
-        padding: 5px 2px;
-        vertical-align: top;
-      }
-
-      .items-table th:nth-child(2),
-      .items-table th:nth-child(3),
-      .items-table th:nth-child(4),
-      .items-table td:nth-child(2),
-      .items-table td:nth-child(3),
-      .items-table td:nth-child(4) {
-        text-align: right;
-      }
-
-      .item-name {
-        font-weight: bold;
-      }
-
-      .item-meta {
-        font-size: 10px;
-        font-weight: normal;
-        line-height: 1.4;
-      }
-
-      .right {
-        text-align: right;
-      }
-
-      .total-row {
-        border-top: 1px solid #000;
-        font-size: 13px;
-        font-weight: 900;
-      }
-
-      .total-row td {
-        padding-top: 8px;
-      }
-
-      .footer {
-        text-align: center;
-        margin-top: 14px;
-        font-size: 10px;
-        line-height: 1.7;
-      }
-
-      .powered {
-        font-size: 9px;
-        color: #666;
-        border-top: 1px dashed #aaa;
-        padding-top: 6px;
-        margin-top: 8px;
-      }
-
-      @media print {
-        html,
-        body {
-          width: 80mm;
-          margin: 0;
-          padding: 0;
-          background: #fff;
-        }
-
-        body {
-          padding: 0;
-        }
-
-        .receipt {
-          width: 80mm;
-          box-shadow: none;
-        }
-      }
-    </style>
-  </head>
-
-  <body>
-    <div class="receipt">
-      <!-- Logo + store info -->
-      <div class="header">
-        {{#if showLogo}}
-        <img
+<body>
+  <div class="receipt">
+    <!-- Logo + store info -->
+    <div class="header">
+      {{#if showLogo}}
+      <img
           src="{{logoUrl}}"
           alt="{{storeName}}"
           class="logo"
           style="width: {{logoSize}}px; max-width: {{logoSize}}px; height: auto;"
         />
         {{/if}} {{#if showStoreInfo}}
-        <div class="shop-name">{{storeName}}</div>
+      <div class="shop-name">{{storeName}}</div>
 
-        {{#if addressLine1}}
-        <div>{{addressLine1}}</div>
-        {{/if}} {{#if addressLine2}}
-        <div>{{addressLine2}}</div>
-        {{/if}} {{#if city}}
-        <div>{{city}}</div>
-        {{/if}} {{#if mobileNumber}}
-        <div>Tel: {{mobileNumber}}</div>
-        {{/if}} {{#if email}}
-        <div>{{email}}</div>
-        {{/if}} {{/if}} {{#if billHeaderText}}
-        <div class="header-text">{{billHeaderText}}</div>
-        {{/if}} {{#if orderType}}
-        <div class="order-type">{{orderType}}</div>
-        {{/if}}
-      </div>
+      {{#if addressLine1}}
+      <div>{{addressLine1}}</div>
+      {{/if}} {{#if addressLine2}}
+      <div>{{addressLine2}}</div>
+      {{/if}} {{#if city}}
+      <div>{{city}}</div>
+      {{/if}} {{#if mobileNumber}}
+      <div>Tel: {{mobileNumber}}</div>
+      {{/if}} {{#if email}}
+      <div>{{email}}</div>
+      {{/if}} {{/if}} {{#if orderType}}
+      <div class="order-type">{{orderType}}</div>
+      {{/if}}
+    </div>
 
-      <hr class="divider" />
+    <hr class="divider" />
 
-      <!-- Invoice meta -->
-      <table class="info-table">
-        <tr>
-          <td>Invoice</td>
-          <td class="right">{{invoiceNumber}}</td>
-        </tr>
+    <!-- Invoice meta -->
+    <table class="info-table">
+      <tr>
+        <td>Invoice</td>
+        <td class="right">{{invoiceNumber}}</td>
+      </tr>
 
-        {{#if showTimestamp}}
-        <tr>
-          <td>Date</td>
-          <td class="right">{{formatDate createdAt}}</td>
-        </tr>
-        {{/if}} {{#if tableName}}
-        <tr>
-          <td>Table</td>
-          <td class="right">{{tableName}}</td>
-        </tr>
-        {{/if}} {{#if tokenNumber}}
-        <tr>
-          <td>Token</td>
-          <td class="right">{{tokenNumber}}</td>
-        </tr>
-        {{/if}} {{#if showCashierName}}
-        <tr>
-          <td>Cashier</td>
-          <td class="right">{{cashierName}}</td>
-        </tr>
-        {{/if}} {{#if showCustomerInfo}}
-        <tr>
-          <td>Customer</td>
-          <td class="right">{{customerName}}</td>
-        </tr>
-        {{/if}}
-      </table>
+      {{#if showTimestamp}}
+      <tr>
+        <td>Date</td>
+        <td class="right">{{formatDate createdAt}}</td>
+      </tr>
+      {{/if}} {{#if tableName}}
+      <tr>
+        <td>Table</td>
+        <td class="right">{{tableName}}</td>
+      </tr>
+      {{/if}} {{#if tokenNumber}}
+      <tr>
+        <td>Token</td>
+        <td class="right">{{tokenNumber}}</td>
+      </tr>
+      {{/if}} {{#if showCashierName}}
+      <tr>
+        <td>Cashier</td>
+        <td class="right">{{cashierName}}</td>
+      </tr>
+      {{/if}} {{#if showCustomerInfo}}
+      <tr>
+        <td>Customer</td>
+        <td class="right">{{customerName}}</td>
+      </tr>
+      {{/if}}
+    </table>
 
-      {{#if showItemDetails}}
-      <hr class="divider" />
+    {{#if showItemDetails}}
+    <hr class="divider" />
 
-      <!-- Line items -->
-      <table class="items-table">
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th>Price</th>
-            <th>Qty</th>
-            <th>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{#each items}}
-          <tr>
-            <td>
-              <div class="item-name">{{name}}</div>
-              {{#if variantName}}
-              <div class="item-meta">{{variantName}}</div>
-              {{/if}} {{#each addons}}
-              <div class="item-meta">
-                + {{name}}{{#if quantity}} x{{quantity}}{{/if}}
-              </div>
-              {{/each}}
-            </td>
-            <td>{{formatMoney unitPrice ../currency}}</td>
-            <td>{{quantity}}</td>
-            <td>{{formatMoney totalPrice ../currency}}</td>
-          </tr>
-          {{/each}}
-        </tbody>
-      </table>
-      {{/if}} {{#if showTaxBreakdown}}
-      <hr class="divider" />
-
-      <!-- Totals -->
-      <table class="summary-table">
+    <!-- Line items -->
+    <table class="items-table">
+      <thead>
         <tr>
-          <td>Subtotal</td>
-          <td class="right">{{formatMoney subtotal currency}}</td>
+          <th>Item</th>
+          <th>Price</th>
+          <th>Qty</th>
+          <th>Amount</th>
         </tr>
-
-        {{#if discount}}
+      </thead>
+      <tbody>
+        {{#each items}}
         <tr>
-          <td>Discount</td>
-          <td class="right">- {{formatMoney discount currency}}</td>
-        </tr>
-        {{/if}} {{#if tax}}
-        <tr>
-          <td>Tax</td>
-          <td class="right">{{formatMoney tax currency}}</td>
-        </tr>
-        {{/if}} {{#if serviceCharge}}
-        <tr>
-          <td>Service Charge</td>
-          <td class="right">{{formatMoney serviceCharge currency}}</td>
-        </tr>
-        {{/if}} {{#each extraCharges}}
-        <tr>
-          <td>{{reason}}</td>
-          <td class="right">{{formatMoney amount ../currency}}</td>
+          <td>
+            <div class="item-name">{{name}}</div>
+            {{#if variantName}}
+            <div class="item-meta">{{variantName}}</div>
+            {{/if}} {{#each addons}}
+            <div class="item-meta">
+              + {{name}}{{#if quantity}} x{{quantity}}{{/if}}
+            </div>
+            {{/each}}
+          </td>
+          <td>{{formatMoney unitPrice}}</td> <!-- Currency argument removed -->
+          <td>{{quantity}}</td>
+          <td>{{formatMoney totalPrice}}</td> <!-- Currency argument removed -->
         </tr>
         {{/each}}
+      </tbody>
+    </table>
+    {{/if}} {{#if showTaxBreakdown}}
+    <hr class="divider" />
 
-        <tr class="total-row">
-          <td>TOTAL</td>
-          <td class="right">{{formatMoney total currency}}</td>
-        </tr>
-      </table>
-      {{else}}
-      <hr class="divider" />
-      <table class="summary-table">
-        <tr class="total-row">
-          <td>TOTAL</td>
-          <td class="right">{{formatMoney total currency}}</td>
-        </tr>
-      </table>
-      {{/if}} {{#if payments}}
-      <hr class="divider" />
+    <!-- Totals -->
+    <table class="summary-table">
+      <tr>
+        <td>Subtotal</td>
+        <td class="right">{{formatMoney subtotal}}</td> <!-- Currency argument removed -->
+      </tr>
 
-      <!-- Payments -->
-      <table class="payment-table">
-        {{#each payments}}
-        <tr>
-          <td>{{method}}</td>
-          <td class="right">{{formatMoney amount ../currency}}</td>
-        </tr>
-        {{/each}}
-      </table>
+      {{#if discount}}
+      <tr>
+        <td>Discount</td>
+        <td class="right">- {{formatMoney discount}}</td> <!-- Currency argument removed -->
+      </tr>
+      {{/if}} {{#if tax}}
+      <tr>
+        <td>Tax</td>
+        <td class="right">{{formatMoney tax}}</td> <!-- Currency argument removed -->
+      </tr>
+      {{/if}} {{#if serviceCharge}}
+      <tr>
+        <td>Service Charge</td>
+        <td class="right">{{formatMoney serviceCharge}}</td> <!-- Currency argument removed -->
+      </tr>
+      {{/if}} {{#each extraCharges}}
+      <tr>
+        <td>{{reason}}</td>
+        <td class="right">{{formatMoney amount}}</td> <!-- Currency argument removed -->
+      </tr>
+      {{/each}}
+
+      <tr class="total-row">
+        <td>TOTAL</td>
+        <td class="right">{{formatMoney total}}</td> <!-- Currency argument removed -->
+      </tr>
+    </table>
+    {{else}}
+    <hr class="divider" />
+    <table class="summary-table">
+      <tr class="total-row">
+        <td>TOTAL</td>
+        <td class="right">{{formatMoney total}}</td> <!-- Currency argument removed -->
+      </tr>
+    </table>
+    {{/if}} {{#if payments}}
+    <hr class="divider" />
+
+    <!-- Payments -->
+    <table class="payment-table">
+      {{#each payments}}
+      <tr>
+        <td>{{method}}</td>
+        <td class="right">{{formatMoney amount}}</td> <!-- Currency argument removed -->
+      </tr>
+      {{/each}}
+    </table>
+    {{/if}}
+
+    <div class="footer">
+      {{#if billHeaderText}}
+      <div class="header-text">{{billHeaderText}}</div>
+      {{/if}}
+      {{#if billFooterText}}
+      <div class="footer-text">{{billFooterText}}</div>
       {{/if}}
 
-      <div class="footer">
-        {{#if billFooterText}}
-        <div class="footer-text">{{billFooterText}}</div>
-        {{/if}}
-
-        <div class="powered">Powered by SnapServe</div>
-      </div>
+      <div class="powered">Powered by SnapServe</div>
     </div>
-  </body>
+  </div>
+</body>
+
 </html>

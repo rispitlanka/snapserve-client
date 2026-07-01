@@ -1,8 +1,61 @@
 import { createCustomer, listCustomers } from '@/lib/customers';
 import type { CustomerChoice } from '../types';
+import type { OrderType } from '../state/pos.types';
 import { normalizePosCustomers } from './pos.normalizers';
 
 const normalizeMobile = (mobile: string): string => mobile.replace(/\D/g, '');
+
+export type EnsurePosCustomerInput = {
+  orderType: OrderType;
+  selectedCustomer: CustomerChoice | null;
+  deliveryCustomerName: string;
+  deliveryCustomerMobile: string;
+  deliveryAddress: string;
+  customers: CustomerChoice[];
+};
+
+export type EnsurePosCustomerSuccess = {
+  ok: true;
+  selectedCustomer: CustomerChoice;
+  customers: CustomerChoice[];
+  deliveryCustomerName: string;
+  deliveryCustomerMobile: string;
+  deliveryAddress: string;
+};
+
+export type EnsurePosCustomerFailure = {
+  ok: false;
+  message: string;
+};
+
+export type EnsurePosCustomerResult =
+  | EnsurePosCustomerSuccess
+  | EnsurePosCustomerFailure;
+
+export const validateTakeawayDeliveryCustomerFields = (
+  input: EnsurePosCustomerInput,
+): string | null => {
+  if (input.orderType === 'DINEIN') return null;
+
+  const name = input.deliveryCustomerName.trim();
+  const mobile = input.deliveryCustomerMobile.trim().replace(/\D/g, '');
+
+  if (input.orderType === 'DELIVERY') {
+    const address = input.deliveryAddress.trim();
+    if (!name) return 'Customer name is required for delivery orders.';
+    if (!/^[0-9]{10,15}$/.test(mobile)) {
+      return 'Customer mobile number must be 10-15 digits for delivery orders.';
+    }
+    if (!address) return 'Delivery address is required for delivery orders.';
+    return null;
+  }
+
+  if (!name) return 'Customer name is required for take-away orders.';
+  if (!/^[0-9]{10,15}$/.test(mobile)) {
+    return 'Customer mobile number must be 10-15 digits for take-away orders.';
+  }
+  return null;
+};
 
 export const findPosCustomerByMobile = (
   customers: CustomerChoice[],
@@ -117,4 +170,71 @@ export const resolvePosCustomerByMobile = async (
 
     throw error;
   }
+};
+
+/**
+ * Validates takeaway/delivery customer fields, then resolves by mobile
+ * (local list → server search → create) before submit, print, or pay.
+ */
+export const ensurePosCustomerForOrder = async (
+  accessToken: string,
+  input: EnsurePosCustomerInput,
+): Promise<EnsurePosCustomerResult> => {
+  if (input.orderType === 'DINEIN') {
+    return { ok: false, message: 'Customer resolution is not required for dine-in orders.' };
+  }
+
+  const validationError = validateTakeawayDeliveryCustomerFields(input);
+  if (validationError) return { ok: false, message: validationError };
+
+  const name = input.deliveryCustomerName.trim();
+  const mobile = input.deliveryCustomerMobile.trim();
+  const normalizedMobile = normalizeMobile(mobile);
+  const address = input.deliveryAddress.trim();
+
+  if (
+    input.selectedCustomer &&
+    normalizeMobile(input.selectedCustomer.mobileNumber) === normalizedMobile
+  ) {
+    return {
+      ok: true,
+      selectedCustomer: input.selectedCustomer,
+      customers: input.customers,
+      deliveryCustomerName: name || input.selectedCustomer.name,
+      deliveryCustomerMobile: input.selectedCustomer.mobileNumber,
+      deliveryAddress: address || input.selectedCustomer.address || '',
+    };
+  }
+
+  const localMatch = findPosCustomerByMobile(input.customers, normalizedMobile);
+  if (localMatch) {
+    return {
+      ok: true,
+      selectedCustomer: localMatch,
+      customers: input.customers,
+      deliveryCustomerName: localMatch.name,
+      deliveryCustomerMobile: localMatch.mobileNumber,
+      deliveryAddress: address || localMatch.address || '',
+    };
+  }
+
+  const resolved = await resolvePosCustomerByMobile(
+    accessToken,
+    input.customers,
+    name,
+    mobile,
+  );
+
+  if (!resolved.selectedCustomer) {
+    return { ok: false, message: 'Failed to resolve customer.' };
+  }
+
+  return {
+    ok: true,
+    selectedCustomer: resolved.selectedCustomer,
+    customers: resolved.customers,
+    deliveryCustomerName: resolved.selectedCustomer.name,
+    deliveryCustomerMobile: resolved.selectedCustomer.mobileNumber,
+    deliveryAddress: address || resolved.selectedCustomer.address || '',
+  };
 };
