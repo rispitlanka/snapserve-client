@@ -203,7 +203,10 @@ export const derivePOSState = (state: POSState): POSDerived => {
     null;
   const nonDineInOrders = state.activeOrders.filter(
     (order) =>
-      order.orderItems.length > 0 &&
+      (order.orderItems.length > 0 ||
+        (Boolean(order.backendOrderId?.trim()) &&
+          ((typeof order.netAmount === 'number' && order.netAmount > 0) ||
+            Boolean(order.invoiceId?.trim())))) &&
       (order.orderType === 'TAKEAWAY' ||
         order.orderType === 'DELIVERY' ||
         (order.orderType === 'DINEIN' && !order.selectedTable)),

@@ -64,8 +64,11 @@ export const buildSalePayload = ({
   const lineItems = state.orderItems.map((item) => {
     const lineDiscountAmount = toMoney(computeOrderItemDiscountAmount(item));
     const lineNet = toMoney(computeOrderItemNetTotal(item));
+    const serverLineId = item.serverOrderLineId?.trim();
+    const menuItemId = item.menuItemId?.trim() || item.id?.trim() || '';
     return {
-      id: item.menuItemId,
+      // Existing server lines use order-line id; new lines use menu item id (POST /orders DTO).
+      id: serverLineId || menuItemId,
       name: item.name,
       variantId: item.variantId || '',
       variantName: item.variantName || '',
@@ -77,15 +80,24 @@ export const buildSalePayload = ({
       addons: (item.addons ?? []).map((addon) => ({
         addonId: String(addon.id),
         name: addon.name,
-        price: addon.price,
+        price: toMoney(addon.price),
         quantity: 1,
       })),
     };
   });
 
+  const billDiscountValue =
+    state.discountType === 'PERCENT'
+      ? toMoney(Math.min(Math.max(state.discountPercent, 0), 100))
+      : normalizedDiscountAmount;
+
   const payload: Record<string, unknown> = {
     items: lineItems,
     billTotal: toMoney(derived.subtotal),
+    billDiscount: {
+      type: state.discountType === 'PERCENT' ? 'PERCENTAGE' : 'AMOUNT',
+      value: billDiscountValue,
+    },
     vatAmount: toMoney(derived.vatAmount),
     serviceChargePercent:
       state.serviceChargeEnabled && state.serviceChargeType === 'PERCENTAGE'
@@ -122,16 +134,6 @@ export const buildSalePayload = ({
 
   payload.payments = includePaymentDetails ? normalizedPayments : [];
   payload.paymentStatus = paymentStatus;
-
-  if (normalizedDiscountAmount > 0) {
-    payload.billDiscount = {
-      type: state.discountType === 'PERCENT' ? 'PERCENTAGE' : 'AMOUNT',
-      value:
-        state.discountType === 'PERCENT'
-          ? toMoney(Math.min(Math.max(state.discountPercent, 0), 100))
-          : normalizedDiscountAmount,
-    };
-  }
 
   // Only attach table / waiter on final checkout so KOT (DRAFT) does not open a table-bound bill.
   if (state.orderType === 'DINEIN' && state.selectedTable && intent === 'FINAL')

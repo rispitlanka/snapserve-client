@@ -39,6 +39,9 @@ export type ActiveDraftOrder = {
   extraCharges: { reason: string; amount: number }[];
   invoiceId?: string;
   netAmount?: number;
+  serviceChargeEnabled?: boolean;
+  serviceChargeType?: 'PERCENTAGE' | 'FIXED';
+  serviceChargeValue?: number;
 };
 
 export type POSState = {
