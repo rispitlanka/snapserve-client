@@ -67,8 +67,10 @@ export const buildSalePayload = ({
     const serverLineId = item.serverOrderLineId?.trim();
     const menuItemId = item.menuItemId?.trim() || item.id?.trim() || '';
     return {
-      // Existing server lines use order-line id; new lines use menu item id (POST /orders DTO).
-      id: serverLineId || menuItemId,
+      // `id` / `menuItemId` are catalog ids — never the server order-line id (see order-line.ts).
+      id: menuItemId,
+      menuItemId,
+      ...(serverLineId ? { orderLineId: serverLineId } : {}),
       name: item.name,
       variantId: item.variantId || '',
       variantName: item.variantName || '',
