@@ -63,7 +63,11 @@ import {
   updateOrderItemDetails,
   updateOrderQty,
 } from '../domain/pos.actions';
-import { resolvePosCustomerByMobile } from '../domain/resolve-pos-customer';
+import {
+  ensurePosCustomerForOrder,
+  findPosCustomerByMobile,
+  resolvePosCustomerByMobile,
+} from '../domain/resolve-pos-customer';
 import type { ItemConfigurationSubmit } from '../domain/item-configuration';
 import {
   getSessionUserId,
@@ -730,6 +734,36 @@ const applyPublicOrderImport = async (
   toast.success('Public order loaded into POS.');
 };
 
+const mergeEnsurePosCustomerIntoState = async (
+  accessToken: string,
+  workingState: POSState,
+): Promise<POSState | null> => {
+  if (workingState.orderType === 'DINEIN') return workingState;
+
+  const result = await ensurePosCustomerForOrder(accessToken, {
+    orderType: workingState.orderType,
+    selectedCustomer: workingState.selectedCustomer,
+    deliveryCustomerName: workingState.deliveryCustomerName,
+    deliveryCustomerMobile: workingState.deliveryCustomerMobile,
+    deliveryAddress: workingState.deliveryAddress,
+    customers: workingState.customers,
+  });
+
+  if (!result.ok) {
+    toast.error(result.message);
+    return null;
+  }
+
+  return {
+    ...workingState,
+    selectedCustomer: result.selectedCustomer,
+    customers: result.customers,
+    deliveryCustomerName: result.deliveryCustomerName,
+    deliveryCustomerMobile: result.deliveryCustomerMobile,
+    deliveryAddress: result.deliveryAddress,
+  };
+};
+
 export const usePOSController = () => {
   const sidebar = useSidebar();
   const { closeMobileSidebar, toggleMobileSidebar } = sidebar;
@@ -1073,25 +1107,27 @@ export const usePOSController = () => {
   const submitAndClearActiveOrder = (
     customItems?: OrderItem[],
     customBackendOrderId?: string,
+    workingState: POSState = state,
   ) => {
     const session = getAuthSession();
-    const submittedDraftId = state.activeOrderId;
-    const submittedOrderItems = customItems ?? state.orderItems;
-    const submittedOrderType = state.orderType;
-    const submittedTable = state.selectedTable;
-    const submittedWaiterId = state.selectedWaiterId;
-    const submittedCustomer = state.selectedCustomer;
-    const submittedDeliveryCustomerName = state.deliveryCustomerName;
-    const submittedDeliveryCustomerMobile = state.deliveryCustomerMobile;
-    const submittedDeliveryAddress = state.deliveryAddress;
-    const submittedDiscountType = state.discountType;
-    const submittedDiscountPercent = state.discountPercent;
-    const submittedDiscountFixedAmount = state.discountFixedAmount;
-    const submittedDiscountInput = state.discountInput;
+    const submittedDraftId = workingState.activeOrderId;
+    const submittedOrderItems = customItems ?? workingState.orderItems;
+    const submittedOrderType = workingState.orderType;
+    const submittedTable = workingState.selectedTable;
+    const submittedWaiterId = workingState.selectedWaiterId;
+    const submittedCustomer = workingState.selectedCustomer;
+    const submittedDeliveryCustomerName = workingState.deliveryCustomerName;
+    const submittedDeliveryCustomerMobile = workingState.deliveryCustomerMobile;
+    const submittedDeliveryAddress = workingState.deliveryAddress;
+    const submittedDiscountType = workingState.discountType;
+    const submittedDiscountPercent = workingState.discountPercent;
+    const submittedDiscountFixedAmount = workingState.discountFixedAmount;
+    const submittedDiscountInput = workingState.discountInput;
 
     const submittingDraft =
-      state.activeOrders.find((order) => order.id === state.activeOrderId) ??
-      null;
+      workingState.activeOrders.find(
+        (order) => order.id === workingState.activeOrderId,
+      ) ?? null;
     const resolvedBackendOrderId =
       customBackendOrderId?.trim() ||
       submittingDraft?.backendOrderId?.trim() ||
@@ -1100,41 +1136,41 @@ export const usePOSController = () => {
 
     const currentOrderLabel = derived.activeOrder?.label?.trim() ?? '';
     const normalizedCurrentLabel = currentOrderLabel.toLowerCase();
-    const hasDuplicateCurrentLabel = state.activeOrders.some(
+    const hasDuplicateCurrentLabel = workingState.activeOrders.some(
       (order) =>
-        order.id !== state.activeOrderId &&
+        order.id !== workingState.activeOrderId &&
         order.label.trim().toLowerCase() === normalizedCurrentLabel,
     );
     const label =
-      state.orderType === 'DINEIN' && derived.selectedTableName
+      workingState.orderType === 'DINEIN' && derived.selectedTableName
         ? `Table ${derived.selectedTableName}`
         : parseOrderLabelNumber(currentOrderLabel) > 0 &&
             !hasDuplicateCurrentLabel
           ? currentOrderLabel
-          : getNextOrderLabel(state.activeOrders);
+          : getNextOrderLabel(workingState.activeOrders);
 
-    const updatedOrders = state.activeOrders.map((order) =>
-      order.id === state.activeOrderId
+    const updatedOrders = workingState.activeOrders.map((order) =>
+      order.id === workingState.activeOrderId
         ? {
             ...order,
             label,
             ...(resolvedBackendOrderId
               ? { backendOrderId: resolvedBackendOrderId }
               : {}),
-            orderType: state.orderType,
-            selectedTable: state.selectedTable,
-            selectedWaiterId: state.selectedWaiterId,
-            selectedCustomer: state.selectedCustomer,
-            deliveryCustomerName: state.deliveryCustomerName,
-            deliveryCustomerMobile: state.deliveryCustomerMobile,
-            deliveryAddress: state.deliveryAddress,
+            orderType: workingState.orderType,
+            selectedTable: workingState.selectedTable,
+            selectedWaiterId: workingState.selectedWaiterId,
+            selectedCustomer: workingState.selectedCustomer,
+            deliveryCustomerName: workingState.deliveryCustomerName,
+            deliveryCustomerMobile: workingState.deliveryCustomerMobile,
+            deliveryAddress: workingState.deliveryAddress,
             orderItems: submittedOrderItems,
-            discountType: state.discountType,
-            discountPercent: state.discountPercent,
-            discountFixedAmount: state.discountFixedAmount,
-            discountInput: state.discountInput,
-            extraCharges: state.extraCharges,
-            netAmount: derived.total,
+            discountType: workingState.discountType,
+            discountPercent: workingState.discountPercent,
+            discountFixedAmount: workingState.discountFixedAmount,
+            discountInput: workingState.discountInput,
+            extraCharges: workingState.extraCharges,
+            netAmount: derivePOSState(workingState).total,
           }
         : order,
     );
@@ -1161,6 +1197,9 @@ export const usePOSController = () => {
         discountInput: freshDraft.discountInput,
         extraCharges: freshDraft.extraCharges ?? [],
         finalizeState: 'DRAFT',
+        ...(workingState.customers !== state.customers
+          ? { customers: workingState.customers }
+          : {}),
       },
     });
 
@@ -1174,8 +1213,8 @@ export const usePOSController = () => {
       );
       const existingId = parkedDraft?.backendOrderId?.trim() || '';
       const priorKotOrderId = existingId || currentOrderIdRef.current.trim();
-      const submitState: POSState = {
-        ...state,
+      let submitState: POSState = {
+        ...workingState,
         activeOrderId: submittedDraftId,
         activeOrders: updatedOrders,
         orderItems: submittedOrderItems,
@@ -1193,6 +1232,13 @@ export const usePOSController = () => {
       };
 
       try {
+        const resolvedSubmitState = await mergeEnsurePosCustomerIntoState(
+          session.accessToken,
+          submitState,
+        );
+        if (!resolvedSubmitState) return;
+        submitState = resolvedSubmitState;
+
         const draft = await ensureDraftOrder(
           session.accessToken,
           submitState,
@@ -1277,8 +1323,40 @@ export const usePOSController = () => {
         payload: { deliveryCustomerName, selectedCustomer: null },
       });
     },
-    setDeliveryCustomerMobile: (deliveryCustomerMobile: string) =>
-      dispatch({ type: 'PATCH', payload: { deliveryCustomerMobile } }),
+    setDeliveryCustomerMobile: (deliveryCustomerMobile: string) => {
+      const normalizedMobile = deliveryCustomerMobile.trim().replace(/\D/g, '');
+      if (!normalizedMobile) {
+        dispatch({
+          type: 'PATCH',
+          payload: { deliveryCustomerMobile, selectedCustomer: null },
+        });
+        return;
+      }
+
+      const matchedCustomer = findPosCustomerByMobile(
+        state.customers,
+        normalizedMobile,
+      );
+      if (matchedCustomer) {
+        dispatch({
+          type: 'PATCH',
+          payload: {
+            deliveryCustomerMobile: matchedCustomer.mobileNumber,
+            deliveryCustomerName:
+              state.deliveryCustomerName.trim() || matchedCustomer.name,
+            deliveryAddress:
+              state.deliveryAddress.trim() || matchedCustomer.address || '',
+            selectedCustomer: matchedCustomer,
+          },
+        });
+        return;
+      }
+
+      dispatch({
+        type: 'PATCH',
+        payload: { deliveryCustomerMobile, selectedCustomer: null },
+      });
+    },
     setDeliveryAddress: (deliveryAddress: string) =>
       dispatch({ type: 'PATCH', payload: { deliveryAddress } }),
     setDiscountInput: (discountInput: string) =>
@@ -1349,31 +1427,37 @@ export const usePOSController = () => {
         toast.error('Add items before printing KOT.');
         return;
       }
-      if (state.orderType === 'TAKEAWAY') {
-        const name = state.deliveryCustomerName.trim();
-        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, '');
-        if (!name) {
-          toast.error('Customer name is required for take-away orders.');
-          return;
-        }
-        if (!/^[0-9]{10,15}$/.test(mobile)) {
-          toast.error(
-            'Customer mobile number must be 10-15 digits for take-away orders.',
-          );
-          return;
-        }
-      }
       if (!hasKotEligibleItems(state.orderItems)) {
         toast.error('No kitchen (KOT) items in this order.');
         return;
       }
 
+      const resolvedState = await mergeEnsurePosCustomerIntoState(
+        session.accessToken,
+        state,
+      );
+      if (!resolvedState) return;
+
+      if (resolvedState !== state) {
+        dispatch({
+          type: 'PATCH',
+          payload: {
+            selectedCustomer: resolvedState.selectedCustomer,
+            customers: resolvedState.customers,
+            deliveryCustomerName: resolvedState.deliveryCustomerName,
+            deliveryCustomerMobile: resolvedState.deliveryCustomerMobile,
+            deliveryAddress: resolvedState.deliveryAddress,
+          },
+        });
+      }
+
       const activeDraft =
-        state.activeOrders.find((order) => order.id === state.activeOrderId) ??
-        null;
+        resolvedState.activeOrders.find(
+          (order) => order.id === resolvedState.activeOrderId,
+        ) ?? null;
       let backendOrderId =
         activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
-      let workingItems = state.orderItems;
+      let workingItems = resolvedState.orderItems;
 
       dispatch({ type: 'PATCH', payload: { isSubmitting: true } });
       try {
@@ -1387,8 +1471,8 @@ export const usePOSController = () => {
           try {
             const draft = await ensureDraftOrder(
               session.accessToken,
-              state,
-              derived,
+              resolvedState,
+              derivePOSState(resolvedState),
               getSessionUserId(),
               backendOrderId || undefined,
             );
@@ -1402,8 +1486,10 @@ export const usePOSController = () => {
           } catch (error) {
             if (isKotLocalPrintFallbackError(error)) {
               backendOrderId =
-                backendOrderId || state.activeOrderId || `local-${Date.now()}`;
-              workingItems = state.orderItems;
+                backendOrderId ||
+                resolvedState.activeOrderId ||
+                `local-${Date.now()}`;
+              workingItems = resolvedState.orderItems;
               serverSyncSkipped = true;
 
               linkActiveDraftToBackendOrder(
@@ -1438,8 +1524,8 @@ export const usePOSController = () => {
 
         const html = await renderPosKotHtmlClient(
           session.accessToken,
-          state,
-          derived,
+          resolvedState,
+          derivePOSState(resolvedState),
           kotPlan.linesForPrint,
           {
             cashierName: resolveCashierName(session),
@@ -1479,27 +1565,33 @@ export const usePOSController = () => {
         toast.error('Add items before printing the bill.');
         return;
       }
-      if (state.orderType === 'TAKEAWAY') {
-        const name = state.deliveryCustomerName.trim();
-        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, '');
-        if (!name) {
-          toast.error('Customer name is required for take-away orders.');
-          return;
-        }
-        if (!/^[0-9]{10,15}$/.test(mobile)) {
-          toast.error(
-            'Customer mobile number must be 10-15 digits for take-away orders.',
-          );
-          return;
-        }
+
+      const resolvedState = await mergeEnsurePosCustomerIntoState(
+        session.accessToken,
+        state,
+      );
+      if (!resolvedState) return;
+
+      if (resolvedState !== state) {
+        dispatch({
+          type: 'PATCH',
+          payload: {
+            selectedCustomer: resolvedState.selectedCustomer,
+            customers: resolvedState.customers,
+            deliveryCustomerName: resolvedState.deliveryCustomerName,
+            deliveryCustomerMobile: resolvedState.deliveryCustomerMobile,
+            deliveryAddress: resolvedState.deliveryAddress,
+          },
+        });
       }
 
       const activeDraft =
-        state.activeOrders.find((order) => order.id === state.activeOrderId) ??
-        null;
+        resolvedState.activeOrders.find(
+          (order) => order.id === resolvedState.activeOrderId,
+        ) ?? null;
       let backendOrderId =
         activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
-      let workingItems = state.orderItems;
+      let workingItems = resolvedState.orderItems;
 
       dispatch({ type: 'PATCH', payload: { isSubmitting: true } });
       try {
@@ -1508,8 +1600,8 @@ export const usePOSController = () => {
         try {
           const draft = await ensureDraftOrder(
             session.accessToken,
-            state,
-            derived,
+            resolvedState,
+            derivePOSState(resolvedState),
             getSessionUserId(),
             backendOrderId || undefined,
           );
@@ -1523,8 +1615,10 @@ export const usePOSController = () => {
         } catch (error) {
           if (isKotLocalPrintFallbackError(error)) {
             backendOrderId =
-              backendOrderId || state.activeOrderId || `local-${Date.now()}`;
-            workingItems = state.orderItems;
+              backendOrderId ||
+              resolvedState.activeOrderId ||
+              `local-${Date.now()}`;
+            workingItems = resolvedState.orderItems;
 
             linkActiveDraftToBackendOrder(
               backendOrderId,
@@ -1538,8 +1632,8 @@ export const usePOSController = () => {
 
         const html = await renderPosBillHtml(
           session.accessToken,
-          state,
-          derived,
+          resolvedState,
+          derivePOSState(resolvedState),
           {
             cashierName: resolveCashierName(session),
             invoiceNumber: backendOrderId
@@ -1941,22 +2035,22 @@ export const usePOSController = () => {
         currentOrderIdRef.current = target.backendOrderId?.trim() ?? '';
       })();
     },
-    saveCurrentAsDraftAndClear: () => {
+    saveCurrentAsDraftAndClear: async () => {
       if (state.orderItems.length === 0)
         return toast.error('Add items before submitting draft.');
-      if (state.orderType === 'TAKEAWAY') {
-        const name = state.deliveryCustomerName.trim();
-        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, '');
-        if (!name)
-          return toast.error('Customer name is required for take-away orders.');
-        if (!/^[0-9]{10,15}$/.test(mobile)) {
-          return toast.error(
-            'Customer mobile number must be 10-15 digits for take-away orders.',
-          );
-        }
+
+      const session = getAuthSession();
+      if (!session?.accessToken) {
+        return toast.error('Session expired. Please sign in again.');
       }
 
-      submitAndClearActiveOrder();
+      const resolvedState = await mergeEnsurePosCustomerIntoState(
+        session.accessToken,
+        state,
+      );
+      if (!resolvedState) return;
+
+      submitAndClearActiveOrder(undefined, undefined, resolvedState);
     },
     applyOrderDiscountPanel: (
       discountTypeArg: DiscountType,
@@ -2179,39 +2273,17 @@ export const usePOSController = () => {
       }
       const hasOutstandingBalance = derived.total - totalPaid > 0.01;
 
-      let customerForSale = state.selectedCustomer;
-      if (state.orderType === 'DELIVERY') {
-        const name = state.deliveryCustomerName.trim();
-        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, '');
-        const address = state.deliveryAddress.trim();
-        if (!name)
-          return toast.error('Customer name is required for delivery orders.');
-        if (!/^[0-9]{10,15}$/.test(mobile)) {
-          return toast.error(
-            'Customer mobile number must be 10-15 digits for delivery orders.',
-          );
-        }
-        if (!address)
-          return toast.error(
-            'Delivery address is required for delivery orders.',
-          );
+      let saleState = state;
+      if (state.orderType === 'TAKEAWAY' || state.orderType === 'DELIVERY') {
+        const resolvedState = await mergeEnsurePosCustomerIntoState(
+          session.accessToken,
+          state,
+        );
+        if (!resolvedState) return;
+        saleState = resolvedState;
       }
-      if (state.orderType === 'TAKEAWAY') {
-        const name = state.deliveryCustomerName.trim();
-        const mobile = state.deliveryCustomerMobile.trim().replace(/\D/g, '');
-        if (!name)
-          return toast.error('Customer name is required for take-away orders.');
-        if (!/^[0-9]{10,15}$/.test(mobile)) {
-          return toast.error(
-            'Customer mobile number must be 10-15 digits for take-away orders.',
-          );
-        }
-      }
-      if (
-        hasOutstandingBalance &&
-        !customerForSale &&
-        !state.deliveryCustomerName.trim()
-      ) {
+
+      if (hasOutstandingBalance && !saleState.selectedCustomer) {
         dispatch({ type: 'PATCH', payload: { isCustomerModalOpen: true } });
         return toast.error('Select a customer for credit payment.');
       }
@@ -2220,53 +2292,17 @@ export const usePOSController = () => {
           'Cashier must select a register before creating orders.',
         );
 
-      if (hasOutstandingBalance && !customerForSale) {
-        const customerName = state.deliveryCustomerName.trim();
-        const customerMobile = state.deliveryCustomerMobile
-          .trim()
-          .replace(/\D/g, '');
-        const matchedCustomer =
-          state.customers.find(
-            (customer) =>
-              customer.name.trim().toLowerCase() ===
-                customerName.toLowerCase() ||
-              customer.mobileNumber.replace(/\D/g, '') === customerMobile,
-          ) ?? null;
-
-        try {
-          if (matchedCustomer) {
-            customerForSale = matchedCustomer;
-            dispatch({
-              type: 'PATCH',
-              payload: { selectedCustomer: matchedCustomer },
-            });
-          } else if (customerName) {
-            const resolved = await resolvePosCustomerByMobile(
-              session.accessToken,
-              state.customers,
-              customerName,
-              customerMobile,
-            );
-            if (!resolved.selectedCustomer) {
-              throw new Error('Failed to resolve customer.');
-            }
-
-            customerForSale = resolved.selectedCustomer;
-            dispatch({
-              type: 'PATCH',
-              payload: {
-                customers: resolved.customers,
-                selectedCustomer: resolved.selectedCustomer,
-              },
-            });
-          }
-        } catch (error) {
-          return toast.error(
-            error instanceof Error
-              ? error.message
-              : 'Failed to create customer.',
-          );
-        }
+      if (saleState !== state) {
+        dispatch({
+          type: 'PATCH',
+          payload: {
+            selectedCustomer: saleState.selectedCustomer,
+            customers: saleState.customers,
+            deliveryCustomerName: saleState.deliveryCustomerName,
+            deliveryCustomerMobile: saleState.deliveryCustomerMobile,
+            deliveryAddress: saleState.deliveryAddress,
+          },
+        });
       }
 
       dispatch({
@@ -2312,18 +2348,15 @@ export const usePOSController = () => {
             });
           }
         }
-        const saleState = customerForSale
-          ? { ...state, selectedCustomer: customerForSale }
-          : state;
         const isCreditSale = derived.total - totalPaid > 0.01;
         const existingBackendOrderId =
-          state.activeOrders
-            .find((order) => order.id === state.activeOrderId)
+          saleState.activeOrders
+            .find((order) => order.id === saleState.activeOrderId)
             ?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
         const orderResponse = await finalizeSaleOrder(
           orderAccessToken,
           saleState,
-          derived,
+          derivePOSState(saleState),
           getSessionUserId(),
           {
             payments: normalizedPayments,
