@@ -10,7 +10,8 @@ import { applyRegisterSelection } from '@/lib/print';
 import { openPrintWindow } from '@/lib/print/openPrintWindow';
 import {
   hasKotEligibleItems,
-  mapApiOrderLineToCart,
+  pickMenuItemIdFromOrderLine,
+  pickOrderLineIdFromRow,
 } from '@/lib/print/order-line';
 import {
   clearKotPrintedRecord,
@@ -101,21 +102,6 @@ const getStringFromKeys = (
   return '';
 };
 
-const getNumberFromKeys = (
-  record: Record<string, unknown>,
-  keys: string[],
-): number => {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === 'number' && Number.isFinite(value)) return value;
-    if (typeof value === 'string' && value.trim()) {
-      const parsed = Number(value);
-      if (Number.isFinite(parsed)) return parsed;
-    }
-  }
-  return 0;
-};
-
 const ORDER_ID_KEYS = [
   'id',
   'saleOrderId',
@@ -184,6 +170,159 @@ const getOrderLineRecords = (
   return [];
 };
 
+const getOrderExtraCharges = (
+  order: Record<string, unknown>,
+): Array<{ reason: string; amount: number }> => {
+  for (const root of getOrderRecordRoots(order)) {
+    const extraChargesRaw = root.extraCharges;
+    if (!Array.isArray(extraChargesRaw) || extraChargesRaw.length === 0) {
+      continue;
+    }
+    const parsed: Array<{ reason: string; amount: number }> = [];
+    for (const ec of extraChargesRaw) {
+      const rec = asRecord(ec);
+      if (!rec) continue;
+      const amount = readApiNumber(rec.amount);
+      if (amount <= 0) continue;
+      parsed.push({
+        reason: readApiString(rec.reason) || 'Extra Charge',
+        amount,
+      });
+    }
+    if (parsed.length > 0) return parsed;
+  }
+
+  const singleExtra = readApiNumber(order.extraCharge);
+  if (singleExtra > 0) {
+    return [{ reason: 'Extra Charge', amount: singleExtra }];
+  }
+
+  return [];
+};
+
+type ResolvedOrderCustomer = {
+  selectedCustomer: CustomerChoice | null;
+  deliveryCustomerName: string;
+  deliveryCustomerMobile: string;
+  deliveryAddress: string;
+};
+
+const resolveOrderCustomerDetails = (
+  order: Record<string, unknown>,
+  customers: CustomerChoice[],
+): ResolvedOrderCustomer => {
+  let customerId = '';
+  let customerName = '';
+  let customerMobile = '';
+  let customerAddress = '';
+
+  for (const root of getOrderRecordRoots(order)) {
+    const nested = asRecord(root.customer);
+    if (!customerId) {
+      customerId =
+        readApiString(nested?.id) ||
+        readApiString(root.customerId) ||
+        readApiString(root.customer_id);
+    }
+    if (!customerName) {
+      customerName =
+        readApiString(nested?.name) ||
+        readApiString(root.customerName) ||
+        readApiString(root.customer_name);
+    }
+    if (!customerMobile) {
+      customerMobile =
+        readApiString(nested?.mobileNumber) ||
+        readApiString(nested?.mobile_number) ||
+        readApiString(root.customerMobile) ||
+        readApiString(root.customer_mobile) ||
+        readApiString(root.mobileNumber) ||
+        readApiString(root.mobile_number);
+    }
+    if (!customerAddress) {
+      customerAddress =
+        readApiString(nested?.address) ||
+        readApiString(root.deliveryAddress) ||
+        readApiString(root.delivery_address) ||
+        readApiString(root.address);
+    }
+  }
+
+  if (customerId && (!customerName || !customerMobile)) {
+    const fromCatalog = customers.find((row) => row.id === customerId);
+    if (fromCatalog) {
+      customerName = customerName || fromCatalog.name;
+      customerMobile = customerMobile || fromCatalog.mobileNumber;
+      customerAddress = customerAddress || fromCatalog.address?.trim() || '';
+    }
+  }
+
+  const catalogMatch = customerId
+    ? customers.find((row) => row.id === customerId)
+    : undefined;
+  const selectedCustomer: CustomerChoice | null =
+    customerId || customerName || customerMobile
+      ? (catalogMatch ?? {
+          id: customerId || `order-customer-${customerName || customerMobile}`,
+          name: customerName,
+          mobileNumber: customerMobile,
+          ...(customerAddress ? { address: customerAddress } : {}),
+        })
+      : null;
+
+  return {
+    selectedCustomer,
+    deliveryCustomerName: customerName,
+    deliveryCustomerMobile: customerMobile,
+    deliveryAddress: customerAddress,
+  };
+};
+
+const draftHasCustomerDisplay = (draft: ActiveDraftOrder): boolean => {
+  const name =
+    draft.selectedCustomer?.name?.trim() || draft.deliveryCustomerName.trim();
+  const phone =
+    draft.selectedCustomer?.mobileNumber?.trim() ||
+    draft.deliveryCustomerMobile.trim();
+  return Boolean(name || phone);
+};
+
+const mergeDraftCustomerDetails = (
+  remapped: ActiveDraftOrder,
+  existing: ActiveDraftOrder,
+): Pick<
+  ActiveDraftOrder,
+  | 'selectedCustomer'
+  | 'deliveryCustomerName'
+  | 'deliveryCustomerMobile'
+  | 'deliveryAddress'
+> => {
+  if (draftHasCustomerDisplay(remapped)) {
+    return {
+      selectedCustomer: remapped.selectedCustomer,
+      deliveryCustomerName: remapped.deliveryCustomerName,
+      deliveryCustomerMobile: remapped.deliveryCustomerMobile,
+      deliveryAddress: remapped.deliveryAddress,
+    };
+  }
+  if (draftHasCustomerDisplay(existing)) {
+    return {
+      selectedCustomer: existing.selectedCustomer,
+      deliveryCustomerName: existing.deliveryCustomerName,
+      deliveryCustomerMobile: existing.deliveryCustomerMobile,
+      deliveryAddress: existing.deliveryAddress,
+    };
+  }
+  return {
+    selectedCustomer: remapped.selectedCustomer ?? existing.selectedCustomer,
+    deliveryCustomerName:
+      remapped.deliveryCustomerName || existing.deliveryCustomerName,
+    deliveryCustomerMobile:
+      remapped.deliveryCustomerMobile || existing.deliveryCustomerMobile,
+    deliveryAddress: remapped.deliveryAddress || existing.deliveryAddress,
+  };
+};
+
 const readApiString = (value: unknown): string => {
   if (typeof value === 'string') return value.trim();
   if (value == null) return '';
@@ -215,59 +354,70 @@ const snapshotActiveDraftOrder = (
   discountInput: state.discountInput,
   discountReason: state.discountReason,
   extraCharges: state.extraCharges,
+  serviceChargeEnabled: state.serviceChargeEnabled,
+  serviceChargeType: state.serviceChargeType,
+  serviceChargeValue: state.serviceChargeValue,
   netAmount: netTotal,
 });
 
+const draftToWorkspacePatch = (draft: ActiveDraftOrder): Partial<POSState> => ({
+  orderType: draft.orderType,
+  selectedTable: draft.selectedTable,
+  selectedWaiterId: draft.selectedWaiterId,
+  selectedCustomer: draft.selectedCustomer,
+  deliveryCustomerName: draft.deliveryCustomerName,
+  deliveryCustomerMobile: draft.deliveryCustomerMobile,
+  deliveryAddress: draft.deliveryAddress,
+  orderItems: draft.orderItems,
+  discountType: draft.discountType,
+  discountPercent: draft.discountPercent,
+  discountFixedAmount: draft.discountFixedAmount,
+  discountInput: draft.discountInput,
+  discountReason: draft.discountReason,
+  extraCharges: draft.extraCharges ?? [],
+  serviceChargeEnabled: draft.serviceChargeEnabled ?? false,
+  serviceChargeType: draft.serviceChargeType ?? 'PERCENTAGE',
+  serviceChargeValue: draft.serviceChargeValue ?? 0,
+});
+
 const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
-  const nested = asRecord(order.order);
-  const linesRaw = nested?.lines;
-  const lineRows = Array.isArray(linesRaw)
-    ? linesRaw
-        .map((row) => asRecord(row))
-        .filter((row): row is Record<string, unknown> => Boolean(row))
-    : getOrderLineRecords(order);
+  const lineRows = getOrderLineRecords(order);
 
   return lineRows
-    .map((row, index) => {
+    .map((line, index) => {
+      const menuItemId =
+        pickMenuItemIdFromOrderLine(line) || readApiString(line.itemId);
+      const serverLineId = pickOrderLineIdFromRow(line);
+      const variantId = readApiString(line.variantId) || undefined;
       const quantity = Math.max(
         1,
-        Math.floor(readApiNumber(row.quantity) || 1),
+        Math.floor(readApiNumber(line.quantity) || 1),
       );
-      const lineNetAmount = readApiNumber(row.netAmount);
-      const unitPriceCandidate = readApiNumber(row.unitPrice);
-      const unitPrice =
-        unitPriceCandidate > 0
-          ? unitPriceCandidate
-          : lineNetAmount > 0
-            ? lineNetAmount / quantity
-            : 0;
-      const lineDiscount = readApiNumber(row.discount);
-      const addonsRaw = row.addons;
+      const unitPrice = readApiNumber(line.unitPrice ?? line.price);
+      const lineDiscount = readApiNumber(line.discount);
+      const cartLineId = menuItemId
+        ? `restored-${menuItemId}-${variantId ?? 'default'}-${serverLineId || index}`
+        : `restored-line-${index + 1}`;
+
+      const addonsRaw = line.addons;
       const addons = Array.isArray(addonsRaw)
         ? addonsRaw
             .map((addon) => {
               const addonRecord = asRecord(addon);
               if (!addonRecord) return null;
-              const addonId = getStringFromKeys(addonRecord, [
-                'addonId',
-                'id',
-                'itemId',
-                'menuItemId',
-              ]);
+              const addonId =
+                readApiString(addonRecord.addonId) ||
+                readApiString(addonRecord.id);
               if (!addonId) return null;
               return {
                 id: addonId,
                 name:
-                  getStringFromKeys(addonRecord, [
-                    'name',
-                    'itemName',
-                    'addonName',
-                  ]) || 'Addon',
-                price: getNumberFromKeys(addonRecord, [
-                  'price',
-                  'unitPrice',
-                  'amount',
-                ]),
+                  readApiString(addonRecord.name) ||
+                  readApiString(addonRecord.addonName) ||
+                  'Addon',
+                price: readApiNumber(
+                  addonRecord.price ?? addonRecord.unitPrice,
+                ),
               };
             })
             .filter(
@@ -276,32 +426,31 @@ const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
             )
         : [];
 
-      const apiLine = mapApiOrderLineToCart(row);
-      const lineId =
-        readApiString(row.id) || apiLine.id || `restored-line-${index + 1}`;
-      const menuItemId = readApiString(row.menuItemId) || lineId;
-      const name = readApiString(row.menuItemName) || `Item ${index + 1}`;
+      if (!menuItemId) return null;
 
       return {
         id: menuItemId,
         menuItemId,
-        lineId,
-        serverOrderLineId: readApiString(row.id) || apiLine.id || undefined,
-        kotPrinted: apiLine.kotPrinted ?? Boolean(row.kotPrintedAt),
-        kotEnabled: apiLine.kotEnabled,
-        name,
+        lineId: cartLineId,
+        serverOrderLineId: serverLineId || undefined,
+        kotPrinted: line.kotPrintedAt != null || line.kotPrinted === true,
+        kotEnabled: true,
+        name:
+          readApiString(line.menuItemName) ||
+          readApiString(line.name) ||
+          `Item ${index + 1}`,
         category: 'General',
         price: Math.max(0, unitPrice),
         quantity,
-        variantId: readApiString(row.variantId) || undefined,
-        variantName: readApiString(row.variantName) || undefined,
+        variantId,
+        variantName: readApiString(line.variantName) || undefined,
         addons,
         itemDiscountType: lineDiscount > 0 ? 'AMOUNT' : 'PERCENT',
         itemDiscountPercent: 0,
         itemDiscountAmount: Math.max(0, lineDiscount),
       } as OrderItem;
     })
-    .filter((item) => item.quantity > 0);
+    .filter((item): item is OrderItem => item != null && item.quantity > 0);
 };
 
 const ORDER_LABEL_PREFIX = 'Order ';
@@ -376,52 +525,58 @@ const mapServerOrderToDraft = (
 ): ActiveDraftOrder => {
   const orderId = readApiString(order.id);
   const invoiceId = readApiString(order.invoiceId);
-  const nested = asRecord(order.order) ?? {};
+  const orderType = resolveDraftOrderType(order);
 
-  const typeRaw = readApiString(order.type).toUpperCase();
-  const orderType =
-    typeRaw === 'DINEIN'
-      ? 'DINEIN'
-      : typeRaw === 'DELIVERY'
-        ? 'DELIVERY'
-        : 'TAKEAWAY';
-
-  const netAmount = readApiNumber(order.netAmount);
-  const discountAmount = readApiNumber(order.discount);
-
-  const extraCharges: Array<{ reason: string; amount: number }> = [];
-  const extraChargesRaw = nested.extraCharges;
-  if (Array.isArray(extraChargesRaw)) {
-    for (const ec of extraChargesRaw) {
-      const rec = asRecord(ec);
-      if (!rec) continue;
-      extraCharges.push({
-        reason: readApiString(rec.reason) || 'Extra Charge',
-        amount: readApiNumber(rec.amount),
-      });
-    }
+  const netAmount = readApiNumber(order.netAmount ?? order.totalAmount);
+  const billDiscountType = readApiString(order.billDiscountType).toUpperCase();
+  const billDiscountValue = readApiNumber(order.billDiscountValue);
+  const legacyDiscount = readApiNumber(order.discount);
+  let discountType: DiscountType = 'AMOUNT';
+  let discountPercent = 0;
+  let discountFixedAmount = 0;
+  if (billDiscountType.includes('PERCENT') && billDiscountValue > 0) {
+    discountType = 'PERCENT';
+    discountPercent = Math.min(Math.max(billDiscountValue, 0), 100);
+  } else if (billDiscountValue > 0) {
+    discountFixedAmount = billDiscountValue;
+  } else if (legacyDiscount > 0) {
+    discountFixedAmount = legacyDiscount;
   }
+  const discountInput =
+    discountType === 'PERCENT'
+      ? discountPercent > 0
+        ? String(discountPercent)
+        : ''
+      : discountFixedAmount > 0
+        ? String(discountFixedAmount)
+        : '';
 
-  const customer = asRecord(nested.customer);
-  const customerId = readApiString(customer?.id);
-  const customerName = readApiString(customer?.name);
-  const customerMobile = readApiString(customer?.mobileNumber);
-  const customerAddress = readApiString(customer?.address);
+  const serviceChargeAmount = readApiNumber(
+    order.serviceChargeAmount ?? order.serviceCharge,
+  );
+  const serviceChargeTypeRaw = readApiString(
+    order.serviceChargeType,
+  ).toUpperCase();
+  const serviceChargeEnabled = serviceChargeAmount > 0;
+  const serviceChargeType =
+    serviceChargeTypeRaw === 'FIXED' ? 'FIXED' : 'PERCENTAGE';
+  const serviceChargeValue = readApiNumber(
+    order.serviceChargeValue ?? serviceChargeAmount,
+  );
 
-  const selectedCustomer: CustomerChoice | null =
-    customerId || customerName || customerMobile
-      ? (customers.find((row) => row.id === customerId) ?? {
-          id: customerId || `order-customer-${customerName}`,
-          name: customerName,
-          mobileNumber: customerMobile,
-          ...(customerAddress ? { address: customerAddress } : {}),
-        })
-      : null;
+  const extraCharges = getOrderExtraCharges(order);
 
-  const table = asRecord(nested.table);
-  const tableId = table ? readApiString(table.id) : '';
-  const waiter = asRecord(nested.waiter);
-  const waiterId = waiter ? readApiString(waiter.id) : '';
+  const {
+    selectedCustomer,
+    deliveryCustomerName: customerName,
+    deliveryCustomerMobile: customerMobile,
+    deliveryAddress: customerAddress,
+  } = resolveOrderCustomerDetails(order, customers);
+
+  const tableId = getTableIdFromOrder(order);
+  const waiter = asRecord(order.waiter);
+  const waiterId =
+    readApiString(waiter?.id) || readApiString(order.waiterUserId);
 
   const restoredItems = toRestoredOrderItems(order);
 
@@ -446,12 +601,15 @@ const mapServerOrderToDraft = (
     deliveryCustomerMobile: customerMobile,
     deliveryAddress: customerAddress,
     orderItems: restoredItems,
-    discountType: 'AMOUNT',
-    discountPercent: 0,
-    discountFixedAmount: discountAmount,
-    discountInput: discountAmount > 0 ? String(discountAmount) : '',
-    discountReason: '',
+    discountType,
+    discountPercent,
+    discountFixedAmount,
+    discountInput,
+    discountReason: readApiString(order.remarks),
     extraCharges,
+    serviceChargeEnabled,
+    serviceChargeType,
+    serviceChargeValue,
     ...(netAmount > 0 ? { netAmount } : {}),
   };
 };
@@ -715,20 +873,7 @@ export const usePOSController = () => {
           payload: {
             activeOrders: ordersWithWorkingDraft,
             activeOrderId: nextActiveOrderId,
-            orderType: activeDraft.orderType,
-            selectedTable: activeDraft.selectedTable,
-            selectedWaiterId: activeDraft.selectedWaiterId,
-            selectedCustomer: activeDraft.selectedCustomer,
-            deliveryCustomerName: activeDraft.deliveryCustomerName,
-            deliveryCustomerMobile: activeDraft.deliveryCustomerMobile,
-            deliveryAddress: activeDraft.deliveryAddress,
-            orderItems: activeDraft.orderItems,
-            discountType: activeDraft.discountType,
-            discountPercent: activeDraft.discountPercent,
-            discountFixedAmount: activeDraft.discountFixedAmount,
-            discountInput: activeDraft.discountInput,
-            discountReason: activeDraft.discountReason,
-            extraCharges: activeDraft.extraCharges ?? [],
+            ...draftToWorkspacePatch(activeDraft),
             finalizeState: 'DRAFT',
           },
         });
@@ -783,59 +928,34 @@ export const usePOSController = () => {
         getTableIdFromOrder(openOrder) || normalizedTableId;
       const restoredOrderType = resolveDraftOrderType(openOrder);
       const restoredItems = toRestoredOrderItems(openOrder);
+      const {
+        selectedCustomer,
+        deliveryCustomerName: customerName,
+        deliveryCustomerMobile: customerMobile,
+        deliveryAddress,
+      } = resolveOrderCustomerDetails(openOrder, state.customers);
       const restoredWaiterId = getStringFromKeys(openOrder, [
         'waiterUserId',
         'waiter_user_id',
         'waiterId',
         'waiter_id',
       ]);
-      const customerId = getStringFromKeys(openOrder, [
-        'customerId',
-        'customer_id',
-      ]);
-      const customerName = getStringFromKeys(openOrder, [
-        'customerName',
-        'customer_name',
-      ]);
-      const customerMobile = getStringFromKeys(openOrder, [
-        'customerMobile',
-        'customer_mobile',
-        'mobileNumber',
-        'mobile_number',
-      ]);
-      const deliveryAddress = getStringFromKeys(openOrder, [
-        'deliveryAddress',
-        'delivery_address',
-        'address',
-      ]);
-      const selectedCustomer =
-        state.customers.find((customer) =>
-          customerId
-            ? customer.id === customerId
-            : customerMobile
-              ? customer.mobileNumber.trim() === customerMobile
-              : customerName
-                ? customer.name.trim().toLowerCase() ===
-                  customerName.toLowerCase()
-                : false,
-        ) ?? null;
 
-      const billDiscount = asRecord(openOrder.billDiscount);
-      const rawDiscountType = getStringFromKeys(billDiscount ?? {}, [
-        'type',
-      ]).toUpperCase();
-      const rawDiscountValue = getNumberFromKeys(billDiscount ?? {}, ['value']);
-      const discountType: DiscountType = rawDiscountType.includes('AMOUNT')
-        ? 'AMOUNT'
-        : 'PERCENT';
-      const discountPercent =
-        discountType === 'PERCENT'
-          ? Math.min(Math.max(rawDiscountValue, 0), 100)
-          : 0;
+      const billDiscountValue = readApiNumber(openOrder.billDiscountValue);
       const discountFixedAmount =
-        discountType === 'AMOUNT' ? Math.max(rawDiscountValue, 0) : 0;
+        billDiscountValue > 0
+          ? billDiscountValue
+          : readApiNumber(openOrder.discount);
+      const discountType: DiscountType = 'AMOUNT';
+      const discountPercent = 0;
       const discountInput =
-        rawDiscountValue > 0 ? String(rawDiscountValue) : '';
+        discountFixedAmount > 0 ? String(discountFixedAmount) : '';
+      const serviceChargeAmount = readApiNumber(
+        openOrder.serviceChargeAmount ?? openOrder.serviceCharge,
+      );
+      const serviceChargeEnabled = serviceChargeAmount > 0;
+      const serviceChargeType = 'FIXED' as const;
+      const serviceChargeValue = serviceChargeAmount;
 
       const tableName =
         state.tables.find((table) => table.id === restoredTableId)?.name ??
@@ -877,6 +997,9 @@ export const usePOSController = () => {
         discountPercent,
         discountFixedAmount,
         discountInput,
+        serviceChargeEnabled,
+        serviceChargeType,
+        serviceChargeValue,
       };
 
       const nextActiveOrders = (() => {
@@ -899,18 +1022,7 @@ export const usePOSController = () => {
         payload: {
           activeOrders: nextActiveOrders,
           activeOrderId: restoredDraft.id,
-          orderType: restoredDraft.orderType,
-          selectedTable: restoredDraft.selectedTable,
-          selectedWaiterId: restoredDraft.selectedWaiterId,
-          selectedCustomer: restoredDraft.selectedCustomer,
-          deliveryCustomerName: restoredDraft.deliveryCustomerName,
-          deliveryCustomerMobile: restoredDraft.deliveryCustomerMobile,
-          deliveryAddress: restoredDraft.deliveryAddress,
-          orderItems: restoredDraft.orderItems,
-          discountType: restoredDraft.discountType,
-          discountPercent: restoredDraft.discountPercent,
-          discountFixedAmount: restoredDraft.discountFixedAmount,
-          discountInput: restoredDraft.discountInput,
+          ...draftToWorkspacePatch(restoredDraft),
           finalizeState: 'DRAFT',
         },
       });
@@ -1808,15 +1920,11 @@ export const usePOSController = () => {
                 ...remapped,
                 id: target.id,
                 label: target.label.trim() || remapped.label,
-                selectedCustomer:
-                  remapped.selectedCustomer ?? target.selectedCustomer,
-                deliveryCustomerName:
-                  remapped.deliveryCustomerName || target.deliveryCustomerName,
-                deliveryCustomerMobile:
-                  remapped.deliveryCustomerMobile ||
-                  target.deliveryCustomerMobile,
-                deliveryAddress:
-                  remapped.deliveryAddress || target.deliveryAddress,
+                orderItems:
+                  remapped.orderItems.length > 0
+                    ? remapped.orderItems
+                    : target.orderItems,
+                ...mergeDraftCustomerDetails(remapped, target),
               };
               updatedOrders = updatedOrders.map((order) =>
                 order.id === draftId ? target! : order,

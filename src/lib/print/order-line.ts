@@ -25,6 +25,18 @@ const pickBool = (
   return fallback;
 };
 
+/** Server order-line id (`lines[].id`). Never use as menu item id. */
+export const pickOrderLineIdFromRow = (row: Record<string, unknown>): string =>
+  pickString(row, ['id']);
+
+/**
+ * Menu catalog id (`lines[].menuItemId`). Must not fall back to `lines[].id`
+ * (that mismatch causes "Menu item not found: {lineId}" on print/update).
+ */
+export const pickMenuItemIdFromOrderLine = (
+  row: Record<string, unknown>,
+): string => pickString(row, ['menuItemId']);
+
 /**
  * Maps a raw API order line to normalized KOT/cart fields.
  *
@@ -40,15 +52,8 @@ const pickBool = (
 export const mapApiOrderLineToCart = (
   row: Record<string, unknown>,
 ): ApiOrderLineShape => {
-  const id = pickString(row, [
-    'orderLineId',
-    'order_line_id',
-    'lineId',
-    'line_id',
-    'id',
-  ]);
-  const menuItemId =
-    pickString(row, ['menuItemId', 'menu_item_id', 'itemId', 'item_id']) || id;
+  const id = pickOrderLineIdFromRow(row);
+  const menuItemId = pickMenuItemIdFromOrderLine(row);
 
   const kotPrintedAt =
     pickString(row, ['kotPrintedAt', 'kot_printed_at']) || null;

@@ -3,7 +3,10 @@ import {
   isInvoiceIdConflictError,
   getSaleApiErrorStatus,
 } from '@/lib/sales/api-errors';
-import { mapApiOrderLineToCart } from '@/lib/print/order-line';
+import {
+  mapApiOrderLineToCart,
+  pickMenuItemIdFromOrderLine,
+} from '@/lib/print/order-line';
 import { buildSalePayload } from './pos.payload';
 import {
   createIdempotencyKey,
@@ -297,12 +300,13 @@ export const syncCartLinesWithServer = (
   const used = new Set<number>();
 
   return cartItems.map((cartLine) => {
-    const menuId = cartLine.menuItemId;
+    const menuId = cartLine.menuItemId?.trim();
     const matchIndex = serverLines.findIndex((row, index) => {
       if (used.has(index)) return false;
       const apiLine = mapApiOrderLineToCart(row);
+      const rowMenuId = pickMenuItemIdFromOrderLine(row);
       return (
-        apiLine.menuItemId === menuId ||
+        (menuId && (rowMenuId === menuId || apiLine.menuItemId === menuId)) ||
         apiLine.id === cartLine.serverOrderLineId
       );
     });

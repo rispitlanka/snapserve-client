@@ -13,6 +13,17 @@ const unwrapPayload = (raw: unknown): unknown => {
   return raw;
 };
 
+const getTrimmedString = (
+  record: Record<string, unknown>,
+  keys: string[],
+): string => {
+  for (const key of keys) {
+    const v = record[key];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return '';
+};
+
 const getListFromPayload = (raw: unknown): Array<Record<string, unknown>> => {
   const unwrapped = unwrapPayload(raw);
   if (Array.isArray(unwrapped))
@@ -29,6 +40,10 @@ const getListFromPayload = (raw: unknown): Array<Record<string, unknown>> => {
   for (const candidate of candidates) {
     if (Array.isArray(candidate))
       return candidate as Array<Record<string, unknown>>;
+  }
+  // GET /registers/current-account/orders may return one invoice object (not an array).
+  if (typeof body.id === 'string' && body.order != null) {
+    return [body];
   }
   return [];
 };
@@ -68,17 +83,6 @@ type FetchTopSellingItemsParams = {
 const resolveObject = (value: unknown): Record<string, unknown> | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
-};
-
-const getTrimmedString = (
-  record: Record<string, unknown>,
-  keys: string[],
-): string => {
-  for (const key of keys) {
-    const v = record[key];
-    if (typeof v === 'string' && v.trim()) return v.trim();
-  }
-  return '';
 };
 
 const getOrderId = (order: Record<string, unknown>): string =>
@@ -751,7 +755,48 @@ const extractSingleOrderFromResponse = (
     typeof nestedOrder === 'object' &&
     !Array.isArray(nestedOrder)
   ) {
-    return { ...(nestedOrder as Record<string, unknown>), ...body };
+    const nested = nestedOrder as Record<string, unknown>;
+    const merged = { ...nested, ...body };
+    for (const key of [
+      'lines',
+      'orderLines',
+      'orderLineItems',
+      'lineItems',
+      'items',
+    ]) {
+      const nestedLines = nested[key];
+      const bodyLines = body[key];
+      const nestedCount = Array.isArray(nestedLines) ? nestedLines.length : 0;
+      const bodyCount = Array.isArray(bodyLines) ? bodyLines.length : 0;
+      if (nestedCount > 0 && bodyCount === 0) {
+        merged[key] = nestedLines;
+      }
+    }
+    for (const key of [
+      'customer',
+      'customerName',
+      'customerMobile',
+      'customerId',
+      'deliveryAddress',
+    ]) {
+      const nestedValue = nested[key];
+      const bodyValue = body[key];
+      const nestedPresent =
+        nestedValue != null &&
+        nestedValue !== '' &&
+        !(
+          typeof nestedValue === 'object' &&
+          Object.keys(nestedValue).length === 0
+        );
+      const bodyPresent =
+        bodyValue != null &&
+        bodyValue !== '' &&
+        !(typeof bodyValue === 'object' && Object.keys(bodyValue).length === 0);
+      if (nestedPresent && !bodyPresent) {
+        merged[key] = nestedValue;
+      }
+    }
+    return merged;
   }
   return body;
 };
