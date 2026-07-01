@@ -16,6 +16,7 @@ import {
   saveRestaurantBrandingCache,
 } from '@/lib/print-templates/restaurant-branding-storage';
 import { loadRegisterPrintCache } from '@/lib/print/register-print-cache';
+import { pickMenuItemIdFromOrderLine } from '@/lib/print/order-line';
 import { computeOrderItemNetTotal } from '../state/pos.selectors';
 import type { POSDerived, POSState } from '../state/pos.types';
 import { orderTypeLabel } from '../state/pos.types';
@@ -370,14 +371,7 @@ export const buildBillDataFromOrder = (
           : 0;
 
     return {
-      id:
-        pickString(row, [
-          'menuItemId',
-          'menu_item_id',
-          'itemId',
-          'item_id',
-          'id',
-        ]) || `line-${index + 1}`,
+      id: pickMenuItemIdFromOrderLine(row) || `line-${index + 1}`,
       name:
         pickString(row, [
           'menuItemName',
