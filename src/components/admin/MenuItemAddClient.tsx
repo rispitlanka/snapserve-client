@@ -19,6 +19,7 @@ import {
   createMenuVariant,
   listMenuAddons,
   listMenuCategories,
+  listMenuItems,
   listMenuVariants,
 } from '@/lib/menu';
 import { useRouter } from 'next/navigation';
@@ -139,6 +140,7 @@ export default function MenuItemAddClient() {
   const [addons, setAddons] = useState<AddonOption[]>([]);
 
   const [menuSku, setMenuSku] = useState('');
+  const [lastSku, setLastSku] = useState('');
   const [menuName, setMenuName] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [typeDineIn, setTypeDineIn] = useState(true);
@@ -176,14 +178,29 @@ export default function MenuItemAddClient() {
     const session = getAuthSession();
     if (!session) return;
     try {
-      const [cats, vars, adds] = await Promise.all([
+      const [cats, vars, adds, items] = await Promise.all([
         listMenuCategories(session.accessToken),
         listMenuVariants(session.accessToken),
         listMenuAddons(session.accessToken),
+        listMenuItems(session.accessToken),
       ]);
       setCategories(normalizeCategories(cats as unknown[]));
       setVariants(normalizeVariants(vars as unknown[]));
       setAddons(normalizeAddons(adds as unknown[]));
+
+      const itemsList = (items || []) as any[];
+      const itemsWithSku = itemsList.filter((item) => item.sku && item.sku.trim());
+      if (itemsWithSku.length > 0) {
+        itemsWithSku.sort((a, b) => {
+          const dateA = new Date(a.createdAt || 0).getTime();
+          const dateB = new Date(b.createdAt || 0).getTime();
+          if (dateA !== dateB) return dateA - dateB;
+          return String(a.id || '').localeCompare(String(b.id || ''));
+        });
+        const lastItem = itemsWithSku[itemsWithSku.length - 1];
+        setLastSku(lastItem.sku || '');
+      }
+
       setFormLoaded(true);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Failed to load form data.');
@@ -519,6 +536,11 @@ export default function MenuItemAddClient() {
                 placeholder="Enter custom SKU"
                 required
               />
+              {lastSku && (
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  Last SKU: <span className="font-semibold text-gray-700 dark:text-gray-200">{lastSku}</span>
+                </p>
+              )}
             </div>
 
             <div>
