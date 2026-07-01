@@ -164,7 +164,9 @@ export const getSelectedVariant = (
 export const derivePOSState = (state: POSState): POSDerived => {
   const categories = [
     'All',
-    ...Array.from(new Set(state.menuItems.map((item) => item.category))),
+    ...Array.from(new Set(state.menuItems.map((item) => item.category))).sort((a, b) =>
+      a.localeCompare(b),
+    ),
   ];
   const selectedTableName =
     state.tables.find((table) => table.id === state.selectedTable)?.name ?? '';
