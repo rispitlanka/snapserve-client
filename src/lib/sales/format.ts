@@ -231,6 +231,7 @@ export const formatSaleTypeEmoji = (row: Record<string, unknown>): string => {
 const TENDER_EMOJI_CASH = '💵';
 const TENDER_EMOJI_CARD = '💳';
 const TENDER_EMOJI_BANK = '🏦';
+const TENDER_EMOJI_CREDIT = '🧾';
 
 const isBankCreditLeg = (
   lineIndex: number,
@@ -250,13 +251,12 @@ const isBankCreditLeg = (
   return false;
 };
 
-/** Tender emojis for sales summary (💵 💳 🏦). Skipped for credit-only, void, and waste rows. */
+/** Tender emojis for sales summary (💵 💳 🏦 🧾). Skipped for void and waste rows. */
 const formatSalesSummaryTenderEmojis = (
   row: Record<string, unknown>,
   paymentStatusText: string,
 ): string => {
   if (
-    paymentStatusText === 'Credit Sale' ||
     paymentStatusText === 'Void' ||
     paymentStatusText === 'Waste'
   ) {
@@ -272,6 +272,10 @@ const formatSalesSummaryTenderEmojis = (
     seen.add(emoji);
     out.push(emoji);
   };
+
+  if (paymentStatusText === 'Credit Sale' || isCreditSaleOrder(row)) {
+    push(TENDER_EMOJI_CREDIT);
+  }
 
   for (const root of paymentRoots(row)) {
     const payments = root.payments;
@@ -307,8 +311,13 @@ const formatSalesSummaryTenderEmojis = (
       if (m === 'CASH') push(TENDER_EMOJI_CASH);
       else if (m === 'CARD') push(TENDER_EMOJI_CARD);
       else if (m === 'BANK') {
-        if (!isBankCreditLeg(i, siblingMethodsUpper, ps))
+        if (!isBankCreditLeg(i, siblingMethodsUpper, ps)) {
           push(TENDER_EMOJI_BANK);
+        } else {
+          push(TENDER_EMOJI_CREDIT);
+        }
+      } else if (isCreditTenderMethod(m)) {
+        push(TENDER_EMOJI_CREDIT);
       }
     }
 
@@ -318,13 +327,12 @@ const formatSalesSummaryTenderEmojis = (
   return out.join(' ');
 };
 
-/** Sales summary: sale-type emoji + optional tender emojis (cash/card/bank only; none for credit sale) + payment status. */
+/** Sales summary: optional tender emojis (cash/card/bank/credit) + payment status. */
 export const formatSalesSummaryPaymentStatusCell = (
   row: Record<string, unknown>,
 ): string => {
   const statusText = formatPaymentStatusLabel(row);
   const parts = [
-    formatSaleTypeEmoji(row),
     formatSalesSummaryTenderEmojis(row, statusText),
     statusText,
   ].filter((p) => p && p.trim().length > 0);
