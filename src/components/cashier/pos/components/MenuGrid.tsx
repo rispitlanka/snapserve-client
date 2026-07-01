@@ -79,12 +79,14 @@ export default function MenuGrid({
             <p className="text-[11px] text-gray-500 dark:text-gray-400">
               {item.category}
             </p>
-            <p
-              className="mt-0.5 text-sm font-semibold text-brand-600 dark:text-brand-400"
-              style={accentStyle}
-            >
-              LKR {item.price.toFixed(0)}
-            </p>
+            {(!item.variants || item.variants.length <= 1) ? (
+              <p
+                className="mt-0.5 text-sm font-semibold text-brand-600 dark:text-brand-400"
+                style={accentStyle}
+              >
+                LKR {item.price.toFixed(0)}
+              </p>
+            ) : null}
             {item.variants?.length || item.addons?.length ? (
               <p
                 className="mt-0.5 text-[10px] text-brand-600 dark:text-brand-400"
