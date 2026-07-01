@@ -37,17 +37,19 @@ export function buildPurchaseCreditSummaries(
   purchases: readonly unknown[],
   supplierNameById: Record<string, string> = {},
 ): PurchaseCreditSummaryRecord[] {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const endOfUpcomingWeek = new Date(startOfToday.getTime() + 7 * 24 * 60 * 60 * 1000);
+
   return listPurchasesEligibleForCreditSettlement(purchases)
     .map((purchase) => {
       const row = purchase as Record<string, unknown>;
       const amount = getPurchaseOutstandingAmount(row) ?? 0;
-      const date =
+      const dueDate =
         getDate(
-          row.receiveDate ??
-            row.receive_date ??
-            row.createdAt ??
-            row.created_at,
-        ) ?? new Date(0);
+          row.creditDueDate ??
+            row.credit_due_date
+        );
       const supplierNameFromRow = getField(row, [
         'supplierName',
         'supplier_name',
@@ -63,17 +65,26 @@ export function buildPurchaseCreditSummaries(
       const id = getField(
         row,
         ['id', 'purchaseId', 'purchase_id'],
-        `${supplierName}-${date.getTime()}`,
+        `${supplierName}-${dueDate ? dueDate.getTime() : 0}`,
       );
 
-      return { id, supplierName, amount, date, referenceNo };
+      return { id, supplierName, amount, dueDate, referenceNo };
     })
-    .sort((a, b) => b.date.getTime() - a.date.getTime())
-    .map((entry) => ({
-      id: entry.id,
-      supplierName: entry.supplierName,
-      amount: entry.amount,
-      dateLabel: formatDateTimeForDisplay(entry.date),
-      referenceNo: entry.referenceNo,
-    }));
+    .filter((entry) => {
+      if (!entry.dueDate) return false;
+      return entry.dueDate >= startOfToday && entry.dueDate <= endOfUpcomingWeek;
+    })
+    .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime())
+    .map((entry) => {
+      const y = entry.dueDate!.getFullYear();
+      const m = String(entry.dueDate!.getMonth() + 1).padStart(2, '0');
+      const d = String(entry.dueDate!.getDate()).padStart(2, '0');
+      return {
+        id: entry.id,
+        supplierName: entry.supplierName,
+        amount: entry.amount,
+        dateLabel: `Due: ${y}-${m}-${d}`,
+        referenceNo: entry.referenceNo,
+      };
+    });
 }
