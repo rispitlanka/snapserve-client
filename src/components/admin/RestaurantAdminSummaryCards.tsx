@@ -21,6 +21,7 @@ import { listExpenses } from '@/lib/expenses';
 import { formatDateTimeForDisplay } from '@/lib/format';
 import { getLowStockItems, listInventoryItems } from '@/lib/inventory';
 import {
+  buildPurchaseCreditSummaries,
   getPurchaseOutstandingAmount,
   listPurchases,
   listPurchasesEligibleForCreditSettlement,
@@ -511,56 +512,13 @@ export default function RestaurantAdminSummaryCards() {
 
         const lowStockItems = getLowStockItems(inventoryItems, { limit: 10 });
 
-        const supplierNameById = new Map<string, string>();
-        for (const supplier of suppliers) {
-          supplierNameById.set(supplier.id, supplier.name);
-        }
-        const purchaseCreditSummaries =
-          listPurchasesEligibleForCreditSettlement(purchases)
-            .map((purchase) => {
-              const row = purchase as Record<string, unknown>;
-              const amount = getPurchaseOutstandingAmount(row) ?? 0;
-              const date =
-                getDate(
-                  row.receiveDate ??
-                    row.receive_date ??
-                    row.createdAt ??
-                    row.created_at,
-                ) ?? new Date(0);
-              const supplierNameFromRow = String(
-                row.supplierName ??
-                  row.supplier_name ??
-                  row.vendorName ??
-                  row.vendor_name ??
-                  '',
-              ).trim();
-              const supplierId = String(
-                row.supplierId ?? row.supplier_id ?? '',
-              ).trim();
-              const supplierName =
-                supplierNameFromRow ||
-                supplierNameById.get(supplierId) ||
-                'Unknown Supplier';
-              return {
-                id: String(
-                  row.id ??
-                    row.purchaseId ??
-                    row.purchase_id ??
-                    `${supplierName}-${date.getTime()}`,
-                ),
-                supplierName,
-                amount,
-                date,
-              };
-            })
-            .sort((a, b) => b.date.getTime() - a.date.getTime())
-            .slice(0, 5)
-            .map((entry) => ({
-              id: entry.id,
-              supplierName: entry.supplierName,
-              amount: entry.amount,
-              dateLabel: formatDateTimeForDisplay(entry.date),
-            }));
+        const supplierNameByIdObj = Object.fromEntries(
+          suppliers.map((s) => [s.id, s.name]),
+        );
+        const purchaseCreditSummaries = buildPurchaseCreditSummaries(
+          purchases,
+          supplierNameByIdObj,
+        ).slice(0, 5);
 
         const recentOrders = recentOrdersAccumulator
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
@@ -910,7 +868,7 @@ export default function RestaurantAdminSummaryCards() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
@@ -988,7 +946,9 @@ export default function RestaurantAdminSummaryCards() {
             )}
           </div>
         </div>
+      </div>
 
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
@@ -1040,77 +1000,6 @@ export default function RestaurantAdminSummaryCards() {
                 </div>
               ))
             )}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.35fr_0.95fr]">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
-          <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-            Recent Orders
-          </h2>
-          <div className="mt-4 overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <th className="px-3 py-3">Invoice ID</th>
-                  <th className="px-3 py-3">Customer</th>
-                  <th className="px-3 py-3">Amount</th>
-                  <th className="px-3 py-3">Payment Status</th>
-                  <th className="px-3 py-3">Time</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {isLoading ? (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
-                    >
-                      Loading recent orders...
-                    </td>
-                  </tr>
-                ) : summary.recentOrders.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
-                    >
-                      No recent orders available.
-                    </td>
-                  </tr>
-                ) : (
-                  summary.recentOrders.map((order, idx) => (
-                    <tr
-                      key={`${order.invoiceId}-${idx}`}
-                      className="hover:bg-gray-50/70 dark:hover:bg-white/5"
-                    >
-                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
-                        {order.invoiceId}
-                      </td>
-                      <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
-                        {order.customer}
-                      </td>
-                      <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-white/90">
-                        {new Intl.NumberFormat('en-LK', {
-                          style: 'currency',
-                          currency: 'LKR',
-                          minimumFractionDigits: 2,
-                        }).format(order.amount)}
-                      </td>
-                      <td className="px-3 py-3 text-sm">
-                        <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                          {order.paymentStatus}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {order.timeLabel}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
           </div>
         </div>
 
