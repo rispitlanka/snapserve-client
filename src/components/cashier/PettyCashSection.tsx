@@ -96,7 +96,7 @@ export default function PettyCashSection({
     try {
       const [sum, list] = await Promise.all([
         getPettyCashSummary(accessToken, registerId),
-        listPettyCashEntries(accessToken, registerId, 'current'),
+        listPettyCashEntries(accessToken, registerId, 'all'),
       ]);
       setSummary(sum);
       setEntries(list);
@@ -269,7 +269,7 @@ export default function PettyCashSection({
           Petty cash
         </h2>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          Select a terminal to record petty cash for this session.
+          Select a terminal to record petty cash.
         </p>
       </section>
     );
@@ -341,7 +341,7 @@ export default function PettyCashSection({
           </article>
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Entries (this session)
+              Entries
             </p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
               {entries.length}
@@ -360,7 +360,7 @@ export default function PettyCashSection({
               </h3>
               <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
                 How much cash is in the petty drawer at the start. Set once per
-                register; then use expenses and reimbursements for the session.
+                register; then use expenses and reimbursements.
               </p>
             </div>
             <div className="max-w-xs">
@@ -402,7 +402,7 @@ export default function PettyCashSection({
                     colSpan={6}
                     className="py-6 text-center text-gray-500 dark:text-gray-400"
                   >
-                    No petty cash entries for this session yet.
+                    No petty cash entries yet.
                   </td>
                 </tr>
               ) : null}
@@ -481,7 +481,7 @@ export default function PettyCashSection({
               <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
                 {entryForm.type === 'REIMBURSEMENT'
                   ? 'Record cash you add back into the petty drawer (for example from the bank or register).'
-                  : 'Takes cash out of petty cash for this session. Running balance goes down.'}
+                  : 'Takes cash out of petty cash. Running balance goes down.'}
               </p>
             ) : null}
           </div>
