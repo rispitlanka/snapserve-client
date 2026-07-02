@@ -12,6 +12,7 @@ import {
 import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import Input from '@/components/form/input/InputField';
+import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
@@ -100,6 +101,15 @@ export default function AssetsLocationsClient() {
   }, [locations, searchQuery]);
 
   const paged = useClientPagedSlice(filtered, page, pageSize);
+
+  const locationNameSuggestions = useMemo(
+    () =>
+      locations.map((location) => ({
+        id: location.id,
+        name: location.name,
+      })),
+    [locations],
+  );
 
   const openModal = () => {
     setName('');
@@ -272,17 +282,20 @@ export default function AssetsLocationsClient() {
       <Modal
         isOpen={isModalOpen}
         onClose={closeModal}
-        className="max-w-140 p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <form onSubmit={handleSave} className="space-y-4">
+        <form onSubmit={handleSave} className="min-h-72 space-y-4">
           <div>
             <Label htmlFor="asset-location-name">Name</Label>
-            <Input
+            <InventoryNameSuggestionField
               id="asset-location-name"
-              type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={setName}
+              suggestions={locationNameSuggestions}
               placeholder="e.g. Storage Room"
+              emptyMessage="No matching location names found."
+              duplicateMessage="A location with this name already exists."
+              compact
             />
             {error ? (
               <p className="mt-1 text-sm text-red-600 dark:text-red-400">

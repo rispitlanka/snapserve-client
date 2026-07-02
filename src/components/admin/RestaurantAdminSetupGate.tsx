@@ -114,7 +114,7 @@ export default function RestaurantAdminSetupGate() {
     const session = getAuthSession();
     try {
       if (session?.refreshToken) {
-        await logout(session.refreshToken);
+        await logout(session.refreshToken, session.accessToken);
       }
     } catch {
       // Local sign-out still proceeds.

@@ -184,7 +184,7 @@ export default function UserDropdown() {
           onClick={async () => {
             const session = getAuthSession();
             try {
-              await logout(session?.refreshToken);
+              await logout(session?.refreshToken, session?.accessToken);
               toast.success('Signed out successfully.');
             } catch {
               toast.error('Sign-out request failed. Clearing local session.');

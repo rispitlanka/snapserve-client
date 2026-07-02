@@ -1,6 +1,8 @@
 import { formatPaymentMethodCode } from '@/lib/format/displayLabel';
 import { getAuthSession, getRestaurantDetails } from '@/lib/auth';
 import type { BillPrintSettings, KotPrintSettings } from '@/lib/print';
+import { buildBillLoyaltyContext } from '@/lib/loyalty/compute-loyalty-points';
+import { loadRestaurantPosSettingsCache } from '@/lib/restaurant/restaurant-pos-settings-storage';
 import { sanitizePreviewPlaceholderUrls } from '@/lib/print-templates/bill-preview';
 import type { BillPreviewStoreInfo } from '@/lib/print-templates/bill-preview-data';
 import { buildKotPreviewContext } from '@/lib/print-templates/kot-preview-data';
@@ -64,20 +66,6 @@ const loadPosBillBranding = async (
   }
 };
 
-const loadRegisterCachedBillResources = (): {
-  template: string;
-  settings: BillPrintSettings;
-} | null => {
-  const restaurantId = getAuthSession()?.user.restaurantId?.trim();
-  if (!restaurantId) return null;
-  const registerCache = loadRegisterPrintCache(restaurantId);
-  if (!registerCache?.bill.html.trim()) return null;
-  return {
-    template: registerCache.bill.html.trim(),
-    settings: registerCache.billSettings,
-  };
-};
-
 const loadRegisterCachedKotResources = (): {
   template: string;
   settings: KotPrintSettings;
@@ -99,13 +87,8 @@ export const loadPosBillPrintResources = async (
     return { template: cachedBillTemplate, settings: cachedBillSettings };
   }
 
-  const fromRegister = loadRegisterCachedBillResources();
-  if (fromRegister) {
-    cachedBillTemplate = fromRegister.template;
-    cachedBillSettings = fromRegister.settings;
-    return fromRegister;
-  }
-
+  // Always load settings from GET /restaurants/me/print-settings/BILL.
+  // Register cache may hold stale billSettings from select-register.
   const loaded = await loadBillPrintConfig(accessToken);
   cachedBillTemplate = loaded.baseTemplate;
   cachedBillSettings = loaded.settings;
@@ -333,6 +316,104 @@ const getOrderExtraCharges = (
   return [];
 };
 
+const resolveOrderCustomerId = (order: Record<string, unknown>): string => {
+  const customer = asRecord(order.customer);
+  if (customer) {
+    return pickString(customer, ['id', 'customerId', 'customer_id']);
+  }
+  return pickString(order, ['customerId', 'customer_id']);
+};
+
+const resolveOrderCustomerLoyaltyPoints = (
+  order: Record<string, unknown>,
+): number => {
+  const customer = asRecord(order.customer);
+  const fromCustomer = customer
+    ? pickNumber(customer, [
+        'loyaltyPoints',
+        'pointsBalance',
+        'loyalty_points',
+        'points',
+      ])
+    : 0;
+  if (fromCustomer > 0) return fromCustomer;
+  return pickNumber(order, [
+    'loyaltyPoints',
+    'pointsBalance',
+    'loyalty_points',
+    'customerLoyaltyPoints',
+  ]);
+};
+
+const resolveLoyaltySettings = (
+  order?: Record<string, unknown>,
+): {
+  loyaltyEnabled: boolean;
+  loyaltyMargin: number;
+  loyaltyPercentage: number;
+} => {
+  const restaurantId = getAuthSession()?.user.restaurantId?.trim() ?? '';
+  const cached = restaurantId
+    ? loadRestaurantPosSettingsCache(restaurantId)
+    : null;
+  if (cached) {
+    return {
+      loyaltyEnabled: cached.loyaltyEnabled,
+      loyaltyMargin: cached.loyaltyMargin,
+      loyaltyPercentage: cached.loyaltyPercentage,
+    };
+  }
+
+  const orderRecord = order ?? {};
+  return {
+    loyaltyEnabled: Boolean(
+      orderRecord.loyaltyEnabled ?? orderRecord.loyalty_enabled,
+    ),
+    loyaltyMargin: pickNumber(orderRecord, [
+      'loyaltyMargin',
+      'loyalty_margin',
+      'margin',
+    ]),
+    loyaltyPercentage: pickNumber(orderRecord, [
+      'loyaltyPercentage',
+      'loyalty_percentage',
+      'percentage',
+    ]),
+  };
+};
+
+const resolveBillLoyaltyFields = (
+  order: Record<string, unknown>,
+  orderTotal: number,
+  customerId?: string,
+  customerLoyaltyPoints?: number,
+) => {
+  const earnedOverride = pickNumber(order, [
+    'loyaltyPointsEarned',
+    'earnedPoints',
+    'earnedLoyaltyPoints',
+    'loyalty_earned',
+  ]);
+  const totalOverride = pickNumber(order, [
+    'totalLoyaltyPoints',
+    'loyaltyPointsBalance',
+    'customerLoyaltyPoints',
+  ]);
+
+  return buildBillLoyaltyContext({
+    settings: resolveLoyaltySettings(order),
+    orderTotal,
+    customerId:
+      customerId ||
+      resolveOrderCustomerId(order) ||
+      pickString(order, ['customerId', 'customer_id']),
+    customerLoyaltyPoints:
+      customerLoyaltyPoints ?? resolveOrderCustomerLoyaltyPoints(order),
+    ...(earnedOverride > 0 ? { earnedPointsOverride: earnedOverride } : {}),
+    ...(totalOverride > 0 ? { totalLoyaltyPointsOverride: totalOverride } : {}),
+  });
+};
+
 export const buildBillDataFromOrder = (
   order: Record<string, unknown>,
   options?: {
@@ -436,6 +517,8 @@ export const buildBillDataFromOrder = (
       'order_date',
     ]) || new Date().toISOString();
 
+  const loyalty = resolveBillLoyaltyFields(order, total);
+
   return {
     invoiceNumber:
       options?.invoiceNumber ?? invoiceFromOrder ?? `ORD-${Date.now()}`,
@@ -462,6 +545,7 @@ export const buildBillDataFromOrder = (
     currency: 'LKR',
     payments: options?.payments ?? resolveOrderPayments(order),
     logoUrl: options?.logoUrl ?? '',
+    ...loyalty,
   };
 };
 
@@ -474,39 +558,53 @@ export const buildBillDataFromPos = (
     logoUrl?: string;
     payments?: PosBillPaymentLine[];
   },
-) => ({
-  invoiceNumber: options?.invoiceNumber ?? `POS-${Date.now()}`,
-  cashierName: options?.cashierName ?? 'Cashier',
-  orderType: orderTypeLabel[state.orderType].toLowerCase(),
-  tableName: derived.selectedTableName || '',
-  tokenNumber: '',
-  createdAt: new Date().toISOString(),
-  customerName:
-    (state.selectedCustomer?.name ?? state.deliveryCustomerName.trim()) ||
-    'Walk-in Guest',
-  items: state.orderItems.map((item) => ({
-    id: item.menuItemId,
-    name: item.name,
-    quantity: item.quantity,
-    unitPrice: item.price,
-    totalPrice: computeOrderItemNetTotal(item),
-    variantName: item.variantName ?? '',
-    addons: (item.addons ?? []).map((a) => ({ name: a.name, quantity: 1 })),
-  })),
-  subtotal: derived.subtotal,
-  discount: derived.discountAmount,
-  tax: derived.vatAmount,
-  serviceCharge: derived.serviceChargeAmount,
-  extraCharge: derived.extraChargesAmount,
-  extraCharges: state.extraCharges.map((ec) => ({
-    reason: ec.reason,
-    amount: ec.amount,
-  })),
-  total: derived.total,
-  currency: 'LKR',
-  payments: options?.payments ?? [],
-  logoUrl: options?.logoUrl ?? '',
-});
+) => {
+  const loyalty = buildBillLoyaltyContext({
+    settings: {
+      loyaltyEnabled: state.loyaltyEnabled,
+      loyaltyMargin: state.loyaltyMargin,
+      loyaltyPercentage: state.loyaltyPercentage,
+    },
+    orderTotal: derived.total,
+    customerId: state.selectedCustomer?.id,
+    customerLoyaltyPoints: state.selectedCustomer?.loyaltyPoints,
+  });
+
+  return {
+    invoiceNumber: options?.invoiceNumber ?? `POS-${Date.now()}`,
+    cashierName: options?.cashierName ?? 'Cashier',
+    orderType: orderTypeLabel[state.orderType].toLowerCase(),
+    tableName: derived.selectedTableName || '',
+    tokenNumber: '',
+    createdAt: new Date().toISOString(),
+    customerName:
+      (state.selectedCustomer?.name ?? state.deliveryCustomerName.trim()) ||
+      'Walk-in Guest',
+    items: state.orderItems.map((item) => ({
+      id: item.menuItemId,
+      name: item.name,
+      quantity: item.quantity,
+      unitPrice: item.price,
+      totalPrice: computeOrderItemNetTotal(item),
+      variantName: item.variantName ?? '',
+      addons: (item.addons ?? []).map((a) => ({ name: a.name, quantity: 1 })),
+    })),
+    subtotal: derived.subtotal,
+    discount: derived.discountAmount,
+    tax: derived.vatAmount,
+    serviceCharge: derived.serviceChargeAmount,
+    extraCharge: derived.extraChargesAmount,
+    extraCharges: state.extraCharges.map((ec) => ({
+      reason: ec.reason,
+      amount: ec.amount,
+    })),
+    total: derived.total,
+    currency: 'LKR',
+    payments: options?.payments ?? [],
+    logoUrl: options?.logoUrl ?? '',
+    ...loyalty,
+  };
+};
 
 export const buildKotDataFromPos = (
   state: POSState,

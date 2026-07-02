@@ -1,5 +1,6 @@
 import type { BillPrintSettings } from './contracts';
 import { DEFAULT_BILL_PRINT_SETTINGS } from './defaults';
+import { normalizeBillPrintSettings } from './normalize-bill-print-settings';
 import { saveLocalKotPrintTemplate } from '@/lib/print-templates/kot-template-storage';
 import {
   parseRestaurantBrandingFromResponse,
@@ -63,11 +64,8 @@ const readBillSettings = (root: Record<string, unknown>): BillPrintSettings => {
     asRecord(print?.billSettings) ??
     asRecord(print?.settings);
 
-  if (settingsRoot && 'showLogo' in settingsRoot) {
-    return {
-      ...DEFAULT_BILL_PRINT_SETTINGS,
-      ...(settingsRoot as Partial<BillPrintSettings>),
-    };
+  if (settingsRoot) {
+    return normalizeBillPrintSettings(settingsRoot);
   }
 
   const nested = parseRestaurantPrintSettings(
@@ -155,10 +153,7 @@ export const loadRegisterPrintCache = (
       cachedAt: String(parsed.cachedAt ?? ''),
       bill: { html: billHtml, version: parsed.bill?.version },
       kot: { html: kotHtml, version: parsed.kot?.version },
-      billSettings: {
-        ...DEFAULT_BILL_PRINT_SETTINGS,
-        ...(parsed.billSettings ?? {}),
-      },
+      billSettings: normalizeBillPrintSettings(parsed.billSettings),
     };
   } catch {
     return null;

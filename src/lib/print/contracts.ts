@@ -23,6 +23,10 @@ export interface BillPrintSettings {
   billHeaderText: string;
   billFooterText: string;
   showStoreInfo: boolean;
+  showAddressLine1: boolean;
+  showAddressLine2: boolean;
+  showMobileNumber: boolean;
+  showEmail: boolean;
   showCustomerInfo: boolean;
   showItemDetails: boolean;
   showTaxBreakdown: boolean;

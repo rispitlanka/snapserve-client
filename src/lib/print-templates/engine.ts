@@ -15,10 +15,15 @@ const registerPrintHelpers = (): void => {
     'formatMoney',
     (value: unknown, currency?: unknown) => {
       const amount = typeof value === 'number' ? value : Number(value);
-      const code =
-        typeof currency === 'string' && currency.trim() ? currency : 'LKR';
-      if (!Number.isFinite(amount)) return `0.00 ${code}`;
-      return `${amount.toFixed(2)} ${code}`;
+      if (!Number.isFinite(amount)) {
+        return typeof currency === 'string' && currency.trim()
+          ? `0.00 ${currency.trim()}`
+          : '0.00';
+      }
+      const formatted = amount.toFixed(2);
+      return typeof currency === 'string' && currency.trim()
+        ? `${formatted} ${currency.trim()}`
+        : formatted;
     },
   );
 

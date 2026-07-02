@@ -1,5 +1,5 @@
 import {
-  DEFAULT_BILL_PRINT_SETTINGS,
+  normalizeBillPrintSettings,
   type BillPrintSettings,
 } from '@/lib/print';
 
@@ -11,7 +11,7 @@ export const loadLocalBillPrintSettings = (): BillPrintSettings | null => {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<BillPrintSettings>;
-    return { ...DEFAULT_BILL_PRINT_SETTINGS, ...parsed };
+    return normalizeBillPrintSettings(parsed);
   } catch {
     return null;
   }

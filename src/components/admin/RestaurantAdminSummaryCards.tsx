@@ -20,12 +20,7 @@ import {
 import { listExpenses } from '@/lib/expenses';
 import { formatDateTimeForDisplay } from '@/lib/format';
 import { getLowStockItems, listInventoryItems } from '@/lib/inventory';
-import {
-  buildPurchaseCreditSummaries,
-  getPurchaseOutstandingAmount,
-  listPurchases,
-  listPurchasesEligibleForCreditSettlement,
-} from '@/lib/purchases';
+import { buildPurchaseCreditSummaries, listPurchases } from '@/lib/purchases';
 import { fetchDashboardSummary, fetchTopSellingItems } from '@/lib/sales/api';
 import { formatSalesSummaryPaymentStatusCell } from '@/lib/sales/format';
 import type { ApexOptions } from 'apexcharts';
@@ -131,13 +126,13 @@ const parseOrdersFromAny = (raw: unknown): Array<Record<string, unknown>> =>
 const getOrderSalesAmount = (order: Record<string, unknown>): number =>
   toNumber(
     order.netAmount ??
-    order.net_amount ??
-    order.totalAmount ??
-    order.total_amount ??
-    order.total ??
-    order.grandTotal ??
-    order.netTotal ??
-    order.amount,
+      order.net_amount ??
+      order.totalAmount ??
+      order.total_amount ??
+      order.total ??
+      order.grandTotal ??
+      order.netTotal ??
+      order.amount,
   );
 
 const isVoidOrCancelledOrder = (order: Record<string, unknown>): boolean => {
@@ -340,9 +335,9 @@ export default function RestaurantAdminSummaryCards() {
 
           const createdAt = getDate(
             order.createdAt ??
-            order.created_at ??
-            order.orderDate ??
-            order.date,
+              order.created_at ??
+              order.orderDate ??
+              order.date,
           );
           const amount = getOrderSalesAmount(order);
 
@@ -356,20 +351,20 @@ export default function RestaurantAdminSummaryCards() {
 
           const customerName = String(
             order.customerName ??
-            order.customer ??
-            order.customer_name ??
-            order.customerFullName ??
-            order.customer_full_name ??
-            order.userName ??
-            order.name ??
-            'Walk-in Customer',
+              order.customer ??
+              order.customer_name ??
+              order.customerFullName ??
+              order.customer_full_name ??
+              order.userName ??
+              order.name ??
+              'Walk-in Customer',
           ).trim();
           const customerIdentity = String(
             order.customerId ??
-            order.customer_id ??
-            order.userId ??
-            order.user_id ??
-            customerName,
+              order.customer_id ??
+              order.userId ??
+              order.user_id ??
+              customerName,
           ).trim();
 
           if (!dashboardStats && inSelectedRange && createdAt) {
@@ -421,9 +416,9 @@ export default function RestaurantAdminSummaryCards() {
             const amount = toNumber(row.amount);
             const expenseDate = getDate(
               row.expenseDate ??
-              row.expense_date ??
-              row.createdAt ??
-              row.created_at,
+                row.expense_date ??
+                row.createdAt ??
+                row.created_at,
             );
             if (
               expenseDate &&
@@ -441,9 +436,9 @@ export default function RestaurantAdminSummaryCards() {
             );
             const receiveDate = getDate(
               row.receiveDate ??
-              row.receive_date ??
-              row.createdAt ??
-              row.created_at,
+                row.receive_date ??
+                row.createdAt ??
+                row.created_at,
             );
             if (
               receiveDate &&
@@ -455,14 +450,14 @@ export default function RestaurantAdminSummaryCards() {
 
             const outstanding = toNumber(
               row.outstanding ??
-              row.outstandingAmount ??
-              row.outstanding_amount ??
-              row.remainingBalance ??
-              row.remaining_balance ??
-              row.dueAmount ??
-              row.due_amount ??
-              row.creditOutstanding ??
-              row.credit_outstanding,
+                row.outstandingAmount ??
+                row.outstanding_amount ??
+                row.remainingBalance ??
+                row.remaining_balance ??
+                row.dueAmount ??
+                row.due_amount ??
+                row.creditOutstanding ??
+                row.credit_outstanding,
             );
             if (outstanding > 0) creditFutureSettlementLkr += outstanding;
           }
