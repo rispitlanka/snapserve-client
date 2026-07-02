@@ -1,3 +1,4 @@
+export * from './normalize-bill-print-settings';
 export * from './contracts';
 export * from './defaults';
 export * from './feature-flag';

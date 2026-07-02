@@ -79,7 +79,7 @@ export default function MenuGrid({
             <p className="text-[11px] text-gray-500 dark:text-gray-400">
               {item.category}
             </p>
-            {(!item.variants || item.variants.length <= 1) ? (
+            {!item.variants || item.variants.length <= 1 ? (
               <p
                 className="mt-0.5 text-sm font-semibold text-brand-600 dark:text-brand-400"
                 style={accentStyle}

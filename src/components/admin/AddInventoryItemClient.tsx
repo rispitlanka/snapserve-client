@@ -7,6 +7,7 @@ import {
 } from '@/components/common/StatusToggleControl';
 import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
 import Input from '@/components/form/input/InputField';
+import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
 import SearchableSelect from '@/components/form/SearchableSelect';
 import Button from '@/components/ui/button/Button';
@@ -16,6 +17,7 @@ import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import type {
   InventoryBrand,
   InventoryCategory,
+  InventoryItem,
   InventorySubCategory,
 } from '@/lib/inventory';
 import {
@@ -89,7 +91,8 @@ export default function AddInventoryItemClient() {
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [isCreatingSubCategory, setIsCreatingSubCategory] = useState(false);
   const [isCreatingBrand, setIsCreatingBrand] = useState(false);
-  const [existingItemNames, setExistingItemNames] = useState<string[]>([]);
+  const [existingItems, setExistingItems] = useState<InventoryItem[]>([]);
+  const [isNameSuggestionsOpen, setIsNameSuggestionsOpen] = useState(false);
   const [lastSku, setLastSku] = useState<string>('');
   const [itemForm, setItemForm] = useState<ItemFormState>(emptyItemForm);
   const [categoryCreateForm, setCategoryCreateForm] =
@@ -140,17 +143,11 @@ export default function AddInventoryItemClient() {
         setCategories(categoryList);
         setSubCategories(subCategoryList);
         setBrands(brandList);
-        setExistingItemNames(
-          Array.from(
-            new Set(
-              existingItems
-                .map((item) => item.name?.trim())
-                .filter((name): name is string => Boolean(name)),
-            ),
-          ),
-        );
+        setExistingItems(existingItems);
 
-        const itemsWithSku = existingItems.filter((item) => item.sku && item.sku.trim());
+        const itemsWithSku = existingItems.filter(
+          (item) => item.sku && item.sku.trim(),
+        );
         if (itemsWithSku.length > 0) {
           itemsWithSku.sort((a, b) => {
             const dateA = new Date(a.createdAt || 0).getTime();
@@ -199,13 +196,66 @@ export default function AddInventoryItemClient() {
     [categories],
   );
 
+  const categoryNameById = useMemo(
+    () =>
+      categories.reduce<Record<string, string>>((accumulator, category) => {
+        accumulator[category.id] = category.name;
+        return accumulator;
+      }, {}),
+    [categories],
+  );
+
+  const categoryNameSuggestions = useMemo(
+    () =>
+      categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+      })),
+    [categories],
+  );
+
+  const brandNameSuggestions = useMemo(
+    () =>
+      brands.map((brand) => ({
+        id: brand.id,
+        name: brand.name,
+      })),
+    [brands],
+  );
+
+  const subCategoryNameSuggestions = useMemo(() => {
+    const pool = subCategoryCreateForm.categoryId
+      ? subCategories.filter(
+          (subCategory) =>
+            subCategory.categoryId === subCategoryCreateForm.categoryId,
+        )
+      : subCategories;
+
+    return pool.map((subCategory) => ({
+      id: subCategory.id,
+      name: subCategory.name,
+      hint:
+        subCategory.category?.name ??
+        categoryNameById[subCategory.categoryId] ??
+        undefined,
+    }));
+  }, [subCategories, subCategoryCreateForm.categoryId, categoryNameById]);
+
   const itemNameSuggestions = useMemo(() => {
     const query = itemForm.name.trim().toLowerCase();
     if (!query) return [];
-    return existingItemNames
-      .filter((name) => name.toLowerCase().includes(query))
+    return existingItems
+      .filter((item) => item.name.trim().toLowerCase().includes(query))
       .slice(0, 8);
-  }, [existingItemNames, itemForm.name]);
+  }, [existingItems, itemForm.name]);
+
+  const hasExactNameMatch = useMemo(() => {
+    const query = itemForm.name.trim().toLowerCase();
+    if (!query) return false;
+    return existingItems.some(
+      (item) => item.name.trim().toLowerCase() === query,
+    );
+  }, [existingItems, itemForm.name]);
 
   const openCategoryModal = () => {
     setCategoryCreateForm(emptyCategoryCreateForm);
@@ -520,7 +570,10 @@ export default function AddInventoryItemClient() {
               />
               {lastSku && (
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  Last SKU: <span className="font-semibold text-gray-700 dark:text-gray-200">{lastSku}</span>
+                  Last SKU:{' '}
+                  <span className="font-semibold text-gray-700 dark:text-gray-200">
+                    {lastSku}
+                  </span>
                 </p>
               )}
             </div>
@@ -529,28 +582,70 @@ export default function AddInventoryItemClient() {
               <Label htmlFor="item-name" className={fieldLabelClass}>
                 Name <span className="text-red-500">*</span>
               </Label>
-              <Input
-                id="item-name"
-                type="text"
-                list="inventory-item-name-suggestions"
-                autoComplete="off"
-                value={itemForm.name}
-                onChange={(event) =>
-                  setItemForm((current) => ({
-                    ...current,
-                    name: event.target.value,
-                  }))
-                }
-                placeholder="Enter inventory item name"
-                className={inputClass}
-                required
-              />
-              {itemNameSuggestions.length > 0 ? (
-                <datalist id="inventory-item-name-suggestions">
-                  {itemNameSuggestions.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
+              <div className="relative">
+                <Input
+                  id="item-name"
+                  type="text"
+                  autoComplete="off"
+                  value={itemForm.name}
+                  onFocus={() => setIsNameSuggestionsOpen(true)}
+                  onBlur={() => {
+                    window.setTimeout(
+                      () => setIsNameSuggestionsOpen(false),
+                      120,
+                    );
+                  }}
+                  onChange={(event) => {
+                    setItemForm((current) => ({
+                      ...current,
+                      name: event.target.value,
+                    }));
+                    setIsNameSuggestionsOpen(true);
+                  }}
+                  placeholder="Enter inventory item name"
+                  className={inputClass}
+                  required
+                />
+                {isNameSuggestionsOpen && itemForm.name.trim() ? (
+                  <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                    {itemNameSuggestions.length > 0 ? (
+                      <div className="max-h-64 overflow-y-auto py-1">
+                        {itemNameSuggestions.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
+                            onMouseDown={(event) => {
+                              event.preventDefault();
+                              setItemForm((current) => ({
+                                ...current,
+                                name: item.name,
+                              }));
+                              setIsNameSuggestionsOpen(false);
+                            }}
+                          >
+                            <span className="truncate">
+                              {item.sku ? `${item.sku} - ` : ''}
+                              {item.name}
+                            </span>
+                            <span className="ml-3 shrink-0 text-xs text-gray-400">
+                              {item.unit}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
+                        No matching inventory item names found.
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+              {hasExactNameMatch ? (
+                <p className="mt-1 text-sm text-amber-600 dark:text-amber-400">
+                  An item with this name already exists.
+                </p>
               ) : null}
             </div>
           </div>
@@ -829,9 +924,9 @@ export default function AddInventoryItemClient() {
       <Modal
         isOpen={isCategoryModalOpen}
         onClose={() => setIsCategoryModalOpen(false)}
-        className="max-w-md p-4 sm:p-5"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-4">
+        <div className="min-h-72 space-y-4">
           <div>
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
               Add Category
@@ -844,15 +939,16 @@ export default function AddInventoryItemClient() {
           <form className="space-y-3" onSubmit={handleCreateCategory}>
             <div>
               <Label htmlFor="new-category-name">Name</Label>
-              <Input
+              <InventoryNameSuggestionField
                 id="new-category-name"
-                type="text"
                 value={categoryCreateForm.name}
-                onChange={(event) =>
-                  setCategoryCreateForm({ name: event.target.value })
-                }
+                onChange={(name) => setCategoryCreateForm({ name })}
+                suggestions={categoryNameSuggestions}
                 placeholder="Vegetables"
                 className={inputClass}
+                emptyMessage="No matching category names found."
+                duplicateMessage="A category with this name already exists."
+                compact
               />
             </div>
 
@@ -876,9 +972,9 @@ export default function AddInventoryItemClient() {
       <Modal
         isOpen={isSubCategoryModalOpen}
         onClose={() => setIsSubCategoryModalOpen(false)}
-        className="w-full max-w-md p-4 sm:p-5"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-4">
+        <div className="min-h-80 space-y-4">
           <div>
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
               Add Sub-category
@@ -912,18 +1008,21 @@ export default function AddInventoryItemClient() {
 
             <div>
               <Label htmlFor="new-sub-category-name">Name</Label>
-              <Input
+              <InventoryNameSuggestionField
                 id="new-sub-category-name"
-                type="text"
                 value={subCategoryCreateForm.name}
-                onChange={(event) =>
+                onChange={(name) =>
                   setSubCategoryCreateForm((current) => ({
                     ...current,
-                    name: event.target.value,
+                    name,
                   }))
                 }
+                suggestions={subCategoryNameSuggestions}
                 placeholder="Leafy"
                 className={inputClass}
+                emptyMessage="No matching sub-category names found."
+                duplicateMessage="A sub-category with this name already exists."
+                compact
               />
             </div>
 
@@ -947,9 +1046,9 @@ export default function AddInventoryItemClient() {
       <Modal
         isOpen={isBrandModalOpen}
         onClose={() => setIsBrandModalOpen(false)}
-        className="max-w-md p-4 sm:p-5"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-4">
+        <div className="min-h-72 space-y-4">
           <div>
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
               Add Brand
@@ -962,15 +1061,16 @@ export default function AddInventoryItemClient() {
           <form className="space-y-3" onSubmit={handleCreateBrand}>
             <div>
               <Label htmlFor="new-brand-name">Name</Label>
-              <Input
+              <InventoryNameSuggestionField
                 id="new-brand-name"
-                type="text"
                 value={brandCreateForm.name}
-                onChange={(event) =>
-                  setBrandCreateForm({ name: event.target.value })
-                }
+                onChange={(name) => setBrandCreateForm({ name })}
+                suggestions={brandNameSuggestions}
                 placeholder="FreshCo"
                 className={inputClass}
+                emptyMessage="No matching brand names found."
+                duplicateMessage="A brand with this name already exists."
+                compact
               />
             </div>
 

@@ -46,6 +46,9 @@ type OrderPanelProps = {
   onOpenPaymentModal: () => void;
   extraCharges?: { reason: string; amount: number }[];
   serviceChargeAmount?: number;
+  earnedLoyaltyPoints?: number;
+  totalLoyaltyPoints?: number;
+  showLoyaltyPoints?: boolean;
   onOpenExtraChargeModal: () => void;
 };
 
@@ -84,6 +87,9 @@ export default function OrderPanel(props: OrderPanelProps) {
     onOpenPaymentModal,
     extraCharges = [],
     serviceChargeAmount = 0,
+    earnedLoyaltyPoints = 0,
+    totalLoyaltyPoints = 0,
+    showLoyaltyPoints = false,
     onOpenExtraChargeModal,
   } = props;
 
@@ -362,6 +368,19 @@ export default function OrderPanel(props: OrderPanelProps) {
                   <span>LKR {ec.amount.toFixed(2)}</span>
                 </div>
               ))}
+            </div>
+          ) : null}
+          {showLoyaltyPoints ? (
+            <div className="mb-1 rounded-md border border-brand-200 bg-brand-50 px-2 py-1.5 text-xs text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
+              <p>
+                You earn{' '}
+                <span className="font-semibold">{earnedLoyaltyPoints}</span>{' '}
+                point{earnedLoyaltyPoints === 1 ? '' : 's'} today
+              </p>
+              <p className="mt-0.5">
+                Total points:{' '}
+                <span className="font-semibold">{totalLoyaltyPoints}</span>
+              </p>
             </div>
           ) : null}
           <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">

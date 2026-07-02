@@ -99,6 +99,9 @@ export type POSState = {
   serviceChargeEnabled: boolean;
   serviceChargeType: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue: number;
+  loyaltyEnabled: boolean;
+  loyaltyMargin: number;
+  loyaltyPercentage: number;
   extraCharges: { reason: string; amount: number }[];
   isExtraChargeModalOpen: boolean;
   isHydrated: boolean;
@@ -214,6 +217,9 @@ export const initialPOSState: POSState = {
   serviceChargeEnabled: false,
   serviceChargeType: 'PERCENTAGE',
   serviceChargeValue: 0,
+  loyaltyEnabled: false,
+  loyaltyMargin: 0,
+  loyaltyPercentage: 0,
   extraCharges: [],
   isExtraChargeModalOpen: false,
   isHydrated: false,
@@ -244,6 +250,9 @@ export type POSDerived = {
   serviceChargeAmount: number;
   extraChargesAmount: number;
   total: number;
+  earnedLoyaltyPoints: number;
+  totalLoyaltyPoints: number;
+  showLoyaltyPoints: boolean;
   selectedVariant: MenuItemVariant | null;
   selectedAddons: MenuItemAddon[];
   baseItemPrice: number;

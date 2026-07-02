@@ -11,6 +11,7 @@ import StatusToggleControl, {
   statusToggleButtonKnobClass,
 } from '@/components/common/StatusToggleControl';
 import Input from '@/components/form/input/InputField';
+import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
@@ -181,6 +182,21 @@ export default function MenuCategoriesClient() {
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const effectivePage = Math.min(Math.max(1, page), totalPages);
   const paged = useClientPagedSlice(sorted, effectivePage, pageSize);
+
+  const categoryNameSuggestions = useMemo(
+    () =>
+      categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+      })),
+    [categories],
+  );
+
+  const editingOriginalName = useMemo(() => {
+    if (modalMode !== 'edit' || !editingCategoryId) return undefined;
+    return categories.find((category) => category.id === editingCategoryId)
+      ?.name;
+  }, [categories, editingCategoryId, modalMode]);
 
   const openAdd = () => {
     setModalMode('add');
@@ -410,9 +426,9 @@ export default function MenuCategoriesClient() {
       <Modal
         isOpen={isModalOpen}
         onClose={closeModal}
-        className="max-w-140 p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-5">
+        <div className="min-h-72 space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               {modalMode === 'edit' ? 'Edit category name' : 'Add category'}
@@ -427,13 +443,16 @@ export default function MenuCategoriesClient() {
           <form className="space-y-4" onSubmit={handleModalSubmit}>
             <div>
               <Label>Name</Label>
-              <Input
-                type="text"
+              <InventoryNameSuggestionField
+                id="menu-category-name"
                 value={form.name}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, name: event.target.value }))
-                }
+                onChange={(name) => setForm((prev) => ({ ...prev, name }))}
+                suggestions={categoryNameSuggestions}
                 placeholder="e.g. Starters"
+                excludeName={editingOriginalName}
+                emptyMessage="No matching category names found."
+                duplicateMessage="A category with this name already exists."
+                compact
               />
             </div>
 

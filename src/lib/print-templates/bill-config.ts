@@ -20,11 +20,16 @@ export const DEFAULT_BILL_CONFIG: BillPrintConfiguration = {
 export const BILL_TEMPLATE_VARIABLES = [
   'LOGO',
   'STORE_INFO',
+  'ADDRESS_LINE_1',
+  'ADDRESS_LINE_2',
+  'MOBILE_NUMBER',
+  'EMAIL',
   'CUSTOMER_INFO',
   'ITEM_DETAILS',
   'TAX_BREAKDOWN',
   'TIMESTAMP',
   'CASHIER_NAME',
+  'LOYALTY_POINTS',
 ] as const;
 
 export type BillTemplateVariable = (typeof BILL_TEMPLATE_VARIABLES)[number];

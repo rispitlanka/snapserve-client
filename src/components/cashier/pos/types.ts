@@ -52,4 +52,5 @@ export interface CustomerChoice {
   name: string;
   mobileNumber: string;
   address?: string;
+  loyaltyPoints?: number;
 }

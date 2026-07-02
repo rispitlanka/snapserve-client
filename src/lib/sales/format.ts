@@ -256,10 +256,7 @@ const formatSalesSummaryTenderEmojis = (
   row: Record<string, unknown>,
   paymentStatusText: string,
 ): string => {
-  if (
-    paymentStatusText === 'Void' ||
-    paymentStatusText === 'Waste'
-  ) {
+  if (paymentStatusText === 'Void' || paymentStatusText === 'Waste') {
     return '';
   }
 

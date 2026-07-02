@@ -237,7 +237,23 @@ export const normalizePosCustomers = (rawRows: unknown[]): CustomerChoice[] =>
         'streetAddress',
         'location',
       ]);
-      return { id, name, mobileNumber, address };
+      const loyaltyRaw =
+        row.loyaltyPoints ?? row.pointsBalance ?? row.loyalty_points;
+      const loyaltyPoints =
+        typeof loyaltyRaw === 'number' && Number.isFinite(loyaltyRaw)
+          ? Math.max(0, loyaltyRaw)
+          : typeof loyaltyRaw === 'string' &&
+              loyaltyRaw.trim() &&
+              Number.isFinite(Number(loyaltyRaw))
+            ? Math.max(0, Number(loyaltyRaw))
+            : undefined;
+      return {
+        id,
+        name,
+        mobileNumber,
+        address,
+        ...(loyaltyPoints != null ? { loyaltyPoints } : {}),
+      };
     });
 
 export const mapRestaurantTables = (

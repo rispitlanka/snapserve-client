@@ -46,6 +46,9 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
           serviceChargeType:
             cachedPosSettings?.serviceChargeType ?? 'PERCENTAGE',
           serviceChargeValue: cachedPosSettings?.serviceChargeValue ?? 0,
+          loyaltyEnabled: cachedPosSettings?.loyaltyEnabled ?? false,
+          loyaltyMargin: cachedPosSettings?.loyaltyMargin ?? 0,
+          loyaltyPercentage: cachedPosSettings?.loyaltyPercentage ?? 0,
         },
       });
 
@@ -65,6 +68,9 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
               serviceChargeEnabled: settings.serviceChargeEnabled,
               serviceChargeType: settings.serviceChargeType,
               serviceChargeValue: settings.serviceChargeValue,
+              loyaltyEnabled: settings.loyaltyEnabled,
+              loyaltyMargin: settings.loyaltyMargin,
+              loyaltyPercentage: settings.loyaltyPercentage,
             },
           });
         })

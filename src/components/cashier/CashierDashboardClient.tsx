@@ -443,7 +443,7 @@ export default function CashierDashboardClient() {
   const handleLogout = useCallback(async () => {
     if (!authSession) return;
     try {
-      await logout(authSession.refreshToken);
+      await logout(authSession.refreshToken, authSession.accessToken);
       toast.success('Signed out successfully.');
     } catch {
       toast.error('Sign-out request failed. Clearing local session.');

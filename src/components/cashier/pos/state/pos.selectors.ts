@@ -1,6 +1,7 @@
 import { hasKotPrintDelta } from '../domain/kot-print-storage';
 import { hasKotEligibleItems } from '@/lib/print/order-line';
 import { isDefaultVariantName } from '@/lib/menu/constants';
+import { buildBillLoyaltyContext } from '@/lib/loyalty/compute-loyalty-points';
 import type { MenuItem, MenuItemAddon, MenuItemVariant } from '../types';
 import {
   VAT_PERCENT,
@@ -164,8 +165,8 @@ export const getSelectedVariant = (
 export const derivePOSState = (state: POSState): POSDerived => {
   const categories = [
     'All',
-    ...Array.from(new Set(state.menuItems.map((item) => item.category))).sort((a, b) =>
-      a.localeCompare(b),
+    ...Array.from(new Set(state.menuItems.map((item) => item.category))).sort(
+      (a, b) => a.localeCompare(b),
     ),
   ];
   const selectedTableName =
@@ -297,6 +298,17 @@ export const derivePOSState = (state: POSState): POSDerived => {
   );
   const customizedItemPrice = baseItemPrice + selectedAddonsTotal;
 
+  const loyaltyContext = buildBillLoyaltyContext({
+    settings: {
+      loyaltyEnabled: state.loyaltyEnabled,
+      loyaltyMargin: state.loyaltyMargin,
+      loyaltyPercentage: state.loyaltyPercentage,
+    },
+    orderTotal: total,
+    customerId: state.selectedCustomer?.id,
+    customerLoyaltyPoints: state.selectedCustomer?.loyaltyPoints,
+  });
+
   return {
     categories,
     selectedTableName,
@@ -319,6 +331,9 @@ export const derivePOSState = (state: POSState): POSDerived => {
     serviceChargeAmount,
     extraChargesAmount,
     total,
+    earnedLoyaltyPoints: loyaltyContext.earnedPoints,
+    totalLoyaltyPoints: loyaltyContext.totalLoyaltyPoints,
+    showLoyaltyPoints: loyaltyContext.showLoyaltyPoints,
     selectedVariant,
     selectedAddons,
     baseItemPrice,
