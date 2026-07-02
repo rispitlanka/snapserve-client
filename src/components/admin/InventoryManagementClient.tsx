@@ -13,6 +13,7 @@ import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import MetricCard from '@/components/common/MetricCard';
 import Input from '@/components/form/input/InputField';
+import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
 import SearchableSelect from '@/components/form/SearchableSelect';
 import Button from '@/components/ui/button/Button';
@@ -438,6 +439,42 @@ export default function InventoryManagementClient({
       })),
     [categories],
   );
+
+  const categoryNameSuggestions = useMemo(
+    () =>
+      categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+      })),
+    [categories],
+  );
+
+  const brandNameSuggestions = useMemo(
+    () =>
+      brands.map((brand) => ({
+        id: brand.id,
+        name: brand.name,
+      })),
+    [brands],
+  );
+
+  const subCategoryNameSuggestions = useMemo(() => {
+    const pool = subCategoryForm.categoryId
+      ? subCategories.filter(
+          (subCategory) =>
+            subCategory.categoryId === subCategoryForm.categoryId,
+        )
+      : subCategories;
+
+    return pool.map((subCategory) => ({
+      id: subCategory.id,
+      name: subCategory.name,
+      hint:
+        subCategory.category?.name ??
+        categoryNameById[subCategory.categoryId] ??
+        undefined,
+    }));
+  }, [subCategories, subCategoryForm.categoryId, categoryNameById]);
 
   const purchaseUnitPriceLookup = useMemo(
     () => buildLatestPurchaseUnitPriceLookup(purchases),
@@ -932,9 +969,16 @@ export default function InventoryManagementClient({
   return (
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-        <h1 className="min-w-0 shrink-0 text-2xl font-semibold text-gray-800 dark:text-white/90">
-          {sectionHeading}
-        </h1>
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 sm:gap-3">
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+            {sectionHeading}
+          </h1>
+          {section === 'items' ? (
+            <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-sm font-semibold tabular-nums text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+              {isLoading ? '…' : `${activeCounts.items.toLocaleString()} items`}
+            </span>
+          ) : null}
+        </div>
 
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-3 lg:justify-end">
           {section === 'categories' && !isLoading && categories.length > 0 ? (
@@ -1397,9 +1441,9 @@ export default function InventoryManagementClient({
       <Modal
         isOpen={isCategoryModalOpen}
         onClose={closeCategoryModal}
-        className="max-w-130 p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-5">
+        <div className="min-h-72 space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               Add Category
@@ -1412,17 +1456,20 @@ export default function InventoryManagementClient({
           <form className="space-y-4" onSubmit={handleCategorySave}>
             <div>
               <Label htmlFor="category-name">Name</Label>
-              <Input
+              <InventoryNameSuggestionField
                 id="category-name"
-                type="text"
                 value={categoryForm.name}
-                onChange={(event) =>
+                onChange={(name) =>
                   setCategoryForm((current) => ({
                     ...current,
-                    name: event.target.value,
+                    name,
                   }))
                 }
+                suggestions={categoryNameSuggestions}
                 placeholder="Vegetables"
+                emptyMessage="No matching category names found."
+                duplicateMessage="A category with this name already exists."
+                compact
               />
             </div>
 
@@ -1446,9 +1493,9 @@ export default function InventoryManagementClient({
       <Modal
         isOpen={isSubCategoryModalOpen}
         onClose={closeSubCategoryModal}
-        className="w-full max-w-md p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-5">
+        <div className="min-h-80 space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               Add Sub-category
@@ -1482,17 +1529,20 @@ export default function InventoryManagementClient({
 
             <div>
               <Label htmlFor="subcategory-name">Name</Label>
-              <Input
+              <InventoryNameSuggestionField
                 id="subcategory-name"
-                type="text"
                 value={subCategoryForm.name}
-                onChange={(event) =>
+                onChange={(name) =>
                   setSubCategoryForm((current) => ({
                     ...current,
-                    name: event.target.value,
+                    name,
                   }))
                 }
+                suggestions={subCategoryNameSuggestions}
                 placeholder="Leafy"
+                emptyMessage="No matching sub-category names found."
+                duplicateMessage="A sub-category with this name already exists."
+                compact
               />
             </div>
 
@@ -1516,9 +1566,9 @@ export default function InventoryManagementClient({
       <Modal
         isOpen={isBrandModalOpen}
         onClose={closeBrandModal}
-        className="max-w-130 p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-5">
+        <div className="min-h-72 space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               Add Brand
@@ -1531,17 +1581,20 @@ export default function InventoryManagementClient({
           <form className="space-y-4" onSubmit={handleBrandSave}>
             <div>
               <Label htmlFor="brand-name">Name</Label>
-              <Input
+              <InventoryNameSuggestionField
                 id="brand-name"
-                type="text"
                 value={brandForm.name}
-                onChange={(event) =>
+                onChange={(name) =>
                   setBrandForm((current) => ({
                     ...current,
-                    name: event.target.value,
+                    name,
                   }))
                 }
+                suggestions={brandNameSuggestions}
                 placeholder="FreshCo"
+                emptyMessage="No matching brand names found."
+                duplicateMessage="A brand with this name already exists."
+                compact
               />
             </div>
 

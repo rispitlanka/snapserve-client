@@ -13,6 +13,7 @@ import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import SearchableSelect from '@/components/form/SearchableSelect';
 import Input from '@/components/form/input/InputField';
+import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
@@ -160,6 +161,7 @@ export default function AssetsItemsClient() {
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isTransactionSaving, setIsTransactionSaving] = useState(false);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [originalItemName, setOriginalItemName] = useState('');
   const [editingTransactionId, setEditingTransactionId] = useState<
     string | null
   >(null);
@@ -257,6 +259,19 @@ export default function AssetsItemsClient() {
   const paged = useClientPagedSlice(filtered, page, pageSize);
   const currentPage = paged.safePage;
 
+  const assetItemNameSuggestions = useMemo(
+    () =>
+      items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        hint:
+          [item.category?.name, item.location?.name]
+            .filter(Boolean)
+            .join(' · ') || undefined,
+      })),
+    [items],
+  );
+
   const handledByOptions = useMemo(() => {
     const names = new Set<string>();
     const session = getAuthSession();
@@ -278,6 +293,7 @@ export default function AssetsItemsClient() {
 
   const openCreateModal = () => {
     setEditingItemId(null);
+    setOriginalItemName('');
     const lastSku = resolveLastSku(items);
     setForm({
       ...initialFormState,
@@ -289,6 +305,7 @@ export default function AssetsItemsClient() {
 
   const openEditModal = (item: AssetItem) => {
     setEditingItemId(item.id);
+    setOriginalItemName(item.name);
     setForm({
       sku: '',
       name: item.name,
@@ -416,6 +433,7 @@ export default function AssetsItemsClient() {
   const closeModal = () => {
     setIsModalOpen(false);
     setEditingItemId(null);
+    setOriginalItemName('');
     setForm(initialFormState);
     setError('');
   };
@@ -794,7 +812,7 @@ export default function AssetsItemsClient() {
       <Modal
         isOpen={isModalOpen}
         onClose={closeModal}
-        className="max-w-190 p-4 sm:p-6"
+        className="max-w-190 overflow-visible p-4 sm:p-6"
       >
         <div className="space-y-5">
           <div>
@@ -836,17 +854,20 @@ export default function AssetsItemsClient() {
                   <Label htmlFor="asset-item-name">
                     Name <span className="text-red-500">*</span>
                   </Label>
-                  <Input
+                  <InventoryNameSuggestionField
                     id="asset-item-name"
-                    type="text"
                     value={form.name}
-                    onChange={(event) =>
+                    onChange={(name) =>
                       setForm((current) => ({
                         ...current,
-                        name: event.target.value,
+                        name,
                       }))
                     }
+                    suggestions={assetItemNameSuggestions}
                     placeholder="Commercial Oven"
+                    excludeName={originalItemName || undefined}
+                    emptyMessage="No matching asset item names found."
+                    duplicateMessage="An asset item with this name already exists."
                   />
                 </div>
               </div>

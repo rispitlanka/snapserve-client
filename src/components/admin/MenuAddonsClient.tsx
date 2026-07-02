@@ -7,6 +7,7 @@ import {
 import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import Input from '@/components/form/input/InputField';
+import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
@@ -145,6 +146,20 @@ export default function MenuAddonsClient() {
     effectiveAddonPage,
     addonPageSize,
   );
+
+  const addonNameSuggestions = useMemo(
+    () =>
+      addons.map((addon) => ({
+        id: addon.id,
+        name: addon.name,
+      })),
+    [addons],
+  );
+
+  const editingOriginalName = useMemo(() => {
+    if (!editingAddonId) return undefined;
+    return addons.find((addon) => addon.id === editingAddonId)?.name;
+  }, [addons, editingAddonId]);
 
   const openAddModal = () => {
     setEditingAddonId(null);
@@ -328,9 +343,9 @@ export default function MenuAddonsClient() {
       <Modal
         isOpen={isAddonModalOpen}
         onClose={closeAddonModal}
-        className="max-w-140 p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-5">
+        <div className="min-h-72 space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               {isEditMode ? 'Edit add-on' : 'Add add-on'}
@@ -345,16 +360,21 @@ export default function MenuAddonsClient() {
           <form className="space-y-4" onSubmit={handleAddonSave}>
             <div>
               <Label>Name</Label>
-              <Input
-                type="text"
+              <InventoryNameSuggestionField
+                id="menu-addon-name"
                 value={addonForm.name}
-                onChange={(event) =>
+                onChange={(name) =>
                   setAddonForm((prev) => ({
                     ...prev,
-                    name: event.target.value,
+                    name,
                   }))
                 }
+                suggestions={addonNameSuggestions}
                 placeholder="e.g. Extra cheese"
+                excludeName={editingOriginalName}
+                emptyMessage="No matching add-on names found."
+                duplicateMessage="An add-on with this name already exists."
+                compact
               />
             </div>
 

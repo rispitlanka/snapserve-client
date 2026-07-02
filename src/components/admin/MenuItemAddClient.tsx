@@ -6,6 +6,7 @@ import {
   statusToggleButtonKnobClass,
 } from '@/components/common/StatusToggleControl';
 import Input from '@/components/form/input/InputField';
+import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
@@ -33,6 +34,7 @@ const formatVariantOptionLabel = (categoryLabel: string, name: string) =>
 type CategoryOption = { id: string; name: string; status: boolean };
 type VariantOption = { id: string; name: string; categoryLabel: string };
 type AddonOption = { id: string; name: string };
+type MenuItemNameOption = { id: string; name: string; categoryId: string };
 
 type VariantRow = {
   rowKey: string;
@@ -120,6 +122,37 @@ const normalizeAddons = (raw: unknown[]): AddonOption[] =>
     })
     .filter((a): a is AddonOption => a !== null);
 
+const normalizeMenuItemNames = (raw: unknown[]): MenuItemNameOption[] =>
+  raw
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' && item !== null,
+    )
+    .map((row) => {
+      const id = getValue(row, ['id', 'menuItemId', 'itemId']);
+      if (!id) return null;
+      const name = getValue(row, ['name', 'title', 'itemName']) || '—';
+      let categoryId = getValue(row, [
+        'categoryId',
+        'menuCategoryId',
+        'category_id',
+      ]);
+      const nestedCategory = row.category;
+      if (
+        !categoryId &&
+        nestedCategory &&
+        typeof nestedCategory === 'object' &&
+        !Array.isArray(nestedCategory)
+      ) {
+        categoryId = getValue(nestedCategory as Record<string, unknown>, [
+          'id',
+          'categoryId',
+        ]);
+      }
+      return { id, name, categoryId };
+    })
+    .filter((item): item is MenuItemNameOption => item !== null);
+
 const newRowKey = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
@@ -139,6 +172,7 @@ export default function MenuItemAddClient() {
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [variants, setVariants] = useState<VariantOption[]>([]);
   const [addons, setAddons] = useState<AddonOption[]>([]);
+  const [menuItems, setMenuItems] = useState<MenuItemNameOption[]>([]);
 
   const [menuSku, setMenuSku] = useState('');
   const [menuName, setMenuName] = useState('');
@@ -174,6 +208,53 @@ export default function MenuItemAddClient() {
     [categories],
   );
 
+  const categoryNameById = useMemo(
+    () =>
+      categories.reduce<Record<string, string>>((accumulator, category) => {
+        accumulator[category.id] = category.name;
+        return accumulator;
+      }, {}),
+    [categories],
+  );
+
+  const categoryNameSuggestions = useMemo(
+    () =>
+      categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+      })),
+    [categories],
+  );
+
+  const variantNameSuggestions = useMemo(
+    () =>
+      variants.map((variant) => ({
+        id: variant.id,
+        name: variant.name,
+        hint: formatVariantCategoryLabel(variant.categoryLabel),
+      })),
+    [variants],
+  );
+
+  const addonNameSuggestions = useMemo(
+    () =>
+      addons.map((addon) => ({
+        id: addon.id,
+        name: addon.name,
+      })),
+    [addons],
+  );
+
+  const menuItemNameSuggestions = useMemo(
+    () =>
+      menuItems.map((item) => ({
+        id: item.id,
+        name: item.name,
+        hint: categoryNameById[item.categoryId] || undefined,
+      })),
+    [categoryNameById, menuItems],
+  );
+
   const loadData = useCallback(async () => {
     const session = getAuthSession();
     if (!session) return;
@@ -187,6 +268,7 @@ export default function MenuItemAddClient() {
       setCategories(normalizeCategories(cats as unknown[]));
       setVariants(normalizeVariants(vars as unknown[]));
       setAddons(normalizeAddons(adds as unknown[]));
+      setMenuItems(normalizeMenuItemNames(items as unknown[]));
 
       const itemsList = (items || []) as Array<{
         id?: string;
@@ -537,10 +619,14 @@ export default function MenuItemAddClient() {
               <Label>
                 Menu Name <span className="text-red-500">*</span>
               </Label>
-              <Input
+              <InventoryNameSuggestionField
+                id="menu-item-name"
                 value={menuName}
-                onChange={(e) => setMenuName(e.target.value)}
+                onChange={setMenuName}
+                suggestions={menuItemNameSuggestions}
                 placeholder="Name"
+                emptyMessage="No matching menu item names found."
+                duplicateMessage="A menu item with this name already exists."
               />
             </div>
 
@@ -913,106 +999,127 @@ export default function MenuItemAddClient() {
       <Modal
         isOpen={categoryModalOpen}
         onClose={() => !creatingCategory && setCategoryModalOpen(false)}
-        className="max-w-md p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-          New category
-        </h3>
-        <form className="mt-4 space-y-4" onSubmit={submitNewCategory}>
-          <div>
-            <Label>Name</Label>
-            <Input
-              value={newCategoryName}
-              onChange={(e) => setNewCategoryName(e.target.value)}
-              placeholder="Category name"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCategoryModalOpen(false)}
-            >
-              Close
-            </Button>
-            <Button type="submit" size="sm" disabled={creatingCategory}>
-              {creatingCategory ? 'Saving...' : 'Create'}
-            </Button>
-          </div>
-        </form>
+        <div className="min-h-72">
+          <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+            New category
+          </h3>
+          <form className="mt-4 space-y-4" onSubmit={submitNewCategory}>
+            <div>
+              <Label>Name</Label>
+              <InventoryNameSuggestionField
+                id="menu-item-new-category-name"
+                value={newCategoryName}
+                onChange={setNewCategoryName}
+                suggestions={categoryNameSuggestions}
+                placeholder="Category name"
+                emptyMessage="No matching category names found."
+                duplicateMessage="A category with this name already exists."
+                compact
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCategoryModalOpen(false)}
+              >
+                Close
+              </Button>
+              <Button type="submit" size="sm" disabled={creatingCategory}>
+                {creatingCategory ? 'Saving...' : 'Create'}
+              </Button>
+            </div>
+          </form>
+        </div>
       </Modal>
 
       <Modal
         isOpen={variantModalOpen}
         onClose={() => !creatingVariant && setVariantModalOpen(false)}
-        className="max-w-md p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-          New variant
-        </h3>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Create it here and use it right away in this menu item.
-        </p>
-        <form className="mt-4 space-y-4" onSubmit={submitNewVariant}>
-          <div>
-            <Label>Name</Label>
-            <Input
-              value={newVariantName}
-              onChange={(e) => setNewVariantName(e.target.value)}
-              placeholder="e.g. Large"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setVariantModalOpen(false)}
-            >
-              Close
-            </Button>
-            <Button type="submit" size="sm" disabled={creatingVariant}>
-              {creatingVariant ? 'Saving...' : 'Create Variant'}
-            </Button>
-          </div>
-        </form>
+        <div className="min-h-72">
+          <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+            New variant
+          </h3>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Create it here and use it right away in this menu item.
+          </p>
+          <form className="mt-4 space-y-4" onSubmit={submitNewVariant}>
+            <div>
+              <Label>Name</Label>
+              <InventoryNameSuggestionField
+                id="menu-item-new-variant-name"
+                value={newVariantName}
+                onChange={setNewVariantName}
+                suggestions={variantNameSuggestions}
+                placeholder="e.g. Large"
+                emptyMessage="No matching variant names found."
+                duplicateMessage="A variant with this name already exists."
+                compact
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setVariantModalOpen(false)}
+              >
+                Close
+              </Button>
+              <Button type="submit" size="sm" disabled={creatingVariant}>
+                {creatingVariant ? 'Saving...' : 'Create Variant'}
+              </Button>
+            </div>
+          </form>
+        </div>
       </Modal>
 
       <Modal
         isOpen={addonModalOpen}
         onClose={() => !creatingAddon && setAddonModalOpen(false)}
-        className="max-w-md p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-          New add-on
-        </h3>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Create it here and instantly attach price for this item.
-        </p>
-        <form className="mt-4 space-y-4" onSubmit={submitNewAddon}>
-          <div>
-            <Label>Name</Label>
-            <Input
-              value={newAddonName}
-              onChange={(e) => setNewAddonName(e.target.value)}
-              placeholder="e.g. Extra Cheese"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setAddonModalOpen(false)}
-            >
-              Close
-            </Button>
-            <Button type="submit" size="sm" disabled={creatingAddon}>
-              {creatingAddon ? 'Saving...' : 'Create Add-on'}
-            </Button>
-          </div>
-        </form>
+        <div className="min-h-72">
+          <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+            New add-on
+          </h3>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Create it here and instantly attach price for this item.
+          </p>
+          <form className="mt-4 space-y-4" onSubmit={submitNewAddon}>
+            <div>
+              <Label>Name</Label>
+              <InventoryNameSuggestionField
+                id="menu-item-new-addon-name"
+                value={newAddonName}
+                onChange={setNewAddonName}
+                suggestions={addonNameSuggestions}
+                placeholder="e.g. Extra Cheese"
+                emptyMessage="No matching add-on names found."
+                duplicateMessage="An add-on with this name already exists."
+                compact
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAddonModalOpen(false)}
+              >
+                Close
+              </Button>
+              <Button type="submit" size="sm" disabled={creatingAddon}>
+                {creatingAddon ? 'Saving...' : 'Create Add-on'}
+              </Button>
+            </div>
+          </form>
+        </div>
       </Modal>
     </div>
   );

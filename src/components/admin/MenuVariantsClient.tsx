@@ -7,6 +7,7 @@ import {
 import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import Input from '@/components/form/input/InputField';
+import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
@@ -169,6 +170,20 @@ export default function MenuVariantsClient() {
     effectiveVariantPage,
     variantPageSize,
   );
+
+  const variantNameSuggestions = useMemo(
+    () =>
+      variants.map((variant) => ({
+        id: variant.id,
+        name: variant.name,
+      })),
+    [variants],
+  );
+
+  const editingOriginalName = useMemo(() => {
+    if (!editingVariantId) return undefined;
+    return variants.find((variant) => variant.id === editingVariantId)?.name;
+  }, [editingVariantId, variants]);
 
   const openAddModal = () => {
     setEditingVariantId(null);
@@ -356,9 +371,9 @@ export default function MenuVariantsClient() {
       <Modal
         isOpen={isVariantModalOpen}
         onClose={closeVariantModal}
-        className="max-w-130 p-4 sm:p-6"
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <div className="space-y-5">
+        <div className="min-h-72 space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
               {isEditMode ? 'Edit variant' : 'Add variant'}
@@ -373,16 +388,21 @@ export default function MenuVariantsClient() {
           <form className="space-y-4" onSubmit={handleVariantSave}>
             <div>
               <Label>Name</Label>
-              <Input
-                type="text"
+              <InventoryNameSuggestionField
+                id="menu-variant-name"
                 value={variantForm.name}
-                onChange={(event) =>
+                onChange={(name) =>
                   setVariantForm((prev) => ({
                     ...prev,
-                    name: event.target.value,
+                    name,
                   }))
                 }
+                suggestions={variantNameSuggestions}
                 placeholder="e.g. Large"
+                excludeName={editingOriginalName}
+                emptyMessage="No matching variant names found."
+                duplicateMessage="A variant with this name already exists."
+                compact
               />
             </div>
 
