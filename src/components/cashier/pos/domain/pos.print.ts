@@ -66,20 +66,6 @@ const loadPosBillBranding = async (
   }
 };
 
-const loadRegisterCachedBillResources = (): {
-  template: string;
-  settings: BillPrintSettings;
-} | null => {
-  const restaurantId = getAuthSession()?.user.restaurantId?.trim();
-  if (!restaurantId) return null;
-  const registerCache = loadRegisterPrintCache(restaurantId);
-  if (!registerCache?.bill.html.trim()) return null;
-  return {
-    template: registerCache.bill.html.trim(),
-    settings: registerCache.billSettings,
-  };
-};
-
 const loadRegisterCachedKotResources = (): {
   template: string;
   settings: KotPrintSettings;
@@ -101,13 +87,8 @@ export const loadPosBillPrintResources = async (
     return { template: cachedBillTemplate, settings: cachedBillSettings };
   }
 
-  const fromRegister = loadRegisterCachedBillResources();
-  if (fromRegister) {
-    cachedBillTemplate = fromRegister.template;
-    cachedBillSettings = fromRegister.settings;
-    return fromRegister;
-  }
-
+  // Always load settings from GET /restaurants/me/print-settings/BILL.
+  // Register cache may hold stale billSettings from select-register.
   const loaded = await loadBillPrintConfig(accessToken);
   cachedBillTemplate = loaded.baseTemplate;
   cachedBillSettings = loaded.settings;

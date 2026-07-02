@@ -40,6 +40,7 @@ import {
   type Staff,
 } from '@/lib/auth';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
+import { resolveLastSku, suggestNextSku } from '@/lib/sku/suggest-next-sku';
 import type {
   AssetCategory,
   AssetItem,
@@ -277,7 +278,11 @@ export default function AssetsItemsClient() {
 
   const openCreateModal = () => {
     setEditingItemId(null);
-    setForm(initialFormState);
+    const lastSku = resolveLastSku(items);
+    setForm({
+      ...initialFormState,
+      sku: suggestNextSku(lastSku),
+    });
     setError('');
     setIsModalOpen(true);
   };

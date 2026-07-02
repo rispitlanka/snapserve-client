@@ -8,6 +8,7 @@ import type {
   PrintTemplateType,
   RestaurantPrintSettingsResponse,
 } from './contracts';
+import { normalizeBillPrintSettings } from './normalize-bill-print-settings';
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -176,13 +177,21 @@ export const parseRestaurantPrintSettings = <T extends PrintTemplateType>(
   const body = unwrapApiData(raw);
   if (!body) return null;
 
-  const settings = body.settings ?? body;
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings))
+  const settingsRaw = body.settings ?? body;
+  if (
+    !settingsRaw ||
+    typeof settingsRaw !== 'object' ||
+    Array.isArray(settingsRaw)
+  ) {
     return null;
+  }
 
   return {
     type,
-    settings: settings as RestaurantPrintSettingsResponse<T>['settings'],
+    settings:
+      type === 'BILL'
+        ? normalizeBillPrintSettings(settingsRaw)
+        : (settingsRaw as RestaurantPrintSettingsResponse<T>['settings']),
     updatedAt: pickString(body, ['updatedAt', 'updated_at']) || undefined,
   };
 };

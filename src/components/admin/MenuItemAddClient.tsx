@@ -12,6 +12,7 @@ import { Modal } from '@/components/ui/modal';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import { formatVariantCategoryLabel } from '@/lib/format';
 import type { CreateMenuItemPayload, MenuType } from '@/lib/menu';
+import { resolveLastSku, suggestNextSku } from '@/lib/sku/suggest-next-sku';
 import {
   createMenuAddon,
   createMenuCategory,
@@ -140,7 +141,6 @@ export default function MenuItemAddClient() {
   const [addons, setAddons] = useState<AddonOption[]>([]);
 
   const [menuSku, setMenuSku] = useState('');
-  const [lastSku, setLastSku] = useState('');
   const [menuName, setMenuName] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [typeDineIn, setTypeDineIn] = useState(true);
@@ -193,19 +193,8 @@ export default function MenuItemAddClient() {
         sku?: string;
         createdAt?: string;
       }>;
-      const itemsWithSku = itemsList.filter(
-        (item) => item.sku && item.sku.trim(),
-      );
-      if (itemsWithSku.length > 0) {
-        itemsWithSku.sort((a, b) => {
-          const dateA = new Date(a.createdAt || 0).getTime();
-          const dateB = new Date(b.createdAt || 0).getTime();
-          if (dateA !== dateB) return dateA - dateB;
-          return String(a.id || '').localeCompare(String(b.id || ''));
-        });
-        const lastItem = itemsWithSku[itemsWithSku.length - 1];
-        setLastSku(lastItem.sku || '');
-      }
+      const last = resolveLastSku(itemsList);
+      setMenuSku(suggestNextSku(last));
 
       setFormLoaded(true);
     } catch (e) {
@@ -542,14 +531,6 @@ export default function MenuItemAddClient() {
                 placeholder="Enter custom SKU"
                 required
               />
-              {lastSku && (
-                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  Last SKU:{' '}
-                  <span className="font-semibold text-gray-700 dark:text-gray-200">
-                    {lastSku}
-                  </span>
-                </p>
-              )}
             </div>
 
             <div>

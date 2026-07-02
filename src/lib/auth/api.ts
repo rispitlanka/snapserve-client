@@ -188,11 +188,12 @@ const parseApiError = async (response: Response, fallbackMessage: string) => {
 
 const makeRequest = async (
   url: string,
-  options: RequestInit,
+  options: RequestInit & { quiet?: boolean },
 ): Promise<Response> => {
+  const { quiet, ...fetchOptions } = options;
   try {
     const response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       // This API currently uses bearer token + JSON payloads, so avoid
       // credentialed CORS requirements unless explicitly needed later.
       credentials: 'omit',
@@ -201,7 +202,7 @@ const makeRequest = async (
     if (!response.ok) {
       const errorBody = await response.clone().text();
       // 401/403 can happen during role-based flows; avoid noisy console errors.
-      if (response.status !== 401 && response.status !== 403) {
+      if (!quiet && response.status !== 401 && response.status !== 403) {
         console.error(`API Error [${response.status}]:`, {
           url,
           status: response.status,
@@ -395,15 +396,20 @@ export const refreshSession = async (refreshToken: string) => {
   return (await response.json()) as unknown;
 };
 
-export const logout = async (refreshToken?: string) => {
-  const body = refreshToken ? JSON.stringify({ refreshToken }) : undefined;
+export const logout = async (refreshToken?: string, accessToken?: string) => {
+  const trimmedRefresh = refreshToken?.trim();
+  if (!trimmedRefresh) return;
+
   const response = await makeRequest(`${AUTH_API_BASE_URL}/auth/logout`, {
     method: 'POST',
-    headers: getAuthHeaders(),
-    body,
+    headers: getAuthHeaders(accessToken?.trim()),
+    body: JSON.stringify({ refreshToken: trimmedRefresh }),
+    quiet: true,
   });
 
   if (!response.ok) {
+    // Best-effort server invalidation — local session is always cleared by callers.
+    if (response.status === 400 || response.status === 401) return;
     throw new Error(await parseApiError(response, 'Logout failed.'));
   }
 };
