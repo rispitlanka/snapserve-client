@@ -64,7 +64,6 @@ export const buildSalePayload = ({
   const lineItems = state.orderItems.map((item) => {
     const lineDiscountAmount = toMoney(computeOrderItemDiscountAmount(item));
     const lineNet = toMoney(computeOrderItemNetTotal(item));
-    const serverLineId = item.serverOrderLineId?.trim();
     const menuItemId = item.menuItemId?.trim() || item.id?.trim() || '';
     return {
       // `id` / `menuItemId` are catalog ids — never the server order-line id (see order-line.ts).

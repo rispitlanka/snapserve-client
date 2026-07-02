@@ -29,8 +29,7 @@ export type EnsurePosCustomerFailure = {
 };
 
 export type EnsurePosCustomerResult =
-  | EnsurePosCustomerSuccess
-  | EnsurePosCustomerFailure;
+  EnsurePosCustomerSuccess | EnsurePosCustomerFailure;
 
 export const validateTakeawayDeliveryCustomerFields = (
   input: EnsurePosCustomerInput,
@@ -181,7 +180,10 @@ export const ensurePosCustomerForOrder = async (
   input: EnsurePosCustomerInput,
 ): Promise<EnsurePosCustomerResult> => {
   if (input.orderType === 'DINEIN') {
-    return { ok: false, message: 'Customer resolution is not required for dine-in orders.' };
+    return {
+      ok: false,
+      message: 'Customer resolution is not required for dine-in orders.',
+    };
   }
 
   const validationError = validateTakeawayDeliveryCustomerFields(input);

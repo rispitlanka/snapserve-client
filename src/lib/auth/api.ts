@@ -715,6 +715,21 @@ const mapRestaurantDetails = (raw: unknown): RestaurantDetails | null => {
       ['serviceChargeValue', 'service_charge_value'],
       0,
     ),
+    loyaltyEnabled: getBoolean(
+      obj,
+      ['loyaltyEnabled', 'loyalty_enabled'],
+      false,
+    ),
+    loyaltyMargin: getNumber(
+      obj,
+      ['loyaltyMargin', 'loyalty_margin', 'margin'],
+      0,
+    ),
+    loyaltyPercentage: getNumber(
+      obj,
+      ['loyaltyPercentage', 'loyalty_percentage', 'percentage'],
+      0,
+    ),
     createdAt: getString(obj, ['createdAt', 'created_at']),
     updatedAt: getString(obj, ['updatedAt', 'updated_at']),
   };

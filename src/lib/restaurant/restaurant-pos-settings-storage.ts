@@ -10,6 +10,9 @@ export type CachedRestaurantPosSettings = {
   serviceChargeEnabled: boolean;
   serviceChargeType: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue: number;
+  loyaltyEnabled: boolean;
+  loyaltyMargin: number;
+  loyaltyPercentage: number;
   cachedAt: string;
 };
 
@@ -30,6 +33,9 @@ export const restaurantDetailsToPosSettings = (
     serviceChargeEnabled: details?.serviceChargeEnabled ?? false,
     serviceChargeType: details?.serviceChargeType ?? 'PERCENTAGE',
     serviceChargeValue: details?.serviceChargeValue ?? 0,
+    loyaltyEnabled: details?.loyaltyEnabled ?? false,
+    loyaltyMargin: details?.loyaltyMargin ?? 0,
+    loyaltyPercentage: details?.loyaltyPercentage ?? 0,
     cachedAt: new Date().toISOString(),
   };
 };
@@ -71,6 +77,9 @@ export const loadRestaurantPosSettingsCache = (
       serviceChargeEnabled: parsed.serviceChargeEnabled ?? false,
       serviceChargeType: parsed.serviceChargeType ?? 'PERCENTAGE',
       serviceChargeValue: parsed.serviceChargeValue ?? 0,
+      loyaltyEnabled: parsed.loyaltyEnabled ?? false,
+      loyaltyMargin: parsed.loyaltyMargin ?? 0,
+      loyaltyPercentage: parsed.loyaltyPercentage ?? 0,
       cachedAt: String(parsed.cachedAt ?? ''),
     };
   } catch {

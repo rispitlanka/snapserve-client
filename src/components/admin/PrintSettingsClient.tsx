@@ -332,6 +332,22 @@ export default function PrintSettingsClient() {
                         '{{#if showStoreInfo}}',
                       ],
                       [
+                        'showAddressLine1',
+                        'Show Address Line 1',
+                        '{{#if showAddressLine1}}',
+                      ],
+                      [
+                        'showAddressLine2',
+                        'Show Address Line 2',
+                        '{{#if showAddressLine2}}',
+                      ],
+                      [
+                        'showMobileNumber',
+                        'Show Phone Number',
+                        '{{#if showMobileNumber}}',
+                      ],
+                      ['showEmail', 'Show Email', '{{#if showEmail}}'],
+                      [
                         'showCustomerInfo',
                         'Show Customer Info',
                         '{{#if showCustomerInfo}}',

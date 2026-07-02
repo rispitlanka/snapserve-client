@@ -188,8 +188,14 @@ export default function MenuItemAddClient() {
       setVariants(normalizeVariants(vars as unknown[]));
       setAddons(normalizeAddons(adds as unknown[]));
 
-      const itemsList = (items || []) as any[];
-      const itemsWithSku = itemsList.filter((item) => item.sku && item.sku.trim());
+      const itemsList = (items || []) as Array<{
+        id?: string;
+        sku?: string;
+        createdAt?: string;
+      }>;
+      const itemsWithSku = itemsList.filter(
+        (item) => item.sku && item.sku.trim(),
+      );
       if (itemsWithSku.length > 0) {
         itemsWithSku.sort((a, b) => {
           const dateA = new Date(a.createdAt || 0).getTime();
@@ -538,7 +544,10 @@ export default function MenuItemAddClient() {
               />
               {lastSku && (
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  Last SKU: <span className="font-semibold text-gray-700 dark:text-gray-200">{lastSku}</span>
+                  Last SKU:{' '}
+                  <span className="font-semibold text-gray-700 dark:text-gray-200">
+                    {lastSku}
+                  </span>
                 </p>
               )}
             </div>

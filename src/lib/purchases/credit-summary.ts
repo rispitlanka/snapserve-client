@@ -1,4 +1,3 @@
-import { formatDateTimeForDisplay } from '@/lib/format';
 import {
   getPurchaseOutstandingAmount,
   listPurchasesEligibleForCreditSettlement,
@@ -38,18 +37,20 @@ export function buildPurchaseCreditSummaries(
   supplierNameById: Record<string, string> = {},
 ): PurchaseCreditSummaryRecord[] {
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfUpcomingWeek = new Date(startOfToday.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  const endOfUpcomingWeek = new Date(
+    startOfToday.getTime() + 7 * 24 * 60 * 60 * 1000,
+  );
 
   return listPurchasesEligibleForCreditSettlement(purchases)
     .map((purchase) => {
       const row = purchase as Record<string, unknown>;
       const amount = getPurchaseOutstandingAmount(row) ?? 0;
-      const dueDate =
-        getDate(
-          row.creditDueDate ??
-            row.credit_due_date
-        );
+      const dueDate = getDate(row.creditDueDate ?? row.credit_due_date);
       const supplierNameFromRow = getField(row, [
         'supplierName',
         'supplier_name',
@@ -72,7 +73,9 @@ export function buildPurchaseCreditSummaries(
     })
     .filter((entry) => {
       if (!entry.dueDate) return false;
-      return entry.dueDate >= startOfToday && entry.dueDate <= endOfUpcomingWeek;
+      return (
+        entry.dueDate >= startOfToday && entry.dueDate <= endOfUpcomingWeek
+      );
     })
     .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime())
     .map((entry) => {

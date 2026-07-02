@@ -42,6 +42,10 @@ export const SAMPLE_BILL_PREVIEW_DATA = {
   total: 2660,
   currency: 'LKR',
   payments: [{ method: 'CASH', methodLabel: 'Cash', amount: 2660 }],
+  loyaltyEnabled: true,
+  earnedPoints: 12,
+  totalLoyaltyPoints: 340,
+  showLoyaltyPoints: true,
 } as const;
 
 export type BillPreviewTransactionData = typeof SAMPLE_BILL_PREVIEW_DATA;

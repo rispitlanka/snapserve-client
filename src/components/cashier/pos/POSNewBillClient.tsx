@@ -126,6 +126,9 @@ function POSNewBillScreen() {
               onOpenPaymentModal={handlers.openPaymentModal}
               extraCharges={state.extraCharges}
               serviceChargeAmount={derived.serviceChargeAmount}
+              earnedLoyaltyPoints={derived.earnedLoyaltyPoints}
+              totalLoyaltyPoints={derived.totalLoyaltyPoints}
+              showLoyaltyPoints={derived.showLoyaltyPoints}
               onOpenExtraChargeModal={handlers.openExtraChargeModal}
             />
           </div>

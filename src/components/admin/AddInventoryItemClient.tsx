@@ -150,7 +150,9 @@ export default function AddInventoryItemClient() {
           ),
         );
 
-        const itemsWithSku = existingItems.filter((item) => item.sku && item.sku.trim());
+        const itemsWithSku = existingItems.filter(
+          (item) => item.sku && item.sku.trim(),
+        );
         if (itemsWithSku.length > 0) {
           itemsWithSku.sort((a, b) => {
             const dateA = new Date(a.createdAt || 0).getTime();
@@ -520,7 +522,10 @@ export default function AddInventoryItemClient() {
               />
               {lastSku && (
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  Last SKU: <span className="font-semibold text-gray-700 dark:text-gray-200">{lastSku}</span>
+                  Last SKU:{' '}
+                  <span className="font-semibold text-gray-700 dark:text-gray-200">
+                    {lastSku}
+                  </span>
                 </p>
               )}
             </div>
