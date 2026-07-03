@@ -802,7 +802,33 @@ export const usePOSController = () => {
   const didFetchOpenOrdersRef = useRef(false);
   /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef('');
+  const hasLoadedLocalStorageRef = useRef(false);
   usePOSBootstrapData(dispatch);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem('snapserve_pos_local_orders');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.localDrafts) && parsed.localDrafts.length > 0) {
+          const activeDraft = parsed.localDrafts.find((o: any) => o.id === parsed.activeOrderId) || parsed.localDrafts[0];
+          dispatch({
+            type: 'PATCH',
+            payload: {
+              activeOrders: parsed.localDrafts,
+              activeOrderId: activeDraft.id,
+              ...draftToWorkspacePatch(activeDraft),
+            },
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load local drafts:', error);
+    } finally {
+      hasLoadedLocalStorageRef.current = true;
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -818,6 +844,56 @@ export const usePOSController = () => {
     );
     currentOrderIdRef.current = active?.backendOrderId?.trim() ?? '';
   }, [state.activeOrders, state.activeOrderId]);
+
+  useEffect(() => {
+    if (!state.isHydrated) return;
+    if (!hasLoadedLocalStorageRef.current) return;
+
+    const netTotal = derived.total;
+    const currentActive = state.activeOrders.find(
+      (o) => o.id === state.activeOrderId,
+    );
+    const updatedOrders = state.activeOrders.map((order) =>
+      order.id === state.activeOrderId && currentActive
+        ? snapshotActiveDraftOrder(order, state, netTotal)
+        : order,
+    );
+
+    const localDrafts = updatedOrders.filter(
+      (order) => !order.backendOrderId?.trim() && order.orderItems.length > 0,
+    );
+
+    if (localDrafts.length > 0) {
+      localStorage.setItem(
+        'snapserve_pos_local_orders',
+        JSON.stringify({
+          localDrafts,
+          activeOrderId: state.activeOrderId,
+        }),
+      );
+    } else {
+      localStorage.removeItem('snapserve_pos_local_orders');
+    }
+  }, [
+    state.isHydrated,
+    state.activeOrderId,
+    state.activeOrders,
+    state.orderItems,
+    state.orderType,
+    state.selectedTable,
+    state.selectedWaiterId,
+    state.selectedCustomer,
+    state.deliveryCustomerName,
+    state.deliveryCustomerMobile,
+    state.deliveryAddress,
+    state.discountType,
+    state.discountPercent,
+    state.discountFixedAmount,
+    state.discountInput,
+    state.discountReason,
+    state.extraCharges,
+    derived.total,
+  ]);
 
   useEffect(() => {
     if (!state.isHydrated) return;
