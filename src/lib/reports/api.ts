@@ -293,17 +293,22 @@ const normalizeMenuSalesReport = (raw: unknown): MenuSalesReportResponse => {
           : [];
         return {
           menuItemId: getString(row, ['menuItemId', 'menu_item_id']),
-          menuItemName: getString(
-            row,
-            ['menuItemName', 'menu_item_name', 'name'],
-            'Item',
-          ),
+          menuItemName: getString(row, [
+            'menuItemName',
+            'menu_item_name',
+          ]),
           categoryId: getString(row, ['categoryId', 'category_id']),
           categoryName: getString(row, ['categoryName', 'category_name']),
           quantitySold: toNumber(row.quantitySold ?? row.quantity_sold),
           sales,
         };
       })
+      .filter(
+        (item) =>
+          item.menuItemId.length > 0 &&
+          item.menuItemName.length > 0 &&
+          item.quantitySold > 0,
+      )
     : [];
 
   return {
