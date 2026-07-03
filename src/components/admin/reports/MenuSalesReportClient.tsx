@@ -119,7 +119,7 @@ export default function MenuSalesReportClient() {
       try {
         setReport(
           await fetchMenuSalesReport(accessToken, {
-            categoryId: category,
+            ...(category.trim() ? { categoryId: category } : {}),
             startDate: range.startDate,
             endDate: range.endDate,
           }),
@@ -167,18 +167,9 @@ export default function MenuSalesReportClient() {
 
         setCategories(options);
 
-        const initialCategory = options[0]?.id ?? '';
-        if (!initialCategory) {
-          setFilterError('No menu categories found. Add a category first.');
-          setIsLoading(false);
-          return;
-        }
-
-        setCategoryId(initialCategory);
-        await loadReport(session.accessToken, initialCategory, {
-          startDate: today,
-          endDate: today,
-        });
+        const initialRange = { startDate: today, endDate: today };
+        setCategoryId('');
+        await loadReport(session.accessToken, '', initialRange);
       } catch (loadError) {
         setError(
           loadError instanceof Error
@@ -191,12 +182,19 @@ export default function MenuSalesReportClient() {
     void init();
   }, [router, loadReport, today]);
 
+  const isCategorySummary = !categoryId.trim();
+
   const sortedItems = useMemo(() => {
     const rows = report?.items ?? [];
+    if (isCategorySummary) {
+      return [...rows].sort((a, b) =>
+        a.categoryName.localeCompare(b.categoryName),
+      );
+    }
     return [...rows].sort((a, b) =>
       a.menuItemName.localeCompare(b.menuItemName),
     );
-  }, [report?.items]);
+  }, [report?.items, isCategorySummary]);
 
   const paged = useClientPagedSlice(
     sortedItems,
@@ -256,10 +254,6 @@ export default function MenuSalesReportClient() {
   };
 
   const applyFilters = async () => {
-    if (!categoryId.trim()) {
-      setFilterError('Please select a category.');
-      return;
-    }
     const range = {
       startDate: dateFilter.startDate || today,
       endDate: dateFilter.endDate || today,
@@ -278,18 +272,41 @@ export default function MenuSalesReportClient() {
     await loadReport(session.accessToken, categoryId, range);
   };
 
-  const exportSummaryRows = useMemo(
-    () =>
-      sortedItems.map((item, index) => [
-        String(index + 1),
-        item.menuItemName,
-        item.categoryName || report?.categoryName || '—',
-        String(item.quantitySold),
-      ]),
-    [sortedItems, report?.categoryName],
-  );
+  const drillIntoCategory = async (nextCategoryId: string) => {
+    const range = {
+      startDate: appliedDateFilter.startDate || today,
+      endDate: appliedDateFilter.endDate || today,
+    };
 
-  const exportSummaryHeaders = ['#', 'Menu Item', 'Category', 'Quantity Sold'];
+    setCategoryId(nextCategoryId);
+    setDateFilter(range);
+    setPage(1);
+    setViewingItem(null);
+
+    const session = getAuthSession();
+    if (!session) return;
+    await loadReport(session.accessToken, nextCategoryId, range);
+  };
+
+  const exportSummaryRows = useMemo(() => {
+    if (isCategorySummary) {
+      return sortedItems.map((item, index) => [
+        String(index + 1),
+        item.categoryName || '—',
+        String(item.quantitySold),
+      ]);
+    }
+    return sortedItems.map((item, index) => [
+      String(index + 1),
+      item.menuItemName,
+      item.categoryName || report?.categoryName || '—',
+      String(item.quantitySold),
+    ]);
+  }, [sortedItems, report?.categoryName, isCategorySummary]);
+
+  const exportSummaryHeaders = isCategorySummary
+    ? ['#', 'Category', 'Quantity Sold']
+    : ['#', 'Menu Item', 'Category', 'Quantity Sold'];
 
   const handleExportCsv = () => {
     if (!report || exportSummaryRows.length === 0) {
@@ -297,7 +314,7 @@ export default function MenuSalesReportClient() {
       return;
     }
     downloadCsv(
-      `product-summary-${(report.categoryName || 'category').replace(/\s+/g, '-').toLowerCase()}-${appliedDateFilter.startDate}-to-${appliedDateFilter.endDate}`,
+      `product-summary-${(report.categoryName || 'all-categories').replace(/\s+/g, '-').toLowerCase()}-${appliedDateFilter.startDate}-to-${appliedDateFilter.endDate}`,
       exportSummaryHeaders,
       exportSummaryRows,
     );
@@ -315,7 +332,8 @@ export default function MenuSalesReportClient() {
       subtitle: `${report.categoryName} · ${appliedDateFilter.startDate} to ${appliedDateFilter.endDate}`,
       columns: exportSummaryHeaders.map((header, index) => ({
         header,
-        align: index === 3 ? 'right' : 'left',
+        align:
+          index === exportSummaryHeaders.length - 1 ? 'right' : 'left',
       })),
       rows: exportSummaryRows,
       footerNote: `Total quantity sold: ${totalQuantitySold} · Generated on ${new Date().toLocaleString()}`,
@@ -378,17 +396,13 @@ export default function MenuSalesReportClient() {
               value={categoryId}
               onChange={(event) => setCategoryId(event.target.value)}
               className={filterSelectClass}
-              disabled={categories.length === 0}
             >
-              {categories.length === 0 ? (
-                <option value="">No categories available</option>
-              ) : (
-                categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))
-              )}
+              <option value="">All Categories</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
             </select>
           </div>
           <FlatpickrDateInput
@@ -413,7 +427,7 @@ export default function MenuSalesReportClient() {
               type="button"
               className="w-full"
               onClick={() => void applyFilters()}
-              disabled={isLoading || categories.length === 0}
+              disabled={isLoading}
             >
               {isLoading ? 'Loading...' : 'Apply'}
             </Button>
@@ -436,12 +450,12 @@ export default function MenuSalesReportClient() {
         <div className="border-b border-gray-200 p-4 dark:border-gray-800">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-              Menu Items
+              {isCategorySummary ? 'Categories' : 'Menu Items'}
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">
               {isLoading
                 ? 'Loading...'
-                : `${sortedItems.length} item(s) · ${totalQuantitySold} total sold`}
+                : `${sortedItems.length} ${isCategorySummary ? 'category' : 'item'}(s) · ${totalQuantitySold} total sold`}
             </p>
           </div>
         </div>
@@ -454,12 +468,20 @@ export default function MenuSalesReportClient() {
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3">
                     #
                   </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
-                    Menu item
-                  </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
-                    Category
-                  </TableCell>
+                  {isCategorySummary ? (
+                    <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                      Category
+                    </TableCell>
+                  ) : (
+                    <>
+                      <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                        Menu item
+                      </TableCell>
+                      <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                        Category
+                      </TableCell>
+                    </>
+                  )}
                   <TableCell
                     isHeader
                     className="whitespace-nowrap px-3 py-3 text-right"
@@ -478,7 +500,7 @@ export default function MenuSalesReportClient() {
                 {isLoading ? (
                   <TableRow>
                     <TableCell
-                      colSpan={5}
+                      colSpan={isCategorySummary ? 4 : 5}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
                       Loading menu sales...
@@ -487,10 +509,12 @@ export default function MenuSalesReportClient() {
                 ) : sortedItems.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={5}
+                      colSpan={isCategorySummary ? 4 : 5}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
-                      No sales found for the selected category and date range.
+                      {isCategorySummary
+                        ? 'No sales found for the selected date range.'
+                        : 'No sales found for the selected category and date range.'}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -498,18 +522,30 @@ export default function MenuSalesReportClient() {
                     const rowNum = (paged.safePage - 1) * pageSize + idx + 1;
                     return (
                       <TableRow
-                        key={`${item.menuItemId}-${idx}`}
+                        key={
+                          isCategorySummary
+                            ? `${item.categoryId}-${idx}`
+                            : `${item.menuItemId}-${idx}`
+                        }
                         className="hover:bg-gray-50/70 dark:hover:bg-white/5"
                       >
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                           {rowNum}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
-                          {item.menuItemName}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {item.categoryName || report?.categoryName || '—'}
-                        </TableCell>
+                        {isCategorySummary ? (
+                          <TableCell className="whitespace-nowrap px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
+                            {item.categoryName || '—'}
+                          </TableCell>
+                        ) : (
+                          <>
+                            <TableCell className="whitespace-nowrap px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
+                              {item.menuItemName}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                              {item.categoryName || report?.categoryName || '—'}
+                            </TableCell>
+                          </>
+                        )}
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm font-medium text-success-600 dark:text-success-400">
                           {formatQuantity(item.quantitySold)}
                         </TableCell>
@@ -517,6 +553,10 @@ export default function MenuSalesReportClient() {
                           <button
                             type="button"
                             onClick={() => {
+                              if (isCategorySummary) {
+                                void drillIntoCategory(item.categoryId);
+                                return;
+                              }
                               setViewingItem(item);
                               setDetailSortKey('date');
                               setDetailSortDir('desc');
