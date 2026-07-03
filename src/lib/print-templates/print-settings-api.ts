@@ -5,7 +5,6 @@ import {
   parseRestaurantPrintSettings,
   PRINT_API_PATHS,
   type BillPrintSettings,
-  type KotPrintSettings,
   type PrintTemplateType,
   type PutRestaurantPrintSettingsBody,
   type RestaurantPrintSettingsResponse,
@@ -84,13 +83,6 @@ export const fetchBillPrintSettings = async (
 ): Promise<BillPrintSettings> => {
   const result = await fetchRestaurantPrintSettings(accessToken, 'BILL');
   return result?.settings ?? { ...DEFAULT_BILL_PRINT_SETTINGS };
-};
-
-export const fetchKotPrintSettings = async (
-  accessToken: string,
-): Promise<KotPrintSettings> => {
-  const result = await fetchRestaurantPrintSettings(accessToken, 'KOT');
-  return result?.settings ?? {};
 };
 
 export const putRestaurantPrintSettings = async <T extends PrintTemplateType>(

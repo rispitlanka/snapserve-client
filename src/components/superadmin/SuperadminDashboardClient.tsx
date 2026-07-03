@@ -4,11 +4,8 @@ import ClientTablePagination from '@/components/common/ClientTablePagination';
 import StatusToggleControl from '@/components/common/StatusToggleControl';
 import Label from '@/components/form/Label';
 import SearchableSelect from '@/components/form/SearchableSelect';
-import RestaurantProfileFormFields from '@/components/restaurant/RestaurantProfileFormFields';
-import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import {
-  createRestaurant,
   createRestaurantAdmin,
   deleteRestaurantAdmin,
   getAuthSession,
@@ -19,53 +16,19 @@ import {
 } from '@/lib/auth';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import {
-  WEBSITE_VALIDATION_MESSAGE,
-  isValidOptionalWebsite,
   normalizeRestaurantType,
   optionalUrlForPatch,
-  resolveOptionalUrlForSave,
 } from '@/lib/restaurant-types';
 import {
   mapSuperadminRestaurantList,
   type SuperadminRestaurant,
-  type SuperadminRestaurantEditForm,
 } from '@/lib/superadmin/restaurant-list';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 
 type Restaurant = SuperadminRestaurant;
-type RestaurantEditForm = SuperadminRestaurantEditForm;
-
-const normalizeMobileDigits = (value: string): string =>
-  value.replace(/\D/g, '');
-
-const isValidEmail = (value: string): boolean =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-
-const DEFAULT_RESTAURANT_ADD_FORM: RestaurantEditForm = {
-  businessId: '',
-  displayName: '',
-  restaurantType: 'FOOD_STALL',
-  logoUrl: '',
-  addressLine1: '',
-  addressLine2: '',
-  city: '',
-  province: '',
-  postalCode: '',
-  country: '',
-  mobileNumber: '',
-  email: '',
-  website: '',
-  businessRegistrationNumber: '',
-  taxId: '',
-  isActive: true,
-  brandColor: '',
-  imagePreviewOnPosScreen: true,
-  serviceChargeEnabled: false,
-  serviceChargeType: 'PERCENTAGE',
-  serviceChargeValue: 0,
-};
 
 type CreatedAdmin = {
   id: string;
@@ -86,17 +49,10 @@ export default function SuperadminDashboardClient({
   showTabSwitcher = true,
   pageType = 'admins',
 }: SuperadminDashboardClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<ManagementTab>(defaultActiveTab);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantAddForm, setRestaurantAddForm] =
-    useState<RestaurantEditForm>(DEFAULT_RESTAURANT_ADD_FORM);
-  const [restaurantAddLogoFile, setRestaurantAddLogoFile] =
-    useState<File | null>(null);
-  const [restaurantAddLogoObjectUrl, setRestaurantAddLogoObjectUrl] = useState<
-    string | null
-  >(null);
   const [restaurantSearch, setRestaurantSearch] = useState('');
-  const [showAddRestaurantForm, setShowAddRestaurantForm] = useState(false);
   const [error, setError] = useState('');
   const [adminError, setAdminError] = useState('');
   const [adminSuccess, setAdminSuccess] = useState('');
@@ -122,7 +78,6 @@ export default function SuperadminDashboardClient({
   const [updatingRestaurantKey, setUpdatingRestaurantKey] = useState<
     string | null
   >(null);
-  const [isSavingRestaurant, setIsSavingRestaurant] = useState(false);
   const [isSavingRestaurantAdmin, setIsSavingRestaurantAdmin] = useState(false);
   const [adminPage, setAdminPage] = useState(1);
   const [adminPageSize, setAdminPageSize] = useState(10);
@@ -131,45 +86,6 @@ export default function SuperadminDashboardClient({
     const trimmed = value.trim();
     return /^[A-Za-z][A-Za-z0-9 ._-]{2,49}$/.test(trimmed);
   };
-
-  const openRestaurantModal = () => {
-    setError('');
-    setShowAddRestaurantForm(true);
-  };
-
-  const closeRestaurantModal = () => {
-    if (restaurantAddLogoObjectUrl)
-      URL.revokeObjectURL(restaurantAddLogoObjectUrl);
-    setRestaurantAddForm(DEFAULT_RESTAURANT_ADD_FORM);
-    setRestaurantAddLogoFile(null);
-    setRestaurantAddLogoObjectUrl(null);
-    setError('');
-    setIsSavingRestaurant(false);
-    setShowAddRestaurantForm(false);
-  };
-
-  const applyRestaurantAddLogoFile = useCallback(
-    (file: File) => {
-      if (restaurantAddLogoObjectUrl)
-        URL.revokeObjectURL(restaurantAddLogoObjectUrl);
-      setRestaurantAddLogoFile(file);
-      setRestaurantAddLogoObjectUrl(URL.createObjectURL(file));
-    },
-    [restaurantAddLogoObjectUrl],
-  );
-
-  const restaurantAddLogoPreviewSrc = useMemo(
-    () =>
-      restaurantAddLogoObjectUrl ?? (restaurantAddForm.logoUrl.trim() || null),
-    [restaurantAddForm.logoUrl, restaurantAddLogoObjectUrl],
-  );
-
-  useEffect(() => {
-    return () => {
-      if (restaurantAddLogoObjectUrl)
-        URL.revokeObjectURL(restaurantAddLogoObjectUrl);
-    };
-  }, [restaurantAddLogoObjectUrl]);
 
   const openAdminModal = () => {
     setAdminError('');
@@ -320,101 +236,6 @@ export default function SuperadminDashboardClient({
       toast.error(message);
     } finally {
       setUpdatingRestaurantKey(null);
-    }
-  };
-
-  const handleAddRestaurant = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (isSavingRestaurant) return;
-
-    const trimmedId = restaurantAddForm.businessId.trim();
-    const trimmedName = restaurantAddForm.displayName.trim();
-    const trimmedRestaurantType = restaurantAddForm.restaurantType.trim();
-    const trimmedAddress = restaurantAddForm.addressLine1.trim();
-    const trimmedEmail = restaurantAddForm.email.trim();
-    const trimmedWebsite = restaurantAddForm.website.trim();
-    const trimmedBrn = restaurantAddForm.businessRegistrationNumber.trim();
-    const trimmedTaxId = restaurantAddForm.taxId.trim();
-    const normalizedMobileNumber = normalizeMobileDigits(
-      restaurantAddForm.mobileNumber,
-    );
-
-    if (!trimmedId) {
-      toast.error('Business ID is required.');
-      return;
-    }
-
-    if (!trimmedName) {
-      toast.error('Display name is required.');
-      return;
-    }
-
-    if (!trimmedRestaurantType) {
-      toast.error('Restaurant type is required.');
-      return;
-    }
-
-    if (!trimmedAddress) {
-      toast.error('Address is required.');
-      return;
-    }
-
-    if (normalizedMobileNumber && normalizedMobileNumber.length !== 10) {
-      toast.error('Mobile number must contain exactly 10 digits.');
-      return;
-    }
-
-    if (trimmedEmail && !isValidEmail(trimmedEmail)) {
-      toast.error('Please enter a valid email address.');
-      return;
-    }
-
-    if (trimmedWebsite && !isValidOptionalWebsite(trimmedWebsite)) {
-      toast.error(WEBSITE_VALIDATION_MESSAGE);
-      return;
-    }
-
-    setError('');
-    setIsSavingRestaurant(true);
-    try {
-      const session = getAuthSession();
-      if (!session) throw new Error('Session not found');
-      await createRestaurant(
-        session.accessToken,
-        {
-          id: trimmedId,
-          displayName: trimmedName,
-          restaurantType: normalizeRestaurantType(trimmedRestaurantType),
-          addressLine1: trimmedAddress,
-          addressLine2: restaurantAddForm.addressLine2.trim(),
-          city: restaurantAddForm.city.trim(),
-          province: restaurantAddForm.province.trim(),
-          postalCode: restaurantAddForm.postalCode.trim(),
-          country: restaurantAddForm.country.trim(),
-          mobileNumber: normalizedMobileNumber,
-          email: trimmedEmail || undefined,
-          website: resolveOptionalUrlForSave(trimmedWebsite) ?? undefined,
-          businessRegistrationNumber: trimmedBrn || undefined,
-          taxId: trimmedTaxId || undefined,
-          isActive: restaurantAddForm.isActive,
-          brandColor: restaurantAddForm.brandColor.trim() || null,
-          imagePreviewOnPosScreen: restaurantAddForm.imagePreviewOnPosScreen,
-          serviceChargeEnabled: restaurantAddForm.serviceChargeEnabled,
-          serviceChargeType: restaurantAddForm.serviceChargeType,
-          serviceChargeValue: restaurantAddForm.serviceChargeValue,
-        },
-        restaurantAddLogoFile ?? undefined,
-      );
-      toast.success('Restaurant created successfully.');
-      closeRestaurantModal();
-      await loadRestaurants();
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Failed to create restaurant.';
-      setError(message);
-      toast.error(message);
-    } finally {
-      setIsSavingRestaurant(false);
     }
   };
 
@@ -635,7 +456,9 @@ export default function SuperadminDashboardClient({
         : 'Add Restaurant Admin'
       : 'Add Restaurant';
   const handleHeaderAction =
-    activeTab === 'admins' ? openAdminModal : openRestaurantModal;
+    activeTab === 'admins'
+      ? openAdminModal
+      : () => router.push('/manage-restaurent/add');
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
@@ -882,63 +705,6 @@ export default function SuperadminDashboardClient({
           </div>
         </section>
       ) : null}
-
-      <Modal
-        isOpen={showAddRestaurantForm}
-        onClose={closeRestaurantModal}
-        allowDismiss={!isSavingRestaurant}
-        className="max-w-6xl p-0 sm:p-0"
-      >
-        <div className="overflow-hidden">
-          <div className="sticky top-0 z-20 flex flex-col gap-4 border-b border-gray-200 bg-white/95 px-5 py-4 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/95 sm:flex-row sm:items-start sm:justify-between sm:px-6">
-            <div className="min-w-0 pr-10">
-              <h3 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
-                Add Restaurant
-              </h3>
-              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Create a new restaurant profile for POS and reports. Fields
-                marked with <span className="text-error-500">*</span> are
-                required.
-              </p>
-            </div>
-            <Button
-              type="submit"
-              form="superadmin-restaurant-add-form"
-              size="sm"
-              disabled={isSavingRestaurant}
-              className="shrink-0"
-            >
-              {isSavingRestaurant ? 'Saving...' : 'Save Restaurant'}
-            </Button>
-          </div>
-
-          <form
-            id="superadmin-restaurant-add-form"
-            className="p-5 sm:p-6"
-            onSubmit={handleAddRestaurant}
-          >
-            <RestaurantProfileFormFields
-              values={restaurantAddForm}
-              onChange={(patch) =>
-                setRestaurantAddForm((prev) => ({ ...prev, ...patch }))
-              }
-              logoPreviewSrc={restaurantAddLogoPreviewSrc}
-              onLogoFileSelect={applyRestaurantAddLogoFile}
-              businessIdAccess="editable"
-              restaurantTypeAccess="editable"
-              businessRegistrationNumberAccess="editable"
-              taxIdAccess="editable"
-              isActive={restaurantAddForm.isActive}
-              onIsActiveChange={(value) =>
-                setRestaurantAddForm((prev) => ({ ...prev, isActive: value }))
-              }
-              legalSectionDescription="Set the business ID, legal identifiers, and activation status."
-              showRequiredMarks
-              showPosSettings
-            />
-          </form>
-        </div>
-      </Modal>
 
       <Modal
         isOpen={showAddAdminForm}

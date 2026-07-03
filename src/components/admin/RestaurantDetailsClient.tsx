@@ -31,22 +31,22 @@ import toast from 'react-hot-toast';
 
 type RestaurantFormState = RestaurantProfileFormValues;
 
-const DEFAULT_DETAILS: RestaurantFormState = {
-  businessId: 'rispit-downtown-01',
-  restaurantType: 'Food Stall',
-  businessRegistrationNumber: '—',
-  taxId: '—',
-  displayName: 'Rispit Downtown',
+const EMPTY_FORM_STATE: RestaurantFormState = {
+  businessId: '',
+  restaurantType: '',
+  businessRegistrationNumber: '',
+  taxId: '',
+  displayName: '',
   logoUrl: '',
-  addressLine1: '123 Main Street',
-  addressLine2: 'Near Central Market',
-  city: 'Colombo',
-  province: 'Western',
-  postalCode: '00100',
-  country: 'Sri Lanka',
-  mobileNumber: '+94 775 921 581',
-  email: 'contact@rispitdowntown.lk',
-  website: 'https://www.rispitdowntown.lk',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  province: '',
+  postalCode: '',
+  country: '',
+  mobileNumber: '',
+  email: '',
+  website: '',
   brandColor: '',
   imagePreviewOnPosScreen: true,
   serviceChargeEnabled: false,
@@ -60,34 +60,32 @@ const mapToForm = (
 ): RestaurantFormState => {
   if (!details) {
     return {
-      ...DEFAULT_DETAILS,
-      businessId: fallbackId || DEFAULT_DETAILS.businessId,
+      ...EMPTY_FORM_STATE,
+      businessId: fallbackId,
     };
   }
 
   return {
-    businessId: details.id || fallbackId || DEFAULT_DETAILS.businessId,
-    restaurantType: details.restaurantType || DEFAULT_DETAILS.restaurantType,
+    businessId: details.id || fallbackId,
+    restaurantType: details.restaurantType ?? '',
     businessRegistrationNumber:
-      details.businessRegistrationNumber ||
-      details.brn ||
-      DEFAULT_DETAILS.businessRegistrationNumber,
-    taxId: details.taxId || DEFAULT_DETAILS.taxId,
-    displayName: details.displayName || DEFAULT_DETAILS.displayName,
-    logoUrl: details.logoUrl || DEFAULT_DETAILS.logoUrl,
-    addressLine1: details.addressLine1 || DEFAULT_DETAILS.addressLine1,
-    addressLine2: details.addressLine2 || DEFAULT_DETAILS.addressLine2,
-    city: details.city || DEFAULT_DETAILS.city,
-    province: details.province || DEFAULT_DETAILS.province,
-    postalCode: details.postalCode || DEFAULT_DETAILS.postalCode,
-    country: details.country || DEFAULT_DETAILS.country,
-    mobileNumber: details.mobileNumber || DEFAULT_DETAILS.mobileNumber,
-    email: details.email || DEFAULT_DETAILS.email,
-    website: details.website || DEFAULT_DETAILS.website,
-    brandColor: details.brandColor || '',
+      details.businessRegistrationNumber ?? details.brn ?? '',
+    taxId: details.taxId ?? '',
+    displayName: details.displayName ?? '',
+    logoUrl: details.logoUrl ?? '',
+    addressLine1: details.addressLine1 ?? '',
+    addressLine2: details.addressLine2 ?? '',
+    city: details.city ?? '',
+    province: details.province ?? '',
+    postalCode: details.postalCode ?? '',
+    country: details.country ?? '',
+    mobileNumber: details.mobileNumber ?? '',
+    email: details.email ?? '',
+    website: details.website ?? '',
+    brandColor: details.brandColor ?? '',
     imagePreviewOnPosScreen: details.imagePreviewOnPosScreen ?? true,
     serviceChargeEnabled: details.serviceChargeEnabled ?? false,
-    serviceChargeType: details.serviceChargeType || 'PERCENTAGE',
+    serviceChargeType: details.serviceChargeType ?? 'PERCENTAGE',
     serviceChargeValue:
       details.serviceChargeValue !== undefined
         ? Number(details.serviceChargeValue)
@@ -103,7 +101,7 @@ export default function RestaurantDetailsClient() {
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<RestaurantFormState>(DEFAULT_DETAILS);
+  const [form, setForm] = useState<RestaurantFormState>(EMPTY_FORM_STATE);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoObjectUrl, setLogoObjectUrl] = useState<string | null>(null);
 
@@ -125,8 +123,7 @@ export default function RestaurantDetailsClient() {
         return;
       }
 
-      const restaurantId =
-        session.user.restaurantId || DEFAULT_DETAILS.businessId;
+      const restaurantId = session.user.restaurantId ?? '';
       setReady(true);
       setLoading(true);
 
@@ -138,7 +135,7 @@ export default function RestaurantDetailsClient() {
           saveRestaurantBrandingCache(branding);
         }
       } catch {
-        setForm({ ...DEFAULT_DETAILS, businessId: restaurantId });
+        setForm({ ...EMPTY_FORM_STATE, businessId: restaurantId });
       } finally {
         setLoading(false);
       }
@@ -252,12 +249,12 @@ export default function RestaurantDetailsClient() {
 
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
-      <div className="sticky top-0 z-20 flex flex-col gap-4 border-b border-gray-200 bg-white/95 px-5 py-4 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/95 sm:flex-row sm:items-start sm:justify-between sm:px-6">
-        <div className="min-w-0">
+      <div className="flex flex-col gap-4 border-b border-gray-200 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 dark:border-gray-800">
+        <div className="min-w-0 space-y-1">
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
             Restaurant Details
           </h1>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+          <p className="text-sm text-gray-600 dark:text-gray-400">
             Update the public profile shown across POS and reports.
           </p>
         </div>
@@ -278,6 +275,7 @@ export default function RestaurantDetailsClient() {
         onSubmit={onSave}
       >
         <RestaurantProfileFormFields
+          layout="flat"
           values={form}
           onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
           logoPreviewSrc={logoPreviewSrc}

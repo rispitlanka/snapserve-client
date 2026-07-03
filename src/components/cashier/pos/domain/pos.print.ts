@@ -8,7 +8,6 @@ import type { BillPreviewStoreInfo } from '@/lib/print-templates/bill-preview-da
 import { buildKotPreviewContext } from '@/lib/print-templates/kot-preview-data';
 import { loadBillPrintConfig } from '@/lib/print-templates/load-bill-print-config';
 import { loadKotPrintTemplate } from '@/lib/print-templates/load-kot-print-template';
-import { fetchKotPrintSettings } from '@/lib/print-templates/print-settings-api';
 import { renderBillHtml } from '@/lib/print-templates/render-bill';
 import { renderKotHtml } from '@/lib/print-templates/render-kot';
 import {
@@ -31,7 +30,6 @@ let cachedBillBranding: {
   store?: BillPreviewStoreInfo;
 } | null = null;
 let cachedKotTemplate: string | null = null;
-let cachedKotSettings: KotPrintSettings | null = null;
 
 const loadPosBillBranding = async (
   accessToken: string,
@@ -66,18 +64,12 @@ const loadPosBillBranding = async (
   }
 };
 
-const loadRegisterCachedKotResources = (): {
-  template: string;
-  settings: KotPrintSettings;
-} | null => {
+const loadRegisterCachedKotTemplate = (): string | null => {
   const restaurantId = getAuthSession()?.user.restaurantId?.trim();
   if (!restaurantId) return null;
   const registerCache = loadRegisterPrintCache(restaurantId);
-  if (!registerCache?.kot.html.trim()) return null;
-  return {
-    template: registerCache.kot.html.trim(),
-    settings: {},
-  };
+  const template = registerCache?.kot.html.trim() ?? '';
+  return template || null;
 };
 
 export const loadPosBillPrintResources = async (
@@ -99,27 +91,18 @@ export const loadPosKotPrintResources = async (
   accessToken: string,
 ): Promise<{ template: string; settings: KotPrintSettings }> => {
   if (cachedKotTemplate) {
-    return {
-      template: cachedKotTemplate,
-      settings: cachedKotSettings ?? {},
-    };
+    return { template: cachedKotTemplate, settings: {} };
   }
 
-  const fromRegister = loadRegisterCachedKotResources();
+  const fromRegister = loadRegisterCachedKotTemplate();
   if (fromRegister) {
-    cachedKotTemplate = fromRegister.template;
-    cachedKotSettings = fromRegister.settings;
-    return fromRegister;
+    cachedKotTemplate = fromRegister;
+    return { template: fromRegister, settings: {} };
   }
 
-  const [loadedTemplate, kotSettings] = await Promise.all([
-    loadKotPrintTemplate(accessToken),
-    fetchKotPrintSettings(accessToken).catch(() => ({}) as KotPrintSettings),
-  ]);
-
+  const loadedTemplate = await loadKotPrintTemplate(accessToken);
   cachedKotTemplate = loadedTemplate.baseTemplate;
-  cachedKotSettings = kotSettings;
-  return { template: loadedTemplate.baseTemplate, settings: kotSettings };
+  return { template: loadedTemplate.baseTemplate, settings: {} };
 };
 
 export const clearPosBillPrintCache = (): void => {
@@ -130,7 +113,6 @@ export const clearPosBillPrintCache = (): void => {
 
 export const clearPosKotPrintCache = (): void => {
   cachedKotTemplate = null;
-  cachedKotSettings = null;
 };
 
 export const clearPosPrintCache = (): void => {

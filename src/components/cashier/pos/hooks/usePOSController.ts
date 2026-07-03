@@ -799,19 +799,6 @@ export const usePOSController = () => {
     workingItems: OrderItem[];
   } | null>(null);
 
-  const openReceiptPreview = useCallback(
-    (kind: 'bill' | 'kot', html: string) => {
-      dispatch({
-        type: 'PATCH',
-        payload: {
-          receiptPreviewKind: kind,
-          receiptPreviewHtml: html,
-          isReceiptPreviewModalOpen: true,
-        },
-      });
-    },
-    [],
-  );
   const didFetchOpenOrdersRef = useRef(false);
   /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef('');
@@ -1274,6 +1261,106 @@ export const usePOSController = () => {
     void persistDraft();
   };
 
+  const executeReceiptPrint = async (
+    html: string,
+    kind: 'bill' | 'kot',
+  ): Promise<void> => {
+    const trimmed = html.trim();
+    if (!trimmed) {
+      toast.error('Nothing to print.');
+      return;
+    }
+
+    const session = getAuthSession();
+    if (!session?.accessToken) {
+      toast.error('Session not found.');
+      return;
+    }
+
+    setIsPrintingReceipt(true);
+    try {
+      let finalItems = state.orderItems;
+      let finalBackendOrderId = currentOrderIdRef.current;
+
+      if (kind === 'kot' && kotPreviewPendingRef.current) {
+        const pending = kotPreviewPendingRef.current;
+        const canSyncToServer =
+          !pending.serverSyncSkipped &&
+          pending.lineIds.length > 0 &&
+          !pending.backendOrderId.startsWith('local-');
+
+        finalItems = pending.workingItems;
+        finalBackendOrderId = pending.backendOrderId;
+
+        if (canSyncToServer) {
+          try {
+            const response = await printOrderKOT(
+              session.accessToken,
+              pending.backendOrderId,
+              {
+                orderLineIds: pending.lineIds,
+              },
+            );
+            const printedLineIds =
+              response.printedLineIds.length > 0
+                ? response.printedLineIds
+                : pending.lineIds;
+            const updatedItems = markLinesKotPrinted(
+              pending.workingItems,
+              printedLineIds,
+            );
+
+            finalItems = updatedItems;
+            finalBackendOrderId = pending.backendOrderId;
+
+            dispatch({ type: 'SET_ORDER_ITEMS', payload: updatedItems });
+            dispatch({
+              type: 'SET_ACTIVE_ORDERS',
+              payload: state.activeOrders.map((order) =>
+                order.id === state.activeOrderId
+                  ? {
+                      ...order,
+                      backendOrderId: pending.backendOrderId,
+                      orderItems: updatedItems,
+                    }
+                  : order,
+              ),
+            });
+          } catch (error) {
+            const status =
+              error instanceof PrintOrderApiError ? error.status : 0;
+            if (status !== 404 && status !== 405 && status !== 502) {
+              throw error;
+            }
+          }
+        }
+
+        saveKotPrintedRecord({
+          orderId: pending.backendOrderId,
+          printedItems: pending.nextPrintedItems,
+        });
+        kotPreviewPendingRef.current = null;
+      } else if (kind === 'bill' && billPreviewPendingRef.current) {
+        const pending = billPreviewPendingRef.current;
+        finalItems = pending.workingItems;
+        finalBackendOrderId = pending.backendOrderId;
+        billPreviewPendingRef.current = null;
+      }
+
+      openPrintWindow(trimmed, kind === 'kot' ? 'KOT' : 'Bill');
+      kotPreviewPendingRef.current = null;
+      billPreviewPendingRef.current = null;
+
+      submitAndClearActiveOrder(finalItems, finalBackendOrderId);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to print receipt.',
+      );
+    } finally {
+      window.setTimeout(() => setIsPrintingReceipt(false), 600);
+    }
+  };
+
   const handlers = {
     setSelectedCategory: (selectedCategory: string) =>
       dispatch({ type: 'PATCH', payload: { selectedCategory } }),
@@ -1546,7 +1633,7 @@ export const usePOSController = () => {
           nextPrintedItems: kotPlan.nextPrintedItems,
           serverSyncSkipped,
         };
-        openReceiptPreview('kot', html);
+        await executeReceiptPrint(html, 'kot');
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : 'Failed to print KOT.',
@@ -1647,7 +1734,7 @@ export const usePOSController = () => {
           workingItems,
         };
 
-        openReceiptPreview('bill', html);
+        await executeReceiptPrint(html, 'bill');
       } catch (error) {
         toast.error(
           error instanceof Error
@@ -1656,131 +1743,6 @@ export const usePOSController = () => {
         );
       } finally {
         dispatch({ type: 'PATCH', payload: { isSubmitting: false } });
-      }
-    },
-    closeReceiptPreviewModal: () => {
-      kotPreviewPendingRef.current = null;
-      billPreviewPendingRef.current = null;
-      dispatch({
-        type: 'PATCH',
-        payload: {
-          isReceiptPreviewModalOpen: false,
-          receiptPreviewHtml: '',
-          receiptPreviewKind: 'bill',
-        },
-      });
-    },
-    printReceiptPreview: async () => {
-      const html = state.receiptPreviewHtml.trim();
-      if (!html) {
-        toast.error('Nothing to print.');
-        return;
-      }
-
-      const session = getAuthSession();
-      if (!session?.accessToken) {
-        toast.error('Session not found.');
-        return;
-      }
-
-      setIsPrintingReceipt(true);
-      try {
-        let finalItems = state.orderItems;
-        let finalBackendOrderId = currentOrderIdRef.current;
-
-        if (
-          state.receiptPreviewKind === 'kot' &&
-          kotPreviewPendingRef.current
-        ) {
-          const pending = kotPreviewPendingRef.current;
-          const canSyncToServer =
-            !pending.serverSyncSkipped &&
-            pending.lineIds.length > 0 &&
-            !pending.backendOrderId.startsWith('local-');
-
-          finalItems = pending.workingItems;
-          finalBackendOrderId = pending.backendOrderId;
-
-          if (canSyncToServer) {
-            try {
-              const response = await printOrderKOT(
-                session.accessToken,
-                pending.backendOrderId,
-                {
-                  orderLineIds: pending.lineIds,
-                },
-              );
-              const printedLineIds =
-                response.printedLineIds.length > 0
-                  ? response.printedLineIds
-                  : pending.lineIds;
-              const updatedItems = markLinesKotPrinted(
-                pending.workingItems,
-                printedLineIds,
-              );
-
-              finalItems = updatedItems;
-              finalBackendOrderId = pending.backendOrderId;
-
-              dispatch({ type: 'SET_ORDER_ITEMS', payload: updatedItems });
-              dispatch({
-                type: 'SET_ACTIVE_ORDERS',
-                payload: state.activeOrders.map((order) =>
-                  order.id === state.activeOrderId
-                    ? {
-                        ...order,
-                        backendOrderId: pending.backendOrderId,
-                        orderItems: updatedItems,
-                      }
-                    : order,
-                ),
-              });
-            } catch (error) {
-              const status =
-                error instanceof PrintOrderApiError ? error.status : 0;
-              if (status !== 404 && status !== 405 && status !== 502) {
-                throw error;
-              }
-            }
-          }
-
-          saveKotPrintedRecord({
-            orderId: pending.backendOrderId,
-            printedItems: pending.nextPrintedItems,
-          });
-          kotPreviewPendingRef.current = null;
-        } else if (
-          state.receiptPreviewKind === 'bill' &&
-          billPreviewPendingRef.current
-        ) {
-          const pending = billPreviewPendingRef.current;
-          finalItems = pending.workingItems;
-          finalBackendOrderId = pending.backendOrderId;
-          billPreviewPendingRef.current = null;
-        }
-
-        openPrintWindow(
-          html,
-          state.receiptPreviewKind === 'kot' ? 'KOT' : 'Bill',
-        );
-        kotPreviewPendingRef.current = null;
-        billPreviewPendingRef.current = null;
-        dispatch({
-          type: 'PATCH',
-          payload: {
-            isReceiptPreviewModalOpen: false,
-            receiptPreviewHtml: '',
-            receiptPreviewKind: 'bill',
-          },
-        });
-
-        submitAndClearActiveOrder(finalItems, finalBackendOrderId);
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : 'Failed to print receipt.',
-        );
-      } finally {
-        window.setTimeout(() => setIsPrintingReceipt(false), 600);
       }
     },
     clearOrder: () => {
@@ -2452,7 +2414,7 @@ export const usePOSController = () => {
               },
             );
             if (billHtml.trim()) {
-              openReceiptPreview('bill', billHtml);
+              openPrintWindow(billHtml, 'Bill');
             }
           } catch {
             /* Bill preview is best-effort after payment */
