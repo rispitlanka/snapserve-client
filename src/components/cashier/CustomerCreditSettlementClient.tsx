@@ -89,11 +89,15 @@ const getInvoiceLabel = (credit: CustomerCredit | Record<string, unknown>) =>
 
 const summarizeCredits = (rows: ReadonlyArray<CustomerCredit>) => {
   let outstandingTotal = 0;
+  let invoiceCount = 0;
   for (const credit of rows) {
-    outstandingTotal += getCreditOutstanding(credit);
+    const outstanding = getCreditOutstanding(credit);
+    if (outstanding <= 0) continue;
+    outstandingTotal += outstanding;
+    invoiceCount += 1;
   }
   return {
-    invoiceCount: rows.length,
+    invoiceCount,
     outstandingTotal,
   };
 };
@@ -214,10 +218,12 @@ export default function CustomerCreditSettlementClient() {
   const filteredSortedCustomers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const rows = customers.filter((customer) => {
+      const summary = customerCreditSummary[customer.id];
+      if ((summary?.outstandingTotal ?? 0) <= 0) return false;
+
       const row = customer as Record<string, unknown>;
       const name = getValue(row, ['name', 'customerName']);
       const mobile = getValue(row, ['mobileNumber', 'phone', 'contactNumber']);
-      const summary = customerCreditSummary[customer.id];
       const searchable =
         `${name} ${mobile} ${summary?.outstandingTotal ?? 0}`.toLowerCase();
       return !q || searchable.includes(q);
@@ -409,7 +415,7 @@ export default function CustomerCreditSettlementClient() {
                     colSpan={5}
                     className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
                   >
-                    No customers found.
+                    No customers with outstanding credit found.
                   </td>
                 </tr>
               ) : (

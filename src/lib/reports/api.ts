@@ -231,7 +231,7 @@ export const fetchCustomerSalesReport = async (
 };
 
 export type MenuSalesReportParams = {
-  categoryId: string;
+  categoryId?: string;
   startDate: string;
   endDate: string;
 };
@@ -325,10 +325,13 @@ export const fetchMenuSalesReport = async (
   params: MenuSalesReportParams,
 ): Promise<MenuSalesReportResponse> => {
   const query = new URLSearchParams({
-    categoryId: params.categoryId.trim(),
     startDate: params.startDate.trim(),
     endDate: params.endDate.trim(),
   });
+  const categoryId = params.categoryId?.trim();
+  if (categoryId) {
+    query.set('categoryId', categoryId);
+  }
 
   const raw = await fetchReportJson(
     accessToken,
