@@ -185,18 +185,33 @@ export default function SuperadminRestaurantEditClient({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+      <div className="flex flex-col gap-4 border-b border-gray-200 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 dark:border-gray-800">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
+            Edit Restaurant
+          </h1>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Update restaurant profile details for POS and reports.
+          </p>
+        </div>
+        <Button
+          type="submit"
+          form="superadmin-restaurant-edit-form"
+          size="sm"
+          disabled={saving}
+          className="shrink-0"
+        >
+          {saving ? 'Saving...' : 'Save Restaurant'}
+        </Button>
+      </div>
+
       <form
         id="superadmin-restaurant-edit-form"
         className="p-5 sm:p-6"
         onSubmit={onSave}
       >
-        <div className="mb-5 flex justify-end">
-          <Button type="submit" size="sm" disabled={saving}>
-            {saving ? 'Saving...' : 'Save'}
-          </Button>
-        </div>
-
         <RestaurantProfileFormFields
+          layout="flat"
           values={form}
           onChange={(patch) =>
             setForm((prev) => (prev ? { ...prev, ...patch } : prev))
@@ -210,7 +225,6 @@ export default function SuperadminRestaurantEditClient({
           onIsActiveChange={(value) =>
             setForm((prev) => (prev ? { ...prev, isActive: value } : prev))
           }
-          legalSectionDescription="Manage legal identifiers and restaurant activation status."
           showPosSettings
         />
       </form>

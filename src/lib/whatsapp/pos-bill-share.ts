@@ -81,9 +81,7 @@ export const buildPosBillWhatsAppMessage = (
     '';
 
   const lines = [
-    `Thank you for your purchase at ${snapshot.restaurantName}!`,
-    '',
-    `Bill: ${snapshot.billNumber}`,
+    `Thank you for your purchase at ${snapshot.restaurantName}`,
     '',
     'Order summary:',
     ...snapshot.orderSummaryLines,

@@ -10,7 +10,6 @@ import {
   getRestaurantDetails,
   ROLE_DASHBOARD_ROUTE,
 } from '@/lib/auth';
-import type { KotPrintSettings } from '@/lib/print';
 import {
   BILL_LOGO_SIZE_MAX,
   BILL_LOGO_SIZE_MIN,
@@ -29,7 +28,6 @@ import {
 import { buildKotPreviewHtml } from '@/lib/print-templates/kot-preview';
 import { loadBillPrintConfig } from '@/lib/print-templates/load-bill-print-config';
 import { loadKotPrintTemplate } from '@/lib/print-templates/load-kot-print-template';
-import { fetchKotPrintSettings } from '@/lib/print-templates/print-settings-api';
 import {
   billPreviewBrandingFromRestaurant,
   restaurantDetailsToBranding,
@@ -57,7 +55,6 @@ export default function PrintSettingsClient() {
   const [isSaving, setIsSaving] = useState(false);
   const [baseTemplate, setBaseTemplate] = useState('');
   const [kotTemplate, setKotTemplate] = useState('');
-  const [kotSettings, setKotSettings] = useState<KotPrintSettings>({});
   const [previewTab, setPreviewTab] = useState<PreviewTab>('bill');
   const [config, setConfig] =
     useState<BillPrintConfiguration>(DEFAULT_BILL_CONFIG);
@@ -82,8 +79,8 @@ export default function PrintSettingsClient() {
 
   const kotPreviewHtml = useMemo(() => {
     if (!kotTemplate.trim()) return '';
-    return buildKotPreviewHtml(kotTemplate, kotSettings);
-  }, [kotTemplate, kotSettings]);
+    return buildKotPreviewHtml(kotTemplate);
+  }, [kotTemplate]);
 
   const activePreviewHtml =
     previewTab === 'bill' ? billPreviewHtml : kotPreviewHtml;
@@ -106,16 +103,12 @@ export default function PrintSettingsClient() {
 
       setIsLoading(true);
       try {
-        const [loadedConfig, loadedKot, loadedKotSettings] = await Promise.all([
+        const [loadedConfig, loadedKot] = await Promise.all([
           loadBillPrintConfig(session.accessToken),
           loadKotPrintTemplate(session.accessToken),
-          fetchKotPrintSettings(session.accessToken).catch(
-            () => ({}) as KotPrintSettings,
-          ),
         ]);
         setBaseTemplate(loadedConfig.baseTemplate);
         setKotTemplate(loadedKot.baseTemplate);
-        setKotSettings(loadedKotSettings);
         setLoaded(true);
 
         try {

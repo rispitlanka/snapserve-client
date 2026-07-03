@@ -32,6 +32,30 @@ export type SuperadminRestaurantEditForm = RestaurantProfileFormValues & {
   isActive: boolean;
 };
 
+export const DEFAULT_RESTAURANT_ADD_FORM: SuperadminRestaurantEditForm = {
+  businessId: '',
+  displayName: '',
+  restaurantType: 'FOOD_STALL',
+  logoUrl: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  province: '',
+  postalCode: '',
+  country: '',
+  mobileNumber: '',
+  email: '',
+  website: '',
+  businessRegistrationNumber: '',
+  taxId: '',
+  isActive: true,
+  brandColor: '',
+  imagePreviewOnPosScreen: true,
+  serviceChargeEnabled: false,
+  serviceChargeType: 'PERCENTAGE',
+  serviceChargeValue: 0,
+};
+
 const unwrapRestaurantList = (
   rawData: unknown,
 ): Array<Record<string, unknown>> => {

@@ -12,7 +12,6 @@ import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
-import ReceiptPreviewModal from '@/components/cashier/pos/components/ReceiptPreviewModal';
 import {
   clearPosBillPrintCache,
   renderOrderBillHtml,
@@ -193,9 +192,6 @@ export default function SalesSummaryClient() {
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [isBillPreviewOpen, setIsBillPreviewOpen] = useState(false);
-  const [billPreviewHtml, setBillPreviewHtml] = useState('');
-  const [isPrintingBill, setIsPrintingBill] = useState(false);
   const [printingOrderId, setPrintingOrderId] = useState('');
   const [sharingOrderId, setSharingOrderId] = useState('');
   const [isWhatsAppPhoneModalOpen, setIsWhatsAppPhoneModalOpen] =
@@ -308,7 +304,7 @@ export default function SalesSummaryClient() {
         const snapshot = buildSalesBillShareSnapshot({
           order,
           orderId,
-          restaurantName: resolveRestaurantName(session),
+          restaurantName: await resolveRestaurantName(session, order),
           billNumber: invoiceId ? `ORD-${invoiceId.slice(0, 8)}` : undefined,
           origin:
             typeof window !== 'undefined' ? window.location.origin : undefined,
@@ -333,11 +329,6 @@ export default function SalesSummaryClient() {
     },
     [attemptWhatsAppShare],
   );
-
-  const closeBillPreviewModal = useCallback(() => {
-    setIsBillPreviewOpen(false);
-    setBillPreviewHtml('');
-  }, []);
 
   const handlePrintBill = useCallback(async (row: Record<string, unknown>) => {
     const session = getAuthSession();
@@ -376,35 +367,15 @@ export default function SalesSummaryClient() {
         return;
       }
 
-      setBillPreviewHtml(html);
-      setIsBillPreviewOpen(true);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : 'Failed to load bill preview.',
-      );
-    } finally {
-      setPrintingOrderId('');
-    }
-  }, []);
-
-  const handlePrintBillPreview = useCallback(async () => {
-    const html = billPreviewHtml.trim();
-    if (!html) {
-      toast.error('Nothing to print.');
-      return;
-    }
-
-    setIsPrintingBill(true);
-    try {
       openPrintWindow(html, 'Bill');
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : 'Failed to print bill.',
       );
     } finally {
-      window.setTimeout(() => setIsPrintingBill(false), 600);
+      setPrintingOrderId('');
     }
-  }, [billPreviewHtml]);
+  }, []);
 
   useEffect(() => {
     const initialize = async () => {
@@ -974,15 +945,6 @@ export default function SalesSummaryClient() {
           disabled={isLoading}
         />
       ) : null}
-
-      <ReceiptPreviewModal
-        isOpen={isBillPreviewOpen}
-        title="Bill Preview"
-        html={billPreviewHtml}
-        isPrinting={isPrintingBill}
-        onClose={closeBillPreviewModal}
-        onPrint={handlePrintBillPreview}
-      />
 
       <WhatsAppPhoneModal
         isOpen={isWhatsAppPhoneModalOpen}

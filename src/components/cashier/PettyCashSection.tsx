@@ -340,9 +340,7 @@ export default function PettyCashSection({
             </p>
           </article>
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              Entries
-            </p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">Entries</p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
               {entries.length}
             </p>

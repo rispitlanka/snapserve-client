@@ -15,7 +15,6 @@ import MenuGrid from './components/MenuGrid';
 import OrderPanel from './components/OrderPanel';
 import POSHeader from './components/POSHeader';
 import POSModals from './components/POSModals';
-import ReceiptPreviewModal from './components/ReceiptPreviewModal';
 import { addonsToIds } from './domain/item-configuration';
 import { usePOSController } from './hooks/usePOSController';
 
@@ -28,7 +27,6 @@ function POSNewBillScreen() {
     orderTypeLabel,
     tableStatusClass,
     isCreatingCustomer,
-    isPrintingReceipt,
   } = usePOSController();
 
   const editingLineItem = state.orderItems.find(
@@ -134,17 +132,6 @@ function POSNewBillScreen() {
           </div>
         </div>
       </div>
-
-      <ReceiptPreviewModal
-        isOpen={state.isReceiptPreviewModalOpen}
-        title={state.receiptPreviewKind === 'kot' ? 'Print KOT' : 'Print Bill'}
-        html={state.receiptPreviewHtml}
-        isPrinting={isPrintingReceipt}
-        showPreview={false}
-        cancelLabel="Cancel"
-        onClose={handlers.closeReceiptPreviewModal}
-        onPrint={handlers.printReceiptPreview}
-      />
 
       <POSModals
         isCustomerModalOpen={state.isCustomerModalOpen}
