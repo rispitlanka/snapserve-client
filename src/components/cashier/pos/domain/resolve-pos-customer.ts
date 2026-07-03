@@ -16,7 +16,7 @@ export type EnsurePosCustomerInput = {
 
 export type EnsurePosCustomerSuccess = {
   ok: true;
-  selectedCustomer: CustomerChoice;
+  selectedCustomer: CustomerChoice | null;
   customers: CustomerChoice[];
   deliveryCustomerName: string;
   deliveryCustomerMobile: string;
@@ -41,17 +41,13 @@ export const validateTakeawayDeliveryCustomerFields = (
 
   if (input.orderType === 'DELIVERY') {
     const address = input.deliveryAddress.trim();
-    if (!name) return 'Customer name is required for delivery orders.';
-    if (!/^[0-9]{10,15}$/.test(mobile)) {
-      return 'Customer mobile number must be 10-15 digits for delivery orders.';
-    }
     if (!address) return 'Delivery address is required for delivery orders.';
-    return null;
   }
 
-  if (!name) return 'Customer name is required for take-away orders.';
-  if (!/^[0-9]{10,15}$/.test(mobile)) {
-    return 'Customer mobile number must be 10-15 digits for take-away orders.';
+  // Both TAKEAWAY and DELIVERY order customer fields are optional.
+  // But if a mobile number is entered, validate that it is 10-15 digits.
+  if (mobile && !/^[0-9]{10,15}$/.test(mobile)) {
+    return 'Customer mobile number must be 10-15 digits.';
   }
   return null;
 };
@@ -228,7 +224,14 @@ export const ensurePosCustomerForOrder = async (
   );
 
   if (!resolved.selectedCustomer) {
-    return { ok: false, message: 'Failed to resolve customer.' };
+    return {
+      ok: true,
+      selectedCustomer: null,
+      customers: resolved.customers,
+      deliveryCustomerName: name,
+      deliveryCustomerMobile: mobile,
+      deliveryAddress: address,
+    };
   }
 
   return {
