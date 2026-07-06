@@ -811,8 +811,15 @@ export const usePOSController = () => {
       const raw = localStorage.getItem('snapserve_pos_local_orders');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.localDrafts) && parsed.localDrafts.length > 0) {
-          const activeDraft = parsed.localDrafts.find((o: any) => o.id === parsed.activeOrderId) || parsed.localDrafts[0];
+        if (
+          parsed &&
+          Array.isArray(parsed.localDrafts) &&
+          parsed.localDrafts.length > 0
+        ) {
+          const activeDraft =
+            parsed.localDrafts.find(
+              (o: ActiveDraftOrder) => o.id === parsed.activeOrderId,
+            ) || parsed.localDrafts[0];
           dispatch({
             type: 'PATCH',
             payload: {
@@ -874,6 +881,7 @@ export const usePOSController = () => {
     } else {
       localStorage.removeItem('snapserve_pos_local_orders');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- individual state fields are listed; adding `state` object would cause infinite re-renders
   }, [
     state.isHydrated,
     state.activeOrderId,

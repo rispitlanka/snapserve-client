@@ -36,7 +36,6 @@ export const validateTakeawayDeliveryCustomerFields = (
 ): string | null => {
   if (input.orderType === 'DINEIN') return null;
 
-  const name = input.deliveryCustomerName.trim();
   const mobile = input.deliveryCustomerMobile.trim().replace(/\D/g, '');
 
   if (input.orderType === 'DELIVERY') {
