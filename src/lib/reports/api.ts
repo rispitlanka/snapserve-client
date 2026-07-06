@@ -283,32 +283,30 @@ const normalizeMenuSalesReport = (raw: unknown): MenuSalesReportResponse => {
 
   const itemsRaw = body.items;
   const items: MenuSalesItem[] = Array.isArray(itemsRaw)
-    ? itemsRaw.map((entry) => {
-        const row = entry as Record<string, unknown>;
-        const salesRaw = row.sales;
-        const sales = Array.isArray(salesRaw)
-          ? salesRaw.map((sale) =>
-              normalizeMenuSalesLine(sale as Record<string, unknown>),
-            )
-          : [];
-        return {
-          menuItemId: getString(row, ['menuItemId', 'menu_item_id']),
-          menuItemName: getString(row, [
-            'menuItemName',
-            'menu_item_name',
-          ]),
-          categoryId: getString(row, ['categoryId', 'category_id']),
-          categoryName: getString(row, ['categoryName', 'category_name']),
-          quantitySold: toNumber(row.quantitySold ?? row.quantity_sold),
-          sales,
-        };
-      })
-      .filter(
-        (item) =>
-          item.menuItemId.length > 0 &&
-          item.menuItemName.length > 0 &&
-          item.quantitySold > 0,
-      )
+    ? itemsRaw
+        .map((entry) => {
+          const row = entry as Record<string, unknown>;
+          const salesRaw = row.sales;
+          const sales = Array.isArray(salesRaw)
+            ? salesRaw.map((sale) =>
+                normalizeMenuSalesLine(sale as Record<string, unknown>),
+              )
+            : [];
+          return {
+            menuItemId: getString(row, ['menuItemId', 'menu_item_id']),
+            menuItemName: getString(row, ['menuItemName', 'menu_item_name']),
+            categoryId: getString(row, ['categoryId', 'category_id']),
+            categoryName: getString(row, ['categoryName', 'category_name']),
+            quantitySold: toNumber(row.quantitySold ?? row.quantity_sold),
+            sales,
+          };
+        })
+        .filter(
+          (item) =>
+            item.menuItemId.length > 0 &&
+            item.menuItemName.length > 0 &&
+            item.quantitySold > 0,
+        )
     : [];
 
   return {
