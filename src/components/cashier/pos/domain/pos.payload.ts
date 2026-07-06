@@ -134,14 +134,10 @@ export const buildSalePayload = ({
   payload.payments = includePaymentDetails ? normalizedPayments : [];
   payload.paymentStatus = paymentStatus;
 
-  // Only attach table / waiter on final checkout so KOT (DRAFT) does not open a table-bound bill.
-  if (state.orderType === 'DINEIN' && state.selectedTable && intent === 'FINAL')
+  // Attach table / waiter on dine-in orders for both drafts and final checkout so they lock the table and stay bound to it.
+  if (state.orderType === 'DINEIN' && state.selectedTable)
     payload.tableId = state.selectedTable;
-  if (
-    state.orderType === 'DINEIN' &&
-    state.selectedWaiterId &&
-    intent === 'FINAL'
-  )
+  if (state.orderType === 'DINEIN' && state.selectedWaiterId)
     payload.waiterUserId = state.selectedWaiterId;
   if (actorId) {
     payload.placedByUserId = actorId;
