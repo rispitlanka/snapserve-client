@@ -1,4 +1,5 @@
 import { formatPaymentMethodCode } from '@/lib/format/displayLabel';
+import { isDefaultVariantName } from '@/lib/menu/constants';
 import { getAuthSession, getRestaurantDetails } from '@/lib/auth';
 import type { BillPrintSettings, KotPrintSettings } from '@/lib/print';
 import { buildBillLoyaltyContext } from '@/lib/loyalty/compute-loyalty-points';
@@ -446,7 +447,10 @@ export const buildBillDataFromOrder = (
       quantity,
       unitPrice,
       totalPrice: lineNet > 0 ? lineNet : unitPrice * quantity,
-      variantName: pickString(row, ['variantName', 'variant_name']),
+      variantName: (() => {
+        const vn = pickString(row, ['variantName', 'variant_name']);
+        return vn && !isDefaultVariantName(vn) ? vn : '';
+      })(),
       addons: resolveOrderAddons(row),
     };
   });
@@ -568,7 +572,10 @@ export const buildBillDataFromPos = (
       quantity: item.quantity,
       unitPrice: item.price,
       totalPrice: computeOrderItemNetTotal(item),
-      variantName: item.variantName ?? '',
+      variantName:
+        item.variantName && !isDefaultVariantName(item.variantName)
+          ? item.variantName
+          : '',
       addons: (item.addons ?? []).map((a) => ({ name: a.name, quantity: 1 })),
     })),
     subtotal: derived.subtotal,
