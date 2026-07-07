@@ -68,6 +68,10 @@ import {
   findPosCustomerByMobile,
   resolvePosCustomerByMobile,
 } from '../domain/resolve-pos-customer';
+import {
+  resolveTableIdFromOrder,
+  getTableRefFromOrder,
+} from '../domain/resolve-pos-table';
 import type { ItemConfigurationSubmit } from '../domain/item-configuration';
 import {
   getSessionUserId,
@@ -84,6 +88,7 @@ import {
   type DiscountType,
   PAYMENT_METHOD_TO_API,
   type PaymentMethod,
+  type PosTable,
   type POSState,
   type SplitPaymentLine,
 } from '../state/pos.types';
@@ -119,13 +124,8 @@ const ORDER_ID_KEYS = [
 const getOrderIdFromRecord = (record: Record<string, unknown>): string =>
   getStringFromKeys(record, ORDER_ID_KEYS);
 
-const getTableIdFromOrder = (order: Record<string, unknown>): string => {
-  const tableNode = asRecord(order.table);
-  return (
-    getStringFromKeys(order, ['tableId', 'table_id']) ||
-    getStringFromKeys(tableNode ?? {}, ['id', 'tableId', 'table_id'])
-  );
-};
+const getTableIdFromOrder = (order: Record<string, unknown>): string =>
+  getTableRefFromOrder(order);
 
 const resolveDraftOrderType = (
   order: Record<string, unknown>,
@@ -137,6 +137,7 @@ const resolveDraftOrderType = (
   ]).toUpperCase();
   if (raw.includes('DINE')) return 'DINEIN';
   if (raw.includes('DELIVERY') || raw.includes('ONLINE')) return 'DELIVERY';
+  if (getTableIdFromOrder(order)) return 'DINEIN';
   return 'TAKEAWAY';
 };
 
@@ -524,7 +525,7 @@ const normalizeOrderLabels = (
 
 const mapServerOrderToDraft = (
   order: Record<string, unknown>,
-  tables: Array<{ id: string; name: string }>,
+  tables: PosTable[],
   customers: CustomerChoice[],
 ): ActiveDraftOrder => {
   const orderId = readApiString(order.id);
@@ -577,7 +578,7 @@ const mapServerOrderToDraft = (
     deliveryAddress: customerAddress,
   } = resolveOrderCustomerDetails(order, customers);
 
-  const tableId = getTableIdFromOrder(order);
+  const tableId = resolveTableIdFromOrder(order, tables);
   const waiter = asRecord(order.waiter);
   const waiterId =
     readApiString(waiter?.id) || readApiString(order.waiterUserId);
@@ -2276,14 +2277,139 @@ export const usePOSController = () => {
       }
     },
     selectTable: async (tableId: string) => {
+      const activeDraft =
+        state.activeOrders.find((order) => order.id === state.activeOrderId) ??
+        null;
+      const backendOrderId = activeDraft?.backendOrderId?.trim() ?? '';
+      const tableName =
+        state.tables.find((table) => table.id === tableId)?.name ?? tableId;
+      const waiterUserId =
+        state.selectedWaiterId.trim() || activeDraft?.selectedWaiterId?.trim();
+
+      const updatedDraft: ActiveDraftOrder | null = activeDraft
+        ? {
+            ...activeDraft,
+            orderType: 'DINEIN',
+            selectedTable: tableId,
+            selectedWaiterId: waiterUserId || activeDraft.selectedWaiterId,
+            label: activeDraft.label.trim() || `Table ${tableName}`,
+          }
+        : null;
+
       dispatch({
         type: 'PATCH',
         payload: {
           selectedTable: tableId,
           isTableModalOpen: false,
           orderType: 'DINEIN',
+          ...(updatedDraft
+            ? {
+                activeOrders: state.activeOrders.map((order) =>
+                  order.id === state.activeOrderId ? updatedDraft : order,
+                ),
+              }
+            : {}),
         },
       });
+
+      if (backendOrderId) {
+        const session = getAuthSession();
+        if (!session?.accessToken) {
+          toast.error('Session expired. Please sign in again.');
+          return;
+        }
+        try {
+          let workingState: POSState = {
+            ...state,
+            selectedTable: tableId,
+            orderType: 'DINEIN',
+            selectedWaiterId: waiterUserId || state.selectedWaiterId,
+            ...(updatedDraft
+              ? {
+                  activeOrders: state.activeOrders.map((order) =>
+                    order.id === state.activeOrderId ? updatedDraft : order,
+                  ),
+                }
+              : {}),
+          };
+
+          if (
+            workingState.orderItems.length === 0 &&
+            activeDraft?.orderItems.length
+          ) {
+            workingState = {
+              ...workingState,
+              ...draftToWorkspacePatch({
+                ...activeDraft,
+                orderType: 'DINEIN',
+                selectedTable: tableId,
+                selectedWaiterId: waiterUserId || activeDraft.selectedWaiterId,
+              }),
+            };
+          }
+
+          if (workingState.orderItems.length === 0) {
+            const freshOrder = await fetchOrderById(
+              session.accessToken,
+              backendOrderId,
+            );
+            if (freshOrder) {
+              const remapped = mapServerOrderToDraft(
+                freshOrder,
+                state.tables,
+                state.customers,
+              );
+              workingState = {
+                ...workingState,
+                ...draftToWorkspacePatch({
+                  ...remapped,
+                  id: activeDraft?.id ?? workingState.activeOrderId,
+                  orderType: 'DINEIN',
+                  selectedTable: tableId,
+                  selectedWaiterId: waiterUserId || remapped.selectedWaiterId,
+                }),
+              };
+            }
+          }
+
+          if (workingState.orderItems.length === 0) {
+            toast.error(
+              'Cannot assign table: this order has no items to sync with the server.',
+            );
+            return;
+          }
+
+          const draft = await ensureDraftOrder(
+            session.accessToken,
+            workingState,
+            derivePOSState(workingState),
+            getSessionUserId(),
+            backendOrderId,
+          );
+
+          dispatch({
+            type: 'UPDATE_PARKED_DRAFT',
+            payload: {
+              draftId: state.activeOrderId,
+              backendOrderId: draft.orderId,
+              orderItems: draft.orderItems,
+              ...(draft.idempotencyKey
+                ? { idempotencyKey: draft.idempotencyKey }
+                : {}),
+            },
+          });
+
+          toast.success(`Table ${tableName} assigned to order.`);
+        } catch (error) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : 'Failed to assign table to order.',
+          );
+        }
+        return;
+      }
+
       const session = getAuthSession();
       if (!session?.accessToken) return;
       try {

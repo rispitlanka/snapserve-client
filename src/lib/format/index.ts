@@ -1,4 +1,4 @@
-export { formatDateTimeForDisplay } from './dateDisplay';
+export { formatDateForDisplay, formatDateTimeForDisplay } from './dateDisplay';
 export {
   ASSET_TRANSACTION_REASON_LABELS,
   ASSET_TRANSACTION_TYPE_LABELS,

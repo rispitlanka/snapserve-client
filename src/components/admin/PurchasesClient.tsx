@@ -23,6 +23,7 @@ import {
   listSuppliers,
 } from '@/lib/auth';
 import {
+  formatDateForDisplay,
   formatDateTimeForDisplay,
   formatPaymentMethodCode,
   humanizeCodeLabel,
@@ -742,7 +743,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         const supplier = resolveSupplierDisplay(r, supplierNameById);
         const hay = [
           dateRaw,
-          formatDateTimeForDisplay(dateRaw),
+          formatDateForDisplay(dateRaw),
           getField(r, ['refNo', 'ref_no', 'reference']),
           supplier,
           getField(r, ['paymentMethod', 'payment_method']),
@@ -1551,7 +1552,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                             className="bg-white dark:bg-transparent"
                           >
                             <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
-                              {formatDateTimeForDisplay(
+                              {formatDateForDisplay(
                                 getField(r, [
                                   'receiveDate',
                                   'receive_date',

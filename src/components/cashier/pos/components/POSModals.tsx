@@ -18,6 +18,7 @@ import OrderDiscountModal from './OrderDiscountModal';
 import PaymentModal from './PaymentModal';
 import UnifiedItemConfigurationModal from './UnifiedItemConfigurationModal';
 import ExtraChargeModal from './ExtraChargeModal';
+import { resolveDraftTableId } from '../domain/resolve-pos-table';
 
 function getDraftCustomerDisplay(draft: ActiveDraftOrder) {
   const name =
@@ -61,6 +62,98 @@ function getDraftOrderTypeMeta(draft: ActiveDraftOrder): {
   };
 }
 
+type ActiveOrderDraftListProps = {
+  orders: ActiveDraftOrder[];
+  activeOrderId: string;
+  emptyLabel: string;
+  onSelect: (draftId: string) => void;
+};
+
+function ActiveOrderDraftList({
+  orders,
+  activeOrderId,
+  emptyLabel,
+  onSelect,
+}: ActiveOrderDraftListProps) {
+  if (orders.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+        {emptyLabel}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {orders.map((draft) => {
+        const { name: customerName, phone: customerPhone } =
+          getDraftCustomerDisplay(draft);
+        const invoiceLabel =
+          draft.invoiceId?.trim() || draft.label.trim() || 'Order';
+        const netAmount =
+          typeof draft.netAmount === 'number' && draft.netAmount > 0
+            ? draft.netAmount
+            : null;
+        const orderTypeMeta = getDraftOrderTypeMeta(draft);
+        const OrderTypeIcon = orderTypeMeta.Icon;
+
+        return (
+          <button
+            key={draft.id}
+            type="button"
+            onClick={() => onSelect(draft.id)}
+            className={`w-full rounded-lg border px-3 py-3 text-left ${
+              draft.id === activeOrderId
+                ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
+                : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <span
+                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
+              >
+                <OrderTypeIcon fontSize="small" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                      {invoiceLabel}
+                    </p>
+                    <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      {orderTypeMeta.label}
+                    </p>
+                  </div>
+                  <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
+                    {netAmount != null ? `LKR ${netAmount.toFixed(2)}` : '—'}
+                  </p>
+                </div>
+                {customerName || customerPhone ? (
+                  <div className="mt-2 text-sm text-gray-700 dark:text-gray-200">
+                    {customerName ? (
+                      <p className="truncate font-medium">{customerName}</p>
+                    ) : null}
+                    {customerPhone ? (
+                      <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+                        <PhoneRoundedIcon sx={{ fontSize: 14 }} />
+                        <span className="truncate">{customerPhone}</span>
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs italic text-gray-400 dark:text-gray-500">
+                    No customer assigned
+                  </p>
+                )}
+              </div>
+            </div>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
 type POSModalsProps = {
   isCustomerModalOpen: boolean;
   isTableModalOpen: boolean;
@@ -77,10 +170,13 @@ type POSModalsProps = {
   tables: PosTable[];
   tableStatusClass: Record<TableStatus, string>;
   occupiedDineInTableIds: Set<string>;
+  dineInOrdersByTableId: Map<string, ActiveDraftOrder>;
   selectedTable: string;
   activeOrders: ActiveDraftOrder[];
   activeOrderId: string;
-  nonDineInOrders: ActiveDraftOrder[];
+  deliveryOrders: ActiveDraftOrder[];
+  takeawayOrders: ActiveDraftOrder[];
+  unassignedDineInOrders: ActiveDraftOrder[];
   subtotal: number;
   total: number;
   orderItems: OrderItem[];
@@ -151,10 +247,13 @@ export default function POSModals(props: POSModalsProps) {
     tables,
     tableStatusClass,
     occupiedDineInTableIds,
+    dineInOrdersByTableId,
     selectedTable,
     activeOrders,
     activeOrderId,
-    nonDineInOrders,
+    deliveryOrders,
+    takeawayOrders,
+    unassignedDineInOrders,
     subtotal,
     total,
     orderItems,
@@ -195,6 +294,16 @@ export default function POSModals(props: POSModalsProps) {
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerMobile, setNewCustomerMobile] = useState('');
 
+  const handleSelectPendingOrder = (draftId: string) => {
+    onSwitchDraftOrder(draftId);
+    onCloseCustomerModal();
+    onCloseOrdersModal();
+  };
+
+  const handleSelectUnassignedDineIn = (draftId: string) => {
+    onSwitchDraftOrder(draftId);
+  };
+
   return (
     <>
       <Modal
@@ -205,6 +314,21 @@ export default function POSModals(props: POSModalsProps) {
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
           Customers
         </h3>
+        {takeawayOrders.length > 0 ? (
+          <div className="mt-3">
+            <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+              Active Take-Away Orders
+            </p>
+            <div className="mt-2 max-h-[220px] space-y-2 overflow-y-auto">
+              <ActiveOrderDraftList
+                orders={takeawayOrders}
+                activeOrderId={activeOrderId}
+                emptyLabel="No active take-away orders."
+                onSelect={handleSelectPendingOrder}
+              />
+            </div>
+          </div>
+        ) : null}
         {customersError ? (
           <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
             {customersError}
@@ -304,6 +428,24 @@ export default function POSModals(props: POSModalsProps) {
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
           Restaurant Tables
         </h3>
+        {unassignedDineInOrders.length > 0 ? (
+          <div className="mt-3">
+            <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+              Dine-In Orders (no table assigned)
+            </p>
+            <div className="mt-2 max-h-[220px] space-y-2 overflow-y-auto">
+              <ActiveOrderDraftList
+                orders={unassignedDineInOrders}
+                activeOrderId={activeOrderId}
+                emptyLabel="No unassigned dine-in orders."
+                onSelect={handleSelectUnassignedDineIn}
+              />
+            </div>
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+              Select an order, then pick a table below to assign it.
+            </p>
+          </div>
+        ) : null}
         {tablesError ? (
           <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
             {tablesError}
@@ -321,12 +463,25 @@ export default function POSModals(props: POSModalsProps) {
             </div>
           ) : null}
           {tables.map((table) => {
+            const tableOrder = dineInOrdersByTableId.get(table.id);
             const computedStatus: TableStatus =
               table.status === 'INACTIVE'
                 ? 'INACTIVE'
-                : occupiedDineInTableIds.has(table.id)
+                : tableOrder || occupiedDineInTableIds.has(table.id)
                   ? 'OCCUPIED'
                   : 'AVAILABLE';
+            const tableOrderLabel =
+              tableOrder?.invoiceId?.trim() || tableOrder?.label.trim() || '';
+            const tableOrderAmount =
+              tableOrder &&
+              typeof tableOrder.netAmount === 'number' &&
+              tableOrder.netAmount > 0
+                ? tableOrder.netAmount
+                : null;
+            const { name: tableOrderCustomer } = tableOrder
+              ? getDraftCustomerDisplay(tableOrder)
+              : { name: '' };
+
             return (
               <button
                 key={table.id}
@@ -336,12 +491,15 @@ export default function POSModals(props: POSModalsProps) {
                 }`}
                 disabled={computedStatus === 'INACTIVE'}
                 onClick={() => {
-                  const existingDraft = activeOrders.find(
-                    (order) =>
-                      order.orderType === 'DINEIN' &&
-                      order.selectedTable === table.id &&
-                      order.orderItems.length > 0,
-                  );
+                  const existingDraft =
+                    tableOrder ??
+                    activeOrders.find(
+                      (order) =>
+                        order.orderType === 'DINEIN' &&
+                        resolveDraftTableId(order, tables) === table.id &&
+                        (order.orderItems.length > 0 ||
+                          Boolean(order.backendOrderId?.trim())),
+                    );
                   if (existingDraft) {
                     onSwitchDraftOrder(existingDraft.id);
                   } else {
@@ -352,6 +510,23 @@ export default function POSModals(props: POSModalsProps) {
               >
                 <p className="font-semibold">{table.name}</p>
                 <p className="mt-2 text-xs">{computedStatus}</p>
+                {tableOrder ? (
+                  <div className="mt-2 border-t border-current/10 pt-2">
+                    <p className="truncate text-xs font-medium">
+                      {tableOrderLabel || 'Open order'}
+                    </p>
+                    {tableOrderCustomer ? (
+                      <p className="mt-0.5 truncate text-[11px] opacity-80">
+                        {tableOrderCustomer}
+                      </p>
+                    ) : null}
+                    {tableOrderAmount != null ? (
+                      <p className="mt-1 text-xs font-semibold text-brand-600 dark:text-brand-300">
+                        LKR {tableOrderAmount.toFixed(2)}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </button>
             );
           })}
@@ -364,91 +539,15 @@ export default function POSModals(props: POSModalsProps) {
         className="mx-4 max-w-2xl p-5 dark:bg-gray-900"
       >
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-          Delivery & Take-Away Orders
+          Delivery Orders
         </h3>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Dine-in orders without a table are shown here as takeaway queue items
-          until a table is assigned.
-        </p>
         <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
-          {nonDineInOrders.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
-              No active delivery or take-away orders.
-            </div>
-          ) : (
-            nonDineInOrders.map((draft) => {
-              const { name: customerName, phone: customerPhone } =
-                getDraftCustomerDisplay(draft);
-              const invoiceLabel =
-                draft.invoiceId?.trim() || draft.label.trim() || 'Order';
-              const netAmount =
-                typeof draft.netAmount === 'number' && draft.netAmount > 0
-                  ? draft.netAmount
-                  : null;
-              const orderTypeMeta = getDraftOrderTypeMeta(draft);
-              const OrderTypeIcon = orderTypeMeta.Icon;
-
-              return (
-                <button
-                  key={draft.id}
-                  type="button"
-                  onClick={() => {
-                    onSwitchDraftOrder(draft.id);
-                    onCloseOrdersModal();
-                  }}
-                  className={`w-full rounded-lg border px-3 py-3 text-left ${
-                    draft.id === activeOrderId
-                      ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
-                      : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span
-                      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
-                    >
-                      <OrderTypeIcon fontSize="small" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
-                            {invoiceLabel}
-                          </p>
-                          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                            {orderTypeMeta.label}
-                          </p>
-                        </div>
-                        <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
-                          {netAmount != null
-                            ? `LKR ${netAmount.toFixed(2)}`
-                            : '—'}
-                        </p>
-                      </div>
-                      {customerName || customerPhone ? (
-                        <div className="mt-2 text-sm text-gray-700 dark:text-gray-200">
-                          {customerName ? (
-                            <p className="truncate font-medium">
-                              {customerName}
-                            </p>
-                          ) : null}
-                          {customerPhone ? (
-                            <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
-                              <PhoneRoundedIcon sx={{ fontSize: 14 }} />
-                              <span className="truncate">{customerPhone}</span>
-                            </p>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <p className="mt-2 text-xs italic text-gray-400 dark:text-gray-500">
-                          No customer assigned
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </button>
-              );
-            })
-          )}
+          <ActiveOrderDraftList
+            orders={deliveryOrders}
+            activeOrderId={activeOrderId}
+            emptyLabel="No active delivery orders."
+            onSelect={handleSelectPendingOrder}
+          />
         </div>
       </Modal>
 

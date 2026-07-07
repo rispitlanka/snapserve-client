@@ -234,12 +234,16 @@ export type POSDerived = {
   resolvedRegisterId: string;
   registerDisplayLabel: string;
   activeOrder: ActiveDraftOrder | null;
-  nonDineInOrders: ActiveDraftOrder[];
+  deliveryOrders: ActiveDraftOrder[];
+  takeawayOrders: ActiveDraftOrder[];
+  unassignedDineInOrders: ActiveDraftOrder[];
   filteredItems: MenuItem[];
   filteredCustomers: CustomerChoice[];
   occupiedDineInTableIds: Set<string>;
+  dineInOrdersByTableId: Map<string, ActiveDraftOrder>;
   dineInOpenOrdersCount: number;
-  nonDineInOpenOrdersCount: number;
+  deliveryOpenOrdersCount: number;
+  takeawayOpenOrdersCount: number;
   subtotal: number;
   discountType: DiscountType;
   discountPercent: number;

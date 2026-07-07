@@ -17,6 +17,39 @@ function formatLocalDateTimeParts(d: Date): string {
   return `${y}-${m}-${day}: ${h12}.${mm} ${ampm}`;
 }
 
+function formatLocalDateOnly(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function formatDateForDisplay(
+  value: string | Date | null | undefined,
+): string {
+  if (value == null) return '—';
+
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '—';
+    return formatLocalDateOnly(value);
+  }
+
+  const s = String(value).trim();
+  if (s === '' || s === '—') return '—';
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return s;
+  }
+
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) {
+    const match = s.match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : s;
+  }
+
+  return formatLocalDateOnly(d);
+}
+
 export function formatDateTimeForDisplay(
   value: string | Date | null | undefined,
 ): string {

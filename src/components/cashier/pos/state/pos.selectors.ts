@@ -1,3 +1,7 @@
+import {
+  isDraftAssignedToTable,
+  resolveDraftTableId,
+} from '../domain/resolve-pos-table';
 import { hasKotPrintDelta } from '../domain/kot-print-storage';
 import { hasKotEligibleItems } from '@/lib/print/order-line';
 import { isDefaultVariantName } from '@/lib/menu/constants';
@@ -204,15 +208,22 @@ export const derivePOSState = (state: POSState): POSDerived => {
   const activeOrder =
     state.activeOrders.find((order) => order.id === state.activeOrderId) ??
     null;
-  const nonDineInOrders = state.activeOrders.filter(
+  const hasContent = (order: ActiveDraftOrder) =>
+    order.orderItems.length > 0 || Boolean(order.backendOrderId?.trim());
+
+  const isDineInWithContent = (order: ActiveDraftOrder) =>
+    order.orderType === 'DINEIN' && hasContent(order);
+
+  const deliveryOrders = state.activeOrders.filter(
+    (order) => order.orderType === 'DELIVERY' && hasContent(order),
+  );
+  const takeawayOrders = state.activeOrders.filter(
+    (order) => order.orderType === 'TAKEAWAY' && hasContent(order),
+  );
+  const unassignedDineInOrders = state.activeOrders.filter(
     (order) =>
-      (order.orderItems.length > 0 ||
-        (Boolean(order.backendOrderId?.trim()) &&
-          ((typeof order.netAmount === 'number' && order.netAmount > 0) ||
-            Boolean(order.invoiceId?.trim())))) &&
-      (order.orderType === 'TAKEAWAY' ||
-        order.orderType === 'DELIVERY' ||
-        (order.orderType === 'DINEIN' && !order.selectedTable)),
+      isDineInWithContent(order) &&
+      !isDraftAssignedToTable(order, state.tables),
   );
   const q = state.searchQuery.trim().toLowerCase();
   const filteredItems = state.menuItems.filter((item) => {
@@ -232,28 +243,22 @@ export const derivePOSState = (state: POSState): POSDerived => {
           .includes(customerQ),
       );
 
-  const occupiedDineInTableIds = new Set(
-    state.activeOrders
-      .filter(
-        (order) =>
-          order.orderType === 'DINEIN' &&
-          order.selectedTable &&
-          order.orderItems.length > 0,
-      )
-      .map((order) => order.selectedTable),
-  );
-  const openOrders = state.activeOrders.filter(
-    (order) => order.orderItems.length > 0,
-  );
-  const dineInOpenOrdersCount = openOrders.filter(
-    (order) => order.orderType === 'DINEIN' && Boolean(order.selectedTable),
-  ).length;
-  const nonDineInOpenOrdersCount = openOrders.filter(
-    (order) =>
-      order.orderType === 'TAKEAWAY' ||
-      order.orderType === 'DELIVERY' ||
-      (order.orderType === 'DINEIN' && !order.selectedTable),
-  ).length;
+  const isDineInActive = (order: ActiveDraftOrder) =>
+    isDineInWithContent(order) && isDraftAssignedToTable(order, state.tables);
+
+  const dineInOrdersByTableId = new Map<string, ActiveDraftOrder>();
+  for (const order of state.activeOrders) {
+    if (!isDineInActive(order)) continue;
+    const tableId = resolveDraftTableId(order, state.tables);
+    if (!tableId) continue;
+    dineInOrdersByTableId.set(tableId, order);
+  }
+
+  const occupiedDineInTableIds = new Set(dineInOrdersByTableId.keys());
+  const dineInOpenOrdersCount =
+    state.activeOrders.filter(isDineInWithContent).length;
+  const deliveryOpenOrdersCount = deliveryOrders.length;
+  const takeawayOpenOrdersCount = takeawayOrders.length;
 
   const rawSubtotal = state.orderItems.reduce(
     (sum, item) => sum + computeOrderItemNetTotal(item),
@@ -315,12 +320,16 @@ export const derivePOSState = (state: POSState): POSDerived => {
     resolvedRegisterId,
     registerDisplayLabel,
     activeOrder,
-    nonDineInOrders,
+    deliveryOrders,
+    takeawayOrders,
+    unassignedDineInOrders,
     filteredItems,
     filteredCustomers,
     occupiedDineInTableIds,
+    dineInOrdersByTableId,
     dineInOpenOrdersCount,
-    nonDineInOpenOrdersCount,
+    deliveryOpenOrdersCount,
+    takeawayOpenOrdersCount,
     subtotal,
     discountType: state.discountType,
     discountPercent: state.discountPercent,
