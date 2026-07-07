@@ -437,7 +437,7 @@ export type ProfitAndLossReportResponse = {
   endDate: string;
   totalSales: number;
   creditSettlement: number;
-  creditFutureSettlement: number;
+  purchaseCreditSettlement: number;
   totalPurchases: number;
   totalExpenses: number;
   netProfit: number;
@@ -507,11 +507,8 @@ const normalizeProfitAndLossReport = (
     endDate: getString(body, ['endDate', 'end_date']),
     totalSales: toNumber(body.totalSales ?? body.total_sales),
     creditSettlement: toNumber(body.creditSettlement ?? body.credit_settlement),
-    creditFutureSettlement: toNumber(
-      body.creditFutureSettlement ??
-        body.credit_future_settlement ??
-        body.totalCreditFutureSettlement ??
-        body.total_credit_future_settlement,
+    purchaseCreditSettlement: toNumber(
+      body.purchaseCreditSettlement ?? body.purchase_credit_settlement,
     ),
     totalPurchases: toNumber(body.totalPurchases ?? body.total_purchases),
     totalExpenses: toNumber(body.totalExpenses ?? body.total_expenses),

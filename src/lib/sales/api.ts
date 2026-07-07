@@ -442,6 +442,12 @@ export type DashboardDateRangeParams = {
   endDate: string;
 };
 
+export type DashboardMonthlyRevenuePoint = {
+  month: string;
+  label: string;
+  revenue: number;
+};
+
 export type DashboardSummary = {
   startDate: string;
   endDate: string;
@@ -449,6 +455,8 @@ export type DashboardSummary = {
   totalExpenses: number;
   totalPurchases: number;
   totalCreditFutureSettlement: number;
+  netProfit: number;
+  monthlyRevenueSeries: DashboardMonthlyRevenuePoint[];
 };
 
 export type DashboardPaymentSummary = {
@@ -507,6 +515,28 @@ const readMoneyField = (
   return 0;
 };
 
+const normalizeMonthlyRevenueSeries = (
+  raw: unknown,
+): DashboardMonthlyRevenuePoint[] => {
+  if (!Array.isArray(raw)) return [];
+
+  return raw
+    .map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+      const row = entry as Record<string, unknown>;
+      const month = getTrimmedString(row, ['month']);
+      const label = getTrimmedString(row, ['label']);
+      const revenue = readMoneyField(row, ['revenue']);
+      if (!month && !label) return null;
+      return {
+        month,
+        label: label || month,
+        revenue,
+      };
+    })
+    .filter((point): point is DashboardMonthlyRevenuePoint => point !== null);
+};
+
 /** GET /dashboard/summary?startDate=&endDate= */
 export const fetchDashboardSummary = async (
   accessToken: string,
@@ -533,6 +563,10 @@ export const fetchDashboardSummary = async (
       'totalCreditFutureSettlement',
       'total_credit_future_settlement',
     ]),
+    netProfit: readMoneyField(data, ['netProfit', 'net_profit']),
+    monthlyRevenueSeries: normalizeMonthlyRevenueSeries(
+      data.monthlyRevenueSeries ?? data.monthly_revenue_series,
+    ),
   };
 };
 

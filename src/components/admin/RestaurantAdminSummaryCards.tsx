@@ -305,7 +305,7 @@ export default function RestaurantAdminSummaryCards() {
           dashboardStats?.totalCreditFutureSettlement ?? 0;
 
         const currentYear = new Date().getFullYear();
-        const monthlyRevenueLabels = [
+        const defaultMonthlyRevenueLabels = [
           'Jan',
           'Feb',
           'Mar',
@@ -319,7 +319,17 @@ export default function RestaurantAdminSummaryCards() {
           'Nov',
           'Dec',
         ];
-        const monthlyRevenueSeries = new Array<number>(12).fill(0);
+        let monthlyRevenueLabels = defaultMonthlyRevenueLabels;
+        let monthlyRevenueSeries = new Array<number>(12).fill(0);
+
+        if (dashboardStats?.monthlyRevenueSeries.length) {
+          monthlyRevenueLabels = dashboardStats.monthlyRevenueSeries.map(
+            (point) => point.label,
+          );
+          monthlyRevenueSeries = dashboardStats.monthlyRevenueSeries.map(
+            (point) => point.revenue,
+          );
+        }
 
         const weekdayTotals = new Array<number>(7).fill(0);
         const weekdayDayCounts = countWeekdaysInRange(rangeStart, rangeEnd);
@@ -378,8 +388,12 @@ export default function RestaurantAdminSummaryCards() {
             if (customerIdentity) uniqueCustomersInRange.add(customerIdentity);
           }
 
-          // Always keep monthly trend as full-year summary, independent of filter.
-          if (createdAt && createdAt.getFullYear() === currentYear) {
+          // Fall back to client-side monthly trend only when API does not provide it.
+          if (
+            !dashboardStats?.monthlyRevenueSeries.length &&
+            createdAt &&
+            createdAt.getFullYear() === currentYear
+          ) {
             monthlyRevenueSeries[createdAt.getMonth()] += amount;
           }
 
@@ -816,7 +830,7 @@ export default function RestaurantAdminSummaryCards() {
             Monthly Revenue Trend
           </h2>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Full-year monthly revenue summary (Jan-Dec)
+            Monthly revenue for the selected date range
           </p>
           <div className="mt-4">
             {isLoading ? (
