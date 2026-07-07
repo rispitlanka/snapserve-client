@@ -209,16 +209,16 @@ export default function ProfitAndLossReportClient() {
         icon: <PendingIcon className="size-4" />,
       },
       {
-        label: 'Purchase Credit Settlement',
-        value: report.purchaseCreditSettlement,
+        label: 'Total Purchases',
+        value: report.totalPurchases,
         tone: 'expense',
         iconClassName:
           'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400',
         icon: <SupplierIcon className="size-4" />,
       },
       {
-        label: 'Total Purchases',
-        value: report.totalPurchases,
+        label: 'Purchase Credit Settlement',
+        value: report.purchaseCreditSettlement,
         tone: 'expense',
         iconClassName:
           'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400',
