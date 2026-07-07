@@ -35,7 +35,17 @@ export const pickOrderLineIdFromRow = (row: Record<string, unknown>): string =>
  */
 export const pickMenuItemIdFromOrderLine = (
   row: Record<string, unknown>,
-): string => pickString(row, ['menuItemId']);
+): string => {
+  const direct = pickString(row, [
+    'menuItemId',
+    'menu_item_id',
+    'itemId',
+    'item_id',
+  ]);
+  if (direct) return direct;
+  const menuItem = asRecord(row.menuItem) ?? asRecord(row.menu_item);
+  return menuItem ? pickString(menuItem, ['id', 'menuItemId']) : '';
+};
 
 /**
  * Maps a raw API order line to normalized KOT/cart fields.

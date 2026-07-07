@@ -57,7 +57,8 @@ function POSNewBillScreen() {
           waiters={state.waiters}
           waitersError={state.waitersError}
           dineInOpenOrdersCount={derived.dineInOpenOrdersCount}
-          nonDineInOpenOrdersCount={derived.nonDineInOpenOrdersCount}
+          deliveryOpenOrdersCount={derived.deliveryOpenOrdersCount}
+          takeawayOpenOrdersCount={derived.takeawayOpenOrdersCount}
           orderTypeLabel={orderTypeLabel}
           onOrderTypeChange={handlers.setOrderType}
           onOpenTableModal={handlers.openTableModal}
@@ -149,10 +150,13 @@ function POSNewBillScreen() {
         tables={state.tables}
         tableStatusClass={tableStatusClass}
         occupiedDineInTableIds={derived.occupiedDineInTableIds}
+        dineInOrdersByTableId={derived.dineInOrdersByTableId}
         selectedTable={state.selectedTable}
         activeOrders={state.activeOrders}
         activeOrderId={state.activeOrderId}
-        nonDineInOrders={derived.nonDineInOrders}
+        deliveryOrders={derived.deliveryOrders}
+        takeawayOrders={derived.takeawayOrders}
+        unassignedDineInOrders={derived.unassignedDineInOrders}
         subtotal={derived.subtotal}
         total={derived.total}
         orderItems={state.orderItems}

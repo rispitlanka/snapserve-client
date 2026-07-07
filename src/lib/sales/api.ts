@@ -96,12 +96,25 @@ const getOrderId = (order: Record<string, unknown>): string =>
     'invoice_id',
   ]);
 
+const getOrderRecordRoots = (
+  order: Record<string, unknown>,
+): Record<string, unknown>[] =>
+  [
+    order,
+    resolveObject(order.order),
+    resolveObject(order.data),
+    resolveObject(resolveObject(order.data)?.order),
+  ].filter((node): node is Record<string, unknown> => Boolean(node));
+
 const getTableId = (order: Record<string, unknown>): string => {
-  const nested = resolveObject(order.table);
-  return (
-    getTrimmedString(order, ['tableId', 'table_id']) ||
-    getTrimmedString(nested ?? {}, ['id', 'tableId', 'table_id'])
-  );
+  for (const root of getOrderRecordRoots(order)) {
+    const nested = resolveObject(root.table);
+    const id =
+      getTrimmedString(root, ['tableId', 'table_id']) ||
+      getTrimmedString(nested ?? {}, ['id', 'tableId', 'table_id']);
+    if (id) return id;
+  }
+  return '';
 };
 
 const getOrderTimestampMs = (order: Record<string, unknown>): number => {
