@@ -32,7 +32,7 @@ import {
   type ProfitAndLossPurchaseCreditSummary,
   type ProfitAndLossReportResponse,
 } from '@/lib/reports/api';
-import { fetchDashboardSummary, toDateInputValue } from '@/lib/sales/api';
+import { toDateInputValue } from '@/lib/sales/api';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -46,8 +46,21 @@ type DateRangeFilter = {
 type SummaryRow = {
   label: string;
   value: number;
+  tone: 'income' | 'expense' | 'profit';
   iconClassName: string;
   icon: ReactNode;
+};
+
+const amountToneClass = (tone: SummaryRow['tone'], value: number): string => {
+  if (tone === 'profit') {
+    return value >= 0
+      ? 'text-success-600 dark:text-success-400'
+      : 'text-error-600 dark:text-error-400';
+  }
+  if (tone === 'income') {
+    return 'text-success-600 dark:text-success-400';
+  }
+  return 'text-error-600 dark:text-error-400';
 };
 
 const toNumber = (value: unknown): number => {
@@ -86,11 +99,13 @@ const mapPurchaseCreditSummaries = (
 
 const enrichProfitAndLossReport = async (
   accessToken: string,
-  range: DateRangeFilter,
   baseReport: ProfitAndLossReportResponse,
 ): Promise<ProfitAndLossReportResponse> => {
-  const [dashboardStats, purchases, suppliers] = await Promise.all([
-    fetchDashboardSummary(accessToken, range),
+  if (baseReport.purchaseCreditSummaries.length > 0) {
+    return baseReport;
+  }
+
+  const [purchases, suppliers] = await Promise.all([
     listPurchases(accessToken),
     listSuppliers(accessToken),
   ]);
@@ -99,22 +114,11 @@ const enrichProfitAndLossReport = async (
     suppliers.map((supplier) => [supplier.id, supplier.name]),
   );
 
-  const purchaseCreditSummaries =
-    baseReport.purchaseCreditSummaries.length > 0
-      ? baseReport.purchaseCreditSummaries
-      : mapPurchaseCreditSummaries(
-          buildPurchaseCreditSummaries(purchases, supplierNameById),
-        );
-
-  const creditFutureSettlement =
-    baseReport.creditFutureSettlement > 0
-      ? baseReport.creditFutureSettlement
-      : (dashboardStats?.totalCreditFutureSettlement ?? 0);
-
   return {
     ...baseReport,
-    creditFutureSettlement,
-    purchaseCreditSummaries,
+    purchaseCreditSummaries: mapPurchaseCreditSummaries(
+      buildPurchaseCreditSummaries(purchases, supplierNameById),
+    ),
   };
 };
 
@@ -151,9 +155,7 @@ export default function ProfitAndLossReportClient() {
           startDate: range.startDate,
           endDate: range.endDate,
         });
-        setReport(
-          await enrichProfitAndLossReport(accessToken, range, baseReport),
-        );
+        setReport(await enrichProfitAndLossReport(accessToken, baseReport));
       } catch (loadError) {
         setReport(null);
         setError(
@@ -193,34 +195,47 @@ export default function ProfitAndLossReportClient() {
       {
         label: 'Total Sales',
         value: report.totalSales,
+        tone: 'income',
         iconClassName:
-          'bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400',
+          'bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400',
         icon: <DollarLineIcon className="size-4" />,
       },
       {
         label: 'Credit Settlement',
         value: report.creditSettlement,
+        tone: 'income',
         iconClassName:
-          'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400',
+          'bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400',
         icon: <PendingIcon className="size-4" />,
+      },
+      {
+        label: 'Purchase Credit Settlement',
+        value: report.purchaseCreditSettlement,
+        tone: 'expense',
+        iconClassName:
+          'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400',
+        icon: <SupplierIcon className="size-4" />,
       },
       {
         label: 'Total Purchases',
         value: report.totalPurchases,
+        tone: 'expense',
         iconClassName:
-          'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
+          'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400',
         icon: <SupplierIcon className="size-4" />,
       },
       {
         label: 'Total Expenses',
         value: report.totalExpenses,
+        tone: 'expense',
         iconClassName:
-          'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300',
+          'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400',
         icon: <ReceiptIcon className="size-4" />,
       },
       {
         label: 'Net Profit',
         value: report.netProfit,
+        tone: 'profit',
         iconClassName:
           report.netProfit >= 0
             ? 'bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400'
@@ -275,8 +290,6 @@ export default function ProfitAndLossReportClient() {
     const rows = [
       ...tableRows,
       [],
-      ['Credit Future Settlement', formatMoney(report.creditFutureSettlement)],
-      [],
       ['Purchase Credit Summary'],
       ['Supplier', 'Reference', 'Date', 'Outstanding'],
       ...purchaseCreditRows,
@@ -304,19 +317,6 @@ export default function ProfitAndLossReportClient() {
           { header: 'Amount', align: 'right' as const },
         ],
         rows: tableRows,
-      },
-      {
-        title: 'Credit Future Settlement',
-        columns: [
-          { header: 'Description', align: 'left' as const },
-          { header: 'Amount', align: 'right' as const },
-        ],
-        rows: [
-          [
-            'Outstanding credit expected to be settled',
-            formatMoney(report.creditFutureSettlement),
-          ],
-        ],
       },
       {
         title: 'Purchase Credit Summary',
@@ -432,7 +432,7 @@ export default function ProfitAndLossReportClient() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         {summaryRows.map((row) => (
           <div
             key={row.label}
@@ -449,13 +449,7 @@ export default function ProfitAndLossReportClient() {
               </p>
             </div>
             <p
-              className={`mt-2 break-words text-base font-semibold leading-tight tracking-tight sm:text-lg md:text-xl ${
-                row.label === 'Net Profit' && row.value < 0
-                  ? 'text-error-600 dark:text-error-400'
-                  : row.label === 'Net Profit' && row.value >= 0
-                    ? 'text-success-600 dark:text-success-400'
-                    : 'text-gray-900 dark:text-white/90'
-              }`}
+              className={`mt-2 break-words text-base font-semibold leading-tight tracking-tight sm:text-lg md:text-xl ${amountToneClass(row.tone, row.value)}`}
             >
               {formatMoney(row.value)}
             </p>
@@ -514,13 +508,7 @@ export default function ProfitAndLossReportClient() {
                         {row.label}
                       </TableCell>
                       <TableCell
-                        className={`whitespace-nowrap px-3 py-3 text-right text-sm font-semibold ${
-                          row.label === 'Net Profit' && row.value < 0
-                            ? 'text-error-600 dark:text-error-400'
-                            : row.label === 'Net Profit' && row.value >= 0
-                              ? 'text-success-600 dark:text-success-400'
-                              : 'text-gray-800 dark:text-gray-100'
-                        }`}
+                        className={`whitespace-nowrap px-3 py-3 text-right text-sm font-semibold ${amountToneClass(row.tone, row.value)}`}
                       >
                         {formatMoney(row.value)}
                       </TableCell>
@@ -533,106 +521,81 @@ export default function ProfitAndLossReportClient() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-          <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-            <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
-              <PendingIcon className="size-5 text-warning-600 dark:text-warning-400" />
-              Credit Future Settlement
-            </h2>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Outstanding credit expected to be settled in the future
-            </p>
-          </div>
-          <div className="p-4">
-            {isLoading ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Loading credit future settlement...
-              </p>
-            ) : (
-              <p className="text-2xl font-semibold text-brand-700 dark:text-brand-300">
-                {formatCurrency(report?.creditFutureSettlement ?? 0)}
-              </p>
-            )}
-          </div>
+      <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+        <div className="border-b border-gray-200 p-4 dark:border-gray-800">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
+            <SupplierIcon className="size-5 text-brand-600 dark:text-brand-400" />
+            Purchase Credit Summary
+          </h2>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            Unsettled credit purchases with an outstanding balance
+          </p>
         </div>
-
-        <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-          <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-            <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
-              <SupplierIcon className="size-5 text-brand-600 dark:text-brand-400" />
-              Purchase Credit Summary
-            </h2>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Unsettled credit purchases with an outstanding balance
-            </p>
-          </div>
-          <div className="p-4">
-            <AdminTableFrame>
-              <Table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <TableHeader>
-                  <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <TableCell isHeader className="whitespace-nowrap px-3 py-3">
-                      Supplier
-                    </TableCell>
-                    <TableCell isHeader className="whitespace-nowrap px-3 py-3">
-                      Reference
-                    </TableCell>
-                    <TableCell isHeader className="whitespace-nowrap px-3 py-3">
-                      Date
-                    </TableCell>
+        <div className="p-4">
+          <AdminTableFrame>
+            <Table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <TableHeader>
+                <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                    Supplier
+                  </TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                    Reference
+                  </TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                    Date
+                  </TableCell>
+                  <TableCell
+                    isHeader
+                    className="whitespace-nowrap px-3 py-3 text-right"
+                  >
+                    Outstanding
+                  </TableCell>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {isLoading ? (
+                  <TableRow>
                     <TableCell
-                      isHeader
-                      className="whitespace-nowrap px-3 py-3 text-right"
+                      colSpan={4}
+                      className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
-                      Outstanding
+                      Loading purchase credits...
                     </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {isLoading ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={4}
-                        className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
-                      >
-                        Loading purchase credits...
+                ) : (report?.purchaseCreditSummaries.length ?? 0) === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                    >
+                      No pending purchase credits.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  report?.purchaseCreditSummaries.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      className="hover:bg-gray-50/70 dark:hover:bg-white/5"
+                    >
+                      <TableCell className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
+                        {row.supplierName}
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        {row.referenceNo ?? '—'}
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        {row.date || '—'}
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-right text-sm font-semibold text-error-600 dark:text-error-400">
+                        {formatCurrency(row.amount)}
                       </TableCell>
                     </TableRow>
-                  ) : (report?.purchaseCreditSummaries.length ?? 0) === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={4}
-                        className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
-                      >
-                        No pending purchase credits.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    report?.purchaseCreditSummaries.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        className="hover:bg-gray-50/70 dark:hover:bg-white/5"
-                      >
-                        <TableCell className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
-                          {row.supplierName}
-                        </TableCell>
-                        <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {row.referenceNo ?? '—'}
-                        </TableCell>
-                        <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {row.date || '—'}
-                        </TableCell>
-                        <TableCell className="px-3 py-3 text-right text-sm font-semibold text-brand-700 dark:text-brand-300">
-                          {formatCurrency(row.amount)}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </AdminTableFrame>
-          </div>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </AdminTableFrame>
         </div>
       </div>
     </section>
