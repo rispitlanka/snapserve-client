@@ -522,7 +522,8 @@ const normalizeMonthlyRevenueSeries = (
 
   return raw
     .map((entry) => {
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+        return null;
       const row = entry as Record<string, unknown>;
       const month = getTrimmedString(row, ['month']);
       const label = getTrimmedString(row, ['label']);

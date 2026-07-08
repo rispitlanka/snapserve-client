@@ -1,4 +1,5 @@
 import Input from '@/components/form/input/InputField';
+import { formatLkr } from '@/lib/format';
 import type { CSSProperties } from 'react';
 import type { MenuItem } from '../types';
 
@@ -84,7 +85,7 @@ export default function MenuGrid({
                 className="mt-0.5 text-sm font-semibold text-brand-600 dark:text-brand-400"
                 style={accentStyle}
               >
-                LKR {item.price.toFixed(0)}
+                {formatLkr(item.price)}
               </p>
             ) : null}
             {item.variants?.length || item.addons?.length ? (

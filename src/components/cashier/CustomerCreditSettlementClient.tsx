@@ -23,6 +23,7 @@ import {
 } from '@/lib/customers';
 import {
   formatDateTimeForDisplay,
+  formatMoney,
   formatPaymentMethodCode,
 } from '@/lib/format';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
@@ -444,9 +445,7 @@ export default function CustomerCreditSettlementClient() {
                         {summary.invoiceCount}
                       </td>
                       <td className="px-3 py-3 text-sm font-medium text-amber-700 dark:text-amber-300">
-                        {summary.outstandingTotal.toLocaleString(undefined, {
-                          maximumFractionDigits: 2,
-                        })}
+                        {formatMoney(summary.outstandingTotal)}
                       </td>
                       <td className="px-3 py-3 text-right">
                         <button
@@ -545,9 +544,7 @@ export default function CustomerCreditSettlementClient() {
                             )}
                           </td>
                           <td className="px-3 py-3 text-sm text-right font-medium text-amber-700 dark:text-amber-300">
-                            {outstanding.toLocaleString(undefined, {
-                              maximumFractionDigits: 2,
-                            })}
+                            {formatMoney(outstanding)}
                           </td>
                           <td className="px-3 py-3 text-right">
                             <Input
@@ -591,10 +588,7 @@ export default function CustomerCreditSettlementClient() {
                 <Input
                   type="text"
                   readOnly
-                  value={totalDeducted.toLocaleString(undefined, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
+                  value={formatMoney(totalDeducted)}
                   className="h-11! border-brand-300 bg-brand-50 font-semibold text-brand-700 text-right dark:border-brand-700 dark:bg-brand-500/10 dark:text-brand-300"
                 />
               </div>
@@ -676,9 +670,7 @@ export default function CustomerCreditSettlementClient() {
                             ) || '-'}
                           </td>
                           <td className="px-3 py-3 text-sm text-right font-medium text-amber-700 dark:text-amber-300">
-                            {outstanding.toLocaleString(undefined, {
-                              maximumFractionDigits: 2,
-                            })}
+                            {formatMoney(outstanding)}
                           </td>
                         </tr>
                       );

@@ -57,8 +57,9 @@ function POSNewBillScreen() {
           waiters={state.waiters}
           waitersError={state.waitersError}
           dineInOpenOrdersCount={derived.dineInOpenOrdersCount}
-          deliveryOpenOrdersCount={derived.deliveryOpenOrdersCount}
-          takeawayOpenOrdersCount={derived.takeawayOpenOrdersCount}
+          takeawayDeliveryOpenOrdersCount={
+            derived.deliveryOpenOrdersCount + derived.takeawayOpenOrdersCount
+          }
           orderTypeLabel={orderTypeLabel}
           onOrderTypeChange={handlers.setOrderType}
           onOpenTableModal={handlers.openTableModal}

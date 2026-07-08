@@ -20,7 +20,7 @@ import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { BrandIcon, FolderIcon, SubcategoryIcon, TableIcon } from '@/icons';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
-import { formatDateTimeForDisplay } from '@/lib/format';
+import { formatDateTimeForDisplay, formatPriceDisplay } from '@/lib/format';
 import type {
   InventoryBrand,
   InventoryCategory,
@@ -89,16 +89,6 @@ type PurchaseUnitPriceLookup = {
 
 function normalizeInventoryName(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-function formatPriceDisplay(raw: string | undefined): string {
-  if (!raw?.trim()) return '—';
-  const n = Number.parseFloat(raw.replace(',', ''));
-  if (!Number.isFinite(n)) return raw.trim();
-  return n.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 }
 
 function getPurchaseLineRows(

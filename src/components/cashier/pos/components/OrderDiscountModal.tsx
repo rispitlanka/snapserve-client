@@ -1,6 +1,7 @@
 import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
+import { formatLkr } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import {
   computeOrderItemDiscountAmount,
@@ -166,7 +167,7 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
                       {item.name}
                     </span>
                     <span className="shrink-0 text-xs text-gray-500">
-                      LKR {lineNet.toFixed(2)}
+                      {formatLkr(lineNet)}
                     </span>
                   </label>
                 );
@@ -212,16 +213,18 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
           <div className="flex justify-between text-error-500">
             <span>Discount preview</span>
             <span>
-              -LKR{' '}
-              {scope === 'ORDER'
-                ? (orderPreview?.discountAmount ?? 0).toFixed(2)
-                : itemPreviewTotal.toFixed(2)}
+              -
+              {formatLkr(
+                scope === 'ORDER'
+                  ? (orderPreview?.discountAmount ?? 0)
+                  : itemPreviewTotal,
+              )}
             </span>
           </div>
           {scope === 'ORDER' && orderPreview ? (
             <div className="mt-1 flex justify-between font-semibold">
               <span>After discount</span>
-              <span>LKR {orderPreview.total.toFixed(2)}</span>
+              <span>{formatLkr(orderPreview.total)}</span>
             </div>
           ) : null}
         </div>

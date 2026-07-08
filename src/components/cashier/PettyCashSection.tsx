@@ -4,7 +4,11 @@ import Label from '@/components/form/Label';
 import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
-import { formatPettyCashTypeLabel } from '@/lib/format';
+import {
+  formatLkr,
+  formatLkrOrDash,
+  formatPettyCashTypeLabel,
+} from '@/lib/format';
 import {
   createPettyCashEntry,
   deletePettyCashEntry,
@@ -18,14 +22,10 @@ import type {
   PettyCashReimbursementSource,
   PettyCashSummary,
 } from '@/lib/petty-cash/types';
+import { PosIcon } from '@/icons';
+import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-
-const formatLkr = (value: number | null | undefined) => {
-  if (value === null || value === undefined || Number.isNaN(Number(value)))
-    return '—';
-  return `LKR ${Number(value).toFixed(2)}`;
-};
 
 const toIsoDate = (dateInput: string) => {
   if (!dateInput) return new Date().toISOString();
@@ -48,9 +48,37 @@ const entryAmount = (entry: PettyCashEntry) => {
 const formatSignedEntryAmount = (entry: PettyCashEntry) => {
   const n = entryAmount(entry);
   const t = String(entry.type ?? '').toUpperCase();
-  if (t === 'REIMBURSEMENT') return `+LKR ${n.toFixed(2)}`;
-  if (t === 'EXPENSE') return `−LKR ${n.toFixed(2)}`;
+  if (t === 'REIMBURSEMENT') return `+${formatLkr(n)}`;
+  if (t === 'EXPENSE') return `−${formatLkr(n)}`;
   return formatLkr(n);
+};
+
+const PettyCashSourceIcon = ({
+  source,
+}: {
+  source?: PettyCashReimbursementSource | string;
+}) => {
+  if (source === 'REGISTER') {
+    return (
+      <PosIcon
+        fontSize="small"
+        className="shrink-0 text-gray-500 dark:text-gray-400"
+        titleAccess="Register"
+        aria-label="Register"
+      />
+    );
+  }
+  if (source === 'BANK') {
+    return (
+      <AccountBalanceRoundedIcon
+        fontSize="small"
+        className="shrink-0 text-gray-500 dark:text-gray-400"
+        titleAccess="Bank"
+        aria-label="Bank"
+      />
+    );
+  }
+  return null;
 };
 
 const defaultForm = () => ({
@@ -318,7 +346,7 @@ export default function PettyCashSection({
               Opening amount
             </p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-              {formatLkr(
+              {formatLkrOrDash(
                 summary?.openingAmount !== undefined &&
                   summary?.openingAmount !== null
                   ? Number(summary.openingAmount)
@@ -331,7 +359,7 @@ export default function PettyCashSection({
               Running balance
             </p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-              {formatLkr(
+              {formatLkrOrDash(
                 summary?.runningBalance !== undefined &&
                   summary?.runningBalance !== null
                   ? Number(summary.runningBalance)
@@ -416,17 +444,20 @@ export default function PettyCashSection({
                     {formatPettyCashTypeLabel(String(row.type ?? '')) || '—'}
                   </td>
                   <td className="py-2.5 pr-4 font-medium text-gray-900 dark:text-white">
-                    <span
-                      className={
-                        String(row.type).toUpperCase() === 'REIMBURSEMENT'
-                          ? 'text-success-600 dark:text-success-400'
-                          : String(row.type).toUpperCase() === 'EXPENSE'
-                            ? 'text-error-600 dark:text-error-400'
-                            : ''
-                      }
-                    >
-                      {formatSignedEntryAmount(row)}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={
+                          String(row.type).toUpperCase() === 'REIMBURSEMENT'
+                            ? 'text-success-600 dark:text-success-400'
+                            : String(row.type).toUpperCase() === 'EXPENSE'
+                              ? 'text-error-600 dark:text-error-400'
+                              : ''
+                        }
+                      >
+                        {formatSignedEntryAmount(row)}
+                      </span>
+                      <PettyCashSourceIcon source={row.reimbursementSource} />
+                    </div>
                   </td>
                   <td className="py-2.5 pr-4 text-gray-700 dark:text-gray-300">
                     {(row.payeeName as string) || '—'}

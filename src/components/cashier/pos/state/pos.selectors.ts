@@ -226,13 +226,15 @@ export const derivePOSState = (state: POSState): POSDerived => {
       !isDraftAssignedToTable(order, state.tables),
   );
   const q = state.searchQuery.trim().toLowerCase();
-  const filteredItems = state.menuItems.filter((item) => {
-    const categoryMatch =
-      state.selectedCategory === 'All' ||
-      item.category === state.selectedCategory;
-    const searchMatch = !q || item.name.toLowerCase().includes(q);
-    return categoryMatch && searchMatch;
-  });
+  const filteredItems = state.menuItems
+    .filter((item) => {
+      const categoryMatch =
+        state.selectedCategory === 'All' ||
+        item.category === state.selectedCategory;
+      const searchMatch = !q || item.name.toLowerCase().includes(q);
+      return categoryMatch && searchMatch;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const customerQ = state.customerSearch.trim().toLowerCase();
   const filteredCustomers = !customerQ

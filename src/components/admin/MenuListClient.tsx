@@ -8,7 +8,7 @@ import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
-import { formatVariantCategoryLabel } from '@/lib/format';
+import { formatMoney, formatVariantCategoryLabel } from '@/lib/format';
 import { listInventoryItems, type InventoryItem } from '@/lib/inventory';
 import {
   addAddonPriceToMenuItem,
@@ -124,12 +124,6 @@ const getSellingPrice = (row: Record<string, unknown>): number => {
   }
   return getNumber(row, ['cost']);
 };
-
-const formatMoney = (n: number) =>
-  n.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 const sortSelectClass =
   'h-10 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';

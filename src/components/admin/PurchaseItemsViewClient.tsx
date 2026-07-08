@@ -12,6 +12,7 @@ import AppLoader from '@/components/common/AppLoader';
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from '@/lib/auth';
 import {
   formatDateTimeForDisplay,
+  formatMoney,
   formatPaymentMethodCode,
   humanizeCodeLabel,
 } from '@/lib/format';
@@ -42,12 +43,6 @@ type PurchasePayment = {
   note: string;
   createdAt: string;
 };
-
-const formatMoney = (value: number): string =>
-  value.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 const parsePurchasePayments = (
   row: Record<string, unknown>,
@@ -329,19 +324,13 @@ export default function PurchaseItemsViewClient({
                       {line.name}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-right text-sm text-gray-700 dark:text-gray-300">
-                      {line.purchasePrice.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
+                      {formatMoney(line.purchasePrice)}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-right text-sm text-gray-700 dark:text-gray-300">
                       {line.qty.toLocaleString()}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-right text-sm font-medium text-gray-800 dark:text-gray-100">
-                      {line.total.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
+                      {formatMoney(line.total)}
                     </TableCell>
                   </TableRow>
                 ))
@@ -353,11 +342,7 @@ export default function PurchaseItemsViewClient({
         {lines.length > 0 ? (
           <div className="flex justify-end">
             <p className="text-sm font-semibold text-gray-800 dark:text-white/90">
-              Total Cost:{' '}
-              {formattedTotal.toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+              Total Cost: {formatMoney(formattedTotal)}
             </p>
           </div>
         ) : null}

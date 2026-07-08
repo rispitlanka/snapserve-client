@@ -1,4 +1,5 @@
 import Handlebars from 'handlebars';
+import { formatCurrencyAmount } from '@/lib/format/currency';
 import { humanizeCodeLabel } from '@/lib/format/displayLabel';
 import type { BillPrintSettings, KotPrintSettings } from '@/lib/print';
 import { formatPrintDateTime, formatPrintTime } from './format-print-datetime';
@@ -20,7 +21,7 @@ const registerPrintHelpers = (): void => {
           ? `0.00 ${currency.trim()}`
           : '0.00';
       }
-      const formatted = amount.toFixed(2);
+      const formatted = formatCurrencyAmount(amount);
       return typeof currency === 'string' && currency.trim()
         ? `${formatted} ${currency.trim()}`
         : formatted;

@@ -1,4 +1,5 @@
 import { getAuthSession, getRestaurantDetails } from '@/lib/auth';
+import { formatMoney } from '@/lib/format';
 import {
   loadRestaurantBrandingCache,
   restaurantDetailsToBranding,
@@ -116,13 +117,7 @@ const formatOrderLineSummary = (
   const variant = pickString(row, ['variantName', 'variant_name']);
   const detail =
     variant && !isDefaultVariantLabel(variant) ? ` (${variant})` : '';
-  return `${quantity}x ${name}${detail} - LKR ${total.toLocaleString(
-    undefined,
-    {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    },
-  )}`;
+  return `${quantity}x ${name}${detail} - LKR ${formatMoney(total)}`;
 };
 
 export const resolveOrderCustomerPhone = (
