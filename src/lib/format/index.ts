@@ -1,5 +1,16 @@
 export { formatDateForDisplay, formatDateTimeForDisplay } from './dateDisplay';
 export {
+  formatCurrencyAmount,
+  formatCurrencyIntl,
+  formatLkr,
+  formatLkrOrDash,
+  formatMoney,
+  formatMoneyOrDash,
+  formatPriceDisplay,
+  formatRs,
+  parseCurrencyNumber,
+} from './currency';
+export {
   ASSET_TRANSACTION_REASON_LABELS,
   ASSET_TRANSACTION_TYPE_LABELS,
   EXPENSE_CATEGORY_LABELS,

@@ -4,6 +4,7 @@ import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import IconActionButton from '@/components/ui/button/IconActionButton';
+import { formatLkr } from '@/lib/format';
 import { useState } from 'react';
 
 type ExtraCharge = {
@@ -80,7 +81,7 @@ export default function ExtraChargeModal(props: ExtraChargeModalProps) {
                   {item.reason}
                 </p>
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                  LKR {item.amount.toFixed(2)}
+                  {formatLkr(item.amount)}
                 </p>
               </div>
               <IconActionButton
@@ -97,7 +98,7 @@ export default function ExtraChargeModal(props: ExtraChargeModalProps) {
       {list.length > 0 ? (
         <div className="mt-2 flex justify-between px-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
           <span>Total Extra Charges</span>
-          <span>LKR {totalExtra.toFixed(2)}</span>
+          <span>{formatLkr(totalExtra)}</span>
         </div>
       ) : null}
 

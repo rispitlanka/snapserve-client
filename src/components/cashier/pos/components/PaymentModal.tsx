@@ -9,6 +9,7 @@ import AttachMoneyRoundedIcon from '@mui/icons-material/AttachMoneyRounded';
 import CreditCardRoundedIcon from '@mui/icons-material/CreditCardRounded';
 import CreditScoreRoundedIcon from '@mui/icons-material/CreditScoreRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
+import { formatCurrencyAmount, formatLkr, formatMoney } from '@/lib/format';
 import { useEffect, useMemo, useState } from 'react';
 import type { PaymentMethod, SplitPaymentLine } from '../state/pos.types';
 
@@ -33,10 +34,10 @@ function createInitialPaymentAmounts(
   total: number,
 ): Record<PaymentMethod, string> {
   return {
-    CASH: total > 0 ? total.toFixed(2) : '0',
-    CARD: '0',
-    BANK_TRANSFER: '0',
-    CREDIT: '0',
+    CASH: formatCurrencyAmount(total > 0 ? total : 0),
+    CARD: formatCurrencyAmount(0),
+    BANK_TRANSFER: formatCurrencyAmount(0),
+    CREDIT: formatCurrencyAmount(0),
   };
 }
 
@@ -104,19 +105,27 @@ export default function PaymentModal({
     setPreferredPaymentMethod(method);
     if (method === 'CREDIT') {
       setPaymentAmounts({
-        CASH: '0',
-        CARD: '0',
-        BANK_TRANSFER: '0',
-        CREDIT: '0',
+        CASH: formatCurrencyAmount(0),
+        CARD: formatCurrencyAmount(0),
+        BANK_TRANSFER: formatCurrencyAmount(0),
+        CREDIT: formatCurrencyAmount(0),
       });
       return;
     }
     setPaymentAmounts({
-      CASH: method === 'CASH' ? (total > 0 ? total.toFixed(2) : '0') : '0',
-      CARD: method === 'CARD' ? (total > 0 ? total.toFixed(2) : '0') : '0',
+      CASH:
+        method === 'CASH'
+          ? formatCurrencyAmount(total > 0 ? total : 0)
+          : formatCurrencyAmount(0),
+      CARD:
+        method === 'CARD'
+          ? formatCurrencyAmount(total > 0 ? total : 0)
+          : formatCurrencyAmount(0),
       BANK_TRANSFER:
-        method === 'BANK_TRANSFER' ? (total > 0 ? total.toFixed(2) : '0') : '0',
-      CREDIT: '0',
+        method === 'BANK_TRANSFER'
+          ? formatCurrencyAmount(total > 0 ? total : 0)
+          : formatCurrencyAmount(0),
+      CREDIT: formatCurrencyAmount(0),
     });
   };
 
@@ -130,14 +139,14 @@ export default function PaymentModal({
 
   const validationMessage = (() => {
     if (paymentSummary.overPaid > 0.01) {
-      return `Paid amount exceeds total by LKR ${paymentSummary.overPaid.toFixed(2)}.`;
+      return `Paid amount exceeds total by ${formatLkr(paymentSummary.overPaid)}.`;
     }
     if (
       total > 0 &&
       paymentSummary.totalPaid <= 0 &&
       preferredPaymentMethod !== 'CREDIT'
     ) {
-      return `Payment total must equal '${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}' to complete sale.`;
+      return `Payment total must equal '${formatMoney(total)}' to complete sale.`;
     }
     if (
       total > 0 &&
@@ -145,7 +154,7 @@ export default function PaymentModal({
       !paymentSummary.isBalanced &&
       !paymentSummary.hasCreditBalance
     ) {
-      return `Payment total must equal '${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}' to complete sale.`;
+      return `Payment total must equal '${formatMoney(total)}' to complete sale.`;
     }
     return null;
   })();
@@ -174,11 +183,7 @@ export default function PaymentModal({
 
       <div className="mt-4 text-center">
         <p className="text-2xl font-bold tracking-tight text-brand-700 dark:text-brand-300 sm:text-3xl">
-          Total: LKR{' '}
-          {total.toLocaleString(undefined, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
+          Total: {formatLkr(total)}
         </p>
         <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
           Select a primary method for the full amount, or enter split amounts
@@ -212,7 +217,7 @@ export default function PaymentModal({
 
               {isCredit ? (
                 <div className="flex h-11 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 px-2 text-center text-sm font-semibold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
-                  LKR {paymentSummary.outstanding.toFixed(2)}
+                  {formatLkr(paymentSummary.outstanding)}
                 </div>
               ) : (
                 <Input
@@ -223,7 +228,7 @@ export default function PaymentModal({
                   onChange={(event) =>
                     updatePaymentAmount(method, event.target.value)
                   }
-                  placeholder="LKR 0"
+                  placeholder={formatLkr(0)}
                   className={`h-11! px-2 text-center text-sm! ${
                     selected
                       ? 'border-brand-400 ring-1 ring-brand-300/40 dark:border-brand-500'
@@ -240,11 +245,7 @@ export default function PaymentModal({
         <div className="flex items-center justify-between text-sm">
           <span className="text-gray-500 dark:text-gray-400">Total Paid</span>
           <span className="text-base font-bold text-brand-700 dark:text-brand-300">
-            LKR{' '}
-            {paymentSummary.totalPaid.toLocaleString(undefined, {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
+            {formatLkr(paymentSummary.totalPaid)}
           </span>
         </div>
         <div className="mt-2 flex items-center justify-between text-sm">
@@ -252,11 +253,7 @@ export default function PaymentModal({
             Outstanding / Credit
           </span>
           <span className="font-semibold text-gray-900 dark:text-gray-100">
-            LKR{' '}
-            {paymentSummary.outstanding.toLocaleString(undefined, {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
+            {formatLkr(paymentSummary.outstanding)}
           </span>
         </div>
         {paymentSummary.hasCreditBalance ? (

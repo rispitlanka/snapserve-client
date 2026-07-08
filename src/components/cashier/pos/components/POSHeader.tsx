@@ -10,8 +10,7 @@ type POSHeaderProps = {
   waiters: WaiterOption[];
   waitersError: string;
   dineInOpenOrdersCount: number;
-  deliveryOpenOrdersCount: number;
-  takeawayOpenOrdersCount: number;
+  takeawayDeliveryOpenOrdersCount: number;
   orderTypeLabel: Record<OrderType, string>;
   onOrderTypeChange: (value: OrderType) => void;
   onOpenTableModal: () => void;
@@ -31,8 +30,7 @@ export default function POSHeader(props: POSHeaderProps) {
     waiters,
     waitersError,
     dineInOpenOrdersCount,
-    deliveryOpenOrdersCount,
-    takeawayOpenOrdersCount,
+    takeawayDeliveryOpenOrdersCount,
     orderTypeLabel,
     onOrderTypeChange,
     onOpenTableModal,
@@ -125,14 +123,9 @@ export default function POSHeader(props: POSHeaderProps) {
           <button
             type="button"
             onClick={onOpenCustomerModal}
-            className="relative inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           >
             Customers
-            {takeawayOpenOrdersCount > 0 ? (
-              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                {takeawayOpenOrdersCount}
-              </span>
-            ) : null}
           </button>
           <button
             type="button"
@@ -140,9 +133,9 @@ export default function POSHeader(props: POSHeaderProps) {
             className="relative inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           >
             Orders
-            {deliveryOpenOrdersCount > 0 ? (
+            {takeawayDeliveryOpenOrdersCount > 0 ? (
               <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                {deliveryOpenOrdersCount}
+                {takeawayDeliveryOpenOrdersCount}
               </span>
             ) : null}
           </button>

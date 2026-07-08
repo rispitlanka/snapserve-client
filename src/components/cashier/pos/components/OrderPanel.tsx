@@ -1,4 +1,5 @@
 import Input from '@/components/form/input/InputField';
+import { formatLkr } from '@/lib/format';
 import Button from '@/components/ui/button/Button';
 import { formatAddonSummary } from '../domain/item-configuration';
 import {
@@ -98,7 +99,7 @@ export default function OrderPanel(props: OrderPanelProps) {
       ? 'Order discount'
       : discountType === 'PERCENT'
         ? `Order discount (${discountPercent}%)`
-        : `Order discount (LKR ${discountFixedAmount.toFixed(2)})`;
+        : `Order discount (${formatLkr(discountFixedAmount)})`;
 
   const displayCustomerName =
     selectedCustomer?.name?.trim() || deliveryCustomerName.trim();
@@ -209,16 +210,16 @@ export default function OrderPanel(props: OrderPanelProps) {
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                      LKR {lineNet.toFixed(2)}
+                      {formatLkr(lineNet)}
                     </p>
                     <p className="text-[11px] text-gray-500">
-                      @ LKR {item.price.toFixed(2)}
+                      @ {formatLkr(item.price)}
                     </p>
                   </div>
                 </div>
                 {lineDiscount > 0 ? (
                   <p className="mt-1 text-[11px] text-error-500">
-                    Item discount: -LKR {lineDiscount.toFixed(2)}
+                    Item discount: -{formatLkr(lineDiscount)}
                   </p>
                 ) : null}
               </div>
@@ -327,12 +328,12 @@ export default function OrderPanel(props: OrderPanelProps) {
         <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
           <div className="mb-1 flex justify-between">
             <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
-            <span>LKR {subtotal.toFixed(2)}</span>
+            <span>{formatLkr(subtotal)}</span>
           </div>
           {discountAmount > 0 ? (
             <div className="mb-1 flex justify-between text-error-500">
               <span>{discountLabel}</span>
-              <span>-LKR {discountAmount.toFixed(2)}</span>
+              <span>-{formatLkr(discountAmount)}</span>
             </div>
           ) : null}
           {discountReason ? (
@@ -343,7 +344,7 @@ export default function OrderPanel(props: OrderPanelProps) {
           {vatAmount > 0 ? (
             <div className="mb-1 flex justify-between">
               <span className="text-gray-500 dark:text-gray-400">VAT</span>
-              <span>LKR {vatAmount.toFixed(2)}</span>
+              <span>{formatLkr(vatAmount)}</span>
             </div>
           ) : null}
           {serviceChargeAmount > 0 ? (
@@ -351,7 +352,7 @@ export default function OrderPanel(props: OrderPanelProps) {
               <span className="text-gray-500 dark:text-gray-400">
                 Service Charge
               </span>
-              <span>LKR {serviceChargeAmount.toFixed(2)}</span>
+              <span>{formatLkr(serviceChargeAmount)}</span>
             </div>
           ) : null}
           {extraCharges.length > 0 ? (
@@ -365,7 +366,7 @@ export default function OrderPanel(props: OrderPanelProps) {
                   className="flex justify-between pl-2 text-xs text-gray-600 dark:text-gray-300"
                 >
                   <span>{ec.reason}</span>
-                  <span>LKR {ec.amount.toFixed(2)}</span>
+                  <span>{formatLkr(ec.amount)}</span>
                 </div>
               ))}
             </div>
@@ -386,7 +387,7 @@ export default function OrderPanel(props: OrderPanelProps) {
           <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
             <span>Total</span>
             <span className="text-brand-600 dark:text-brand-400">
-              LKR {total.toFixed(2)}
+              {formatLkr(total)}
             </span>
           </div>
         </div>

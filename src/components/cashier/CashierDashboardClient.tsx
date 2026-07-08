@@ -20,6 +20,7 @@ import {
   selectRegister,
   UserRole,
 } from '@/lib/auth';
+import { formatRs } from '@/lib/format';
 import { fetchAndCacheRestaurantPosSettings } from '@/lib/restaurant/restaurant-pos-settings-storage';
 import { applyRegisterSelection } from '@/lib/print';
 import { clearPosPrintCache } from '@/components/cashier/pos/domain/pos.print';
@@ -120,12 +121,6 @@ const readNumber = (
   }
   return 0;
 };
-
-const formatAmount = (value: number): string =>
-  `Rs. ${value.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 
 const formatDateTime = (value: string): string => {
   if (!value) return '-';
@@ -647,7 +642,7 @@ export default function CashierDashboardClient() {
                       Total Sales
                     </p>
                     <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {formatAmount(currentAccount.totalSales)}
+                      {formatRs(currentAccount.totalSales)}
                     </p>
                   </article>
                 </div>
@@ -674,7 +669,7 @@ export default function CashierDashboardClient() {
                       Total Refunds
                     </p>
                     <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
-                      {formatAmount(currentAccount.totalRefunds)}
+                      {formatRs(currentAccount.totalRefunds)}
                     </p>
                   </article>
                   <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
@@ -696,57 +691,55 @@ export default function CashierDashboardClient() {
                       <div className="flex justify-between">
                         <span>Opening Balance:</span>
                         <span className="font-medium text-gray-900 dark:text-white">
-                          {formatAmount(paymentSummary.openingBalance)}
+                          {formatRs(paymentSummary.openingBalance)}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Total Cash Sales (+):</span>
                         <span className="font-medium text-green-600">
-                          {formatAmount(paymentSummary.cashPayment)}
+                          {formatRs(paymentSummary.cashPayment)}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Credit Settlement Cash (+):</span>
                         <span className="font-medium text-green-600">
-                          {formatAmount(
-                            paymentSummary.creditSettlementCash ?? 0,
-                          )}
+                          {formatRs(paymentSummary.creditSettlementCash ?? 0)}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Cash In (+):</span>
                         <span className="font-medium text-green-600">
-                          {formatAmount(paymentSummary.cashInTotal)}
+                          {formatRs(paymentSummary.cashInTotal)}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Total Cash Purchases (-):</span>
                         <span className="font-medium text-red-600">
-                          {formatAmount(paymentSummary.totalPurchases)}
+                          {formatRs(paymentSummary.totalPurchases)}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Total Cash Expenses (-):</span>
                         <span className="font-medium text-red-600">
-                          {formatAmount(paymentSummary.totalExpenses)}
+                          {formatRs(paymentSummary.totalExpenses)}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Petty Cash (-):</span>
                         <span className="font-medium text-red-600">
-                          {formatAmount(paymentSummary.pettyCashReimbursement)}
+                          {formatRs(paymentSummary.pettyCashReimbursement)}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span>Cash Out (-):</span>
                         <span className="font-medium text-red-600">
-                          {formatAmount(paymentSummary.cashOutTotal)}
+                          {formatRs(paymentSummary.cashOutTotal)}
                         </span>
                       </div>
                       <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 font-semibold text-gray-900 dark:border-gray-700 dark:text-white">
                         <span>Expected Closing Balance:</span>
                         <span>
-                          {formatAmount(paymentSummary.expectedClosingBalance)}
+                          {formatRs(paymentSummary.expectedClosingBalance)}
                         </span>
                       </div>
                     </div>

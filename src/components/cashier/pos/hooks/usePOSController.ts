@@ -1,11 +1,8 @@
 import { useSidebar } from '@/context/SidebarContext';
 import { getAuthSession, saveAuthSession, selectRegister } from '@/lib/auth';
 import { createCustomer } from '@/lib/customers';
-import { formatPaymentMethodCode } from '@/lib/format';
-import {
-  consumePublicOrderPosImport,
-  type PublicOrderPosImport,
-} from '@/lib/public-orders';
+import { formatLkr, formatPaymentMethodCode } from '@/lib/format';
+import { consumePublicOrderPosImport } from '@/lib/public-orders';
 import { applyRegisterSelection } from '@/lib/print';
 import { openPrintWindow } from '@/lib/print/openPrintWindow';
 import {
@@ -619,120 +616,25 @@ const mapServerOrderToDraft = (
   };
 };
 
-const mergeServerOrders = (
-  localOrders: ActiveDraftOrder[],
-  serverOrders: ActiveDraftOrder[],
-): ActiveDraftOrder[] => {
-  const merged: ActiveDraftOrder[] = [];
+const findEmptyWorkingDraft = (
+  orders: ActiveDraftOrder[],
+): ActiveDraftOrder | undefined =>
+  orders.find(
+    (order) => order.orderItems.length === 0 && !order.backendOrderId?.trim(),
+  );
 
-  // Keep local-only drafts (empty working cart or unsynced in-progress orders).
-  for (const local of localOrders) {
-    if (!local.backendOrderId) {
-      merged.push(local);
-    }
-  }
-
-  // Add all server orders
-  merged.push(...serverOrders);
-
-  // If empty, add a default draft
-  if (merged.length === 0) {
-    merged.push(createFreshDraft('Order 1'));
-  }
-
-  return normalizeOrderLabels(merged);
-};
-
-const applyPublicOrderImport = async (
-  pending: PublicOrderPosImport,
-  currentState: POSState,
-  accessToken: string,
-  dispatch: (action: { type: 'PATCH'; payload: Partial<POSState> }) => void,
-) => {
-  let selectedCustomer: typeof currentState.selectedCustomer = null;
-  let customers = currentState.customers;
-
-  try {
-    const resolved = await resolvePosCustomerByMobile(
-      accessToken,
-      currentState.customers,
-      pending.customerName,
-      pending.customerMobile,
+const buildActiveOrdersWithWorkingDraft = (
+  pendingOrders: ActiveDraftOrder[],
+): { orders: ActiveDraftOrder[]; emptyDraft: ActiveDraftOrder } => {
+  let orders = normalizeOrderLabels(pendingOrders);
+  let emptyDraft = findEmptyWorkingDraft(orders);
+  if (!emptyDraft) {
+    emptyDraft = createFreshDraft(
+      getNextOrderLabel(orders.length > 0 ? orders : []),
     );
-    selectedCustomer = resolved.selectedCustomer;
-    customers = resolved.customers;
-  } catch (error) {
-    toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Failed to resolve customer for public order.',
-    );
+    orders = [...orders, emptyDraft];
   }
-
-  const importDraft: ActiveDraftOrder = {
-    ...createFreshDraft(pending.label),
-    orderType: pending.orderType,
-    selectedCustomer,
-    deliveryCustomerName: pending.customerName,
-    deliveryCustomerMobile: pending.customerMobile,
-    deliveryAddress: pending.deliveryAddress,
-    orderItems: pending.orderItems,
-    discountReason: pending.remarks ? `Public order: ${pending.remarks}` : '',
-    publicOrderId: pending.publicOrderId,
-  };
-
-  const currentActive =
-    currentState.activeOrders.find(
-      (order) => order.id === currentState.activeOrderId,
-    ) ?? null;
-  const canReplaceCurrent =
-    Boolean(currentActive) &&
-    !currentActive?.backendOrderId?.trim() &&
-    (currentActive?.orderItems.length ?? 0) === 0;
-
-  let nextActiveOrders: ActiveDraftOrder[];
-  let nextActiveOrderId: string;
-
-  if (canReplaceCurrent && currentActive) {
-    importDraft.id = currentActive.id;
-    importDraft.idempotencyKey = currentActive.idempotencyKey;
-    nextActiveOrders = currentState.activeOrders.map((order) =>
-      order.id === currentActive.id ? importDraft : order,
-    );
-    nextActiveOrderId = currentActive.id;
-  } else {
-    importDraft.label = getNextOrderLabel(currentState.activeOrders);
-    nextActiveOrders = normalizeOrderLabels([
-      ...currentState.activeOrders,
-      importDraft,
-    ]);
-    nextActiveOrderId = importDraft.id;
-  }
-
-  dispatch({
-    type: 'PATCH',
-    payload: {
-      activeOrders: nextActiveOrders,
-      activeOrderId: nextActiveOrderId,
-      customers,
-      orderType: importDraft.orderType,
-      selectedTable: '',
-      selectedWaiterId: '',
-      selectedCustomer: importDraft.selectedCustomer,
-      deliveryCustomerName: importDraft.deliveryCustomerName,
-      deliveryCustomerMobile: importDraft.deliveryCustomerMobile,
-      deliveryAddress: importDraft.deliveryAddress,
-      orderItems: importDraft.orderItems,
-      discountReason: importDraft.discountReason,
-      discountType: 'PERCENT',
-      discountPercent: 0,
-      discountFixedAmount: 0,
-      discountInput: '',
-      finalizeState: 'DRAFT',
-    },
-  });
-
-  toast.success('Public order loaded into POS.');
+  return { orders, emptyDraft };
 };
 
 const mergeEnsurePosCustomerIntoState = async (
@@ -803,40 +705,7 @@ export const usePOSController = () => {
   const didFetchOpenOrdersRef = useRef(false);
   /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef('');
-  const hasLoadedLocalStorageRef = useRef(false);
   usePOSBootstrapData(dispatch);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const raw = localStorage.getItem('snapserve_pos_local_orders');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (
-          parsed &&
-          Array.isArray(parsed.localDrafts) &&
-          parsed.localDrafts.length > 0
-        ) {
-          const activeDraft =
-            parsed.localDrafts.find(
-              (o: ActiveDraftOrder) => o.id === parsed.activeOrderId,
-            ) || parsed.localDrafts[0];
-          dispatch({
-            type: 'PATCH',
-            payload: {
-              activeOrders: parsed.localDrafts,
-              activeOrderId: activeDraft.id,
-              ...draftToWorkspacePatch(activeDraft),
-            },
-          });
-        }
-      }
-    } catch (error) {
-      console.error('Failed to load local drafts:', error);
-    } finally {
-      hasLoadedLocalStorageRef.current = true;
-    }
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -845,6 +714,52 @@ export const usePOSController = () => {
   }, [closeMobileSidebar]);
 
   const derived = useMemo(() => derivePOSState(state), [state]);
+
+  const loadPendingOrders = useCallback(
+    async (options?: {
+      preferEmptyWorkingDraft?: boolean;
+      activeOrderId?: string;
+    }) => {
+      const session = getAuthSession();
+      if (!session?.accessToken) return;
+
+      const serverRows = await fetchCurrentAccountOrders(session.accessToken, {
+        pending: true,
+      });
+      const mappedDrafts = serverRows.map((order) =>
+        mapServerOrderToDraft(order, state.tables, state.customers),
+      );
+      const { orders: ordersWithWorkingDraft, emptyDraft } =
+        buildActiveOrdersWithWorkingDraft(mappedDrafts);
+
+      const nextActiveOrderId = options?.preferEmptyWorkingDraft
+        ? emptyDraft.id
+        : options?.activeOrderId &&
+            ordersWithWorkingDraft.some(
+              (order) => order.id === options.activeOrderId,
+            )
+          ? options.activeOrderId
+          : emptyDraft.id;
+
+      const activeDraft =
+        ordersWithWorkingDraft.find(
+          (order) => order.id === nextActiveOrderId,
+        ) ?? emptyDraft;
+
+      currentOrderIdRef.current = activeDraft.backendOrderId?.trim() ?? '';
+
+      dispatch({
+        type: 'PATCH',
+        payload: {
+          activeOrders: ordersWithWorkingDraft,
+          activeOrderId: nextActiveOrderId,
+          ...draftToWorkspacePatch(activeDraft),
+          finalizeState: 'DRAFT',
+        },
+      });
+    },
+    [state.tables, state.customers],
+  );
 
   useEffect(() => {
     const active = state.activeOrders.find(
@@ -855,38 +770,10 @@ export const usePOSController = () => {
 
   useEffect(() => {
     if (!state.isHydrated) return;
-    if (!hasLoadedLocalStorageRef.current) return;
-
-    const netTotal = derived.total;
-    const currentActive = state.activeOrders.find(
-      (o) => o.id === state.activeOrderId,
-    );
-    const updatedOrders = state.activeOrders.map((order) =>
-      order.id === state.activeOrderId && currentActive
-        ? snapshotActiveDraftOrder(order, state, netTotal)
-        : order,
-    );
-
-    const localDrafts = updatedOrders.filter(
-      (order) => !order.backendOrderId?.trim() && order.orderItems.length > 0,
-    );
-
-    if (localDrafts.length > 0) {
-      localStorage.setItem(
-        'snapserve_pos_local_orders',
-        JSON.stringify({
-          localDrafts,
-          activeOrderId: state.activeOrderId,
-        }),
-      );
-    } else {
-      localStorage.removeItem('snapserve_pos_local_orders');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- individual state fields are listed; adding `state` object would cause infinite re-renders
+    dispatch({ type: 'SYNC_ACTIVE_DRAFT' });
   }, [
     state.isHydrated,
     state.activeOrderId,
-    state.activeOrders,
     state.orderItems,
     state.orderType,
     state.selectedTable,
@@ -901,7 +788,9 @@ export const usePOSController = () => {
     state.discountInput,
     state.discountReason,
     state.extraCharges,
-    derived.total,
+    state.serviceChargeEnabled,
+    state.serviceChargeType,
+    state.serviceChargeValue,
   ]);
 
   useEffect(() => {
@@ -916,89 +805,104 @@ export const usePOSController = () => {
 
     const pendingImport = consumePublicOrderPosImport();
     if (pendingImport) {
-      void applyPublicOrderImport(
-        pendingImport,
-        state,
-        session.accessToken,
-        dispatch,
-      );
+      void (async () => {
+        try {
+          let selectedCustomer: CustomerChoice | null = null;
+          let customers = state.customers;
+
+          try {
+            const resolved = await resolvePosCustomerByMobile(
+              session.accessToken,
+              state.customers,
+              pendingImport.customerName,
+              pendingImport.customerMobile,
+            );
+            selectedCustomer = resolved.selectedCustomer;
+            customers = resolved.customers;
+          } catch (error) {
+            toast.error(
+              error instanceof Error
+                ? error.message
+                : 'Failed to resolve customer for public order.',
+            );
+          }
+
+          const importDraft: ActiveDraftOrder = {
+            ...createFreshDraft(pendingImport.label),
+            orderType: pendingImport.orderType,
+            selectedCustomer,
+            deliveryCustomerName: pendingImport.customerName,
+            deliveryCustomerMobile: pendingImport.customerMobile,
+            deliveryAddress: pendingImport.deliveryAddress,
+            orderItems: pendingImport.orderItems,
+            discountReason: pendingImport.remarks
+              ? `Public order: ${pendingImport.remarks}`
+              : '',
+            publicOrderId: pendingImport.publicOrderId,
+          };
+
+          const importWorkingState: POSState = {
+            ...state,
+            customers,
+            orderType: pendingImport.orderType,
+            selectedTable: '',
+            selectedWaiterId: '',
+            selectedCustomer,
+            deliveryCustomerName: pendingImport.customerName,
+            deliveryCustomerMobile: pendingImport.customerMobile,
+            deliveryAddress: pendingImport.deliveryAddress,
+            orderItems: pendingImport.orderItems,
+            discountType: 'PERCENT',
+            discountPercent: 0,
+            discountFixedAmount: 0,
+            discountInput: '',
+            discountReason: importDraft.discountReason,
+            extraCharges: [],
+            activeOrders: [importDraft],
+            activeOrderId: importDraft.id,
+          };
+
+          const resolvedState = await mergeEnsurePosCustomerIntoState(
+            session.accessToken,
+            importWorkingState,
+          );
+          if (!resolvedState) return;
+
+          await ensureDraftOrder(
+            session.accessToken,
+            resolvedState,
+            derivePOSState(resolvedState),
+            getSessionUserId(),
+          );
+          await loadPendingOrders({ preferEmptyWorkingDraft: true });
+          toast.success('Public order submitted.');
+        } catch (error) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : 'Failed to import public order.',
+          );
+        }
+      })();
       return;
     }
 
-    const loadServerOpenOrders = async () => {
-      try {
-        const orders = await fetchCurrentAccountOrders(session.accessToken, {
-          pending: true,
-        });
-
-        if (orders.length === 0) return;
-
-        const mappedDrafts = orders.map((order) =>
-          mapServerOrderToDraft(order, state.tables, state.customers),
-        );
-
-        const nextActiveOrders = mergeServerOrders(
-          state.activeOrders,
-          mappedDrafts,
-        );
-
-        const findEmptyWorkingDraft = (orders: ActiveDraftOrder[]) =>
-          orders.find(
-            (order) =>
-              order.orderItems.length === 0 && !order.backendOrderId?.trim(),
-          );
-
-        let ordersWithWorkingDraft = nextActiveOrders;
-        let emptyDraft = findEmptyWorkingDraft(ordersWithWorkingDraft);
-        if (!emptyDraft) {
-          emptyDraft = createFreshDraft(
-            getNextOrderLabel(ordersWithWorkingDraft),
-          );
-          ordersWithWorkingDraft = [...ordersWithWorkingDraft, emptyDraft];
-        }
-
-        const currentActiveOrder = state.activeOrders.find(
-          (o) => o.id === state.activeOrderId,
-        );
-        const keepCurrentEmptyDraft =
-          currentActiveOrder &&
-          ordersWithWorkingDraft.some((o) => o.id === state.activeOrderId) &&
-          currentActiveOrder.orderItems.length === 0 &&
-          !currentActiveOrder.backendOrderId?.trim();
-
-        const nextActiveOrderId = keepCurrentEmptyDraft
-          ? state.activeOrderId
-          : emptyDraft.id;
-
-        const activeDraft =
-          ordersWithWorkingDraft.find((o) => o.id === nextActiveOrderId) ??
-          emptyDraft;
-
-        dispatch({
-          type: 'PATCH',
-          payload: {
-            activeOrders: ordersWithWorkingDraft,
-            activeOrderId: nextActiveOrderId,
-            ...draftToWorkspacePatch(activeDraft),
-            finalizeState: 'DRAFT',
-          },
-        });
-      } catch (error) {
-        console.error('Failed to load open orders from server:', error);
-      }
-    };
-
-    void loadServerOpenOrders();
-    // Bootstrap runs once after hydration; `state` is read at execution time via didFetchOpenOrdersRef guard.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional single-run bootstrap snapshot
+    void loadPendingOrders({ preferEmptyWorkingDraft: true }).catch((error) => {
+      console.error('Failed to load pending orders:', error);
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Failed to load pending orders.',
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional single-run bootstrap
   }, [
     state.isHydrated,
     state.isTablesLoading,
     state.isCustomersLoading,
     state.tables,
     state.customers,
-    state.activeOrders,
-    state.activeOrderId,
+    loadPendingOrders,
   ]);
 
   const restoreOpenOrderForTable = useCallback(
@@ -1176,140 +1080,33 @@ export const usePOSController = () => {
     });
   };
 
-  const submitAndClearActiveOrder = (
-    customItems?: OrderItem[],
-    customBackendOrderId?: string,
-    workingState: POSState = state,
-  ) => {
-    const session = getAuthSession();
-    const submittedDraftId = workingState.activeOrderId;
-    const submittedOrderItems = customItems ?? workingState.orderItems;
-    const submittedOrderType = workingState.orderType;
-    const submittedTable = workingState.selectedTable;
-    const submittedWaiterId = workingState.selectedWaiterId;
-    const submittedCustomer = workingState.selectedCustomer;
-    const submittedDeliveryCustomerName = workingState.deliveryCustomerName;
-    const submittedDeliveryCustomerMobile = workingState.deliveryCustomerMobile;
-    const submittedDeliveryAddress = workingState.deliveryAddress;
-    const submittedDiscountType = workingState.discountType;
-    const submittedDiscountPercent = workingState.discountPercent;
-    const submittedDiscountFixedAmount = workingState.discountFixedAmount;
-    const submittedDiscountInput = workingState.discountInput;
+  const submitActiveOrderToBackend = useCallback(
+    async (workingState: POSState = state): Promise<boolean> => {
+      if (workingState.orderItems.length === 0) {
+        toast.error('Add items before submitting.');
+        return false;
+      }
 
-    const submittingDraft =
-      workingState.activeOrders.find(
-        (order) => order.id === workingState.activeOrderId,
-      ) ?? null;
-    const resolvedBackendOrderId =
-      customBackendOrderId?.trim() ||
-      submittingDraft?.backendOrderId?.trim() ||
-      currentOrderIdRef.current.trim() ||
-      undefined;
+      const session = getAuthSession();
+      if (!session?.accessToken) {
+        toast.error('Session expired. Please sign in again.');
+        return false;
+      }
 
-    const currentOrderLabel = derived.activeOrder?.label?.trim() ?? '';
-    const normalizedCurrentLabel = currentOrderLabel.toLowerCase();
-    const hasDuplicateCurrentLabel = workingState.activeOrders.some(
-      (order) =>
-        order.id !== workingState.activeOrderId &&
-        order.label.trim().toLowerCase() === normalizedCurrentLabel,
-    );
-    const label =
-      workingState.orderType === 'DINEIN' && derived.selectedTableName
-        ? `Table ${derived.selectedTableName}`
-        : parseOrderLabelNumber(currentOrderLabel) > 0 &&
-            !hasDuplicateCurrentLabel
-          ? currentOrderLabel
-          : getNextOrderLabel(workingState.activeOrders);
-
-    const updatedOrders = workingState.activeOrders.map((order) =>
-      order.id === workingState.activeOrderId
-        ? {
-            ...order,
-            label,
-            ...(resolvedBackendOrderId
-              ? { backendOrderId: resolvedBackendOrderId }
-              : {}),
-            orderType: workingState.orderType,
-            selectedTable: workingState.selectedTable,
-            selectedWaiterId: workingState.selectedWaiterId,
-            selectedCustomer: workingState.selectedCustomer,
-            deliveryCustomerName: workingState.deliveryCustomerName,
-            deliveryCustomerMobile: workingState.deliveryCustomerMobile,
-            deliveryAddress: workingState.deliveryAddress,
-            orderItems: submittedOrderItems,
-            discountType: workingState.discountType,
-            discountPercent: workingState.discountPercent,
-            discountFixedAmount: workingState.discountFixedAmount,
-            discountInput: workingState.discountInput,
-            extraCharges: workingState.extraCharges,
-            netAmount: derivePOSState(workingState).total,
-          }
-        : order,
-    );
-
-    const freshDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
-    currentOrderIdRef.current = '';
-
-    dispatch({
-      type: 'PATCH',
-      payload: {
-        activeOrders: [...updatedOrders, freshDraft],
-        activeOrderId: freshDraft.id,
-        orderType: freshDraft.orderType,
-        selectedTable: freshDraft.selectedTable,
-        selectedWaiterId: freshDraft.selectedWaiterId,
-        selectedCustomer: freshDraft.selectedCustomer,
-        deliveryCustomerName: freshDraft.deliveryCustomerName,
-        deliveryCustomerMobile: freshDraft.deliveryCustomerMobile,
-        deliveryAddress: freshDraft.deliveryAddress,
-        orderItems: freshDraft.orderItems,
-        discountType: freshDraft.discountType,
-        discountPercent: freshDraft.discountPercent,
-        discountFixedAmount: freshDraft.discountFixedAmount,
-        discountInput: freshDraft.discountInput,
-        extraCharges: freshDraft.extraCharges ?? [],
-        finalizeState: 'DRAFT',
-        ...(workingState.customers !== state.customers
-          ? { customers: workingState.customers }
-          : {}),
-      },
-    });
-
-    toast.success('Draft submitted. POS is ready for next order.');
-
-    const persistDraft = async () => {
-      if (!session?.accessToken) return;
-
-      const parkedDraft = updatedOrders.find(
-        (order) => order.id === submittedDraftId,
-      );
-      const existingId = parkedDraft?.backendOrderId?.trim() || '';
-      const priorKotOrderId = existingId || currentOrderIdRef.current.trim();
-      let submitState: POSState = {
-        ...workingState,
-        activeOrderId: submittedDraftId,
-        activeOrders: updatedOrders,
-        orderItems: submittedOrderItems,
-        orderType: submittedOrderType,
-        selectedTable: submittedTable,
-        selectedWaiterId: submittedWaiterId,
-        selectedCustomer: submittedCustomer,
-        deliveryCustomerName: submittedDeliveryCustomerName,
-        deliveryCustomerMobile: submittedDeliveryCustomerMobile,
-        deliveryAddress: submittedDeliveryAddress,
-        discountType: submittedDiscountType,
-        discountPercent: submittedDiscountPercent,
-        discountFixedAmount: submittedDiscountFixedAmount,
-        discountInput: submittedDiscountInput,
-      };
-
+      dispatch({ type: 'PATCH', payload: { isSubmitting: true } });
       try {
-        const resolvedSubmitState = await mergeEnsurePosCustomerIntoState(
+        const submitState = await mergeEnsurePosCustomerIntoState(
           session.accessToken,
-          submitState,
+          workingState,
         );
-        if (!resolvedSubmitState) return;
-        submitState = resolvedSubmitState;
+        if (!submitState) return false;
+
+        const activeDraft =
+          submitState.activeOrders.find(
+            (order) => order.id === submitState.activeOrderId,
+          ) ?? null;
+        const existingId = activeDraft?.backendOrderId?.trim() || '';
+        const priorKotOrderId = existingId || currentOrderIdRef.current.trim();
 
         const draft = await ensureDraftOrder(
           session.accessToken,
@@ -1323,28 +1120,21 @@ export const usePOSController = () => {
           migrateKotPrintedRecord(priorKotOrderId, draft.orderId);
         }
 
-        dispatch({
-          type: 'UPDATE_PARKED_DRAFT',
-          payload: {
-            draftId: submittedDraftId,
-            backendOrderId: draft.orderId,
-            orderItems: draft.orderItems,
-            ...(draft.idempotencyKey
-              ? { idempotencyKey: draft.idempotencyKey }
-              : {}),
-          },
-        });
+        currentOrderIdRef.current = draft.orderId;
+        await loadPendingOrders({ preferEmptyWorkingDraft: true });
+        toast.success('Order submitted.');
+        return true;
       } catch (error) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : 'Could not save order to server.',
+          error instanceof Error ? error.message : 'Could not submit order.',
         );
+        return false;
+      } finally {
+        dispatch({ type: 'PATCH', payload: { isSubmitting: false } });
       }
-    };
-
-    void persistDraft();
-  };
+    },
+    [state, loadPendingOrders],
+  );
 
   const executeReceiptPrint = async (
     html: string,
@@ -1364,18 +1154,12 @@ export const usePOSController = () => {
 
     setIsPrintingReceipt(true);
     try {
-      let finalItems = state.orderItems;
-      let finalBackendOrderId = currentOrderIdRef.current;
-
       if (kind === 'kot' && kotPreviewPendingRef.current) {
         const pending = kotPreviewPendingRef.current;
         const canSyncToServer =
           !pending.serverSyncSkipped &&
           pending.lineIds.length > 0 &&
           !pending.backendOrderId.startsWith('local-');
-
-        finalItems = pending.workingItems;
-        finalBackendOrderId = pending.backendOrderId;
 
         if (canSyncToServer) {
           try {
@@ -1394,9 +1178,6 @@ export const usePOSController = () => {
               pending.workingItems,
               printedLineIds,
             );
-
-            finalItems = updatedItems;
-            finalBackendOrderId = pending.backendOrderId;
 
             dispatch({ type: 'SET_ORDER_ITEMS', payload: updatedItems });
             dispatch({
@@ -1426,9 +1207,6 @@ export const usePOSController = () => {
         });
         kotPreviewPendingRef.current = null;
       } else if (kind === 'bill' && billPreviewPendingRef.current) {
-        const pending = billPreviewPendingRef.current;
-        finalItems = pending.workingItems;
-        finalBackendOrderId = pending.backendOrderId;
         billPreviewPendingRef.current = null;
       }
 
@@ -1436,7 +1214,7 @@ export const usePOSController = () => {
       kotPreviewPendingRef.current = null;
       billPreviewPendingRef.current = null;
 
-      submitAndClearActiveOrder(finalItems, finalBackendOrderId);
+      await loadPendingOrders({ preferEmptyWorkingDraft: true });
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : 'Failed to print receipt.',
@@ -2083,9 +1861,6 @@ export const usePOSController = () => {
       })();
     },
     saveCurrentAsDraftAndClear: async () => {
-      if (state.orderItems.length === 0)
-        return toast.error('Add items before submitting draft.');
-
       const session = getAuthSession();
       if (!session?.accessToken) {
         return toast.error('Session expired. Please sign in again.');
@@ -2097,7 +1872,7 @@ export const usePOSController = () => {
       );
       if (!resolvedState) return;
 
-      submitAndClearActiveOrder(undefined, undefined, resolvedState);
+      await submitActiveOrderToBackend(resolvedState);
     },
     applyOrderDiscountPanel: (
       discountTypeArg: DiscountType,
@@ -2440,7 +2215,7 @@ export const usePOSController = () => {
       );
       if (totalPaid - derived.total > 0.01) {
         return toast.error(
-          `Total paid cannot exceed LKR ${derived.total.toFixed(2)}.`,
+          `Total paid cannot exceed ${formatLkr(derived.total)}.`,
         );
       }
       const hasOutstandingBalance = derived.total - totalPaid > 0.01;
@@ -2665,13 +2440,9 @@ export const usePOSController = () => {
           updatedSession?.registerId?.trim() ||
           derived.resolvedRegisterId;
         currentOrderIdRef.current = '';
-        const remainingDrafts = state.activeOrders.filter(
-          (order) => order.id !== state.activeOrderId,
-        );
-        const fallbackDraft = createFreshDraft('Order 1');
-        const nextDraft = remainingDrafts[0] ?? fallbackDraft;
-        const nextOrders =
-          remainingDrafts.length > 0 ? remainingDrafts : [fallbackDraft];
+
+        await loadPendingOrders({ preferEmptyWorkingDraft: true });
+
         dispatch({
           type: 'PATCH',
           payload: {
@@ -2684,21 +2455,6 @@ export const usePOSController = () => {
                   updatedSession?.user?.register?.trim() ||
                   persistedId
                 : state.sessionRegisterName) || '',
-            activeOrders: nextOrders,
-            activeOrderId: nextDraft.id,
-            orderType: nextDraft.orderType,
-            selectedTable: nextDraft.selectedTable,
-            selectedWaiterId: nextDraft.selectedWaiterId,
-            selectedCustomer: nextDraft.selectedCustomer,
-            deliveryCustomerName: nextDraft.deliveryCustomerName,
-            deliveryCustomerMobile: nextDraft.deliveryCustomerMobile,
-            deliveryAddress: nextDraft.deliveryAddress,
-            orderItems: nextDraft.orderItems,
-            discountType: nextDraft.discountType,
-            discountPercent: nextDraft.discountPercent,
-            discountFixedAmount: nextDraft.discountFixedAmount,
-            discountInput: nextDraft.discountInput,
-            extraCharges: nextDraft.extraCharges ?? [],
             isPaymentModalOpen: false,
             finalizeState: 'DRAFT',
           },

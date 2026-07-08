@@ -6,6 +6,7 @@ import Label from '@/components/form/Label';
 import SearchableSelect from '@/components/form/SearchableSelect';
 import Button from '@/components/ui/button/Button';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import { formatMoney } from '@/lib/format';
 import { listInventoryItems, type InventoryItem } from '@/lib/inventory';
 import {
   createMenuAddonIngredient,
@@ -89,12 +90,6 @@ const getNumber = (record: Record<string, unknown>, keys: string[]): number => {
   }
   return 0;
 };
-
-const formatMoney = (n: number) =>
-  n.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 const getBool = (record: Record<string, unknown>, keys: string[]): boolean => {
   for (const key of keys) {

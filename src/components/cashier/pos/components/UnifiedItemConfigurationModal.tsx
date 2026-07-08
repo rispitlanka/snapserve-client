@@ -1,6 +1,7 @@
 import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
+import { formatLkr } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import {
   createConfigurationId,
@@ -181,8 +182,8 @@ export default function UnifiedItemConfigurationModal(
                 {selectedMenuItem?.name ?? 'Item'}
               </h3>
               <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-                {selectedMenuItem?.category ?? ''} · Base LKR{' '}
-                {baseMenuPrice.toFixed(2)}
+                {selectedMenuItem?.category ?? ''} · Base{' '}
+                {formatLkr(baseMenuPrice)}
               </p>
             </div>
             <button
@@ -222,7 +223,7 @@ export default function UnifiedItemConfigurationModal(
                             {variant.name}
                           </span>
                           <span className="mt-0.5 block text-xs text-gray-500">
-                            LKR {variant.price.toFixed(2)}
+                            {formatLkr(variant.price)}
                           </span>
                         </button>
                       );
@@ -254,7 +255,7 @@ export default function UnifiedItemConfigurationModal(
                             {addon.name}
                           </span>
                           <span className="mt-0.5 block text-xs text-gray-500">
-                            LKR {addon.price.toFixed(2)}
+                            {formatLkr(addon.price)}
                           </span>
                         </button>
                       );
@@ -331,18 +332,18 @@ export default function UnifiedItemConfigurationModal(
                 </p>
                 <div className="flex justify-between">
                   <span className="text-gray-500">Base item</span>
-                  <span>LKR {(baseMenuPrice * quantity).toFixed(2)}</span>
+                  <span>{formatLkr(baseMenuPrice * quantity)}</span>
                 </div>
                 {variantAdjustment > 0 ? (
                   <div className="mt-1 flex justify-between">
                     <span className="text-gray-500">Variant adj.</span>
-                    <span>LKR {(variantAdjustment * quantity).toFixed(2)}</span>
+                    <span>{formatLkr(variantAdjustment * quantity)}</span>
                   </div>
                 ) : null}
                 {addonsTotal > 0 ? (
                   <div className="mt-1 flex justify-between">
                     <span className="text-gray-500">Add-ons</span>
-                    <span>LKR {(addonsTotal * quantity).toFixed(2)}</span>
+                    <span>{formatLkr(addonsTotal * quantity)}</span>
                   </div>
                 ) : null}
                 <div className="mt-1 flex justify-between">
@@ -351,24 +352,24 @@ export default function UnifiedItemConfigurationModal(
                 </div>
                 <div className="mt-1 flex justify-between">
                   <span className="text-gray-500">Subtotal</span>
-                  <span>LKR {currentLineTotal.toFixed(2)}</span>
+                  <span>{formatLkr(currentLineTotal)}</span>
                 </div>
                 {VAT_PERCENT > 0 ? (
                   <div className="mt-1 flex justify-between">
                     <span className="text-gray-500">Tax ({VAT_PERCENT}%)</span>
-                    <span>LKR {taxAmount.toFixed(2)}</span>
+                    <span>{formatLkr(taxAmount)}</span>
                   </div>
                 ) : null}
                 <div className="mt-2 flex justify-between border-t pt-2 text-base font-bold dark:border-gray-700">
                   <span>Line total</span>
                   <span className="text-brand-600 dark:text-brand-400">
-                    LKR {(currentLineTotal + taxAmount).toFixed(2)}
+                    {formatLkr(currentLineTotal + taxAmount)}
                   </span>
                 </div>
                 {pendingConfigs.length > 0 ? (
                   <div className="mt-2 flex justify-between text-xs text-gray-500">
                     <span>+ {pendingConfigs.length} queued</span>
-                    <span>LKR {pendingTotal.toFixed(2)}</span>
+                    <span>{formatLkr(pendingTotal)}</span>
                   </div>
                 ) : null}
               </section>
@@ -424,7 +425,7 @@ export default function UnifiedItemConfigurationModal(
                           </div>
                           <div className="shrink-0 text-right">
                             <p className="font-semibold">
-                              LKR {lineTotal.toFixed(2)}
+                              {formatLkr(lineTotal)}
                             </p>
                             <button
                               type="button"
@@ -451,7 +452,7 @@ export default function UnifiedItemConfigurationModal(
                       <p className="text-xs italic text-gray-500">{notes}</p>
                     ) : null}
                     <p className="mt-1 font-semibold text-brand-600">
-                      LKR {currentLineTotal.toFixed(2)}
+                      {formatLkr(currentLineTotal)}
                     </p>
                   </li>
                 </ul>
@@ -465,7 +466,7 @@ export default function UnifiedItemConfigurationModal(
             <div>
               <p className="text-xs text-gray-500 dark:text-gray-400">Total</p>
               <p className="text-lg font-bold text-brand-600 dark:text-brand-400">
-                LKR {grandTotal.toFixed(2)}
+                {formatLkr(grandTotal)}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">

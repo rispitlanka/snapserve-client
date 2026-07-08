@@ -11,7 +11,7 @@ import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
-import { formatVariantCategoryLabel } from '@/lib/format';
+import { formatMoney, formatVariantCategoryLabel } from '@/lib/format';
 import { DEFAULT_VARIANT_NAME } from '@/lib/menu/constants';
 import type { MenuType } from '@/lib/menu';
 import {
@@ -1221,7 +1221,7 @@ export default function MenuItemEditClient({
                           {r.label}
                         </td>
                         <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
-                          {r.price.toFixed(2)}
+                          {formatMoney(r.price)}
                         </td>
                         <td className="py-2">
                           <button
@@ -1280,7 +1280,7 @@ export default function MenuItemEditClient({
                           {r.label}
                         </td>
                         <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
-                          {r.price.toFixed(2)}
+                          {formatMoney(r.price)}
                         </td>
                         <td className="py-2">
                           <button

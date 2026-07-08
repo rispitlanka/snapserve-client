@@ -18,7 +18,11 @@ import {
   listSuppliers,
 } from '@/lib/auth';
 import { listExpenses } from '@/lib/expenses';
-import { formatDateTimeForDisplay } from '@/lib/format';
+import {
+  formatCurrencyIntl,
+  formatDateTimeForDisplay,
+  formatLkr,
+} from '@/lib/format';
 import { getLowStockItems, listInventoryItems } from '@/lib/inventory';
 import { buildPurchaseCreditSummaries, listPurchases } from '@/lib/purchases';
 import { fetchDashboardSummary, fetchTopSellingItems } from '@/lib/sales/api';
@@ -639,12 +643,12 @@ export default function RestaurantAdminSummaryCards() {
     },
     yaxis: {
       labels: {
-        formatter: (value) => `LKR ${Math.round(value).toLocaleString()}`,
+        formatter: (value) => formatLkr(value),
       },
     },
     grid: { borderColor: '#e5e7eb' },
     tooltip: {
-      y: { formatter: (value) => `LKR ${Number(value).toLocaleString()}` },
+      y: { formatter: (value) => formatLkr(value) },
     },
   };
 
@@ -677,12 +681,12 @@ export default function RestaurantAdminSummaryCards() {
     },
     yaxis: {
       labels: {
-        formatter: (value) => `LKR ${Math.round(value).toLocaleString()}`,
+        formatter: (value) => formatLkr(value),
       },
     },
     grid: { borderColor: '#e5e7eb' },
     tooltip: {
-      y: { formatter: (value) => `LKR ${Number(value).toLocaleString()}` },
+      y: { formatter: (value) => formatLkr(value) },
     },
   };
 
@@ -764,12 +768,7 @@ export default function RestaurantAdminSummaryCards() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           title="Total Sales"
-          value={new Intl.NumberFormat('en-LK', {
-            style: 'currency',
-            currency: 'LKR',
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }).format(summary.totalSalesLkr)}
+          value={formatCurrencyIntl(summary.totalSalesLkr)}
           icon={
             <DollarLineIcon className="size-6 text-success-600 dark:text-success-400" />
           }
@@ -779,12 +778,7 @@ export default function RestaurantAdminSummaryCards() {
         />
         <MetricCard
           title="Total Expenses"
-          value={new Intl.NumberFormat('en-LK', {
-            style: 'currency',
-            currency: 'LKR',
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }).format(summary.totalExpensesLkr)}
+          value={formatCurrencyIntl(summary.totalExpensesLkr)}
           icon={
             <ReceiptIcon className="size-6 text-error-600 dark:text-error-400" />
           }
@@ -794,12 +788,7 @@ export default function RestaurantAdminSummaryCards() {
         />
         <MetricCard
           title="Total Purchases"
-          value={new Intl.NumberFormat('en-LK', {
-            style: 'currency',
-            currency: 'LKR',
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }).format(summary.totalPurchasesLkr)}
+          value={formatCurrencyIntl(summary.totalPurchasesLkr)}
           icon={
             <SupplierIcon className="size-6 text-brand-600 dark:text-brand-400" />
           }
@@ -809,12 +798,7 @@ export default function RestaurantAdminSummaryCards() {
         />
         <MetricCard
           title="Total Credit Future Settlement"
-          value={new Intl.NumberFormat('en-LK', {
-            style: 'currency',
-            currency: 'LKR',
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }).format(summary.totalCreditFutureSettlementLkr)}
+          value={formatCurrencyIntl(summary.totalCreditFutureSettlementLkr)}
           icon={
             <DollarLineIcon className="size-6 text-brand-600 dark:text-brand-400" />
           }
@@ -996,11 +980,7 @@ export default function RestaurantAdminSummaryCards() {
                       {record.supplierName}
                     </p>
                     <p className="shrink-0 text-sm font-semibold text-brand-700 dark:text-brand-300">
-                      {new Intl.NumberFormat('en-LK', {
-                        style: 'currency',
-                        currency: 'LKR',
-                        minimumFractionDigits: 2,
-                      }).format(record.amount)}
+                      {formatCurrencyIntl(record.amount)}
                     </p>
                   </div>
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -1084,11 +1064,7 @@ export default function RestaurantAdminSummaryCards() {
                             : 'No sales qty yet'}
                         </p>
                         <p className="text-xs text-gray-500 dark:text-gray-400">
-                          {new Intl.NumberFormat('en-LK', {
-                            style: 'currency',
-                            currency: 'LKR',
-                            minimumFractionDigits: 2,
-                          }).format(item.revenue)}
+                          {formatCurrencyIntl(item.revenue)}
                         </p>
                       </div>
                     </div>

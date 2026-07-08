@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { formatPaymentMethodCode } from '@/lib/format';
+import { formatMoney, formatPaymentMethodCode } from '@/lib/format';
 import type {
   InventoryBrand,
   InventoryCategory,
@@ -786,14 +786,10 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                         })}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right text-sm tabular-nums text-gray-700 dark:text-gray-300">
-                        {item.unit_price.toLocaleString(undefined, {
-                          maximumFractionDigits: 3,
-                        })}
+                        {formatMoney(item.unit_price)}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-right text-sm font-medium tabular-nums text-gray-900 dark:text-white/90">
-                        {item.total.toLocaleString(undefined, {
-                          maximumFractionDigits: 3,
-                        })}
+                        {formatMoney(item.total)}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-center">
                         <Button
@@ -940,9 +936,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
               <div className="sm:col-span-2">
                 <Label>Line total</Label>
                 <div className="flex h-11 items-center rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm font-medium tabular-nums text-gray-800 dark:border-gray-700 dark:bg-gray-900/60 dark:text-white/90">
-                  {lineItemTotal.toLocaleString(undefined, {
-                    maximumFractionDigits: 3,
-                  })}
+                  {formatMoney(lineItemTotal)}
                 </div>
               </div>
               <div className="sm:col-span-1 flex sm:justify-end">
@@ -967,9 +961,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                   Subtotal
                 </p>
                 <p className="mt-0.5 text-xl font-semibold tabular-nums text-gray-900 dark:text-white/90">
-                  {subtotal.toLocaleString(undefined, {
-                    maximumFractionDigits: 3,
-                  })}
+                  {formatMoney(subtotal)}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 sm:justify-end">

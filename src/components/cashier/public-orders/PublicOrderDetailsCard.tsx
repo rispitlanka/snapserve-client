@@ -1,7 +1,11 @@
 'use client';
 
 import Button from '@/components/ui/button/Button';
-import { formatDateTimeForDisplay, formatSaleTypeLabel } from '@/lib/format';
+import {
+  formatDateTimeForDisplay,
+  formatLkr,
+  formatSaleTypeLabel,
+} from '@/lib/format';
 import type { PublicOrder } from '@/lib/public-orders';
 import { ReceiptIcon } from '@/icons';
 
@@ -36,8 +40,8 @@ export default function PublicOrderDetailsCard({
             </span>
           </div>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            {formatSaleTypeLabel(order.saleType)} · LKR{' '}
-            {order.totalAmount.toFixed(2)}
+            {formatSaleTypeLabel(order.saleType)} ·{' '}
+            {formatLkr(order.totalAmount)}
           </p>
           {order.createdAt ? (
             <p className="mt-0.5 text-xs text-gray-400 dark:text-gray-500">
@@ -120,7 +124,7 @@ export default function PublicOrderDetailsCard({
                   x{line.quantity}
                 </p>
                 <p className="text-gray-500 dark:text-gray-400">
-                  LKR {line.unitPrice.toFixed(2)}
+                  {formatLkr(line.unitPrice)}
                 </p>
               </div>
             </div>
