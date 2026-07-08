@@ -17,6 +17,7 @@ import Button from '@/components/ui/button/Button';
 import { downloadCsv } from '@/lib/export/csv';
 import { buildReportPrintHtml } from '@/lib/export/reportPrint';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import { formatMoney } from '@/lib/format';
 import { listInventoryItems, type InventoryItem } from '@/lib/inventory';
 import { openPrintWindow } from '@/lib/print/openPrintWindow';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
@@ -42,12 +43,6 @@ const toNumber = (value: unknown): number => {
   }
   return 0;
 };
-
-const formatMoney = (value: unknown) =>
-  toNumber(value).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 const formatQuantity = (value: unknown) => {
   return toNumber(value).toLocaleString(undefined, {

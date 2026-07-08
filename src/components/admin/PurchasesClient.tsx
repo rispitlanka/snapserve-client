@@ -25,6 +25,8 @@ import {
 import {
   formatDateForDisplay,
   formatDateTimeForDisplay,
+  formatMoney,
+  formatMoneyOrDash,
   formatPaymentMethodCode,
   humanizeCodeLabel,
 } from '@/lib/format';
@@ -123,15 +125,6 @@ function extractPostedPurchaseId(response: unknown): string {
   }
 
   return '';
-}
-
-function formatMoney(v: unknown): string {
-  if (typeof v === 'number' && Number.isFinite(v))
-    return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  if (typeof v === 'string' && v.trim() && !Number.isNaN(Number(v))) {
-    return Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
-  }
-  return '—';
 }
 
 function nestedRecordName(value: unknown, nameKeys: string[]): string | null {
@@ -748,7 +741,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
           supplier,
           getField(r, ['paymentMethod', 'payment_method']),
           humanizeCodeLabel(getField(r, ['paymentStatus', 'payment_status'])),
-          formatMoney(r.subTotal ?? r.sub_total ?? r.total),
+          formatMoneyOrDash(r.subTotal ?? r.sub_total ?? r.total),
         ]
           .join(' ')
           .toLowerCase();
@@ -1588,17 +1581,13 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                                 {showOutstanding ? (
                                   <span className="font-semibold text-error-600 dark:text-error-400">
                                     (Outstanding:{' '}
-                                    {outstandingAmount.toLocaleString(
-                                      undefined,
-                                      { maximumFractionDigits: 2 },
-                                    )}
-                                    )
+                                    {formatMoney(outstandingAmount)})
                                   </span>
                                 ) : null}
                               </div>
                             </TableCell>
                             <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
-                              {formatMoney(
+                              {formatMoneyOrDash(
                                 r.subTotal ?? r.sub_total ?? r.total,
                               )}
                             </TableCell>
@@ -1782,13 +1771,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       type="text"
                       value={
                         selectedSettlementOutstanding != null
-                          ? selectedSettlementOutstanding.toLocaleString(
-                              undefined,
-                              {
-                                minimumFractionDigits: 0,
-                                maximumFractionDigits: 2,
-                              },
-                            )
+                          ? formatMoney(selectedSettlementOutstanding)
                           : ''
                       }
                       placeholder="Select a purchase first"

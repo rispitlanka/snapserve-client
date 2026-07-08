@@ -32,6 +32,7 @@ import {
   type ProfitAndLossPurchaseCreditSummary,
   type ProfitAndLossReportResponse,
 } from '@/lib/reports/api';
+import { formatCurrencyIntl, formatMoney } from '@/lib/format';
 import { toDateInputValue } from '@/lib/sales/api';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -62,29 +63,6 @@ const amountToneClass = (tone: SummaryRow['tone'], value: number): string => {
   }
   return 'text-error-600 dark:text-error-400';
 };
-
-const toNumber = (value: unknown): number => {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return 0;
-};
-
-const formatMoney = (value: unknown) =>
-  toNumber(value).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-
-const formatCurrency = (value: unknown) =>
-  new Intl.NumberFormat('en-LK', {
-    style: 'currency',
-    currency: 'LKR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(toNumber(value));
 
 const mapPurchaseCreditSummaries = (
   records: ReturnType<typeof buildPurchaseCreditSummaries>,
@@ -588,7 +566,7 @@ export default function ProfitAndLossReportClient() {
                         {row.date || '—'}
                       </TableCell>
                       <TableCell className="px-3 py-3 text-right text-sm font-semibold text-error-600 dark:text-error-400">
-                        {formatCurrency(row.amount)}
+                        {formatCurrencyIntl(row.amount)}
                       </TableCell>
                     </TableRow>
                   ))

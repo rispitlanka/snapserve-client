@@ -19,6 +19,7 @@ import {
 import { listCustomers } from '@/lib/customers';
 import {
   formatDateTimeForDisplay,
+  formatMoney,
   formatPaymentMethodCode,
 } from '@/lib/format';
 import { closeOrderBill, fetchOrderByInvoiceId } from '@/lib/sales/api';
@@ -87,12 +88,6 @@ const toNumber = (value: unknown): number => {
   }
   return 0;
 };
-
-const formatMoney = (value: unknown) =>
-  toNumber(value).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 const resolveItems = (
   order: Record<string, unknown>,
@@ -837,7 +832,7 @@ export default function SalesOrderDetailsClient({
       );
       if (Math.abs(providedTotal - computedTotal) > 0.01) {
         toast.error(
-          `Refund methods total (LKR ${providedTotal.toFixed(2)}) must equal returned items total (LKR ${computedTotal.toFixed(2)}).`,
+          `Refund methods total (LKR ${formatMoney(providedTotal)}) must equal returned items total (LKR ${formatMoney(computedTotal)}).`,
         );
         return;
       }

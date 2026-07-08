@@ -28,6 +28,7 @@ import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import { listCustomers, type Customer } from '@/lib/customers';
 import {
   formatDateTimeForDisplay,
+  formatMoney,
   formatPaymentMethodCode,
   formatSaleTypeLabel,
 } from '@/lib/format';
@@ -69,21 +70,6 @@ const getField = (
   }
   return fallback;
 };
-
-const toNumber = (value: unknown): number => {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return 0;
-};
-
-const formatMoney = (value: unknown) =>
-  toNumber(value).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 const formatInvoiceDisplay = (rawInvoiceId: string): string => {
   if (!rawInvoiceId || rawInvoiceId === '—') return rawInvoiceId;

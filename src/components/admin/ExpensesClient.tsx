@@ -29,6 +29,7 @@ import {
 import {
   formatDateTimeForDisplay,
   formatExpenseCategoryLabel,
+  formatMoney,
   formatPaymentMethodCode,
 } from '@/lib/format';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
@@ -110,15 +111,6 @@ const getAmount = (record: Record<string, unknown>) => {
   const value = getField(record, ['amount']);
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const formatMoney = (raw: unknown) => {
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) return '0.00';
-  return parsed.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 };
 
 const toDateInputValue = (raw: string) => {

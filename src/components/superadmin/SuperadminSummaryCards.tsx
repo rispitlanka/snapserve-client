@@ -10,6 +10,7 @@ import {
   PieChartIcon,
 } from '@/icons';
 import type { DashboardSummary } from '@/lib/auth';
+import { formatCurrencyIntl } from '@/lib/format';
 import {
   ROLE_DASHBOARD_ROUTE,
   getAuthSession,
@@ -179,12 +180,7 @@ export default function SuperadminSummaryCards() {
         />
         <MetricCard
           title="Monthly Revenue"
-          value={new Intl.NumberFormat('en-LK', {
-            style: 'currency',
-            currency: 'LKR',
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }).format(summary.monthlyRevenue)}
+          value={formatCurrencyIntl(summary.monthlyRevenue)}
           icon={
             <DollarLineIcon className="size-6 text-success-600 dark:text-success-400" />
           }

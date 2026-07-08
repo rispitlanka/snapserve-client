@@ -1,3 +1,5 @@
+import { formatMoney } from '@/lib/format';
+
 export type PosBillShareSnapshot = {
   billNumber: string;
   restaurantName: string;
@@ -86,10 +88,7 @@ export const buildPosBillWhatsAppMessage = (
     'Order summary:',
     ...snapshot.orderSummaryLines,
     '',
-    `Total: LKR ${snapshot.totalAmount.toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`,
+    `Total: LKR ${formatMoney(snapshot.totalAmount)}`,
   ];
 
   if (billLink) {

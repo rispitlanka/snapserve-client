@@ -10,7 +10,11 @@ import {
   listCustomers,
   listCustomerSales,
 } from '@/lib/customers';
-import { formatDateTimeForDisplay, humanizeCodeLabel } from '@/lib/format';
+import {
+  formatDateTimeForDisplay,
+  formatMoney,
+  humanizeCodeLabel,
+} from '@/lib/format';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -83,12 +87,6 @@ const hasValueKey = (record: Record<string, unknown>, keys: string[]) =>
     if (typeof value === 'number') return Number.isFinite(value);
     if (typeof value === 'string') return value.trim().length > 0;
     return false;
-  });
-
-const formatMoney = (value: unknown) =>
-  toNumber(value).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
   });
 
 export default function CustomerDetailsClient({

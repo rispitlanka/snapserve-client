@@ -2,7 +2,7 @@ import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { DeliveryIcon, PendingIcon, PurchasesIcon } from '@/icons';
-import { formatSaleTypeLabel } from '@/lib/format';
+import { formatLkr, formatSaleTypeLabel } from '@/lib/format';
 import PhoneRoundedIcon from '@mui/icons-material/PhoneRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { useState } from 'react';
@@ -50,9 +50,16 @@ function getDraftOrderTypeMeta(draft: ActiveDraftOrder): {
   }
   if (draft.orderType === 'DELIVERY') {
     return {
-      label: getDraftOrderTypeLabel(draft),
+      label: 'Delivery',
       Icon: DeliveryIcon,
       iconClassName: 'text-brand-600 dark:text-brand-400',
+    };
+  }
+  if (draft.orderType === 'TAKEAWAY') {
+    return {
+      label: 'Take-Away',
+      Icon: PurchasesIcon,
+      iconClassName: 'text-warning-600 dark:text-warning-400',
     };
   }
   return {
@@ -67,6 +74,7 @@ type ActiveOrderDraftListProps = {
   activeOrderId: string;
   emptyLabel: string;
   onSelect: (draftId: string) => void;
+  variant?: 'default' | 'compact';
 };
 
 function ActiveOrderDraftList({
@@ -74,6 +82,7 @@ function ActiveOrderDraftList({
   activeOrderId,
   emptyLabel,
   onSelect,
+  variant = 'default',
 }: ActiveOrderDraftListProps) {
   if (orders.length === 0) {
     return (
@@ -96,6 +105,68 @@ function ActiveOrderDraftList({
             : null;
         const orderTypeMeta = getDraftOrderTypeMeta(draft);
         const OrderTypeIcon = orderTypeMeta.Icon;
+        const itemCount = draft.orderItems.reduce(
+          (sum, item) => sum + item.quantity,
+          0,
+        );
+
+        if (variant === 'compact') {
+          const deliveryAddress = draft.deliveryAddress.trim();
+          return (
+            <button
+              key={draft.id}
+              type="button"
+              onClick={() => onSelect(draft.id)}
+              className={`w-full rounded-lg border px-3 py-2.5 text-left ${
+                draft.id === activeOrderId
+                  ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
+                  : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
+                  title={orderTypeMeta.label}
+                >
+                  <OrderTypeIcon fontSize="small" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                      {invoiceLabel}
+                    </p>
+                    <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
+                      {netAmount != null ? formatLkr(netAmount) : '—'}
+                    </p>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {customerName ? (
+                      <span className="truncate font-medium text-gray-700 dark:text-gray-200">
+                        {customerName}
+                      </span>
+                    ) : null}
+                    {customerPhone ? (
+                      <span className="inline-flex items-center gap-0.5">
+                        <PhoneRoundedIcon sx={{ fontSize: 12 }} />
+                        {customerPhone}
+                      </span>
+                    ) : null}
+                    {itemCount > 0 ? (
+                      <span>
+                        {itemCount} item{itemCount === 1 ? '' : 's'}
+                      </span>
+                    ) : null}
+                  </div>
+                  {draft.orderType === 'DELIVERY' && deliveryAddress ? (
+                    <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
+                      {deliveryAddress}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </button>
+          );
+        }
 
         return (
           <button
@@ -125,7 +196,7 @@ function ActiveOrderDraftList({
                     </p>
                   </div>
                   <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
-                    {netAmount != null ? `LKR ${netAmount.toFixed(2)}` : '—'}
+                    {netAmount != null ? formatLkr(netAmount) : '—'}
                   </p>
                 </div>
                 {customerName || customerPhone ? (
@@ -296,9 +367,11 @@ export default function POSModals(props: POSModalsProps) {
 
   const handleSelectPendingOrder = (draftId: string) => {
     onSwitchDraftOrder(draftId);
-    onCloseCustomerModal();
     onCloseOrdersModal();
   };
+
+  const openTakeawayDeliveryCount =
+    takeawayOrders.length + deliveryOrders.length;
 
   const handleSelectUnassignedDineIn = (draftId: string) => {
     onSwitchDraftOrder(draftId);
@@ -314,21 +387,6 @@ export default function POSModals(props: POSModalsProps) {
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
           Customers
         </h3>
-        {takeawayOrders.length > 0 ? (
-          <div className="mt-3">
-            <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-              Active Take-Away Orders
-            </p>
-            <div className="mt-2 max-h-[220px] space-y-2 overflow-y-auto">
-              <ActiveOrderDraftList
-                orders={takeawayOrders}
-                activeOrderId={activeOrderId}
-                emptyLabel="No active take-away orders."
-                onSelect={handleSelectPendingOrder}
-              />
-            </div>
-          </div>
-        ) : null}
         {customersError ? (
           <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
             {customersError}
@@ -522,7 +580,7 @@ export default function POSModals(props: POSModalsProps) {
                     ) : null}
                     {tableOrderAmount != null ? (
                       <p className="mt-1 text-xs font-semibold text-brand-600 dark:text-brand-300">
-                        LKR {tableOrderAmount.toFixed(2)}
+                        {formatLkr(tableOrderAmount)}
                       </p>
                     ) : null}
                   </div>
@@ -539,15 +597,65 @@ export default function POSModals(props: POSModalsProps) {
         className="mx-4 max-w-2xl p-5 dark:bg-gray-900"
       >
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-          Delivery Orders
+          Orders
         </h3>
-        <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
-          <ActiveOrderDraftList
-            orders={deliveryOrders}
-            activeOrderId={activeOrderId}
-            emptyLabel="No active delivery orders."
-            onSelect={handleSelectPendingOrder}
-          />
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          Take-away and delivery orders for this register.
+        </p>
+        <div className="mt-4 max-h-[480px] space-y-4 overflow-y-auto">
+          {openTakeawayDeliveryCount === 0 ? (
+            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+              No active take-away or delivery orders.
+            </div>
+          ) : null}
+          {takeawayOrders.length > 0 ? (
+            <section>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400">
+                  <PurchasesIcon fontSize="small" />
+                </span>
+                <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                  Take-Away
+                  <span className="ml-1.5 text-xs font-normal text-gray-500 dark:text-gray-400">
+                    ({takeawayOrders.length})
+                  </span>
+                </h4>
+              </div>
+              <div className="space-y-2">
+                <ActiveOrderDraftList
+                  orders={takeawayOrders}
+                  activeOrderId={activeOrderId}
+                  emptyLabel="No active take-away orders."
+                  onSelect={handleSelectPendingOrder}
+                  variant="compact"
+                />
+              </div>
+            </section>
+          ) : null}
+          {deliveryOrders.length > 0 ? (
+            <section>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400">
+                  <DeliveryIcon fontSize="small" />
+                </span>
+                <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                  Delivery
+                  <span className="ml-1.5 text-xs font-normal text-gray-500 dark:text-gray-400">
+                    ({deliveryOrders.length})
+                  </span>
+                </h4>
+              </div>
+              <div className="space-y-2">
+                <ActiveOrderDraftList
+                  orders={deliveryOrders}
+                  activeOrderId={activeOrderId}
+                  emptyLabel="No active delivery orders."
+                  onSelect={handleSelectPendingOrder}
+                  variant="compact"
+                />
+              </div>
+            </section>
+          ) : null}
         </div>
       </Modal>
 

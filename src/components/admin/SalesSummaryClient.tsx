@@ -28,7 +28,11 @@ import {
   ShootingStarIcon,
 } from '@/icons';
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from '@/lib/auth';
-import { formatDateTimeForDisplay, formatSaleTypeLabel } from '@/lib/format';
+import {
+  formatDateTimeForDisplay,
+  formatMoney,
+  formatSaleTypeLabel,
+} from '@/lib/format';
 import { openPrintWindow } from '@/lib/print/openPrintWindow';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import {
@@ -100,12 +104,6 @@ const toNumber = (value: unknown): number => {
   }
   return 0;
 };
-
-const formatMoney = (value: unknown) =>
-  toNumber(value).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 
 const summaryValue = (
   record: Record<string, unknown> | null,

@@ -11,7 +11,7 @@ import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
-import { formatVariantCategoryLabel } from '@/lib/format';
+import { formatMoney, formatVariantCategoryLabel } from '@/lib/format';
 import type { CreateMenuItemPayload, MenuType } from '@/lib/menu';
 import { resolveLastSku, suggestNextSku } from '@/lib/sku/suggest-next-sku';
 import {
@@ -903,7 +903,7 @@ export default function MenuItemAddClient() {
                           {r.label}
                         </td>
                         <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
-                          {r.price.toFixed(2)}
+                          {formatMoney(r.price)}
                         </td>
                         <td className="py-2">
                           <button
@@ -962,7 +962,7 @@ export default function MenuItemAddClient() {
                           {r.label}
                         </td>
                         <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
-                          {r.price.toFixed(2)}
+                          {formatMoney(r.price)}
                         </td>
                         <td className="py-2">
                           <button
