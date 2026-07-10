@@ -40,12 +40,22 @@ const parseReportError = (text: string, status: number): string => {
   try {
     const parsed = JSON.parse(text) as Record<string, unknown>;
     const rawMessage = parsed.message ?? parsed.error ?? parsed.detail;
+    if (Array.isArray(rawMessage)) {
+      const joined = rawMessage.map(String).filter(Boolean).join(', ');
+      if (joined) return joined;
+    }
     if (typeof rawMessage === 'string' && rawMessage.trim())
       message = rawMessage;
   } catch {
     // use default message
   }
   return message;
+};
+
+const normalizeReportId = (value: unknown): string => {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 };
 
 const fetchReportJson = async (
@@ -331,7 +341,7 @@ export const fetchMenuSalesReport = async (
     startDate: params.startDate.trim(),
     endDate: params.endDate.trim(),
   });
-  const categoryId = params.categoryId?.trim();
+  const categoryId = normalizeReportId(params.categoryId);
   if (categoryId) {
     query.set('categoryId', categoryId);
   }
