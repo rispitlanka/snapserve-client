@@ -8,6 +8,7 @@ import {
 import Input from '@/components/form/input/InputField';
 import InventoryNameSuggestionField from '@/components/form/InventoryNameSuggestionField';
 import Label from '@/components/form/Label';
+import SearchableSelect from '@/components/form/SearchableSelect';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
@@ -206,6 +207,15 @@ export default function MenuItemAddClient() {
   const activeCategories = useMemo(
     () => categories.filter((c) => c.status),
     [categories],
+  );
+
+  const categorySelectOptions = useMemo(
+    () =>
+      activeCategories.map((category) => ({
+        value: category.id,
+        label: category.name,
+      })),
+    [activeCategories],
   );
 
   const categoryNameById = useMemo(
@@ -635,19 +645,18 @@ export default function MenuItemAddClient() {
                 Menu Category <span className="text-red-500">*</span>
               </Label>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <select
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  className={sortSelectClass + ' sm:min-w-0 sm:flex-1'}
-                  required
-                >
-                  <option value="">Select category</option>
-                  {activeCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="sm:min-w-0 sm:flex-1">
+                  <SearchableSelect
+                    id="menu-item-category"
+                    options={categorySelectOptions}
+                    value={categoryId}
+                    onChange={setCategoryId}
+                    placeholder="Select category"
+                    searchPlaceholder="Search categories..."
+                    emptyMessage="No categories found."
+                    disabled={categorySelectOptions.length === 0}
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="outline"

@@ -84,6 +84,50 @@ const splitInvoiceDate = (raw: string): { date: string; time: string } => {
   return { date, time };
 };
 
+const normalizeCategoryOptions = (raw: unknown[]): CategoryOption[] =>
+  raw
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' && item !== null && !Array.isArray(item),
+    )
+    .map((row) => {
+      const id = getField(row, ['id', 'categoryId'], '');
+      if (!id || id === '—') return null;
+      const name = getField(row, ['name', 'categoryName'], 'Category');
+      return { id, name };
+    })
+    .filter((option): option is CategoryOption => option !== null);
+
+const mergeMenuSalesReports = (
+  reports: MenuSalesReportResponse[],
+  range: DateRangeFilter,
+): MenuSalesReportResponse => {
+  const mergedItems = new Map<string, MenuSalesItem>();
+
+  for (const report of reports) {
+    for (const item of report.items) {
+      const existing = mergedItems.get(item.menuItemId);
+      if (!existing) {
+        mergedItems.set(item.menuItemId, item);
+        continue;
+      }
+      mergedItems.set(item.menuItemId, {
+        ...existing,
+        quantitySold: existing.quantitySold + item.quantitySold,
+        sales: [...existing.sales, ...item.sales],
+      });
+    }
+  }
+
+  return {
+    categoryId: '',
+    categoryName: 'All Categories',
+    startDate: range.startDate,
+    endDate: range.endDate,
+    items: Array.from(mergedItems.values()),
+  };
+};
+
 export default function MenuSalesReportClient() {
   const router = useRouter();
   const today = toDateInputValue(new Date());
@@ -114,16 +158,58 @@ export default function MenuSalesReportClient() {
 
   const loadReport = useCallback(
     async (accessToken: string, category: string, range: DateRangeFilter) => {
+      const normalizedCategoryId = category.trim();
+      if (!normalizedCategoryId) {
+        throw new Error('Menu category is required.');
+      }
+
       setIsLoading(true);
       setError('');
       try {
         setReport(
           await fetchMenuSalesReport(accessToken, {
-            ...(category.trim() ? { categoryId: category } : {}),
+            categoryId: normalizedCategoryId,
             startDate: range.startDate,
             endDate: range.endDate,
           }),
         );
+      } catch (loadError) {
+        setReport(null);
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : 'Failed to load product summary.',
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [],
+  );
+
+  const loadAllCategoriesReport = useCallback(
+    async (
+      accessToken: string,
+      categoryOptions: CategoryOption[],
+      range: DateRangeFilter,
+    ) => {
+      if (categoryOptions.length === 0) {
+        throw new Error('No menu categories found.');
+      }
+
+      setIsLoading(true);
+      setError('');
+      try {
+        const reports = await Promise.all(
+          categoryOptions.map((category) =>
+            fetchMenuSalesReport(accessToken, {
+              categoryId: category.id,
+              startDate: range.startDate,
+              endDate: range.endDate,
+            }),
+          ),
+        );
+        setReport(mergeMenuSalesReports(reports, range));
       } catch (loadError) {
         setReport(null);
         setError(
@@ -158,18 +244,20 @@ export default function MenuSalesReportClient() {
         const rows = await listMenuCategories<Record<string, unknown>>(
           session.accessToken,
         );
-        const options = rows
-          .map((row, index) => ({
-            id: getField(row, ['id', 'categoryId'], `category-${index}`),
-            name: getField(row, ['name', 'categoryName'], 'Category'),
-          }))
-          .filter((row) => row.id && row.id !== '—');
-
+        const options = normalizeCategoryOptions(rows);
         setCategories(options);
 
         const initialRange = { startDate: today, endDate: today };
-        setCategoryId('');
-        await loadReport(session.accessToken, '', initialRange);
+        const initialCategory = options[0]?.id ?? '';
+        setCategoryId(initialCategory);
+        setAppliedDateFilter(initialRange);
+
+        if (initialCategory) {
+          await loadReport(session.accessToken, initialCategory, initialRange);
+        } else {
+          setFilterError('No menu categories found. Add a category first.');
+          setIsLoading(false);
+        }
       } catch (loadError) {
         setError(
           loadError instanceof Error
@@ -264,6 +352,12 @@ export default function MenuSalesReportClient() {
 
     const session = getAuthSession();
     if (!session) return;
+
+    if (!categoryId.trim()) {
+      await loadAllCategoriesReport(session.accessToken, categories, range);
+      return;
+    }
+
     await loadReport(session.accessToken, categoryId, range);
   };
 
@@ -330,7 +424,8 @@ export default function MenuSalesReportClient() {
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
             Product Summary
           </h1>
-          {report?.categoryName && categoryId.trim() ? (
+          {report?.categoryName &&
+          (categoryId.trim() || report.categoryName === 'All Categories') ? (
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {report.categoryName}
             </p>
