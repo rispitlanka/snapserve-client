@@ -58,6 +58,7 @@ import {
   applyItemDiscounts,
   createFreshDraft,
   updateOrderItemDetails,
+  updateOrderItemPrice,
   updateOrderQty,
 } from '../domain/pos.actions';
 import {
@@ -1667,6 +1668,11 @@ export const usePOSController = () => {
       dispatch({
         type: 'SET_ORDER_ITEMS',
         payload: updateOrderQty(state.orderItems, lineId, delta),
+      }),
+    updateItemPrice: (lineId: string, price: number) =>
+      dispatch({
+        type: 'SET_ORDER_ITEMS',
+        payload: updateOrderItemPrice(state.orderItems, lineId, price),
       }),
     updateItemDetails: (
       lineId: string,

@@ -116,6 +116,7 @@ function POSNewBillScreen() {
               }
               onDeliveryAddressChange={handlers.setDeliveryAddress}
               onUpdateQty={handlers.updateQty}
+              onUpdateItemPrice={handlers.updateItemPrice}
               onItemEditClick={handlers.handleItemEditClick}
               onOpenDiscountModal={handlers.openDiscountModal}
               onSaveDraft={handlers.saveCurrentAsDraftAndClear}
