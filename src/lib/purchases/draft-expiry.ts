@@ -1,9 +1,9 @@
 import type { PurchaseDraft } from './types';
 
 /** Purchase invoice drafts older than this are discarded (not restored). */
-export const PURCHASE_DRAFT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+export const PURCHASE_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-export const PURCHASE_DRAFT_MAX_AGE_HOURS = 6;
+export const PURCHASE_DRAFT_MAX_AGE_HOURS = 24;
 
 const parseTimestampMs = (value: unknown): number | null => {
   if (value == null) return null;
