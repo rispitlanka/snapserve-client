@@ -73,9 +73,7 @@ export function buildPurchaseCreditSummaries(
     })
     .filter((entry) => {
       if (!entry.dueDate) return false;
-      return (
-        entry.dueDate >= startOfToday && entry.dueDate <= endOfUpcomingWeek
-      );
+      return entry.dueDate <= endOfUpcomingWeek;
     })
     .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime())
     .map((entry) => {
