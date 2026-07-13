@@ -9,6 +9,7 @@ import { useState } from 'react';
 import type {
   ActiveDraftOrder,
   DiscountType,
+  OrderType,
   PosTable,
   SplitPaymentLine,
   TableStatus,
@@ -27,6 +28,185 @@ function getDraftCustomerDisplay(draft: ActiveDraftOrder) {
     draft.selectedCustomer?.mobileNumber?.trim() ||
     draft.deliveryCustomerMobile.trim();
   return { name, phone };
+}
+
+type CustomerModalBodyProps = {
+  orderType: OrderType;
+  customersError: string | null;
+  isCustomersLoading: boolean;
+  isCreatingCustomer: boolean;
+  filteredCustomers: CustomerChoice[];
+  customerSearch: string;
+  draftCustomerName: string;
+  draftCustomerMobile: string;
+  draftCustomerAddress: string;
+  onCustomerSearchChange: (value: string) => void;
+  onSelectCustomer: (customer: CustomerChoice) => void;
+  onCreateCustomer: (
+    name: string,
+    mobileNumber: string,
+    address: string,
+  ) => void;
+};
+
+/** Remount via `key` when the modal opens so draft fields initialize without an effect. */
+function CustomerModalBody({
+  orderType,
+  customersError,
+  isCustomersLoading,
+  isCreatingCustomer,
+  filteredCustomers,
+  customerSearch,
+  draftCustomerName,
+  draftCustomerMobile,
+  draftCustomerAddress,
+  onCustomerSearchChange,
+  onSelectCustomer,
+  onCreateCustomer,
+}: CustomerModalBodyProps) {
+  const [newCustomerName, setNewCustomerName] = useState(draftCustomerName);
+  const [newCustomerMobile, setNewCustomerMobile] =
+    useState(draftCustomerMobile);
+  const [newCustomerAddress, setNewCustomerAddress] = useState(
+    orderType === 'DELIVERY' ? draftCustomerAddress : '',
+  );
+
+  const hasDraftCustomer =
+    Boolean(draftCustomerName.trim()) ||
+    Boolean(draftCustomerMobile.trim()) ||
+    (orderType === 'DELIVERY' && Boolean(draftCustomerAddress.trim()));
+
+  const resolveDeliveryAddress = (fallback?: string) =>
+    orderType === 'DELIVERY'
+      ? newCustomerAddress.trim() || fallback || draftCustomerAddress
+      : fallback;
+
+  return (
+    <>
+      <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
+        Customers
+      </h3>
+      {customersError ? (
+        <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+          {customersError}
+        </div>
+      ) : null}
+      <div className="mt-3 space-y-2">
+        <Input
+          id="customer-search"
+          type="text"
+          value={customerSearch}
+          onChange={(e) => onCustomerSearchChange(e.target.value)}
+          placeholder="Search by name or phone..."
+          className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+        />
+        <Button
+          size="sm"
+          type="button"
+          onClick={() => {
+            const customer = filteredCustomers[0];
+            if (!customer) return;
+            onSelectCustomer({
+              ...customer,
+              address: resolveDeliveryAddress(customer.address),
+            });
+          }}
+          disabled={isCustomersLoading || filteredCustomers.length === 0}
+          className="h-10 w-full"
+        >
+          Select
+        </Button>
+      </div>
+      <div className="mt-3 space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+        <Input
+          id="new-customer-name"
+          type="text"
+          value={newCustomerName}
+          onChange={(e) => setNewCustomerName(e.target.value)}
+          placeholder="Customer name"
+          className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+        />
+        <Input
+          id="new-customer-mobile"
+          type="text"
+          value={newCustomerMobile}
+          onChange={(e) => setNewCustomerMobile(e.target.value)}
+          placeholder="Mobile number"
+          className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+        />
+        {orderType === 'DELIVERY' ? (
+          <Input
+            id="new-customer-address"
+            type="text"
+            value={newCustomerAddress}
+            onChange={(e) => setNewCustomerAddress(e.target.value)}
+            placeholder="Delivery address"
+            className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          />
+        ) : null}
+        <Button
+          size="sm"
+          type="button"
+          onClick={() => {
+            onCreateCustomer(
+              newCustomerName,
+              newCustomerMobile,
+              orderType === 'DELIVERY' ? newCustomerAddress : '',
+            );
+          }}
+          disabled={isCreatingCustomer}
+          className="h-10 w-full"
+        >
+          {isCreatingCustomer
+            ? 'Saving...'
+            : hasDraftCustomer
+              ? 'Update customer details'
+              : 'Add customer'}
+        </Button>
+      </div>
+      <div className="mt-4 max-h-[420px] overflow-y-auto">
+        {isCustomersLoading ? (
+          <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+            Loading customers...
+          </div>
+        ) : null}
+        {!isCustomersLoading && filteredCustomers.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+            No customers found.
+          </div>
+        ) : null}
+        {!isCustomersLoading && filteredCustomers.length > 0 ? (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+            {filteredCustomers.map((customer) => (
+              <button
+                key={customer.id}
+                type="button"
+                className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-left hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
+                onClick={() =>
+                  onSelectCustomer({
+                    ...customer,
+                    address: resolveDeliveryAddress(customer.address),
+                  })
+                }
+              >
+                <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">
+                  {customer.name}
+                </p>
+                <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                  {customer.mobileNumber || 'No mobile'}
+                </p>
+                {customer.address?.trim() ? (
+                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">
+                    {customer.address.trim()}
+                  </p>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
 }
 
 function getDraftOrderTypeLabel(draft: ActiveDraftOrder): string {
@@ -92,137 +272,143 @@ function ActiveOrderDraftList({
     );
   }
 
-  return (
-    <>
-      {orders.map((draft) => {
-        const { name: customerName, phone: customerPhone } =
-          getDraftCustomerDisplay(draft);
-        const invoiceLabel =
-          draft.invoiceId?.trim() || draft.label.trim() || 'Order';
-        const netAmount =
-          typeof draft.netAmount === 'number' && draft.netAmount > 0
-            ? draft.netAmount
-            : null;
-        const orderTypeMeta = getDraftOrderTypeMeta(draft);
-        const OrderTypeIcon = orderTypeMeta.Icon;
-        const itemCount = draft.orderItems.reduce(
-          (sum, item) => sum + item.quantity,
-          0,
-        );
+  const cards = orders.map((draft) => {
+    const { name: customerName, phone: customerPhone } =
+      getDraftCustomerDisplay(draft);
+    const invoiceLabel =
+      draft.invoiceId?.trim() || draft.label.trim() || 'Order';
+    const netAmount =
+      typeof draft.netAmount === 'number' && draft.netAmount > 0
+        ? draft.netAmount
+        : null;
+    const orderTypeMeta = getDraftOrderTypeMeta(draft);
+    const OrderTypeIcon = orderTypeMeta.Icon;
+    const itemCount = draft.orderItems.reduce(
+      (sum, item) => sum + item.quantity,
+      0,
+    );
 
-        if (variant === 'compact') {
-          const deliveryAddress = draft.deliveryAddress.trim();
-          return (
-            <button
-              key={draft.id}
-              type="button"
-              onClick={() => onSelect(draft.id)}
-              className={`w-full rounded-lg border px-3 py-2.5 text-left ${
-                draft.id === activeOrderId
-                  ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
-                  : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
-              }`}
+    if (variant === 'compact') {
+      const deliveryAddress = draft.deliveryAddress.trim();
+      return (
+        <button
+          key={draft.id}
+          type="button"
+          onClick={() => onSelect(draft.id)}
+          className={`w-full rounded-lg border px-3 py-2.5 text-left ${
+            draft.id === activeOrderId
+              ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
+              : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
+              title={orderTypeMeta.label}
             >
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
-                  title={orderTypeMeta.label}
-                >
-                  <OrderTypeIcon fontSize="small" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
-                      {invoiceLabel}
-                    </p>
-                    <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
-                      {netAmount != null ? formatLkr(netAmount) : '—'}
-                    </p>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {customerName ? (
-                      <span className="truncate font-medium text-gray-700 dark:text-gray-200">
-                        {customerName}
-                      </span>
-                    ) : null}
-                    {customerPhone ? (
-                      <span className="inline-flex items-center gap-0.5">
-                        <PhoneRoundedIcon sx={{ fontSize: 12 }} />
-                        {customerPhone}
-                      </span>
-                    ) : null}
-                    {itemCount > 0 ? (
-                      <span>
-                        {itemCount} item{itemCount === 1 ? '' : 's'}
-                      </span>
-                    ) : null}
-                  </div>
-                  {draft.orderType === 'DELIVERY' && deliveryAddress ? (
-                    <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
-                      {deliveryAddress}
-                    </p>
-                  ) : null}
-                </div>
+              <OrderTypeIcon fontSize="small" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                  {invoiceLabel}
+                </p>
+                <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
+                  {netAmount != null ? formatLkr(netAmount) : '—'}
+                </p>
               </div>
-            </button>
-          );
-        }
-
-        return (
-          <button
-            key={draft.id}
-            type="button"
-            onClick={() => onSelect(draft.id)}
-            className={`w-full rounded-lg border px-3 py-3 text-left ${
-              draft.id === activeOrderId
-                ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
-                : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              <span
-                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
-              >
-                <OrderTypeIcon fontSize="small" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
-                      {invoiceLabel}
-                    </p>
-                    <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                      {orderTypeMeta.label}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
-                    {netAmount != null ? formatLkr(netAmount) : '—'}
-                  </p>
-                </div>
-                {customerName || customerPhone ? (
-                  <div className="mt-2 text-sm text-gray-700 dark:text-gray-200">
-                    {customerName ? (
-                      <p className="truncate font-medium">{customerName}</p>
-                    ) : null}
-                    {customerPhone ? (
-                      <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
-                        <PhoneRoundedIcon sx={{ fontSize: 14 }} />
-                        <span className="truncate">{customerPhone}</span>
-                      </p>
-                    ) : null}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-xs italic text-gray-400 dark:text-gray-500">
-                    No customer assigned
-                  </p>
-                )}
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                {customerName ? (
+                  <span className="truncate font-medium text-gray-700 dark:text-gray-200">
+                    {customerName}
+                  </span>
+                ) : null}
+                {customerPhone ? (
+                  <span className="inline-flex items-center gap-0.5">
+                    <PhoneRoundedIcon sx={{ fontSize: 12 }} />
+                    {customerPhone}
+                  </span>
+                ) : null}
+                {itemCount > 0 ? (
+                  <span>
+                    {itemCount} item{itemCount === 1 ? '' : 's'}
+                  </span>
+                ) : null}
               </div>
+              {draft.orderType === 'DELIVERY' && deliveryAddress ? (
+                <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
+                  {deliveryAddress}
+                </p>
+              ) : null}
             </div>
-          </button>
-        );
-      })}
-    </>
-  );
+          </div>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        key={draft.id}
+        type="button"
+        onClick={() => onSelect(draft.id)}
+        className={`w-full rounded-lg border px-3 py-3 text-left ${
+          draft.id === activeOrderId
+            ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
+            : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <span
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
+          >
+            <OrderTypeIcon fontSize="small" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                  {invoiceLabel}
+                </p>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {orderTypeMeta.label}
+                </p>
+              </div>
+              <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
+                {netAmount != null ? formatLkr(netAmount) : '—'}
+              </p>
+            </div>
+            {customerName || customerPhone ? (
+              <div className="mt-2 text-sm text-gray-700 dark:text-gray-200">
+                {customerName ? (
+                  <p className="truncate font-medium">{customerName}</p>
+                ) : null}
+                {customerPhone ? (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+                    <PhoneRoundedIcon sx={{ fontSize: 14 }} />
+                    <span className="truncate">{customerPhone}</span>
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-2 text-xs italic text-gray-400 dark:text-gray-500">
+                No customer assigned
+              </p>
+            )}
+          </div>
+        </div>
+      </button>
+    );
+  });
+
+  if (variant === 'compact') {
+    return (
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+        {cards}
+      </div>
+    );
+  }
+
+  return <div className="space-y-2">{cards}</div>;
 }
 
 type POSModalsProps = {
@@ -262,8 +448,13 @@ type POSModalsProps = {
   editQuantity: number;
   initialAddonIds?: string[];
   initialNotes?: string;
+  initialUnitPrice?: number;
   isSubmitting: boolean;
   isCreatingCustomer: boolean;
+  orderType: OrderType;
+  draftCustomerName: string;
+  draftCustomerMobile: string;
+  draftCustomerAddress: string;
   onCustomerSearchChange: (value: string) => void;
   onSelectCustomer: (customer: CustomerChoice) => void;
   onCreateCustomer: (
@@ -288,6 +479,7 @@ type POSModalsProps = {
     type: DiscountType,
     value: number,
     reason: string,
+    discountQuantity?: number,
   ) => void;
   onCloseItemOptionsModal: () => void;
   onSubmitItemConfigurations: (
@@ -339,8 +531,13 @@ export default function POSModals(props: POSModalsProps) {
     editQuantity,
     initialAddonIds,
     initialNotes,
+    initialUnitPrice,
     isSubmitting,
     isCreatingCustomer,
+    orderType,
+    draftCustomerName,
+    draftCustomerMobile,
+    draftCustomerAddress,
     onCustomerSearchChange,
     onSelectCustomer,
     onCreateCustomer,
@@ -362,8 +559,6 @@ export default function POSModals(props: POSModalsProps) {
     onCloseExtraChargeModal,
     onApplyExtraCharges,
   } = props;
-  const [newCustomerName, setNewCustomerName] = useState('');
-  const [newCustomerMobile, setNewCustomerMobile] = useState('');
 
   const handleSelectPendingOrder = (draftId: string) => {
     onSwitchDraftOrder(draftId);
@@ -377,6 +572,13 @@ export default function POSModals(props: POSModalsProps) {
     onSwitchDraftOrder(draftId);
   };
 
+  const customerModalKey = [
+    draftCustomerName,
+    draftCustomerMobile,
+    draftCustomerAddress,
+    orderType,
+  ].join('|');
+
   return (
     <>
       <Modal
@@ -384,98 +586,23 @@ export default function POSModals(props: POSModalsProps) {
         onClose={onCloseCustomerModal}
         className="mx-4 max-w-2xl p-5 dark:bg-gray-900"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-          Customers
-        </h3>
-        {customersError ? (
-          <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
-            {customersError}
-          </div>
+        {isCustomerModalOpen ? (
+          <CustomerModalBody
+            key={customerModalKey}
+            orderType={orderType}
+            customersError={customersError}
+            isCustomersLoading={isCustomersLoading}
+            isCreatingCustomer={isCreatingCustomer}
+            filteredCustomers={filteredCustomers}
+            customerSearch={customerSearch}
+            draftCustomerName={draftCustomerName}
+            draftCustomerMobile={draftCustomerMobile}
+            draftCustomerAddress={draftCustomerAddress}
+            onCustomerSearchChange={onCustomerSearchChange}
+            onSelectCustomer={onSelectCustomer}
+            onCreateCustomer={onCreateCustomer}
+          />
         ) : null}
-        <div className="mt-3 space-y-2">
-          <Input
-            id="customer-search"
-            type="text"
-            value={customerSearch}
-            onChange={(e) => onCustomerSearchChange(e.target.value)}
-            placeholder="Search by name or phone..."
-            className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-          />
-          <Button
-            size="sm"
-            type="button"
-            onClick={() =>
-              filteredCustomers[0] && onSelectCustomer(filteredCustomers[0])
-            }
-            disabled={isCustomersLoading || filteredCustomers.length === 0}
-            className="h-10 w-full"
-          >
-            Select
-          </Button>
-        </div>
-        <div className="mt-3 space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-          <Input
-            id="new-customer-name"
-            type="text"
-            value={newCustomerName}
-            onChange={(e) => setNewCustomerName(e.target.value)}
-            placeholder="New customer name"
-            className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-          />
-          <Input
-            id="new-customer-mobile"
-            type="text"
-            value={newCustomerMobile}
-            onChange={(e) => setNewCustomerMobile(e.target.value)}
-            placeholder="Mobile number"
-            className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-          />
-          <Button
-            size="sm"
-            type="button"
-            onClick={() => {
-              onCreateCustomer(newCustomerName, newCustomerMobile, '');
-              setNewCustomerName('');
-              setNewCustomerMobile('');
-            }}
-            disabled={isCreatingCustomer}
-            className="h-10 w-full"
-          >
-            {isCreatingCustomer ? 'Adding...' : 'Add'}
-          </Button>
-        </div>
-        <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto">
-          {isCustomersLoading ? (
-            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
-              Loading customers...
-            </div>
-          ) : null}
-          {!isCustomersLoading && filteredCustomers.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
-              No customers found.
-            </div>
-          ) : null}
-          {filteredCustomers.map((customer) => (
-            <button
-              key={customer.id}
-              type="button"
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-left hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
-              onClick={() => onSelectCustomer(customer)}
-            >
-              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
-                {customer.name}
-              </p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {customer.mobileNumber || 'No mobile'}
-              </p>
-              {customer.address?.trim() ? (
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {customer.address.trim()}
-                </p>
-              ) : null}
-            </button>
-          ))}
-        </div>
       </Modal>
 
       <Modal
@@ -594,7 +721,7 @@ export default function POSModals(props: POSModalsProps) {
       <Modal
         isOpen={isOrdersModalOpen}
         onClose={onCloseOrdersModal}
-        className="mx-4 max-w-2xl p-5 dark:bg-gray-900"
+        className="mx-4 max-w-3xl p-5 dark:bg-gray-900"
       >
         <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
           Orders
@@ -621,15 +748,13 @@ export default function POSModals(props: POSModalsProps) {
                   </span>
                 </h4>
               </div>
-              <div className="space-y-2">
-                <ActiveOrderDraftList
-                  orders={takeawayOrders}
-                  activeOrderId={activeOrderId}
-                  emptyLabel="No active take-away orders."
-                  onSelect={handleSelectPendingOrder}
-                  variant="compact"
-                />
-              </div>
+              <ActiveOrderDraftList
+                orders={takeawayOrders}
+                activeOrderId={activeOrderId}
+                emptyLabel="No active take-away orders."
+                onSelect={handleSelectPendingOrder}
+                variant="compact"
+              />
             </section>
           ) : null}
           {deliveryOrders.length > 0 ? (
@@ -645,15 +770,13 @@ export default function POSModals(props: POSModalsProps) {
                   </span>
                 </h4>
               </div>
-              <div className="space-y-2">
-                <ActiveOrderDraftList
-                  orders={deliveryOrders}
-                  activeOrderId={activeOrderId}
-                  emptyLabel="No active delivery orders."
-                  onSelect={handleSelectPendingOrder}
-                  variant="compact"
-                />
-              </div>
+              <ActiveOrderDraftList
+                orders={deliveryOrders}
+                activeOrderId={activeOrderId}
+                emptyLabel="No active delivery orders."
+                onSelect={handleSelectPendingOrder}
+                variant="compact"
+              />
             </section>
           ) : null}
         </div>
@@ -688,6 +811,7 @@ export default function POSModals(props: POSModalsProps) {
           editQuantity={editQuantity}
           initialAddonIds={initialAddonIds}
           initialNotes={initialNotes}
+          initialUnitPrice={initialUnitPrice}
           onSubmitConfigurations={onSubmitItemConfigurations}
         />
       ) : null}

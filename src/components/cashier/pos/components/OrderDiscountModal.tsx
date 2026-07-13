@@ -34,6 +34,7 @@ type OrderDiscountModalProps = {
     type: DiscountType,
     value: number,
     reason: string,
+    discountQuantity?: number,
   ) => void;
 };
 
@@ -52,18 +53,32 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
   const [scope, setScope] = useState<DiscountScope>('ORDER');
   const [mode, setMode] = useState<DiscountType>('PERCENT');
   const [valueInput, setValueInput] = useState('');
+  const [discountQtyInput, setDiscountQtyInput] = useState('1');
   const [selectedLineIds, setSelectedLineIds] = useState<string[]>([]);
 
   const parsedValue = Number(valueInput);
   const safeValue =
     Number.isFinite(parsedValue) && parsedValue >= 0 ? parsedValue : 0;
 
+  const selectedItems = useMemo(
+    () => orderItems.filter((item) => selectedLineIds.includes(item.lineId)),
+    [orderItems, selectedLineIds],
+  );
+
+  const maxDiscountUnits = useMemo(() => {
+    if (selectedItems.length === 0) return 1;
+    return Math.max(...selectedItems.map((item) => item.quantity), 1);
+  }, [selectedItems]);
+
+  const parsedDiscountQty = Number(discountQtyInput);
+  const safeDiscountQty =
+    Number.isFinite(parsedDiscountQty) && parsedDiscountQty >= 1
+      ? Math.min(Math.floor(parsedDiscountQty), maxDiscountUnits)
+      : 1;
+
   const itemPreviewTotal = useMemo(() => {
     if (scope !== 'ITEM' || selectedLineIds.length === 0) return 0;
-    const targets = orderItems.filter((item) =>
-      selectedLineIds.includes(item.lineId),
-    );
-    return targets.reduce((sum, item) => {
+    return selectedItems.reduce((sum, item) => {
       const preview =
         mode === 'PERCENT'
           ? computeOrderItemDiscountAmount({
@@ -71,16 +86,25 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
               itemDiscountType: 'PERCENT',
               itemDiscountPercent: Math.min(safeValue, 100),
               itemDiscountAmount: 0,
+              itemDiscountQuantity: undefined,
             })
           : computeOrderItemDiscountAmount({
               ...item,
               itemDiscountType: 'AMOUNT',
               itemDiscountPercent: 0,
               itemDiscountAmount: safeValue,
+              itemDiscountQuantity: Math.min(safeDiscountQty, item.quantity),
             });
       return sum + preview;
     }, 0);
-  }, [scope, selectedLineIds, orderItems, mode, safeValue]);
+  }, [
+    scope,
+    selectedLineIds.length,
+    selectedItems,
+    mode,
+    safeValue,
+    safeDiscountQty,
+  ]);
 
   const orderPreview = useMemo(() => {
     if (scope !== 'ORDER') return null;
@@ -106,10 +130,18 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
     if (scope === 'ORDER') {
       onApplyOrderDiscount(mode, safeValue, discountReason);
     } else if (selectedLineIds.length > 0) {
-      onApplyItemDiscount(selectedLineIds, mode, safeValue, discountReason);
+      onApplyItemDiscount(
+        selectedLineIds,
+        mode,
+        safeValue,
+        discountReason,
+        mode === 'AMOUNT' ? safeDiscountQty : undefined,
+      );
     }
     onClose();
   };
+
+  const showItemFixedQty = scope === 'ITEM' && mode === 'AMOUNT';
 
   return (
     <Modal
@@ -165,6 +197,9 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
                     />
                     <span className="min-w-0 flex-1 truncate text-sm">
                       {item.name}
+                      <span className="ml-1 text-xs text-gray-400">
+                        ×{item.quantity}
+                      </span>
                     </span>
                     <span className="shrink-0 text-xs text-gray-500">
                       {formatLkr(lineNet)}
@@ -197,9 +232,29 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
           type="number"
           value={valueInput}
           onChange={(e) => setValueInput(e.target.value)}
-          placeholder={mode === 'PERCENT' ? 'Enter %' : 'Enter LKR amount'}
+          placeholder={
+            mode === 'PERCENT'
+              ? 'Enter %'
+              : showItemFixedQty
+                ? 'Amount per unit (LKR)'
+                : 'Enter LKR amount'
+          }
           className="h-11!"
         />
+
+        {showItemFixedQty ? (
+          <div>
+            <Input
+              type="number"
+              min="1"
+              max={String(maxDiscountUnits)}
+              value={discountQtyInput}
+              onChange={(e) => setDiscountQtyInput(e.target.value)}
+              placeholder="Units to discount"
+              className="h-11!"
+            />
+          </div>
+        ) : null}
 
         <Input
           type="text"
@@ -239,6 +294,7 @@ export default function OrderDiscountModal(props: OrderDiscountModalProps) {
             disabled={
               safeValue <= 0 ||
               (scope === 'ITEM' && selectedLineIds.length === 0) ||
+              (showItemFixedQty && safeDiscountQty < 1) ||
               orderItems.length === 0
             }
           >

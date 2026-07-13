@@ -450,7 +450,9 @@ const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
         addons,
         itemDiscountType: lineDiscount > 0 ? 'AMOUNT' : 'PERCENT',
         itemDiscountPercent: 0,
+        // API returns total line discount; keep as amount × 1 so restored totals match.
         itemDiscountAmount: Math.max(0, lineDiscount),
+        itemDiscountQuantity: lineDiscount > 0 ? 1 : undefined,
       } as OrderItem;
     })
     .filter((item): item is OrderItem => item != null && item.quantity > 0);
@@ -1760,9 +1762,14 @@ export const usePOSController = () => {
           state.selectedMenuItem,
           config.addonIds,
         );
-        const unitPrice =
+        const catalogUnitPrice =
           (variant?.price ?? state.selectedMenuItem.price) +
           getAddonsUnitTotal(addons);
+        const unitPrice =
+          typeof config.unitPrice === 'number' &&
+          Number.isFinite(config.unitPrice)
+            ? Math.max(0, config.unitPrice)
+            : catalogUnitPrice;
         const updatedItems = state.orderItems.map((item) => {
           if (item.lineId !== state.editingItemLineId) return item;
           return {
@@ -1927,12 +1934,20 @@ export const usePOSController = () => {
       discountTypeArg: DiscountType,
       value: number,
       reason: string,
+      discountQuantity?: number,
     ) => {
       if (lineIds.length === 0) return toast.error('Select at least one item.');
       if (!Number.isFinite(value) || value < 0)
         return toast.error('Enter a valid discount value.');
       if (discountTypeArg === 'PERCENT' && value > 100)
         return toast.error('Percentage discount cannot exceed 100%.');
+      if (
+        discountTypeArg === 'AMOUNT' &&
+        discountQuantity !== undefined &&
+        (!Number.isFinite(discountQuantity) || discountQuantity < 1)
+      ) {
+        return toast.error('Enter how many units get the fixed discount.');
+      }
 
       dispatch({
         type: 'SET_ORDER_ITEMS',
@@ -1941,6 +1956,7 @@ export const usePOSController = () => {
           lineIds,
           discountTypeArg,
           value,
+          discountQuantity,
         ),
       });
       if (reason.trim()) {
@@ -1991,7 +2007,16 @@ export const usePOSController = () => {
         },
       });
     },
-    selectCustomer: (customer: typeof state.selectedCustomer) =>
+    selectCustomer: (customer: typeof state.selectedCustomer) => {
+      if (
+        state.orderType === 'DELIVERY' &&
+        !(customer?.address?.trim() || state.deliveryAddress.trim())
+      ) {
+        toast.error(
+          'Delivery address is required. Enter an address, then select the customer again.',
+        );
+        return;
+      }
       dispatch({
         type: 'PATCH',
         payload: {
@@ -1999,10 +2024,16 @@ export const usePOSController = () => {
           deliveryCustomerName: customer?.name ?? state.deliveryCustomerName,
           deliveryCustomerMobile:
             customer?.mobileNumber ?? state.deliveryCustomerMobile,
-          deliveryAddress: customer?.address ?? state.deliveryAddress,
+          deliveryAddress:
+            state.orderType === 'DELIVERY'
+              ? customer?.address?.trim() || state.deliveryAddress
+              : state.orderType === 'TAKEAWAY'
+                ? ''
+                : (customer?.address ?? state.deliveryAddress),
           isCustomerModalOpen: false,
         },
-      }),
+      });
+    },
     createCustomer: async (
       nameInput: string,
       mobileInput: string,
@@ -2011,7 +2042,7 @@ export const usePOSController = () => {
       const name = nameInput.trim();
       const mobileRaw = mobileInput.trim();
       const mobileNumber = mobileRaw.replace(/\D/g, '');
-      void addressInput;
+      const address = addressInput.trim();
 
       if (!name) return toast.error('Customer name is required.');
       if (!mobileRaw) return toast.error('Mobile number is required.');
@@ -2020,10 +2051,42 @@ export const usePOSController = () => {
           'Mobile number must be 10-15 digits (numbers only).',
         );
       }
+      if (state.orderType === 'DELIVERY' && !address) {
+        return toast.error('Delivery address is required.');
+      }
 
       const session = getAuthSession();
       if (!session?.accessToken)
         return toast.error('Session expired. Please sign in again.');
+
+      // If this mobile already exists locally, update the order customer details
+      // (including delivery address) without creating a duplicate.
+      const existingLocal = state.customers.find(
+        (customer) => customer.mobileNumber.replace(/\D/g, '') === mobileNumber,
+      );
+      if (existingLocal) {
+        dispatch({
+          type: 'PATCH',
+          payload: {
+            selectedCustomer: {
+              ...existingLocal,
+              name,
+              address:
+                state.orderType === 'DELIVERY'
+                  ? address || existingLocal.address
+                  : existingLocal.address,
+            },
+            deliveryCustomerName: name,
+            deliveryCustomerMobile: existingLocal.mobileNumber || mobileNumber,
+            deliveryAddress:
+              state.orderType === 'DELIVERY' ? address : state.deliveryAddress,
+            isCustomerModalOpen: false,
+            customerSearch: '',
+          },
+        });
+        toast.success('Customer details updated.');
+        return;
+      }
 
       setIsCreatingCustomer(true);
       try {
@@ -2034,16 +2097,26 @@ export const usePOSController = () => {
         const normalized = normalizePosCustomers([created])[0];
         if (!normalized)
           throw new Error('Failed to normalize created customer.');
+        const withAddress = {
+          ...normalized,
+          address:
+            state.orderType === 'DELIVERY'
+              ? address || normalized.address
+              : normalized.address,
+        };
         const exists = state.customers.some(
-          (customer) => customer.id === normalized.id,
+          (customer) => customer.id === withAddress.id,
         );
         dispatch({
           type: 'PATCH',
           payload: {
             customers: exists
               ? state.customers
-              : [normalized, ...state.customers],
-            selectedCustomer: normalized,
+              : [withAddress, ...state.customers],
+            selectedCustomer: withAddress,
+            deliveryCustomerName: name,
+            deliveryCustomerMobile: withAddress.mobileNumber || mobileNumber,
+            deliveryAddress: state.orderType === 'DELIVERY' ? address : '',
             isCustomerModalOpen: false,
             customerSearch: '',
           },

@@ -1,8 +1,6 @@
-import Input from '@/components/form/input/InputField';
 import { formatLkr } from '@/lib/format';
 import Button from '@/components/ui/button/Button';
 import IconActionButton from '@/components/ui/button/IconActionButton';
-import { useState } from 'react';
 import { formatAddonSummary } from '../domain/item-configuration';
 import {
   computeOrderItemDiscountAmount,
@@ -14,46 +12,6 @@ import type {
   OrderType,
 } from '../state/pos.types';
 import type { CustomerChoice, OrderItem } from '../types';
-
-type OrderLineUnitPriceInputProps = {
-  lineId: string;
-  price: number;
-  disabled?: boolean;
-  onCommit: (lineId: string, price: number) => void;
-};
-
-function OrderLineUnitPriceInput({
-  lineId,
-  price,
-  disabled = false,
-  onCommit,
-}: OrderLineUnitPriceInputProps) {
-  // Remount via `key` on the parent when lineId/price change from outside.
-  const [draft, setDraft] = useState(String(price));
-
-  const commit = () => {
-    const parsed = Number(draft);
-    if (Number.isFinite(parsed) && parsed >= 0) {
-      onCommit(lineId, parsed);
-      return;
-    }
-    setDraft(String(price));
-  };
-
-  return (
-    <input
-      type="number"
-      min={0}
-      step={0.01}
-      value={draft}
-      disabled={disabled}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      aria-label="Unit price"
-      className="min-w-0 flex-1 border-0 bg-transparent py-0 text-right text-sm font-semibold tabular-nums text-gray-900 outline-none focus:ring-0 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-100 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-    />
-  );
-}
 
 type OrderLineQtyStepperProps = {
   quantity: number;
@@ -69,11 +27,11 @@ function OrderLineQtyStepper({
   onUpdateQty,
 }: OrderLineQtyStepperProps) {
   const buttonClass =
-    'flex h-7 w-7 items-center justify-center text-sm font-semibold text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-300 dark:hover:bg-white/10';
+    'flex h-5 w-5 shrink-0 items-center justify-center text-xs font-semibold text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-300 dark:hover:bg-white/10';
 
   return (
     <div
-      className="flex shrink-0 items-center overflow-hidden rounded-md border border-gray-200 bg-white dark:border-gray-600 dark:bg-gray-800"
+      className="inline-flex w-fit shrink-0 items-center overflow-hidden rounded border border-gray-200 bg-white dark:border-gray-600 dark:bg-gray-800"
       aria-label="Quantity"
     >
       <button
@@ -85,7 +43,7 @@ function OrderLineQtyStepper({
       >
         −
       </button>
-      <span className="min-w-7 px-1 text-center text-xs font-bold tabular-nums text-gray-900 dark:text-gray-100">
+      <span className="min-w-5 px-1 text-center text-[11px] font-bold tabular-nums leading-5 text-gray-900 dark:text-gray-100">
         {quantity}
       </span>
       <button
@@ -106,7 +64,6 @@ type OrderLineCardProps = {
   isSubmitting: boolean;
   onItemEditClick: (item: OrderItem) => void;
   onUpdateQty: (lineId: string, delta: number) => void;
-  onUpdateItemPrice: (lineId: string, price: number) => void;
 };
 
 function OrderLineCard({
@@ -114,106 +71,68 @@ function OrderLineCard({
   isSubmitting,
   onItemEditClick,
   onUpdateQty,
-  onUpdateItemPrice,
 }: OrderLineCardProps) {
   const lineDiscount = computeOrderItemDiscountAmount(item);
   const lineNet = computeOrderItemNetTotal(item);
   const addonText = item.addons?.length ? formatAddonSummary(item.addons) : '';
-  const hasVariantOrAddons = Boolean(item.variantName || addonText);
+  const metaParts = [
+    item.variantName?.trim(),
+    addonText ? `+ ${addonText}` : '',
+  ].filter(Boolean);
 
   return (
-    <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition hover:border-brand-300 hover:shadow-md dark:border-gray-700 dark:bg-gray-800/80 dark:hover:border-brand-500/40">
-      <div className="flex items-start gap-2 p-3 pb-2">
+    <article className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 transition hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800/80 dark:hover:border-brand-500/40">
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => onItemEditClick(item)}
           disabled={isSubmitting}
-          className="group -mx-1 min-w-0 flex-1 rounded-lg px-1 py-0.5 text-left transition enabled:hover:bg-brand-50/80 enabled:dark:hover:bg-brand-500/10"
+          className="min-w-0 flex-1 text-left"
         >
-          <p className="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
-            {item.name}
-          </p>
-          <p className="mt-0.5 text-[11px] text-gray-400 group-hover:text-brand-500 dark:group-hover:text-brand-400">
-            Tap to customize
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+              {item.name}
+            </p>
+            <p className="shrink-0 text-sm font-semibold tabular-nums text-brand-600 dark:text-brand-400">
+              {formatLkr(lineNet)}
+            </p>
+          </div>
+          {metaParts.length > 0 ? (
+            <p className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-gray-400">
+              {metaParts.join(' · ')}
+            </p>
+          ) : null}
+          {item.notes?.trim() ? (
+            <p className="mt-0.5 truncate text-[11px] italic text-gray-500">
+              {item.notes}
+            </p>
+          ) : null}
+          {lineDiscount > 0 ? (
+            <p className="mt-0.5 text-[10px] text-error-500">
+              Discount −{formatLkr(lineDiscount)}
+              {item.itemDiscountType === 'AMOUNT' &&
+              (item.itemDiscountQuantity ?? 1) > 1
+                ? ` (${item.itemDiscountQuantity} × ${formatLkr(item.itemDiscountAmount ?? 0)})`
+                : ''}
+            </p>
+          ) : null}
         </button>
-        <IconActionButton
-          action="delete"
-          label="Remove item"
-          disabled={isSubmitting}
-          onClick={() => onUpdateQty(item.lineId, -999)}
-          className="shrink-0"
-        />
-      </div>
 
-      <div className="flex items-center gap-2 px-3 pb-2">
         <OrderLineQtyStepper
           quantity={item.quantity}
           lineId={item.lineId}
           disabled={isSubmitting}
           onUpdateQty={onUpdateQty}
         />
-        {hasVariantOrAddons ? (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-            {item.variantName ? (
-              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium leading-5 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                {item.variantName}
-              </span>
-            ) : null}
-            {addonText ? (
-              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium leading-5 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-                + {addonText}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+
+        <IconActionButton
+          action="delete"
+          label="Remove item"
+          disabled={isSubmitting}
+          onClick={() => onUpdateQty(item.lineId, -999)}
+          className="!h-7 !w-7 shrink-0"
+        />
       </div>
-
-      {item.notes?.trim() ? (
-        <p className="px-3 pb-2 text-xs italic text-gray-500 dark:text-gray-400">
-          {item.notes}
-        </p>
-      ) : null}
-
-      <div className="mx-3 mb-3 grid grid-cols-[1fr_auto] items-end gap-3 border-t border-gray-100 pt-2.5 dark:border-gray-700">
-        <div className="min-w-0">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-            Unit price
-          </p>
-          <div className="flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-2.5 dark:border-gray-600 dark:bg-gray-900/60">
-            <span className="shrink-0 text-xs font-medium text-gray-400">
-              LKR
-            </span>
-            <OrderLineUnitPriceInput
-              key={`${item.lineId}-${item.price}`}
-              lineId={item.lineId}
-              price={item.price}
-              disabled={isSubmitting}
-              onCommit={onUpdateItemPrice}
-            />
-          </div>
-        </div>
-
-        <div className="shrink-0 text-right">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-            Line total
-          </p>
-          <p className="text-base font-bold tabular-nums text-brand-600 dark:text-brand-400">
-            {formatLkr(lineNet)}
-          </p>
-          {item.quantity > 1 ? (
-            <p className="text-[10px] tabular-nums text-gray-500">
-              {item.quantity} × {formatLkr(item.price)}
-            </p>
-          ) : null}
-        </div>
-      </div>
-
-      {lineDiscount > 0 ? (
-        <p className="border-t border-gray-100 px-3 py-2 text-[11px] text-error-500 dark:border-gray-700">
-          Item discount: −{formatLkr(lineDiscount)}
-        </p>
-      ) : null}
     </article>
   );
 }
@@ -234,16 +153,12 @@ type OrderPanelProps = {
   orderType: OrderType;
   resolvedRegisterId: string;
   selectedCustomer: CustomerChoice | null;
-  customers: CustomerChoice[];
   deliveryCustomerName: string;
   deliveryCustomerMobile: string;
   deliveryAddress: string;
-  onDeliveryCustomerNameChange: (value: string) => void;
-  onDeliveryCustomerMobileChange: (value: string) => void;
-  onDeliveryAddressChange: (value: string) => void;
   onUpdateQty: (lineId: string, delta: number) => void;
-  onUpdateItemPrice: (lineId: string, price: number) => void;
   onItemEditClick: (item: OrderItem) => void;
+  onOpenCustomerModal: () => void;
   onOpenDiscountModal: () => void;
   onSaveDraft: () => void;
   onPrintKOT: () => void;
@@ -253,9 +168,6 @@ type OrderPanelProps = {
   onOpenPaymentModal: () => void;
   extraCharges?: { reason: string; amount: number }[];
   serviceChargeAmount?: number;
-  earnedLoyaltyPoints?: number;
-  totalLoyaltyPoints?: number;
-  showLoyaltyPoints?: boolean;
   onOpenExtraChargeModal: () => void;
 };
 
@@ -276,16 +188,12 @@ export default function OrderPanel(props: OrderPanelProps) {
     orderType,
     resolvedRegisterId,
     selectedCustomer,
-    customers,
     deliveryCustomerName,
     deliveryCustomerMobile,
     deliveryAddress,
-    onDeliveryCustomerNameChange,
-    onDeliveryCustomerMobileChange,
-    onDeliveryAddressChange,
     onUpdateQty,
-    onUpdateItemPrice,
     onItemEditClick,
+    onOpenCustomerModal,
     onOpenDiscountModal,
     onSaveDraft,
     onPrintKOT,
@@ -295,9 +203,6 @@ export default function OrderPanel(props: OrderPanelProps) {
     onOpenPaymentModal,
     extraCharges = [],
     serviceChargeAmount = 0,
-    earnedLoyaltyPoints = 0,
-    totalLoyaltyPoints = 0,
-    showLoyaltyPoints = false,
     onOpenExtraChargeModal,
   } = props;
 
@@ -318,9 +223,11 @@ export default function OrderPanel(props: OrderPanelProps) {
     Boolean(displayCustomerName) ||
     Boolean(displayCustomerMobile) ||
     Boolean(displayCustomerAddress);
+  const showCustomerCard =
+    hasCustomerDetails || orderType === 'DELIVERY' || orderType === 'TAKEAWAY';
 
   return (
-    <section className="flex h-full max-h-[calc(100dvh-6rem)] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+    <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
       <div className="shrink-0">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="truncate text-base font-semibold">
@@ -330,21 +237,46 @@ export default function OrderPanel(props: OrderPanelProps) {
             {orderItems.length} items
           </span>
         </div>
-        {hasCustomerDetails ? (
-          <div className="mb-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
-            <p>
-              Customer:{' '}
-              <span className="font-semibold">
-                {displayCustomerName || '—'}
-              </span>
-            </p>
-            {displayCustomerMobile ? (
-              <p className="mt-0.5">Tel: {displayCustomerMobile}</p>
-            ) : null}
-            {displayCustomerAddress ? (
-              <p className="mt-0.5">Address: {displayCustomerAddress}</p>
-            ) : null}
-          </div>
+        {showCustomerCard ? (
+          <button
+            type="button"
+            onClick={onOpenCustomerModal}
+            disabled={isSubmitting}
+            className="mb-2 w-full rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-left text-xs text-brand-700 transition hover:border-brand-300 hover:bg-brand-100/80 disabled:cursor-not-allowed disabled:opacity-60 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/20"
+          >
+            {hasCustomerDetails ? (
+              <>
+                <p>
+                  Customer:{' '}
+                  <span className="font-semibold">
+                    {displayCustomerName || '—'}
+                  </span>
+                </p>
+                {displayCustomerMobile ? (
+                  <p className="mt-0.5">Tel: {displayCustomerMobile}</p>
+                ) : null}
+                {displayCustomerAddress ? (
+                  <p className="mt-0.5">Address: {displayCustomerAddress}</p>
+                ) : orderType === 'DELIVERY' ? (
+                  <p className="mt-0.5 text-warning-600 dark:text-warning-400">
+                    Address required — tap to add
+                  </p>
+                ) : null}
+                <p className="mt-1 text-[10px] font-medium text-brand-500/80 dark:text-brand-400/80">
+                  Tap to change customer
+                </p>
+              </>
+            ) : (
+              <p className="font-medium">
+                {orderType === 'DELIVERY'
+                  ? 'Add delivery customer'
+                  : 'Add take-away customer'}
+                <span className="mt-0.5 block text-[10px] font-normal text-brand-500/80 dark:text-brand-400/80">
+                  Tap to select or create a customer
+                </span>
+              </p>
+            )}
+          </button>
         ) : null}
       </div>
 
@@ -361,106 +293,9 @@ export default function OrderPanel(props: OrderPanelProps) {
               isSubmitting={isSubmitting}
               onItemEditClick={onItemEditClick}
               onUpdateQty={onUpdateQty}
-              onUpdateItemPrice={onUpdateItemPrice}
             />
           ))
         )}
-
-        {orderType === 'DINEIN' && hasCustomerDetails ? (
-          <div className="space-y-1 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Customer
-            </p>
-            {displayCustomerName ? (
-              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
-                {displayCustomerName}
-              </p>
-            ) : null}
-            {displayCustomerMobile ? (
-              <p className="text-sm text-gray-600 dark:text-gray-300">
-                Tel: {displayCustomerMobile}
-              </p>
-            ) : null}
-            {displayCustomerAddress ? (
-              <p className="text-sm text-gray-600 dark:text-gray-300">
-                {displayCustomerAddress}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {orderType === 'DELIVERY' ? (
-          <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Delivery Details
-            </p>
-            <Input
-              list="delivery-customer-name-options"
-              type="text"
-              value={deliveryCustomerName}
-              onChange={(e) => onDeliveryCustomerNameChange(e.target.value)}
-              placeholder="Customer name or choose from customers"
-              autoComplete="off"
-              className="h-10!"
-            />
-            <Input
-              type="tel"
-              value={deliveryCustomerMobile}
-              onChange={(e) => onDeliveryCustomerMobileChange(e.target.value)}
-              placeholder="Customer mobile number"
-              className="h-10!"
-            />
-            <Input
-              type="text"
-              value={deliveryAddress}
-              onChange={(e) => onDeliveryAddressChange(e.target.value)}
-              placeholder="Delivery address"
-              className="h-10!"
-            />
-            <datalist id="delivery-customer-name-options">
-              {customers.map((customer) => (
-                <option
-                  key={customer.id}
-                  value={customer.name}
-                  label={`${customer.mobileNumber}${customer.address ? ` | ${customer.address}` : ''}`}
-                />
-              ))}
-            </datalist>
-          </div>
-        ) : null}
-
-        {orderType === 'TAKEAWAY' ? (
-          <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Take-Away Details
-            </p>
-            <Input
-              list="takeaway-customer-name-options"
-              type="text"
-              value={deliveryCustomerName}
-              onChange={(e) => onDeliveryCustomerNameChange(e.target.value)}
-              placeholder="Customer name or choose from customers"
-              autoComplete="off"
-              className="h-10!"
-            />
-            <Input
-              type="tel"
-              value={deliveryCustomerMobile}
-              onChange={(e) => onDeliveryCustomerMobileChange(e.target.value)}
-              placeholder="Customer mobile number"
-              className="h-10!"
-            />
-            <datalist id="takeaway-customer-name-options">
-              {customers.map((customer) => (
-                <option
-                  key={customer.id}
-                  value={customer.name}
-                  label={customer.mobileNumber}
-                />
-              ))}
-            </datalist>
-          </div>
-        ) : null}
       </div>
 
       <div className="mt-2 shrink-0 space-y-2 border-t border-gray-200 pt-2 dark:border-gray-700">
@@ -508,19 +343,6 @@ export default function OrderPanel(props: OrderPanelProps) {
                   <span>{formatLkr(ec.amount)}</span>
                 </div>
               ))}
-            </div>
-          ) : null}
-          {showLoyaltyPoints ? (
-            <div className="mb-1 rounded-md border border-brand-200 bg-brand-50 px-2 py-1.5 text-xs text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300">
-              <p>
-                You earn{' '}
-                <span className="font-semibold">{earnedLoyaltyPoints}</span>{' '}
-                point{earnedLoyaltyPoints === 1 ? '' : 's'} today
-              </p>
-              <p className="mt-0.5">
-                Total points:{' '}
-                <span className="font-semibold">{totalLoyaltyPoints}</span>
-              </p>
             </div>
           ) : null}
           <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
