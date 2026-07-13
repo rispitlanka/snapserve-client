@@ -10,11 +10,11 @@ export default function CategorySidebar({
   onSelectCategory,
 }: CategorySidebarProps) {
   return (
-    <aside className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+    <aside className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+      <p className="mb-2 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
         Categories
       </p>
-      <div className="grid grid-cols-1 gap-2">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
         {categories.map((category) => {
           const active = selectedCategory === category;
           return (
@@ -22,7 +22,7 @@ export default function CategorySidebar({
               key={category}
               type="button"
               onClick={() => onSelectCategory(category)}
-              className={`rounded-lg px-3 py-2.5 text-left text-xs font-medium ${
+              className={`w-full rounded-lg px-3 py-2.5 text-left text-xs font-medium ${
                 active
                   ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
                   : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'

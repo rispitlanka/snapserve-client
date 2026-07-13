@@ -280,8 +280,8 @@ export default function AssetsCategoriesClient() {
         onClose={closeModal}
         className="w-full max-w-lg overflow-visible p-5 sm:p-6"
       >
-        <form onSubmit={handleSave} className="min-h-72 space-y-4">
-          <div>
+        <form onSubmit={handleSave} className="flex min-h-72 flex-col gap-4">
+          <div className="min-h-0 flex-1">
             <Label htmlFor="asset-category-name">Name</Label>
             <InventoryNameSuggestionField
               id="asset-category-name"
@@ -299,7 +299,7 @@ export default function AssetsCategoriesClient() {
               </p>
             ) : null}
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="mt-auto flex justify-end gap-2 border-t border-gray-100 pt-4 dark:border-gray-800">
             <Button type="button" variant="outline" onClick={closeModal}>
               Cancel
             </Button>

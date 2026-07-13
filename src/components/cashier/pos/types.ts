@@ -37,7 +37,10 @@ export interface OrderItem extends MenuItem {
   quantity: number;
   itemDiscountType?: ItemDiscountType;
   itemDiscountPercent?: number;
+  /** Fixed amount per discounted unit (not the line total). */
   itemDiscountAmount?: number;
+  /** How many units of this line receive the fixed amount discount. */
+  itemDiscountQuantity?: number;
   notes?: string;
   /** Backend order line UUID — required for KOT print after draft sync (Phase 0 contract). */
   serverOrderLineId?: string;

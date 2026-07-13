@@ -10,6 +10,7 @@ import {
   getAutoSelectedVariant,
   getBaseMenuPrice,
   getConfigurationLineTotal,
+  getConfigurationUnitPrice,
   getVariantAdjustment,
   getVariantById,
   resolveSelectedAddons,
@@ -28,6 +29,7 @@ type UnifiedItemConfigurationModalProps = {
   editQuantity: number;
   initialAddonIds?: string[];
   initialNotes?: string;
+  initialUnitPrice?: number;
   onSubmitConfigurations: (configs: ItemConfigurationSubmit[]) => void;
 };
 
@@ -43,6 +45,7 @@ export default function UnifiedItemConfigurationModal(
     editQuantity,
     initialAddonIds,
     initialNotes,
+    initialUnitPrice,
     onSubmitConfigurations,
   } = props;
 
@@ -56,6 +59,22 @@ export default function UnifiedItemConfigurationModal(
   const [pendingConfigs, setPendingConfigs] = useState<
     ItemConfigurationDraft[]
   >([]);
+  const [unitPriceInput, setUnitPriceInput] = useState(() =>
+    isEditMode && typeof initialUnitPrice === 'number' && initialUnitPrice >= 0
+      ? String(initialUnitPrice)
+      : '',
+  );
+  const [unitPriceTouched, setUnitPriceTouched] = useState(() => {
+    if (
+      !isEditMode ||
+      typeof initialUnitPrice !== 'number' ||
+      initialUnitPrice < 0
+    ) {
+      return false;
+    }
+    // Seed as touched when the cart line already has a custom price.
+    return true;
+  });
 
   const selectedVariant = useMemo(
     () => getVariantById(selectedMenuItem, variantId),
@@ -68,12 +87,21 @@ export default function UnifiedItemConfigurationModal(
 
   const menuAddons = selectedMenuItem?.addons ?? [];
 
-  const currentLineTotal = getConfigurationLineTotal(
+  const catalogUnitPrice = getConfigurationUnitPrice(
     selectedMenuItem,
     selectedVariant,
     selectedAddons,
-    quantity,
   );
+  const displayedUnitPriceInput = unitPriceTouched
+    ? unitPriceInput
+    : String(catalogUnitPrice);
+  const parsedUnitPrice = Number(displayedUnitPriceInput);
+  const safeUnitPrice =
+    Number.isFinite(parsedUnitPrice) && parsedUnitPrice >= 0
+      ? parsedUnitPrice
+      : catalogUnitPrice;
+  const effectiveUnitPrice = isEditMode ? safeUnitPrice : catalogUnitPrice;
+  const currentLineTotal = effectiveUnitPrice * Math.max(quantity, 1);
   const baseMenuPrice = getBaseMenuPrice(selectedMenuItem);
   const variantAdjustment = getVariantAdjustment(
     selectedMenuItem,
@@ -115,6 +143,7 @@ export default function UnifiedItemConfigurationModal(
     addonIds: selectedAddonIds,
     quantity,
     notes,
+    ...(isEditMode ? { unitPrice: safeUnitPrice } : {}),
   });
 
   const handleAddAnother = () => {
@@ -326,26 +355,64 @@ export default function UnifiedItemConfigurationModal(
                 </div>
               </section>
 
+              {isEditMode ? (
+                <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    Unit price
+                  </p>
+                  <div className="mt-3 flex h-12 items-center gap-2 rounded-xl border border-gray-300 bg-white px-3 dark:border-gray-700 dark:bg-gray-900">
+                    <span className="shrink-0 text-sm font-medium text-gray-400">
+                      LKR
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.01}
+                      value={displayedUnitPriceInput}
+                      onChange={(e) => {
+                        setUnitPriceTouched(true);
+                        setUnitPriceInput(e.target.value);
+                      }}
+                      aria-label="Unit price"
+                      className="min-w-0 flex-1 border-0 bg-transparent text-right text-base font-semibold tabular-nums text-gray-900 outline-none focus:ring-0 dark:text-gray-100 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    />
+                  </div>
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    Line amount: {formatLkr(currentLineTotal)} ({quantity} ×{' '}
+                    {formatLkr(effectiveUnitPrice)})
+                  </p>
+                </section>
+              ) : null}
+
               <section className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm dark:border-gray-700 dark:bg-gray-800">
                 <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                   Price Summary
                 </p>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Base item</span>
-                  <span>{formatLkr(baseMenuPrice * quantity)}</span>
-                </div>
-                {variantAdjustment > 0 ? (
-                  <div className="mt-1 flex justify-between">
-                    <span className="text-gray-500">Variant adj.</span>
-                    <span>{formatLkr(variantAdjustment * quantity)}</span>
+                {isEditMode ? (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Unit price</span>
+                    <span>{formatLkr(effectiveUnitPrice)}</span>
                   </div>
-                ) : null}
-                {addonsTotal > 0 ? (
-                  <div className="mt-1 flex justify-between">
-                    <span className="text-gray-500">Add-ons</span>
-                    <span>{formatLkr(addonsTotal * quantity)}</span>
-                  </div>
-                ) : null}
+                ) : (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Base item</span>
+                      <span>{formatLkr(baseMenuPrice * quantity)}</span>
+                    </div>
+                    {variantAdjustment > 0 ? (
+                      <div className="mt-1 flex justify-between">
+                        <span className="text-gray-500">Variant adj.</span>
+                        <span>{formatLkr(variantAdjustment * quantity)}</span>
+                      </div>
+                    ) : null}
+                    {addonsTotal > 0 ? (
+                      <div className="mt-1 flex justify-between">
+                        <span className="text-gray-500">Add-ons</span>
+                        <span>{formatLkr(addonsTotal * quantity)}</span>
+                      </div>
+                    ) : null}
+                  </>
+                )}
                 <div className="mt-1 flex justify-between">
                   <span className="text-gray-500">Qty</span>
                   <span>{quantity}</span>

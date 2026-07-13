@@ -6,6 +6,8 @@ export type ItemConfigurationSubmit = {
   addonIds: string[];
   quantity: number;
   notes: string;
+  /** Cashier-overridden unit price when editing a cart line. */
+  unitPrice?: number;
 };
 
 export type ItemConfigurationDraft = {
