@@ -176,12 +176,20 @@ export default function PurchaseItemsViewClient({
         setPaidTotal(toNumber(row.paidTotal ?? row.paid_total));
         const outstanding = getPurchaseOutstandingAmount(row) ?? 0;
         setOutstandingTotal(outstanding);
+        const registerClosed =
+          row.isRegisterClosed === true ||
+          row.isRegisterClosed === 'true' ||
+          row.is_register_closed === true ||
+          row.is_register_closed === 'true' ||
+          row.isRegisterClosed === 1 ||
+          row.is_register_closed === 1;
         setShowSettlementAction(
-          canSettlePurchaseCredit(
-            getField(row, ['paymentMethod', 'payment_method'], ''),
-            getField(row, ['paymentStatus', 'payment_status'], ''),
-            outstanding > 0 ? outstanding : null,
-          ),
+          !registerClosed &&
+            canSettlePurchaseCredit(
+              getField(row, ['paymentMethod', 'payment_method'], ''),
+              getField(row, ['paymentStatus', 'payment_status'], ''),
+              outstanding > 0 ? outstanding : null,
+            ),
         );
         setPayments(parsePurchasePayments(row));
         const lineRows = getList(

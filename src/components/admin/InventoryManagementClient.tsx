@@ -241,6 +241,11 @@ export default function InventoryManagementClient({
   const [isSubCategoryModalOpen, setIsSubCategoryModalOpen] = useState(false);
   const [isBrandModalOpen, setIsBrandModalOpen] = useState(false);
   const [isItemDetailModalOpen, setIsItemDetailModalOpen] = useState(false);
+  const [viewingCategory, setViewingCategory] =
+    useState<InventoryCategory | null>(null);
+  const [categoryDetailSubName, setCategoryDetailSubName] = useState('');
+  const [isAddingCategoryDetailSub, setIsAddingCategoryDetailSub] =
+    useState(false);
 
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [isCreatingSubCategory, setIsCreatingSubCategory] = useState(false);
@@ -465,6 +470,31 @@ export default function InventoryManagementClient({
         undefined,
     }));
   }, [subCategories, subCategoryForm.categoryId, categoryNameById]);
+
+  const viewingCategorySubCategories = useMemo(() => {
+    if (!viewingCategory) return [];
+    return subCategories
+      .filter((sub) => sub.categoryId === viewingCategory.id)
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+      );
+  }, [viewingCategory, subCategories]);
+
+  const viewingCategorySubNameSuggestions = useMemo(
+    () =>
+      viewingCategorySubCategories.map((subCategory) => ({
+        id: subCategory.id,
+        name: subCategory.name,
+      })),
+    [viewingCategorySubCategories],
+  );
+
+  const subCategoryCountByCategoryId = useMemo(() => {
+    return subCategories.reduce<Record<string, number>>((acc, sub) => {
+      acc[sub.categoryId] = (acc[sub.categoryId] ?? 0) + 1;
+      return acc;
+    }, {});
+  }, [subCategories]);
 
   const purchaseUnitPriceLookup = useMemo(
     () => buildLatestPurchaseUnitPriceLookup(purchases),
@@ -692,6 +722,52 @@ export default function InventoryManagementClient({
   const closeSubCategoryModal = () => {
     setIsSubCategoryModalOpen(false);
     setSubCategoryForm(emptySubCategoryForm);
+  };
+
+  const openCategoryDetail = (category: InventoryCategory) => {
+    setViewingCategory(category);
+    setCategoryDetailSubName('');
+  };
+
+  const closeCategoryDetail = () => {
+    setViewingCategory(null);
+    setCategoryDetailSubName('');
+  };
+
+  const handleAddSubCategoryFromDetail = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    if (!viewingCategory) return;
+
+    const trimmedName = categoryDetailSubName.trim();
+    if (!trimmedName) {
+      toast.error('Sub-category name is required.');
+      return;
+    }
+
+    const session = getScopedAdminSession();
+    if (!session) {
+      toast.error('Session not found. Please sign in again.');
+      return;
+    }
+
+    setIsAddingCategoryDetailSub(true);
+    try {
+      await createInventorySubCategory(session.accessToken, {
+        name: trimmedName,
+        categoryId: viewingCategory.id,
+      });
+      toast.success('Sub-category created successfully.');
+      setCategoryDetailSubName('');
+      await reloadInventory(session.accessToken);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create sub-category.',
+      );
+    } finally {
+      setIsAddingCategoryDetailSub(false);
+    }
   };
 
   const openBrandModal = () => {
@@ -1165,13 +1241,41 @@ export default function InventoryManagementClient({
                           <TableCell isHeader className="px-3 py-3">
                             Name
                           </TableCell>
+                          <TableCell isHeader className="px-3 py-3">
+                            Sub-categories
+                          </TableCell>
+                          <TableCell
+                            isHeader
+                            className="px-3 py-3 text-right"
+                          >
+                            Actions
+                          </TableCell>
                         </TableRow>
                       </TableHeader>
                       <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
                         {categoryPaged.slice.map((category) => (
-                          <TableRow key={category.id}>
-                            <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
+                          <TableRow
+                            key={category.id}
+                            className="cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5"
+                            onClick={() => openCategoryDetail(category)}
+                          >
+                            <TableCell className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
                               {category.name}
+                            </TableCell>
+                            <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                              {subCategoryCountByCategoryId[category.id] ?? 0}
+                            </TableCell>
+                            <TableCell className="px-3 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  openCategoryDetail(category);
+                                }}
+                                className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                              >
+                                View
+                              </button>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -1478,6 +1582,80 @@ export default function InventoryManagementClient({
             </div>
           </form>
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(viewingCategory)}
+        onClose={closeCategoryDetail}
+        className="w-full max-w-lg overflow-visible p-5 sm:p-6"
+      >
+        {viewingCategory ? (
+          <div className="space-y-5">
+            <div>
+              <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+                {viewingCategory.name}
+              </h3>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Sub-categories under this category. Add new ones below.
+              </p>
+            </div>
+
+            <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+              {viewingCategorySubCategories.length === 0 ? (
+                <p className="px-2 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                  No sub-categories yet.
+                </p>
+              ) : (
+                viewingCategorySubCategories.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="rounded-md px-2.5 py-2 text-sm text-gray-800 dark:text-gray-100"
+                  >
+                    {sub.name}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form
+              className="space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700"
+              onSubmit={handleAddSubCategoryFromDetail}
+            >
+              <Label htmlFor="category-detail-sub-name">
+                Add sub-category
+              </Label>
+              <InventoryNameSuggestionField
+                id="category-detail-sub-name"
+                value={categoryDetailSubName}
+                onChange={setCategoryDetailSubName}
+                suggestions={viewingCategorySubNameSuggestions}
+                placeholder="e.g. Leafy greens"
+                emptyMessage="No matching sub-category names found."
+                duplicateMessage="A sub-category with this name already exists."
+                compact
+              />
+              <div className="flex items-center justify-end gap-3">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={closeCategoryDetail}
+                >
+                  Close
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={
+                    isAddingCategoryDetailSub || !categoryDetailSubName.trim()
+                  }
+                >
+                  {isAddingCategoryDetailSub ? 'Saving...' : 'Add sub-category'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        ) : null}
       </Modal>
 
       <Modal
