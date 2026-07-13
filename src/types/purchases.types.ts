@@ -62,4 +62,6 @@ export type PurchaseDraft = {
 /** GET /purchases — normalized list row (extra fields pass through from API). */
 export type Purchase = {
   id: string;
+  /** When true, cash was taken from a register session that is now closed. */
+  isRegisterClosed?: boolean;
 } & Record<string, unknown>;
