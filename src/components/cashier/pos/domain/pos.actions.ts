@@ -96,17 +96,29 @@ export const applyItemDiscounts = (
   lineIds: string[],
   discountType: 'PERCENT' | 'AMOUNT',
   value: number,
+  discountQuantity = 1,
 ): OrderItem[] => {
   const targetIds = new Set(lineIds);
   const safePercent = Math.min(Math.max(value, 0), 100);
   const safeAmount = Math.max(value, 0);
+  const requestedUnits = Math.max(1, Math.floor(discountQuantity) || 1);
   return prev.map((row) => {
     if (!targetIds.has(row.lineId)) return row;
+    if (discountType === 'PERCENT') {
+      return {
+        ...row,
+        itemDiscountType: 'PERCENT' as const,
+        itemDiscountPercent: safePercent,
+        itemDiscountAmount: 0,
+        itemDiscountQuantity: undefined,
+      };
+    }
     return {
       ...row,
-      itemDiscountType: discountType,
-      itemDiscountPercent: discountType === 'PERCENT' ? safePercent : 0,
-      itemDiscountAmount: discountType === 'AMOUNT' ? safeAmount : 0,
+      itemDiscountType: 'AMOUNT' as const,
+      itemDiscountPercent: 0,
+      itemDiscountAmount: safeAmount,
+      itemDiscountQuantity: Math.min(requestedUnits, Math.max(row.quantity, 0)),
     };
   });
 };
@@ -120,9 +132,15 @@ export const updateOrderQty = (
     .map((row) => {
       if (row.lineId !== lineId) return row;
       const nextQty = Math.max(0, row.quantity + delta);
+      const nextDiscountQty =
+        row.itemDiscountType === 'AMOUNT' &&
+        Number.isFinite(row.itemDiscountQuantity)
+          ? Math.min(Math.max(row.itemDiscountQuantity ?? 0, 0), nextQty)
+          : row.itemDiscountQuantity;
       return {
         ...row,
         quantity: nextQty,
+        itemDiscountQuantity: nextDiscountQty,
         ...(delta > 0 ? { kotPrinted: false } : {}),
       };
     })
@@ -148,6 +166,7 @@ export const updateOrderItemDetails = (
     itemDiscountType: 'PERCENT' | 'AMOUNT';
     itemDiscountPercent: number;
     itemDiscountAmount: number;
+    itemDiscountQuantity?: number;
   },
 ): OrderItem[] => {
   const safeQty = Number.isFinite(next.quantity)
@@ -160,6 +179,18 @@ export const updateOrderItemDetails = (
   const safeDiscountAmount = Number.isFinite(next.itemDiscountAmount)
     ? Math.max(next.itemDiscountAmount, 0)
     : 0;
+  const safeDiscountQuantity =
+    next.itemDiscountType === 'AMOUNT'
+      ? Math.min(
+          Math.max(
+            Number.isFinite(next.itemDiscountQuantity)
+              ? Math.floor(next.itemDiscountQuantity ?? 1)
+              : 1,
+            1,
+          ),
+          safeQty,
+        )
+      : undefined;
   return prev.map((row) =>
     row.lineId === lineId
       ? {
@@ -169,6 +200,7 @@ export const updateOrderItemDetails = (
           itemDiscountType: next.itemDiscountType,
           itemDiscountPercent: safeDiscountPercent,
           itemDiscountAmount: safeDiscountAmount,
+          itemDiscountQuantity: safeDiscountQuantity,
         }
       : row,
   );

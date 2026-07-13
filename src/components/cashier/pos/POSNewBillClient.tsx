@@ -34,9 +34,11 @@ function POSNewBillScreen() {
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
+    <div className="flex h-dvh max-h-dvh flex-col overflow-hidden bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
       <AppSidebar overlayOnly />
-      <AppHeader />
+      <div className="shrink-0">
+        <AppHeader />
+      </div>
       {sidebar.isMobileOpen ? (
         <div
           className="fixed inset-0 z-40 bg-gray-900/50"
@@ -44,52 +46,58 @@ function POSNewBillScreen() {
         />
       ) : null}
       <div
-        className="w-full px-2 py-3 md:px-3 md:py-4"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden px-2 py-2 md:px-3 md:py-3"
         suppressHydrationWarning
       >
-        <POSHeader
-          businessId={state.businessId}
-          resolvedRegisterId={derived.resolvedRegisterId}
-          registerDisplayLabel={derived.registerDisplayLabel}
-          orderType={state.orderType}
-          selectedTableName={derived.selectedTableName}
-          selectedWaiterId={state.selectedWaiterId}
-          waiters={state.waiters}
-          waitersError={state.waitersError}
-          dineInOpenOrdersCount={derived.dineInOpenOrdersCount}
-          takeawayDeliveryOpenOrdersCount={
-            derived.deliveryOpenOrdersCount + derived.takeawayOpenOrdersCount
-          }
-          orderTypeLabel={orderTypeLabel}
-          onOrderTypeChange={handlers.setOrderType}
-          onOpenTableModal={handlers.openTableModal}
-          onWaiterChange={handlers.setSelectedWaiterId}
-          onOpenCustomerModal={handlers.openCustomerModal}
-          onOpenOrdersModal={handlers.openOrdersModal}
-        />
+        <div className="shrink-0">
+          <POSHeader
+            businessId={state.businessId}
+            resolvedRegisterId={derived.resolvedRegisterId}
+            registerDisplayLabel={derived.registerDisplayLabel}
+            orderType={state.orderType}
+            selectedTableName={derived.selectedTableName}
+            selectedWaiterId={state.selectedWaiterId}
+            waiters={state.waiters}
+            waitersError={state.waitersError}
+            dineInOpenOrdersCount={derived.dineInOpenOrdersCount}
+            takeawayDeliveryOpenOrdersCount={
+              derived.deliveryOpenOrdersCount + derived.takeawayOpenOrdersCount
+            }
+            orderTypeLabel={orderTypeLabel}
+            onOrderTypeChange={handlers.setOrderType}
+            onOpenTableModal={handlers.openTableModal}
+            onWaiterChange={handlers.setSelectedWaiterId}
+            onOpenCustomerModal={handlers.openCustomerModal}
+            onOpenOrdersModal={handlers.openOrdersModal}
+          />
+        </div>
 
         <div
-          className="grid gap-2 lg:grid-cols-[200px_1fr_380px]"
+          className="mt-2 grid min-h-0 flex-1 gap-2 overflow-y-auto overscroll-contain lg:grid-cols-[200px_1fr_380px] lg:overflow-hidden"
           suppressHydrationWarning
         >
-          <CategorySidebar
-            categories={derived.categories}
-            selectedCategory={state.selectedCategory}
-            onSelectCategory={handlers.setSelectedCategory}
-          />
+          <div className="min-h-0 overflow-hidden lg:h-full">
+            <CategorySidebar
+              categories={derived.categories}
+              selectedCategory={state.selectedCategory}
+              onSelectCategory={handlers.setSelectedCategory}
+            />
+          </div>
 
-          <MenuGrid
-            searchQuery={state.searchQuery}
-            itemsError={state.itemsError}
-            isItemsLoading={state.isItemsLoading}
-            filteredItems={derived.filteredItems}
-            showItemImages={state.imagePreviewOnPosScreen}
-            brandColor={state.brandColor}
-            onSearchQueryChange={handlers.setSearchQuery}
-            onMenuItemClick={handlers.handleMenuItemClick}
-          />
+          <div className="min-h-[40vh] overflow-hidden lg:min-h-0 lg:h-full">
+            <MenuGrid
+              searchQuery={state.searchQuery}
+              itemsError={state.itemsError}
+              isItemsLoading={state.isItemsLoading}
+              filteredItems={derived.filteredItems}
+              showItemImages={state.imagePreviewOnPosScreen}
+              brandColor={state.brandColor}
+              onSearchQueryChange={handlers.setSearchQuery}
+              onMenuItemClick={handlers.handleMenuItemClick}
+            />
+          </div>
 
-          <div className="lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-hidden">
+          <div className="min-h-[50vh] overflow-hidden lg:min-h-0 lg:h-full">
             <OrderPanel
               activeOrder={derived.activeOrder}
               orderItems={state.orderItems}
@@ -106,18 +114,12 @@ function POSNewBillScreen() {
               orderType={state.orderType}
               resolvedRegisterId={derived.resolvedRegisterId}
               selectedCustomer={state.selectedCustomer}
-              customers={state.customers}
               deliveryCustomerName={state.deliveryCustomerName}
               deliveryCustomerMobile={state.deliveryCustomerMobile}
               deliveryAddress={state.deliveryAddress}
-              onDeliveryCustomerNameChange={handlers.setDeliveryCustomerName}
-              onDeliveryCustomerMobileChange={
-                handlers.setDeliveryCustomerMobile
-              }
-              onDeliveryAddressChange={handlers.setDeliveryAddress}
               onUpdateQty={handlers.updateQty}
-              onUpdateItemPrice={handlers.updateItemPrice}
               onItemEditClick={handlers.handleItemEditClick}
+              onOpenCustomerModal={handlers.openCustomerModal}
               onOpenDiscountModal={handlers.openDiscountModal}
               onSaveDraft={handlers.saveCurrentAsDraftAndClear}
               onPrintKOT={handlers.printKOT}
@@ -127,9 +129,6 @@ function POSNewBillScreen() {
               onOpenPaymentModal={handlers.openPaymentModal}
               extraCharges={state.extraCharges}
               serviceChargeAmount={derived.serviceChargeAmount}
-              earnedLoyaltyPoints={derived.earnedLoyaltyPoints}
-              totalLoyaltyPoints={derived.totalLoyaltyPoints}
-              showLoyaltyPoints={derived.showLoyaltyPoints}
               onOpenExtraChargeModal={handlers.openExtraChargeModal}
             />
           </div>
@@ -177,8 +176,20 @@ function POSNewBillScreen() {
             : undefined
         }
         initialNotes={editingLineItem?.notes}
+        initialUnitPrice={editingLineItem?.price}
         isSubmitting={state.isSubmitting}
         isCreatingCustomer={isCreatingCustomer}
+        orderType={state.orderType}
+        draftCustomerName={
+          state.selectedCustomer?.name?.trim() || state.deliveryCustomerName
+        }
+        draftCustomerMobile={
+          state.selectedCustomer?.mobileNumber?.trim() ||
+          state.deliveryCustomerMobile
+        }
+        draftCustomerAddress={
+          state.selectedCustomer?.address?.trim() || state.deliveryAddress
+        }
         onCustomerSearchChange={handlers.setCustomerSearch}
         onSelectCustomer={handlers.selectCustomer}
         onCreateCustomer={handlers.createCustomer}

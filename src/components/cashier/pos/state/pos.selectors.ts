@@ -107,6 +107,7 @@ export const computeOrderItemDiscountAmount = (item: {
   itemDiscountType?: 'PERCENT' | 'AMOUNT';
   itemDiscountPercent?: number;
   itemDiscountAmount?: number;
+  itemDiscountQuantity?: number;
 }) => {
   const safeQty = Math.max(item.quantity, 0);
   const addonsTotal = (item.addons ?? []).reduce(
@@ -118,12 +119,18 @@ export const computeOrderItemDiscountAmount = (item: {
   const baseLineGross = baseUnitPrice * safeQty;
   if (baseLineGross <= 0 && item.itemDiscountType !== 'AMOUNT') return 0;
   if (item.itemDiscountType === 'AMOUNT') {
-    const fixed = Number.isFinite(item.itemDiscountAmount)
+    const fixedPerUnit = Number.isFinite(item.itemDiscountAmount)
       ? Math.max(item.itemDiscountAmount ?? 0, 0)
       : 0;
+    // Units that receive the fixed discount (defaults to 1 for legacy / restored lines).
+    const discountUnits = Number.isFinite(item.itemDiscountQuantity)
+      ? Math.max(Math.floor(item.itemDiscountQuantity ?? 0), 0)
+      : 1;
+    const cappedUnits = Math.min(discountUnits, safeQty);
+    const fixedTotal = fixedPerUnit * cappedUnits;
     // AMOUNT discount is capped at the full line gross (base + addons) to prevent over-discounting
     const fullLineGross = Math.max(item.price, 0) * safeQty;
-    return Math.min(fixed, fullLineGross);
+    return Math.min(fixedTotal, fullLineGross);
   }
   const pct = Number.isFinite(item.itemDiscountPercent)
     ? Math.min(Math.max(item.itemDiscountPercent ?? 0, 0), 100)
@@ -139,6 +146,7 @@ export const computeOrderItemNetTotal = (item: {
   itemDiscountType?: 'PERCENT' | 'AMOUNT';
   itemDiscountPercent?: number;
   itemDiscountAmount?: number;
+  itemDiscountQuantity?: number;
 }) => {
   const roundMoney = (value: number) =>
     Math.round((value + Number.EPSILON) * 100) / 100;
