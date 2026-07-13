@@ -3,6 +3,7 @@
 import Label from '@/components/form/Label';
 import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
 import { Modal } from '@/components/ui/modal';
 import {
   formatLkr,
@@ -22,6 +23,7 @@ import type {
   PettyCashReimbursementSource,
   PettyCashSummary,
 } from '@/lib/petty-cash/types';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import { PosIcon } from '@/icons';
 import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -81,6 +83,11 @@ const PettyCashSourceIcon = ({
   return null;
 };
 
+const isEntryRegisterClosed = (entry: PettyCashEntry): boolean => {
+  const value = entry.isRegisterClosed ?? entry.is_register_closed;
+  return value === true || value === 'true' || value === 1 || value === '1';
+};
+
 const defaultForm = () => ({
   type: 'EXPENSE' as string,
   date: new Date().toISOString().slice(0, 10),
@@ -108,6 +115,8 @@ export default function PettyCashSection({
   const [summary, setSummary] = useState<PettyCashSummary | null>(null);
   const [entries, setEntries] = useState<PettyCashEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [openingAmountInput, setOpeningAmountInput] = useState('');
   const [isSavingOpening, setIsSavingOpening] = useState(false);
 
@@ -117,6 +126,8 @@ export default function PettyCashSection({
     defaultForm(),
   );
   const [isSavingEntry, setIsSavingEntry] = useState(false);
+
+  const pagedEntries = useClientPagedSlice(entries, page, pageSize);
 
   const refresh = useCallback(async () => {
     if (!registerId) return;
@@ -153,12 +164,16 @@ export default function PettyCashSection({
       Promise.resolve().then(() => {
         setSummary(null);
         setEntries([]);
+        setPage(1);
       });
       return;
     }
 
     // Run refresh asynchronously to avoid synchronous setState in effect body.
-    Promise.resolve().then(() => void refresh());
+    Promise.resolve().then(() => {
+      setPage(1);
+      void refresh();
+    });
   }, [registerId, refresh]);
 
   const needsOpeningBalance = useMemo(() => {
@@ -432,13 +447,30 @@ export default function PettyCashSection({
                   </td>
                 </tr>
               ) : null}
-              {entries.map((row) => (
+              {pagedEntries.slice.map((row) => {
+                const registerClosed = isEntryRegisterClosed(row);
+                return (
                 <tr
                   key={row.id}
-                  className="border-b border-gray-100 dark:border-gray-800"
+                  className={
+                    registerClosed
+                      ? 'border-b border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-white/5'
+                      : 'border-b border-gray-100 dark:border-gray-800'
+                  }
                 >
                   <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
-                    {typeof row.date === 'string' ? row.date.slice(0, 10) : '—'}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>
+                        {typeof row.date === 'string'
+                          ? row.date.slice(0, 10)
+                          : '—'}
+                      </span>
+                      {registerClosed ? (
+                        <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                          Closed
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
                   <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
                     {formatPettyCashTypeLabel(String(row.type ?? '')) || '—'}
@@ -466,30 +498,54 @@ export default function PettyCashSection({
                     {(row.description as string) || '—'}
                   </td>
                   <td className="py-2.5 pr-0 text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEditModal(row)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void handleDelete(row)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
+                    {registerClosed ? (
+                      <span className="text-xs text-gray-400 dark:text-gray-500">
+                        —
+                      </span>
+                    ) : (
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openEditModal(row)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void handleDelete(row)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
+
+        {entries.length > 0 ? (
+          <ClientTablePagination
+            page={pagedEntries.safePage}
+            totalPages={pagedEntries.totalPages}
+            totalItems={pagedEntries.total}
+            pageSize={pageSize}
+            rangeFrom={pagedEntries.rangeFrom}
+            rangeTo={pagedEntries.rangeTo}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            disabled={isLoading}
+          />
+        ) : null}
       </section>
 
       <Modal

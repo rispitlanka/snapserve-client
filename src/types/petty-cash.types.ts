@@ -19,6 +19,8 @@ export type PettyCashEntry = {
   payeeName?: string;
   reimbursementSource?: PettyCashReimbursementSource;
   reimbursementRegisterId?: string;
+  /** When true, the related register session is closed — entry should be read-only. */
+  isRegisterClosed?: boolean;
 } & Record<string, unknown>;
 
 export type SetOpeningBalancePayload = {

@@ -127,6 +127,12 @@ function extractPostedPurchaseId(response: unknown): string {
   return '';
 }
 
+/** True when the purchase was tied to a register session that is now closed. */
+function isPurchaseRegisterClosed(record: Record<string, unknown>): boolean {
+  const value = record.isRegisterClosed ?? record.is_register_closed;
+  return value === true || value === 'true' || value === 1 || value === '1';
+}
+
 function nestedRecordName(value: unknown, nameKeys: string[]): string | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const o = value as Record<string, unknown>;
@@ -1531,7 +1537,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                         );
                         const outstandingAmount =
                           getPurchaseOutstandingAmount(r);
+                        const registerClosed = isPurchaseRegisterClosed(r);
                         const showOutstanding =
+                          !registerClosed &&
                           outstandingAmount != null &&
                           outstandingAmount > 0 &&
                           canSettlePurchaseCredit(
@@ -1542,17 +1550,30 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                         return (
                           <TableRow
                             key={row.id}
-                            className="bg-white dark:bg-transparent"
+                            className={
+                              registerClosed
+                                ? 'bg-gray-50 dark:bg-white/5'
+                                : 'bg-white dark:bg-transparent'
+                            }
                           >
                             <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
-                              {formatDateForDisplay(
-                                getField(r, [
-                                  'receiveDate',
-                                  'receive_date',
-                                  'createdAt',
-                                  'created_at',
-                                ]),
-                              )}
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span>
+                                  {formatDateForDisplay(
+                                    getField(r, [
+                                      'receiveDate',
+                                      'receive_date',
+                                      'createdAt',
+                                      'created_at',
+                                    ]),
+                                  )}
+                                </span>
+                                {registerClosed ? (
+                                  <span className="rounded-md bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                                    Register closed
+                                  </span>
+                                ) : null}
+                              </div>
                             </TableCell>
                             <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                               {getField(r, ['refNo', 'ref_no', 'reference'])}
