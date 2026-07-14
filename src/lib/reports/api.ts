@@ -623,3 +623,119 @@ export const fetchPurchaseReport = async (
   );
   return normalizePurchaseReport(raw);
 };
+
+export type ClosedRegistersReportParams = {
+  registerId?: string;
+  startDate?: string;
+  endDate?: string;
+};
+
+export type ClosedRegisterSummary = {
+  id: string;
+  registerId: string;
+  registerName: string;
+  openedAt: string;
+  closedAt: string;
+  openedByName: string;
+  closedByName: string;
+  openingBalance: number;
+  totalCashSales: number;
+  creditSettlementCash: number;
+  cashIn: number;
+  totalCashPurchases: number;
+  totalCashExpenses: number;
+  pettyCash: number;
+  cashOut: number;
+  closingBalance: number;
+};
+
+const normalizeClosedRegisterSummary = (
+  raw: unknown,
+): ClosedRegisterSummary | null => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  const id = getString(row, ['id']);
+  if (!id) return null;
+
+  return {
+    id,
+    registerId: getString(row, ['registerId', 'register_id']),
+    registerName: getString(
+      row,
+      ['registerName', 'register_name'],
+      'Register',
+    ),
+    openedAt: getString(row, ['openedAt', 'opened_at']),
+    closedAt: getString(row, ['closedAt', 'closed_at']),
+    openedByName: getString(row, ['openedByName', 'opened_by_name'], '—'),
+    closedByName: getString(row, ['closedByName', 'closed_by_name'], '—'),
+    openingBalance: toNumber(row.openingBalance ?? row.opening_balance),
+    totalCashSales: toNumber(row.totalCashSales ?? row.total_cash_sales),
+    creditSettlementCash: toNumber(
+      row.creditSettlementCash ?? row.credit_settlement_cash,
+    ),
+    cashIn: toNumber(row.cashIn ?? row.cash_in),
+    totalCashPurchases: toNumber(
+      row.totalCashPurchases ?? row.total_cash_purchases,
+    ),
+    totalCashExpenses: toNumber(
+      row.totalCashExpenses ?? row.total_cash_expenses,
+    ),
+    pettyCash: toNumber(row.pettyCash ?? row.petty_cash),
+    cashOut: toNumber(row.cashOut ?? row.cash_out),
+    closingBalance: toNumber(row.closingBalance ?? row.closing_balance),
+  };
+};
+
+const normalizeClosedRegistersReport = (
+  raw: unknown,
+): ClosedRegisterSummary[] => {
+  const payload = unwrapPayload(raw);
+  const list = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === 'object'
+      ? (() => {
+          const body = payload as Record<string, unknown>;
+          const candidates = [
+            body.accounts,
+            body.registers,
+            body.closedRegisters,
+            body.results,
+            body.items,
+            body.data,
+          ];
+          for (const candidate of candidates) {
+            if (Array.isArray(candidate)) return candidate;
+          }
+          return [];
+        })()
+      : [];
+
+  return list
+    .map(normalizeClosedRegisterSummary)
+    .filter((row): row is ClosedRegisterSummary => row !== null);
+};
+
+/** GET /reports/closed-registers?registerId=&startDate=&endDate= */
+export const fetchClosedRegistersReport = async (
+  accessToken: string,
+  params: ClosedRegistersReportParams = {},
+): Promise<ClosedRegisterSummary[]> => {
+  const query = new URLSearchParams();
+  if (params.registerId?.trim()) {
+    query.set('registerId', params.registerId.trim());
+  }
+  if (params.startDate?.trim()) {
+    query.set('startDate', params.startDate.trim());
+  }
+  if (params.endDate?.trim()) {
+    query.set('endDate', params.endDate.trim());
+  }
+
+  const qs = query.toString();
+  const raw = await fetchReportJson(
+    accessToken,
+    `/reports/closed-registers${qs ? `?${qs}` : ''}`,
+  );
+  return normalizeClosedRegistersReport(raw);
+};
