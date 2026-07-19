@@ -126,8 +126,34 @@ export default function PettyCashSection({
     defaultForm(),
   );
   const [isSavingEntry, setIsSavingEntry] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const pagedEntries = useClientPagedSlice(entries, page, pageSize);
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return entries;
+    return entries.filter((entry) => {
+      const dateStr =
+        typeof entry.date === 'string' ? entry.date.slice(0, 10).toLowerCase() : '';
+      const typeStr = formatPettyCashTypeLabel(
+        String(entry.type ?? ''),
+      ).toLowerCase();
+      const payeeStr = String(entry.payeeName ?? '').toLowerCase();
+      const descStr = String(entry.description ?? '').toLowerCase();
+      const amountStr = String(entry.amount ?? '').toLowerCase();
+      const receiptStr = String(entry.receiptNumber ?? '').toLowerCase();
+
+      return (
+        dateStr.includes(q) ||
+        typeStr.includes(q) ||
+        payeeStr.includes(q) ||
+        descStr.includes(q) ||
+        amountStr.includes(q) ||
+        receiptStr.includes(q)
+      );
+    });
+  }, [entries, searchQuery]);
+
+  const pagedEntries = useClientPagedSlice(filteredEntries, page, pageSize);
 
   const refresh = useCallback(async () => {
     if (!registerId) return;
@@ -424,29 +450,44 @@ export default function PettyCashSection({
           </form>
         ) : null}
 
-        <div className="mt-8 overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-400">
-                <th className="py-2 pr-4 font-medium">Date</th>
-                <th className="py-2 pr-4 font-medium">Type</th>
-                <th className="py-2 pr-4 font-medium">Amount (petty cash)</th>
-                <th className="py-2 pr-4 font-medium">Payee</th>
-                <th className="py-2 pr-4 font-medium">Description</th>
-                <th className="py-2 pr-4 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.length === 0 && !isLoading ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="py-6 text-center text-gray-500 dark:text-gray-400"
-                  >
-                    No petty cash entries yet.
-                  </td>
+        <div className="mt-8">
+          <div className="mb-4">
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by date, type, payee, description, or amount..."
+              className="h-11! md:max-w-sm"
+            />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-400">
+                  <th className="py-2 pr-4 font-medium">Date</th>
+                  <th className="py-2 pr-4 font-medium">Type</th>
+                  <th className="py-2 pr-4 font-medium">Amount (petty cash)</th>
+                  <th className="py-2 pr-4 font-medium">Payee</th>
+                  <th className="py-2 pr-4 font-medium">Description</th>
+                  <th className="py-2 pr-4 font-medium text-right">Actions</th>
                 </tr>
-              ) : null}
+              </thead>
+              <tbody>
+                {filteredEntries.length === 0 && !isLoading ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="py-6 text-center text-gray-500 dark:text-gray-400"
+                    >
+                      {searchQuery
+                        ? 'No matching petty cash entries found.'
+                        : 'No petty cash entries yet.'}
+                    </td>
+                  </tr>
+                ) : null}
               {pagedEntries.slice.map((row) => {
                 const registerClosed = isEntryRegisterClosed(row);
                 return (
@@ -529,8 +570,9 @@ export default function PettyCashSection({
             </tbody>
           </table>
         </div>
+      </div>
 
-        {entries.length > 0 ? (
+        {filteredEntries.length > 0 ? (
           <ClientTablePagination
             page={pagedEntries.safePage}
             totalPages={pagedEntries.totalPages}

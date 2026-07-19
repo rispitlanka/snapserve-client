@@ -12,6 +12,7 @@ import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
 import Label from '@/components/form/Label';
+import SearchableSelect from '@/components/form/SearchableSelect';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { downloadCsv } from '@/lib/export/csv';
@@ -31,8 +32,6 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 
-const filterSelectClass =
-  'h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
 type DateRangeFilter = {
   startDate: string;
@@ -248,12 +247,16 @@ export default function MenuSalesReportClient() {
         setCategories(options);
 
         const initialRange = { startDate: today, endDate: today };
-        const initialCategory = options[0]?.id ?? '';
+        const initialCategory = '';
         setCategoryId(initialCategory);
         setAppliedDateFilter(initialRange);
 
-        if (initialCategory) {
-          await loadReport(session.accessToken, initialCategory, initialRange);
+        if (options.length > 0) {
+          await loadAllCategoriesReport(
+            session.accessToken,
+            options,
+            initialRange,
+          );
         } else {
           setFilterError('No menu categories found. Add a category first.');
           setIsLoading(false);
@@ -268,7 +271,7 @@ export default function MenuSalesReportClient() {
       }
     };
     void init();
-  }, [router, loadReport, today]);
+  }, [router, loadReport, loadAllCategoriesReport, today]);
 
   const sortedItems = useMemo(() => {
     const rows = report?.items ?? [];
@@ -278,6 +281,13 @@ export default function MenuSalesReportClient() {
       return a.menuItemName.localeCompare(b.menuItemName);
     });
   }, [report?.items]);
+
+  const searchableOptions = useMemo(() => {
+    return [
+      { value: '', label: 'All Categories' },
+      ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
+    ];
+  }, [categories]);
 
   const paged = useClientPagedSlice(
     sortedItems,
@@ -457,19 +467,13 @@ export default function MenuSalesReportClient() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div>
             <Label htmlFor="menu-sales-category">Category</Label>
-            <select
+            <SearchableSelect
               id="menu-sales-category"
+              options={searchableOptions}
               value={categoryId}
-              onChange={(event) => setCategoryId(event.target.value)}
-              className={filterSelectClass}
-            >
-              <option value="">All Categories</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setCategoryId(value)}
+              placeholder="All Categories"
+            />
           </div>
           <FlatpickrDateInput
             label="From date"
