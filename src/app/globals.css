@@ -751,3 +751,30 @@ span.flatpickr-weekday,
   opacity: 0.8;
   cursor: grabbing; /* Changes the cursor to indicate dragging */
 }
+
+/* Cashier notes rich text editor (TipTap) */
+.cashier-note-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  @apply text-gray-400 dark:text-gray-500;
+}
+.cashier-note-editor p {
+  @apply my-1;
+}
+.cashier-note-editor h3 {
+  @apply mt-3 mb-1 text-base font-semibold;
+}
+.cashier-note-editor ul {
+  @apply my-1 list-disc pl-6;
+}
+.cashier-note-editor ol {
+  @apply my-1 list-decimal pl-6;
+}
+.cashier-note-editor blockquote {
+  @apply my-2 border-l-2 border-gray-300 pl-3 text-gray-600 dark:border-gray-600 dark:text-gray-400;
+}
+.cashier-note-editor code {
+  @apply rounded bg-gray-100 px-1 py-0.5 text-xs dark:bg-white/10;
+}

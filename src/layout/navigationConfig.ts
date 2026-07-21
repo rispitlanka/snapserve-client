@@ -12,6 +12,7 @@ import {
   InvoiceIcon,
   MenuFoodIcon,
   MenuSalesIcon,
+  NotesIcon,
   PettyCashIcon,
   PendingIcon,
   PosIcon,
@@ -301,6 +302,12 @@ export const navItems: NavItem[] = [
     icon: PettyCashIcon,
     name: 'Petty Cash',
     path: '/manage-petty-cash',
+    roles: ['cashier'],
+  },
+  {
+    icon: NotesIcon,
+    name: 'Notes',
+    path: '/manage-cashier-notes',
     roles: ['cashier'],
   },
 ];
