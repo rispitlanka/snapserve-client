@@ -952,7 +952,9 @@ export default function RestaurantAdminSummaryCards() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => router.push('/manage-purchases/summary')}
+              onClick={() =>
+                router.push('/manage-purchases/summary?status=credit')
+              }
             >
               View All
             </Button>
