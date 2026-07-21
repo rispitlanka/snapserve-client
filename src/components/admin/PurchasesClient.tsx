@@ -53,6 +53,7 @@ import {
   getPurchaseDraftById,
   getPurchaseDraftRemainingMs,
   getPurchaseOutstandingAmount,
+  isCreditPurchasePayment,
   isPurchaseDraftExpired,
   listPurchaseDrafts,
   listPurchases,
@@ -725,11 +726,24 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     [purchases],
   );
 
+  const creditOnly =
+    section === 'summary' &&
+    (searchParams.get('status') ?? '').trim().toLowerCase() === 'credit';
+
   const purchasesFiltered = useMemo(() => {
     const q = purchaseSearchQuery.trim().toLowerCase();
     const itemQ = purchaseItemSearchQuery.trim().toLowerCase();
 
     let list = purchases;
+    if (creditOnly) {
+      list = list.filter((p) => {
+        const r = p as Record<string, unknown>;
+        return isCreditPurchasePayment(
+          getField(r, ['paymentMethod', 'payment_method'], ''),
+          getField(r, ['paymentStatus', 'payment_status'], ''),
+        );
+      });
+    }
     if (q) {
       list = list.filter((p) => {
         const r = p as Record<string, unknown>;
@@ -762,6 +776,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     return list;
   }, [
     purchases,
+    creditOnly,
     purchaseSearchQuery,
     purchaseItemSearchQuery,
     supplierNameById,
@@ -1421,6 +1436,20 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
 
       {section === 'summary' ? (
         <div className="space-y-4">
+          {creditOnly ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 dark:border-brand-500/30 dark:bg-brand-500/10">
+              <p className="text-sm text-brand-700 dark:text-brand-300">
+                Showing credit purchases only.
+              </p>
+              <button
+                type="button"
+                onClick={() => router.push('/manage-purchases/summary')}
+                className="shrink-0 rounded-md border border-brand-300 px-2.5 py-1 text-xs text-brand-700 hover:bg-brand-100 dark:border-brand-500/50 dark:text-brand-300 dark:hover:bg-brand-500/15"
+              >
+                Show all purchases
+              </button>
+            </div>
+          ) : null}
           <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
             {!purchasesLoading && purchases.length > 0 ? (
               <div className="border-b border-gray-200 p-4 dark:border-gray-800">
