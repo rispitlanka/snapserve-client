@@ -72,6 +72,7 @@ import PeopleRoundedIcon from '@mui/icons-material/PeopleRounded';
 import CreditScoreRoundedIcon from '@mui/icons-material/CreditScoreRounded';
 import PointOfSaleRoundedIcon from '@mui/icons-material/PointOfSaleRounded';
 import MonetizationOnRoundedIcon from '@mui/icons-material/MonetizationOnRounded';
+import StickyNote2RoundedIcon from '@mui/icons-material/StickyNote2Rounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
 import BuildRoundedIcon from '@mui/icons-material/BuildRounded';
@@ -171,6 +172,7 @@ const CustomersIcon = PeopleRoundedIcon;
 const CreditSettlementIcon = CreditScoreRoundedIcon;
 const PosIcon = PointOfSaleRoundedIcon;
 const PettyCashIcon = MonetizationOnRoundedIcon;
+const NotesIcon = StickyNote2RoundedIcon;
 const SettingsIcon = SettingsRoundedIcon;
 const RestaurantDetailsIcon = BusinessRoundedIcon;
 const SystemControlsIcon = BuildRoundedIcon;
@@ -262,6 +264,7 @@ export {
   CreditSettlementIcon,
   PosIcon,
   PettyCashIcon,
+  NotesIcon,
   SettingsIcon,
   RestaurantDetailsIcon,
   SystemControlsIcon,
