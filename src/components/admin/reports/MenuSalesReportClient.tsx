@@ -32,7 +32,6 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 
-
 type DateRangeFilter = {
   startDate: string;
   endDate: string;
@@ -247,19 +246,18 @@ export default function MenuSalesReportClient() {
         setCategories(options);
 
         const initialRange = { startDate: today, endDate: today };
-        const initialCategory = '';
-        setCategoryId(initialCategory);
+        setCategoryId('');
         setAppliedDateFilter(initialRange);
 
-        if (options.length > 0) {
+        if (options.length === 0) {
+          setFilterError('No menu categories found. Add a category first.');
+          setIsLoading(false);
+        } else {
           await loadAllCategoriesReport(
             session.accessToken,
             options,
             initialRange,
           );
-        } else {
-          setFilterError('No menu categories found. Add a category first.');
-          setIsLoading(false);
         }
       } catch (loadError) {
         setError(
@@ -271,7 +269,18 @@ export default function MenuSalesReportClient() {
       }
     };
     void init();
-  }, [router, loadReport, loadAllCategoriesReport, today]);
+  }, [router, loadAllCategoriesReport, today]);
+
+  const categorySelectOptions = useMemo(
+    () => [
+      { value: '', label: 'All Categories' },
+      ...categories.map((category) => ({
+        value: category.id,
+        label: category.name,
+      })),
+    ],
+    [categories],
+  );
 
   const sortedItems = useMemo(() => {
     const rows = report?.items ?? [];
@@ -281,13 +290,6 @@ export default function MenuSalesReportClient() {
       return a.menuItemName.localeCompare(b.menuItemName);
     });
   }, [report?.items]);
-
-  const searchableOptions = useMemo(() => {
-    return [
-      { value: '', label: 'All Categories' },
-      ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
-    ];
-  }, [categories]);
 
   const paged = useClientPagedSlice(
     sortedItems,
@@ -469,10 +471,13 @@ export default function MenuSalesReportClient() {
             <Label htmlFor="menu-sales-category">Category</Label>
             <SearchableSelect
               id="menu-sales-category"
-              options={searchableOptions}
+              options={categorySelectOptions}
               value={categoryId}
-              onChange={(value) => setCategoryId(value)}
+              onChange={setCategoryId}
               placeholder="All Categories"
+              searchPlaceholder="Search categories..."
+              emptyMessage="No categories found."
+              disabled={isLoading || categories.length === 0}
             />
           </div>
           <FlatpickrDateInput
