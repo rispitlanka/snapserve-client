@@ -95,7 +95,7 @@ const defaultForm = () => ({
   receiptNumber: '',
   payeeName: '',
   description: '',
-  reimbursementSource: 'BANK',
+  reimbursementSource: 'REGISTER',
 });
 
 type EntryFormState = ReturnType<typeof defaultForm>;
@@ -133,7 +133,9 @@ export default function PettyCashSection({
     if (!q) return entries;
     return entries.filter((entry) => {
       const dateStr =
-        typeof entry.date === 'string' ? entry.date.slice(0, 10).toLowerCase() : '';
+        typeof entry.date === 'string'
+          ? entry.date.slice(0, 10).toLowerCase()
+          : '';
       const typeStr = formatPettyCashTypeLabel(
         String(entry.type ?? ''),
       ).toLowerCase();
@@ -488,89 +490,92 @@ export default function PettyCashSection({
                     </td>
                   </tr>
                 ) : null}
-              {pagedEntries.slice.map((row) => {
-                const registerClosed = isEntryRegisterClosed(row);
-                return (
-                <tr
-                  key={row.id}
-                  className={
-                    registerClosed
-                      ? 'border-b border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-white/5'
-                      : 'border-b border-gray-100 dark:border-gray-800'
-                  }
-                >
-                  <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span>
-                        {typeof row.date === 'string'
-                          ? row.date.slice(0, 10)
-                          : '—'}
-                      </span>
-                      {registerClosed ? (
-                        <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                          Closed
-                        </span>
-                      ) : null}
-                    </div>
-                  </td>
-                  <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
-                    {formatPettyCashTypeLabel(String(row.type ?? '')) || '—'}
-                  </td>
-                  <td className="py-2.5 pr-4 font-medium text-gray-900 dark:text-white">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={
-                          String(row.type).toUpperCase() === 'REIMBURSEMENT'
-                            ? 'text-success-600 dark:text-success-400'
-                            : String(row.type).toUpperCase() === 'EXPENSE'
-                              ? 'text-error-600 dark:text-error-400'
-                              : ''
-                        }
-                      >
-                        {formatSignedEntryAmount(row)}
-                      </span>
-                      <PettyCashSourceIcon source={row.reimbursementSource} />
-                    </div>
-                  </td>
-                  <td className="py-2.5 pr-4 text-gray-700 dark:text-gray-300">
-                    {(row.payeeName as string) || '—'}
-                  </td>
-                  <td className="max-w-50 truncate py-2.5 pr-4 text-gray-700 dark:text-gray-300">
-                    {(row.description as string) || '—'}
-                  </td>
-                  <td className="py-2.5 pr-0 text-right">
-                    {registerClosed ? (
-                      <span className="text-xs text-gray-400 dark:text-gray-500">
-                        —
-                      </span>
-                    ) : (
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openEditModal(row)}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void handleDelete(row)}
-                        >
-                          Delete
-                        </Button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                {pagedEntries.slice.map((row) => {
+                  const registerClosed = isEntryRegisterClosed(row);
+                  return (
+                    <tr
+                      key={row.id}
+                      className={
+                        registerClosed
+                          ? 'border-b border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-white/5'
+                          : 'border-b border-gray-100 dark:border-gray-800'
+                      }
+                    >
+                      <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {typeof row.date === 'string'
+                              ? row.date.slice(0, 10)
+                              : '—'}
+                          </span>
+                          {registerClosed ? (
+                            <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                              Closed
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-4 text-gray-800 dark:text-gray-200">
+                        {formatPettyCashTypeLabel(String(row.type ?? '')) ||
+                          '—'}
+                      </td>
+                      <td className="py-2.5 pr-4 font-medium text-gray-900 dark:text-white">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={
+                              String(row.type).toUpperCase() === 'REIMBURSEMENT'
+                                ? 'text-success-600 dark:text-success-400'
+                                : String(row.type).toUpperCase() === 'EXPENSE'
+                                  ? 'text-error-600 dark:text-error-400'
+                                  : ''
+                            }
+                          >
+                            {formatSignedEntryAmount(row)}
+                          </span>
+                          <PettyCashSourceIcon
+                            source={row.reimbursementSource}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-4 text-gray-700 dark:text-gray-300">
+                        {(row.payeeName as string) || '—'}
+                      </td>
+                      <td className="max-w-50 truncate py-2.5 pr-4 text-gray-700 dark:text-gray-300">
+                        {(row.description as string) || '—'}
+                      </td>
+                      <td className="py-2.5 pr-0 text-right">
+                        {registerClosed ? (
+                          <span className="text-xs text-gray-400 dark:text-gray-500">
+                            —
+                          </span>
+                        ) : (
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openEditModal(row)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void handleDelete(row)}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
 
         {filteredEntries.length > 0 ? (
           <ClientTablePagination

@@ -660,11 +660,7 @@ const normalizeClosedRegisterSummary = (
   return {
     id,
     registerId: getString(row, ['registerId', 'register_id']),
-    registerName: getString(
-      row,
-      ['registerName', 'register_name'],
-      'Register',
-    ),
+    registerName: getString(row, ['registerName', 'register_name'], 'Register'),
     openedAt: getString(row, ['openedAt', 'opened_at']),
     closedAt: getString(row, ['closedAt', 'closed_at']),
     openedByName: getString(row, ['openedByName', 'opened_by_name'], '—'),

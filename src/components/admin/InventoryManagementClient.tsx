@@ -1244,10 +1244,7 @@ export default function InventoryManagementClient({
                           <TableCell isHeader className="px-3 py-3">
                             Sub-categories
                           </TableCell>
-                          <TableCell
-                            isHeader
-                            className="px-3 py-3 text-right"
-                          >
+                          <TableCell isHeader className="px-3 py-3 text-right">
                             Actions
                           </TableCell>
                         </TableRow>
@@ -1621,9 +1618,7 @@ export default function InventoryManagementClient({
               className="space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700"
               onSubmit={handleAddSubCategoryFromDetail}
             >
-              <Label htmlFor="category-detail-sub-name">
-                Add sub-category
-              </Label>
+              <Label htmlFor="category-detail-sub-name">Add sub-category</Label>
               <InventoryNameSuggestionField
                 id="category-detail-sub-name"
                 value={categoryDetailSubName}

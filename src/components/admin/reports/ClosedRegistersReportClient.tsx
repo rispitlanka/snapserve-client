@@ -14,12 +14,6 @@ import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
 import Input from '@/components/form/input/InputField';
 import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
-import {
-  DocsIcon,
-  DollarLineIcon,
-  RegisterIcon,
-  WalletIcon,
-} from '@/icons';
 import { downloadCsv } from '@/lib/export/csv';
 import { buildReportPrintHtml } from '@/lib/export/reportPrint';
 import {
@@ -37,7 +31,6 @@ import {
 } from '@/lib/reports/api';
 import { toDateInputValue } from '@/lib/sales/api';
 import { useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 
@@ -47,13 +40,6 @@ const filterSelectClass =
 type DateRangeFilter = {
   startDate: string;
   endDate: string;
-};
-
-type CompactSummaryCard = {
-  title: string;
-  value: string;
-  iconClassName: string;
-  icon: ReactNode;
 };
 
 export default function ClosedRegistersReportClient() {
@@ -188,7 +174,9 @@ export default function ClosedRegistersReportClient() {
     return [...filtered].sort((a, b) => {
       const aTs = Date.parse(a.closedAt);
       const bTs = Date.parse(b.closedAt);
-      return (Number.isFinite(bTs) ? bTs : 0) - (Number.isFinite(aTs) ? aTs : 0);
+      return (
+        (Number.isFinite(bTs) ? bTs : 0) - (Number.isFinite(aTs) ? aTs : 0)
+      );
     });
   }, [rows, searchQuery]);
 
@@ -200,57 +188,6 @@ export default function ClosedRegistersReportClient() {
     ),
     pageSize,
   );
-
-  const summaryCards = useMemo<CompactSummaryCard[]>(() => {
-    const totalClosing = filteredSortedRows.reduce(
-      (sum, row) => sum + row.closingBalance,
-      0,
-    );
-    const totalCashSales = filteredSortedRows.reduce(
-      (sum, row) => sum + row.totalCashSales,
-      0,
-    );
-    const totalCashOutflows = filteredSortedRows.reduce(
-      (sum, row) =>
-        sum +
-        row.totalCashPurchases +
-        row.totalCashExpenses +
-        row.pettyCash +
-        row.cashOut,
-      0,
-    );
-
-    return [
-      {
-        title: 'Closed sessions',
-        value: String(filteredSortedRows.length),
-        iconClassName:
-          'bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400',
-        icon: <RegisterIcon className="size-4" />,
-      },
-      {
-        title: 'Total cash sales',
-        value: formatMoney(totalCashSales),
-        iconClassName:
-          'bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400',
-        icon: <DollarLineIcon className="size-4" />,
-      },
-      {
-        title: 'Total cash outflows',
-        value: formatMoney(totalCashOutflows),
-        iconClassName:
-          'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400',
-        icon: <WalletIcon className="size-4" />,
-      },
-      {
-        title: 'Closing balances',
-        value: formatMoney(totalClosing),
-        iconClassName:
-          'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
-        icon: <DocsIcon className="size-4" />,
-      },
-    ];
-  }, [filteredSortedRows]);
 
   const exportHeaders = [
     '#',
@@ -370,31 +307,6 @@ export default function ClosedRegistersReportClient() {
             Export PDF
           </Button>
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {summaryCards.map((card) => (
-          <article
-            key={card.title}
-            className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">
-                  {card.title}
-                </p>
-                <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                  {isLoading ? '…' : card.value}
-                </p>
-              </div>
-              <span
-                className={`inline-flex size-9 items-center justify-center rounded-lg ${card.iconClassName}`}
-              >
-                {card.icon}
-              </span>
-            </div>
-          </article>
-        ))}
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
