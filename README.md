@@ -1,200 +1,127 @@
-# SnapServe Next.js - Free Next.js Tailwind Admin Dashboard Template
+# SnapServe Client
 
-SnapServe is a free and open-source admin dashboard template built on **Next.js and Tailwind CSS** providing developers with everything they need to create a feature-rich and data-driven: back-end, dashboard, or admin panel solution for any sort of web project.
+Frontend for **SnapServe** — a restaurant management and POS platform. Built with Next.js, React, TypeScript, and Tailwind CSS. Talks to the SnapServe backend API for auth, sales, inventory, menu, purchases, reports, and more.
 
-![SnapServe - Next.js Dashboard Preview](./banner.png)
+![SnapServe preview](./banner.png)
 
-With SnapServe Next.js, you get access to all the necessary dashboard UI components, elements, and pages required to build a high-quality and complete dashboard or admin panel. Whether you're building a dashboard or admin panel for a complex web application or a simple website.
+## Stack
 
-SnapServe utilizes the powerful features of **Next.js 16** and common features of Next.js such as server-side rendering (SSR), static site generation (SSG), and seamless API route integration. Combined with the advancements of **React 19** and the robustness of **TypeScript**, SnapServe is the perfect solution to help get your project up and running quickly.
+- **Next.js** 16.x (App Router)
+- **React** 19
+- **TypeScript**
+- **Tailwind CSS** v4
+- **Axios** for API calls
+- **ApexCharts**, **FullCalendar**, **TipTap**, **Monaco**, **Handlebars** (bill/KOT print templates)
 
-## Overview
+## Prerequisites
 
-SnapServe provides essential UI components and layouts for building feature-rich, data-driven admin dashboards and control panels. It's built on:
+- Node.js 20.x or later (18.x may work)
+- A running [SnapServe backend](https://github.com/rispitlanka) API (default local URL: `http://localhost:5000`)
 
-- Next.js 16.x
-- React 19
-- TypeScript
-- Tailwind CSS V4
+## Getting started
 
-### Quick Links
+1. Clone the repo:
 
-- [✨ Visit Website](https://SnapServe.com)
-- [📄 Documentation](https://SnapServe.com/docs)
-- [⬇️ Download](https://SnapServe.com/download)
-- [🖌️ Figma Design File (Community Edition)](https://www.figma.com/community/file/1463141366275764364)
-- [⚡ Get PRO Version](https://SnapServe.com/pricing)
+   ```bash
+   git clone https://github.com/rispitlanka/snapserve-client.git
+   cd snapserve-client
+   ```
 
-### Demos
-
-- [Free Version](https://nextjs-free-demo.SnapServe.com)
-- [Pro Version](https://nextjs-demo.SnapServe.com)
-
-### Other Versions
-
-- [Next.js Version](https://github.com/SnapServe/SnapServe)
-- [React.js Version](https://github.com/SnapServe/free-react-tailwind-admin-dashboard)
-- [Vue.js Version](https://github.com/SnapServe/vue-tailwind-admin-dashboard)
-- [Angular Version](https://github.com/SnapServe/free-angular-tailwind-dashboard)
-- [Laravel Version](https://github.com/SnapServe/SnapServe-laravel)
-
-## Installation
-
-### Prerequisites
-
-To get started with SnapServe, ensure you have the following prerequisites installed and set up:
-
-- Node.js 18.x or later (recommended to use Node.js 20.x or later)
-
-### Cloning the Repository
-
-Clone the repository using the following command:
-
-```bash
-git clone https://github.com/SnapServe/SnapServe.git
-```
-
-> Windows Users: place the repository near the root of your drive if you face issues while cloning.
-
-1. Install dependencies:
+2. Install dependencies:
 
    ```bash
    npm install
-   # or
-   yarn install
    ```
 
-   > Use `--legacy-peer-deps` flag if you face peer-dependency error during installation.
+3. Configure environment:
 
-2. Start the development server:
+   ```bash
+   cp .env.example .env.local
+   ```
+
+   Set `NEXT_PUBLIC_API_URL` to your backend base URL (see `.env.example`).
+
+4. Start the dev server:
 
    ```bash
    npm run dev
-   # or
-   yarn dev
    ```
 
-## Components
+   App runs at [http://localhost:3000](http://localhost:3000).
 
-SnapServe is a pre-designed starting point for building a web-based dashboard using Next.js and Tailwind CSS. The template includes:
+   > `npm run dev` uses webpack. For Turbopack: `npm run dev:turbo`.
 
-- Sophisticated and accessible sidebar
-- Data visualization components
-- Profile management and custom 404 page
-- Tables and Charts(Line and Bar)
-- Authentication forms and input elements
-- Alerts, Dropdowns, Modals, Buttons and more
-- Can't forget Dark Mode 🕶️
+## Scripts
 
-All components are built with React and styled using Tailwind CSS for easy customization.
+| Command             | Description            |
+| ------------------- | ---------------------- |
+| `npm run dev`       | Dev server (webpack)   |
+| `npm run dev:turbo` | Dev server (Turbopack) |
+| `npm run build`     | Production build       |
+| `npm start`         | Serve production build |
+| `npm run lint`      | ESLint                 |
+| `npm run format`    | Prettier               |
+| `npm test`          | Lint + build           |
 
-## Feature Comparison
+## Roles & features
 
-### Free Version
+Access is role-based (`superadmin`, `admin`, `cashier`).
 
-- 1 Unique Dashboard
-- 30+ dashboard components
-- 50+ UI elements
-- Basic Figma design files
-- Community support
+### Superadmin
 
-### Pro Version
+- Multi-restaurant management and restaurant admins
+- Subscriptions and platform reports
+- Global print config
 
-- 7 Unique Dashboards: Analytics, Ecommerce, Marketing, CRM, SaaS, Stocks, Logistics (more coming soon)
-- 500+ dashboard components and UI elements
-- Complete Figma design file
-- Email support
+### Restaurant admin
 
-To learn more about pro version features and pricing, visit our [pricing page](https://SnapServe.com/pricing).
+- Dashboard, sales, expenses, staff, suppliers
+- Inventory (items, brands, categories, sub-categories)
+- Menu (items, categories, variants, add-ons)
+- Purchases (summary, invoices, settlements)
+- Customers and credit settlement
+- Assets
+- Reports (sales, customer sales, menu sales, inventory usage, purchases, closed registers, P&L)
+- Settings (tables, registers, system controls, printing, restaurant details)
 
-## Changelog
+### Cashier
 
-### Version 2.2.3 - [March 15, 2026]
+- Cashier dashboard and POS (`/pos`)
+- Sales summary, public/pending orders
+- Customers, credit settlement, petty cash, cashier notes
 
-- update ESLint configuration and dependencies; upgrade Next.js to version 16.1.6
+## Environment
 
-### Version 2.2.2 - [December 30, 2025]
+| Variable              | Description                     |
+| --------------------- | ------------------------------- |
+| `NEXT_PUBLIC_API_URL` | Backend API base URL (required) |
 
-- Fixed date picker positioning and functionality in Statistics Chart.
+Copy `.env.example` → `.env.local` for local development. For production (e.g. Vercel), set the same variable in the host dashboard.
 
-### Version 2.1.0 - [November 15, 2025]
+## Project layout
 
-- Updated to Next.js 16.x
-- Fixed all reported minor bugs
+```
+src/
+  app/           # Next.js App Router pages (admin, auth, POS, public bill)
+  components/    # UI and feature clients
+  context/       # React context (e.g. sidebar)
+  hooks/
+  icons/
+  layout/        # Shell, header, sidebar, navigation config
+  lib/           # API clients, auth, print, reports, formatting
+  types/
+public/
+  templates/     # Handlebars bill & KOT templates
+docs/
+  print.md       # Bill template variables
+  settings.md    # Print settings reference
+```
 
-### Version 2.0.2 - [March 25, 2025]
+## Docs
 
-- Upgraded to Next.js 16.x for [CVE-2025-29927](https://nextjs.org/blog/cve-2025-29927) concerns
-- Included overrides vectormap for packages to prevent peer dependency errors during installation.
-- Migrated from react-flatpickr to flatpickr package for React 19 support
-
-### Version 2.0.1 - [February 27, 2025]
-
-#### Update Overview
-
-- Upgraded to Tailwind CSS v4 for better performance and efficiency.
-- Updated class usage to match the latest syntax and features.
-- Replaced deprecated class and optimized styles.
-
-#### Next Steps
-
-- Run npm install or yarn install to update dependencies.
-- Check for any style changes or compatibility issues.
-- Refer to the Tailwind CSS v4 [Migration Guide](https://tailwindcss.com/docs/upgrade-guide) on this release. if needed.
-- This update keeps the project up to date with the latest Tailwind improvements. 🚀
-
-### v2.0.0 (February 2025)
-
-A major update focused on Next.js 16 implementation and comprehensive redesign.
-
-#### Major Improvements
-
-- Complete redesign using Next.js 16 App Router and React Server Components
-- Enhanced user interface with Next.js-optimized components
-- Improved responsiveness and accessibility
-- New features including collapsible sidebar, chat screens, and calendar
-- Redesigned authentication using Next.js App Router and server actions
-- Updated data visualization using ApexCharts for React
-
-#### Breaking Changes
-
-- Migrated from Next.js 14 to Next.js 16
-- Chart components now use ApexCharts for React
-- Authentication flow updated to use Server Actions and middleware
-
-[Read more](https://SnapServe.com/docs/update-logs/nextjs) on this release.
-
-### v1.3.4 (July 01, 2024)
-
-- Fixed JSvectormap rendering issues
-
-### v1.3.3 (June 20, 2024)
-
-- Fixed build error related to Loader component
-
-### v1.3.2 (June 19, 2024)
-
-- Added ClickOutside component for dropdown menus
-- Refactored sidebar components
-- Updated Jsvectormap package
-
-### v1.3.1 (Feb 12, 2024)
-
-- Fixed layout naming consistency
-- Updated styles
-
-### v1.3.0 (Feb 05, 2024)
-
-- Upgraded to Next.js 14
-- Added Flatpickr integration
-- Improved form elements
-- Enhanced multiselect functionality
-- Added default layout component
+- [Bill template variables](./docs/print.md)
+- [Bill print settings](./docs/settings.md)
 
 ## License
 
-SnapServe Next.js Free Version is released under the MIT License.
-
-## Support
-
-If you find this project helpful, please consider giving it a star on GitHub. Your support helps us continue developing and maintaining this template.
+MIT — see [LICENSE](./LICENSE).
