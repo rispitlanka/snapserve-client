@@ -11,6 +11,7 @@ import {
 import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
+import Input from '@/components/form/input/InputField';
 import Label from '@/components/form/Label';
 import SearchableSelect from '@/components/form/SearchableSelect';
 import Button from '@/components/ui/button/Button';
@@ -18,6 +19,7 @@ import { Modal } from '@/components/ui/modal';
 import { downloadCsv } from '@/lib/export/csv';
 import { buildReportPrintHtml } from '@/lib/export/reportPrint';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import { formatMoney } from '@/lib/format';
 import { listMenuCategories } from '@/lib/menu';
 import { openPrintWindow } from '@/lib/print/openPrintWindow';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
@@ -72,6 +74,10 @@ const formatQuantity = (value: unknown) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+
+/** Total price = sum of (qty × unit price) across sale lines. */
+const getItemTotalPrice = (item: MenuSalesItem): number =>
+  item.sales.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
 
 const splitInvoiceDate = (raw: string): { date: string; time: string } => {
   if (!raw.trim()) return { date: '—', time: '—' };
@@ -137,6 +143,7 @@ export default function MenuSalesReportClient() {
   const [error, setError] = useState('');
 
   const [categoryId, setCategoryId] = useState('');
+  const [itemSearchQuery, setItemSearchQuery] = useState('');
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>({
     startDate: today,
     endDate: today,
@@ -149,6 +156,8 @@ export default function MenuSalesReportClient() {
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const isAllCategories = !categoryId.trim();
 
   const [viewingItem, setViewingItem] = useState<MenuSalesItem | null>(null);
   const [detailSortKey, setDetailSortKey] = useState<DetailSortKey>('date');
@@ -284,12 +293,17 @@ export default function MenuSalesReportClient() {
 
   const sortedItems = useMemo(() => {
     const rows = report?.items ?? [];
-    return [...rows].sort((a, b) => {
+    const query = isAllCategories ? itemSearchQuery.trim().toLowerCase() : '';
+    const filtered = !query
+      ? rows
+      : rows.filter((item) => item.menuItemName.toLowerCase().includes(query));
+
+    return [...filtered].sort((a, b) => {
       const categoryCompare = a.categoryName.localeCompare(b.categoryName);
       if (categoryCompare !== 0) return categoryCompare;
       return a.menuItemName.localeCompare(b.menuItemName);
     });
-  }, [report?.items]);
+  }, [report?.items, isAllCategories, itemSearchQuery]);
 
   const paged = useClientPagedSlice(
     sortedItems,
@@ -302,6 +316,11 @@ export default function MenuSalesReportClient() {
 
   const totalQuantitySold = useMemo(
     () => sortedItems.reduce((sum, item) => sum + item.quantitySold, 0),
+    [sortedItems],
+  );
+
+  const totalPriceSold = useMemo(
+    () => sortedItems.reduce((sum, item) => sum + getItemTotalPrice(item), 0),
     [sortedItems],
   );
 
@@ -380,11 +399,18 @@ export default function MenuSalesReportClient() {
         item.menuItemName,
         item.categoryName || report?.categoryName || '—',
         String(item.quantitySold),
+        formatMoney(getItemTotalPrice(item)),
       ]),
     [sortedItems, report?.categoryName],
   );
 
-  const exportSummaryHeaders = ['#', 'Menu Item', 'Category', 'Quantity Sold'];
+  const exportSummaryHeaders = [
+    '#',
+    'Menu Item',
+    'Category',
+    'Quantity Sold',
+    'Total Price',
+  ];
 
   const handleExportCsv = () => {
     if (!report || exportSummaryRows.length === 0) {
@@ -410,10 +436,10 @@ export default function MenuSalesReportClient() {
       subtitle: `${report.categoryName} · ${appliedDateFilter.startDate} to ${appliedDateFilter.endDate}`,
       columns: exportSummaryHeaders.map((header, index) => ({
         header,
-        align: index === 3 ? 'right' : 'left',
+        align: index >= 3 ? 'right' : 'left',
       })),
       rows: exportSummaryRows,
-      footerNote: `Total quantity sold: ${totalQuantitySold} · Generated on ${new Date().toLocaleString()}`,
+      footerNote: `Total quantity sold: ${totalQuantitySold} · Total price: ${formatMoney(totalPriceSold)} · Generated on ${new Date().toLocaleString()}`,
     });
 
     try {
@@ -473,7 +499,13 @@ export default function MenuSalesReportClient() {
               id="menu-sales-category"
               options={categorySelectOptions}
               value={categoryId}
-              onChange={setCategoryId}
+              onChange={(value) => {
+                setCategoryId(value);
+                if (value.trim()) {
+                  setItemSearchQuery('');
+                }
+                setPage(1);
+              }}
               placeholder="All Categories"
               searchPlaceholder="Search categories..."
               emptyMessage="No categories found."
@@ -508,6 +540,22 @@ export default function MenuSalesReportClient() {
             </Button>
           </div>
         </div>
+        {isAllCategories ? (
+          <div className="mt-4 max-w-md">
+            <Label htmlFor="menu-sales-item-search">Search item</Label>
+            <Input
+              id="menu-sales-item-search"
+              type="text"
+              value={itemSearchQuery}
+              onChange={(event) => {
+                setItemSearchQuery(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by item name (e.g. mutton)…"
+              className="h-11!"
+            />
+          </div>
+        ) : null}
         {filterError ? (
           <p className="mt-3 text-sm text-error-600 dark:text-error-400">
             {filterError}
@@ -530,7 +578,7 @@ export default function MenuSalesReportClient() {
             <p className="text-sm text-gray-500 dark:text-gray-400">
               {isLoading
                 ? 'Loading...'
-                : `${sortedItems.length} item(s) · ${totalQuantitySold} total sold`}
+                : `${sortedItems.length} item(s) · ${totalQuantitySold} total sold · ${formatMoney(totalPriceSold)} total price`}
             </p>
           </div>
         </div>
@@ -559,6 +607,12 @@ export default function MenuSalesReportClient() {
                     isHeader
                     className="whitespace-nowrap px-3 py-3 text-right"
                   >
+                    Total price
+                  </TableCell>
+                  <TableCell
+                    isHeader
+                    className="whitespace-nowrap px-3 py-3 text-right"
+                  >
                     Actions
                   </TableCell>
                 </TableRow>
@@ -567,7 +621,7 @@ export default function MenuSalesReportClient() {
                 {isLoading ? (
                   <TableRow>
                     <TableCell
-                      colSpan={5}
+                      colSpan={6}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
                       Loading menu sales...
@@ -576,12 +630,14 @@ export default function MenuSalesReportClient() {
                 ) : sortedItems.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={5}
+                      colSpan={6}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
-                      {categoryId.trim()
-                        ? 'No sales found for the selected category and date range.'
-                        : 'No sales found for the selected date range.'}
+                      {itemSearchQuery.trim() && isAllCategories
+                        ? 'No items match your search.'
+                        : categoryId.trim()
+                          ? 'No sales found for the selected category and date range.'
+                          : 'No sales found for the selected date range.'}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -603,6 +659,9 @@ export default function MenuSalesReportClient() {
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm font-medium text-success-600 dark:text-success-400">
                           {formatQuantity(item.quantitySold)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm font-medium text-gray-800 dark:text-gray-100">
+                          {formatMoney(getItemTotalPrice(item))}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right">
                           <button
