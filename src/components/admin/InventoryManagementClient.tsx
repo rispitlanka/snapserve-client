@@ -156,7 +156,6 @@ function extractPurchaseLineUnitPrice(
   return null;
 }
 
-/** Latest unit price per inventory id or normalized item name (newest purchase wins). */
 function buildLatestPurchaseUnitPriceLookup(
   purchases: Purchase[],
 ): PurchaseUnitPriceLookup {
@@ -266,7 +265,6 @@ export default function InventoryManagementClient({
   const [subCategorySuccess, setSubCategorySuccess] = useState('');
   const [brandSuccess, setBrandSuccess] = useState('');
 
-  // Kept for flow control and toast messaging without inline banners.
   void error;
   void categoryError;
   void subCategoryError;
