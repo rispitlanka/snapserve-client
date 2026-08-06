@@ -20,6 +20,7 @@ import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { BrandIcon, FolderIcon, SubcategoryIcon, TableIcon } from '@/icons';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
+import { downloadCsv } from '@/lib/export/csv';
 import { formatDateTimeForDisplay, formatPriceDisplay } from '@/lib/format';
 import type {
   InventoryBrand,
@@ -155,7 +156,6 @@ function extractPurchaseLineUnitPrice(
   return null;
 }
 
-/** Latest unit price per inventory id or normalized item name (newest purchase wins). */
 function buildLatestPurchaseUnitPriceLookup(
   purchases: Purchase[],
 ): PurchaseUnitPriceLookup {
@@ -265,7 +265,6 @@ export default function InventoryManagementClient({
   const [subCategorySuccess, setSubCategorySuccess] = useState('');
   const [brandSuccess, setBrandSuccess] = useState('');
 
-  // Kept for flow control and toast messaging without inline banners.
   void error;
   void categoryError;
   void subCategoryError;
@@ -786,6 +785,76 @@ export default function InventoryManagementClient({
     router.push('/manage-inventory/items/add');
   };
 
+  const handleExportItemsCsv = () => {
+    if (items.length === 0) {
+      toast.error('No items to export.');
+      return;
+    }
+
+    const subCategoryNameById = subCategories.reduce<Record<string, string>>(
+      (acc, sub) => {
+        acc[sub.id] = sub.name;
+        return acc;
+      },
+      {},
+    );
+    const brandNameById = brands.reduce<Record<string, string>>(
+      (acc, brand) => {
+        acc[brand.id] = brand.name;
+        return acc;
+      },
+      {},
+    );
+
+    const exportRows = [...items]
+      .sort((a, b) => localeSort(a.name, b.name))
+      .map((item) => {
+        const currentPrice = formatPriceDisplay(
+          resolveItemCurrentPriceRaw(item, purchaseUnitPriceLookup),
+        );
+        return [
+          item.name,
+          item.sku?.trim() || '',
+          item.category?.name ?? categoryNameById[item.categoryId] ?? '',
+          item.subCategory?.name ??
+            subCategoryNameById[item.subCategoryId] ??
+            '',
+          item.brand?.name ?? brandNameById[item.brandId] ?? '',
+          item.unit?.trim() || '',
+          String(item.currentStock ?? ''),
+          item.minStock != null && Number.isFinite(item.minStock)
+            ? String(item.minStock)
+            : '',
+          currentPrice === '—' ? '' : currentPrice,
+          item.expiryDate?.trim() || '',
+          item.alertEnabled === true
+            ? 'Yes'
+            : item.alertEnabled === false
+              ? 'No'
+              : '',
+        ];
+      });
+
+    downloadCsv(
+      `inventory-items-${new Date().toISOString().slice(0, 10)}`,
+      [
+        'Name',
+        'SKU',
+        'Category',
+        'Sub-category',
+        'Brand',
+        'Unit',
+        'Current Stock',
+        'Min Stock',
+        'Current Price',
+        'Expiry Date',
+        'Alert Enabled',
+      ],
+      exportRows,
+    );
+    toast.success(`Exported ${exportRows.length} item(s).`);
+  };
+
   const openItemDetailModal = (itemId?: string) => {
     const idToUse = itemId ?? selectedItemId;
     if (!idToUse) return;
@@ -1143,6 +1212,15 @@ export default function InventoryManagementClient({
                   Clear
                 </Button>
               ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={handleExportItemsCsv}
+              >
+                Export CSV
+              </Button>
             </div>
           ) : null}
 
