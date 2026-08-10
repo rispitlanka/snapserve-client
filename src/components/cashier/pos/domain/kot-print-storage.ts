@@ -156,3 +156,9 @@ export const hasKotPrintDelta = (
   orderId: string,
   items: OrderItem[],
 ): boolean => getKotPrintPlan(orderId, items) !== null;
+
+/** True when this order already had at least one KOT print (subsequent ticket). */
+export const hasKotPrintedHistory = (orderId: string): boolean => {
+  const record = loadKotPrintedRecord(orderId);
+  return record !== null && Object.keys(record.printedItems).length > 0;
+};

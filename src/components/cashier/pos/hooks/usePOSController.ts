@@ -13,6 +13,7 @@ import {
 import {
   clearKotPrintedRecord,
   getKotPrintPlan,
+  hasKotPrintedHistory,
   migrateKotPrintedRecord,
   saveKotPrintedRecord,
 } from '../domain/kot-print-storage';
@@ -1485,6 +1486,7 @@ export const usePOSController = () => {
             invoiceNumber: backendOrderId.startsWith('local-')
               ? `POS-${Date.now()}`
               : `ORD-${backendOrderId.slice(0, 8)}`,
+            isRunningOrder: hasKotPrintedHistory(backendOrderId),
           },
         );
 

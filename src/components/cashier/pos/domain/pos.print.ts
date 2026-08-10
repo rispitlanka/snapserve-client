@@ -6,7 +6,10 @@ import { buildBillLoyaltyContext } from '@/lib/loyalty/compute-loyalty-points';
 import { loadRestaurantPosSettingsCache } from '@/lib/restaurant/restaurant-pos-settings-storage';
 import { sanitizePreviewPlaceholderUrls } from '@/lib/print-templates/bill-preview';
 import type { BillPreviewStoreInfo } from '@/lib/print-templates/bill-preview-data';
-import { buildKotPreviewContext } from '@/lib/print-templates/kot-preview-data';
+import {
+  buildKotPreviewContext,
+  type KotPreviewContextOptions,
+} from '@/lib/print-templates/kot-preview-data';
 import { loadBillPrintConfig } from '@/lib/print-templates/load-bill-print-config';
 import { loadKotPrintTemplate } from '@/lib/print-templates/load-kot-print-template';
 import { renderBillHtml } from '@/lib/print-templates/render-bill';
@@ -599,7 +602,7 @@ export const buildKotDataFromPos = (
   state: POSState,
   derived: POSDerived,
   lines: OrderItem[],
-  options?: { invoiceNumber?: string; cashierName?: string },
+  options?: KotPreviewContextOptions,
 ) => buildKotPreviewContext(state, derived, lines, options);
 
 export const renderPosBillHtml = async (
@@ -707,7 +710,7 @@ export const renderPosKotHtmlClient = async (
   state: POSState,
   derived: POSDerived,
   lines: OrderItem[],
-  options?: { invoiceNumber?: string; cashierName?: string },
+  options?: KotPreviewContextOptions,
 ): Promise<string> => {
   const { template, settings } = await loadPosKotPrintResources(accessToken);
   if (!template.trim()) {

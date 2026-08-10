@@ -1,10 +1,17 @@
 import type { KotPrintSettings } from '@/lib/print';
-import { formatPrintTime } from '@/lib/print-templates/format-print-datetime';
+import {
+  formatPrintDate,
+  formatPrintTime,
+} from '@/lib/print-templates/format-print-datetime';
 import {
   buildKotItemsHtml,
   buildLegacyKotTbodyRows,
   hydrateLegacyKotTemplate,
   mapKotLinesToContext,
+  resolveKotOrderStatusLabel,
+  resolveKotOrderTypeDisplay,
+  resolveKotShowCustomerName,
+  sanitizeKotRenderContext,
   type KotLineContext,
 } from './kot-preview-data';
 import {
@@ -22,22 +29,34 @@ const SAMPLE_KOT_LINES: KotLineContext[] = mapKotLinesToContext([
     lineId: 'line-1',
     menuItemId: '1',
     quantity: 1,
-    variantName: 'Regular',
+    variantName: 'Large',
     addons: [{ id: 'a1', name: 'Extra egg', price: 50 }],
   },
   {
     id: '2',
+    name: 'Fried Rice',
+    category: 'Mains',
+    price: 950,
+    lineId: 'line-2',
+    menuItemId: '2',
+    quantity: 1,
+    variantName: 'default',
+    addons: [],
+  },
+  {
+    id: '3',
     name: 'Lime Juice',
     category: 'Drinks',
     price: 450,
-    lineId: 'line-2',
-    menuItemId: '2',
+    lineId: 'line-3',
+    menuItemId: '3',
     quantity: 2,
     variantName: '',
     addons: [],
   },
 ]);
 
+const SAMPLE_ORDER_DATE = formatPrintDate(new Date());
 const SAMPLE_ORDER_TIME = formatPrintTime(new Date());
 
 export const SAMPLE_KOT_PREVIEW_DATA = {
@@ -48,13 +67,18 @@ export const SAMPLE_KOT_PREVIEW_DATA = {
   table: 'T-04',
   orderType: 'DINEIN',
   orderTypeLabel: 'Dine-In',
+  orderTypeDisplay: resolveKotOrderTypeDisplay('DINEIN', 'T-04'),
   saleType: 'DINEIN',
   tokenNumber: 'A16',
   createdAt: new Date().toISOString(),
-  orderDate: new Date().toLocaleDateString(),
+  orderDate: SAMPLE_ORDER_DATE,
   orderTime: SAMPLE_ORDER_TIME,
+  orderDateTimeLine: `${SAMPLE_ORDER_DATE} - ${SAMPLE_ORDER_TIME}`,
+  orderStatusLabel: resolveKotOrderStatusLabel(false),
+  isRunningOrder: false,
   cashierName: 'Cashier 01',
-  customerName: 'Walk-in Guest',
+  customerName: 'John Smith',
+  showCustomerName: resolveKotShowCustomerName('John Smith'),
   showItemDetails: true,
   lines: SAMPLE_KOT_LINES,
   orderLines: SAMPLE_KOT_LINES,
@@ -65,13 +89,12 @@ export const SAMPLE_KOT_PREVIEW_DATA = {
     menuItemName: line.name,
     quantity: line.quantity,
     qty: line.quantity,
-    time: SAMPLE_ORDER_TIME,
     variantName: line.variantName,
     notes: line.notes,
     addons: line.addons,
   })),
   itemsHtml: buildKotItemsHtml(SAMPLE_KOT_LINES),
-  itemsTbodyHtml: buildLegacyKotTbodyRows(SAMPLE_KOT_LINES, SAMPLE_ORDER_TIME),
+  itemsTbodyHtml: buildLegacyKotTbodyRows(SAMPLE_KOT_LINES),
 } as const;
 
 export type KotRenderData =
@@ -85,9 +108,11 @@ export const renderKotHtml = (
   const trimmed = templateHtml.trim();
   if (!trimmed) return '';
 
-  const context = mergePrintContext(
-    kotSettingsToContext(settings),
-    data as Record<string, unknown>,
+  const context = sanitizeKotRenderContext(
+    mergePrintContext(
+      kotSettingsToContext(settings),
+      data as Record<string, unknown>,
+    ),
   );
 
   try {
