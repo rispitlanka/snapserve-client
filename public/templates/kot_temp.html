@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KOT - Kitchen Order Ticket</title>
+    <!-- Google Fonts: Poppins -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;900&display=swap"
+      rel="stylesheet"
+    />
 
     <style>
       * {
@@ -25,7 +32,7 @@
       }
 
       body {
-        font-family: 'Courier New', Courier, monospace;
+        font-family: 'Poppins', sans-serif;
         background: #f0f0f0;
         display: flex;
         justify-content: center;
@@ -52,10 +59,10 @@
         text-transform: uppercase;
       }
 
-      .order-date {
+      .order-datetime {
         font-size: 13px;
         font-weight: normal;
-        margin-left: 6px;
+        margin-top: 4px;
       }
 
       .order-no {
@@ -68,6 +75,12 @@
         font-weight: bold;
         margin-top: 6px;
         letter-spacing: 1px;
+      }
+
+      .customer-name {
+        font-size: 16px;
+        font-weight: 600;
+        margin-top: 4px;
       }
 
       .meta {
@@ -123,8 +136,15 @@
         text-align: center;
         font-size: 11px;
         margin-top: 12px;
+        line-height: 1.6;
+      }
+
+      .powered {
+        font-size: 9px;
+        color: #666;
+        border-top: 1px dashed #aaa;
         padding-top: 6px;
-        border-top: 1px dashed #555;
+        margin-top: 8px;
       }
 
       @media print {
@@ -149,18 +169,18 @@
   <body>
     <div class="kot">
       <div class="header">
-        <div class="new-order-label">
-          NEW ORDER <span class="order-date">{{orderDate}}</span>
+        <div class="new-order-label">{{orderStatusLabel}}</div>
+        <div class="order-datetime" id="order-datetime">
+          {{orderDateTimeLine}}
         </div>
         <div class="order-no">Order No: <strong>{{invoiceNumber}}</strong></div>
-        <div class="order-type">{{orderTypeLabel}}</div>
-        {{#if showTableName}} {{#if tableName}}
-        <div class="meta">Table: {{tableName}}</div>
-        {{/if}} {{/if}} {{#if showToken}} {{#if tokenNumber}}
+        {{#if showOrderType}}
+        <div class="order-type" id="order-type">{{orderTypeDisplay}}</div>
+        {{/if}} {{#if showCustomerName}}
+        <div class="customer-name" id="customer-name">{{customerName}}</div>
+        {{/if}} {{#if showToken}} {{#if tokenNumber}}
         <div class="meta">Token: {{tokenNumber}}</div>
-        {{/if}} {{/if}} {{#if showTimestamp}}
-        <div class="meta">Time: {{orderTime}}</div>
-        {{/if}}
+        {{/if}} {{/if}}
       </div>
 
       <hr class="divider" />
@@ -170,7 +190,6 @@
           <tr>
             <th>Item</th>
             <th class="right">Qty</th>
-            <th class="right">Time</th>
           </tr>
         </thead>
         <tbody>
@@ -183,13 +202,15 @@
               >{{/if}}
             </td>
             <td class="right">{{quantity}}</td>
-            <td class="right">{{../orderTime}}</td>
           </tr>
           {{/each}}
         </tbody>
       </table>
 
-      <div class="footer">KOT — Kitchen Copy</div>
+      <div class="footer">
+        <div>KOT - Kitchen Copy</div>
+        <div class="powered">Powered by SnapServe</div>
+      </div>
     </div>
   </body>
 </html>
