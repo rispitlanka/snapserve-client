@@ -1,5 +1,9 @@
 import type { OrderItem } from '@/components/cashier/pos/types';
-import { formatPrintTime } from '@/lib/print-templates/format-print-datetime';
+import {
+  formatPrintDate,
+  formatPrintTime,
+} from '@/lib/print-templates/format-print-datetime';
+import { isDefaultVariantName } from '@/lib/menu/constants';
 import {
   ORDER_TYPE_TO_API,
   orderTypeLabel,
@@ -20,6 +24,15 @@ export type KotLineContext = {
   qty: number;
 };
 
+export type KotPreviewContextOptions = {
+  invoiceNumber?: string;
+  cashierName?: string;
+  /** True when this order already has KOT-printed items (subsequent kitchen ticket). */
+  isRunningOrder?: boolean;
+};
+
+const WALK_IN_GUEST = 'Walk-in Guest';
+
 const escapeHtml = (value: string): string =>
   value
     .replace(/&/g, '&amp;')
@@ -27,11 +40,39 @@ const escapeHtml = (value: string): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+/** Hide default/base variant names from KOT output. */
+export const normalizeKotVariantName = (variantName: string): string => {
+  const trimmed = variantName.trim();
+  return trimmed && !isDefaultVariantName(trimmed) ? trimmed : '';
+};
+
+export const resolveKotOrderStatusLabel = (isRunningOrder: boolean): string =>
+  isRunningOrder ? 'RUNNING ORDER' : 'NEW ORDER';
+
+export const resolveKotOrderTypeDisplay = (
+  orderType: OrderType,
+  tableName: string,
+): string => {
+  const label = orderTypeLabel[orderType];
+  if (orderType === 'DINEIN') {
+    const table = tableName.trim();
+    return table ? `${label} · Table ${table}` : label;
+  }
+  return label;
+};
+
+export const resolveKotShowCustomerName = (customerName: string): boolean => {
+  const trimmed = customerName.trim();
+  return (
+    Boolean(trimmed) && trimmed.toLowerCase() !== WALK_IN_GUEST.toLowerCase()
+  );
+};
+
 export const mapKotLinesToContext = (lines: OrderItem[]): KotLineContext[] =>
   lines.map((item) => {
     const name = item.name?.trim() || 'Item';
     const quantity = Math.max(1, item.quantity);
-    const variantName = item.variantName?.trim() ?? '';
+    const variantName = normalizeKotVariantName(item.variantName ?? '');
     const addons = (item.addons ?? []).map((a) => ({
       name: a.name,
       quantity: 1,
@@ -69,13 +110,9 @@ export const buildKotItemsHtml = (lines: KotLineContext[]): string => {
   return `<table style="width:100%;border-collapse:collapse;font-size:12px;">${rows}</table>`;
 };
 
-/** Rows for legacy `kot_ticket.html` layout (Item | Qty | Time). */
-export const buildLegacyKotTbodyRows = (
-  lines: KotLineContext[],
-  time: string,
-): string => {
+/** Rows for legacy KOT layout (Item | Qty). */
+export const buildLegacyKotTbodyRows = (lines: KotLineContext[]): string => {
   if (lines.length === 0) return '';
-  const timeLabel = escapeHtml(time);
   return lines
     .map((line) => {
       const variant = line.variantName
@@ -87,7 +124,7 @@ export const buildLegacyKotTbodyRows = (
       const note = line.notes?.trim()
         ? `<br><small class="item-note">Note: ${escapeHtml(line.notes.trim())}</small>`
         : '';
-      return `<tr><td class="item-name">${escapeHtml(line.name)}${variant}${addons}${note}</td><td class="right">${line.quantity}</td><td class="right">${timeLabel}</td></tr>`;
+      return `<tr><td class="item-name">${escapeHtml(line.name)}${variant}${addons}${note}</td><td class="right">${line.quantity}</td></tr>`;
     })
     .join('');
 };
@@ -117,7 +154,9 @@ export const extractKotLinesFromContext = (
           1,
           Number(line.quantity ?? line.qty ?? 1) || 1,
         );
-        const variantName = String(line.variantName ?? '').trim();
+        const variantName = normalizeKotVariantName(
+          String(line.variantName ?? ''),
+        );
         const addonsRaw = Array.isArray(line.addons) ? line.addons : [];
         const addons = addonsRaw
           .map((addon) => {
@@ -150,6 +189,37 @@ export const extractKotLinesFromContext = (
   }
 
   return [];
+};
+
+const KOT_LINE_ARRAY_KEYS = ['lines', 'orderLines', 'items'] as const;
+
+/** Strip default variant names from line arrays before Handlebars render. */
+export const sanitizeKotRenderContext = (
+  context: Record<string, unknown>,
+): Record<string, unknown> => {
+  const out = { ...context };
+
+  for (const key of KOT_LINE_ARRAY_KEYS) {
+    const candidate = out[key];
+    if (!Array.isArray(candidate)) continue;
+
+    out[key] = candidate.map((row) => {
+      const line = asLineRecord(row);
+      if (!line) return row;
+      return {
+        ...line,
+        variantName: normalizeKotVariantName(String(line.variantName ?? '')),
+      };
+    });
+  }
+
+  const normalizedLines = extractKotLinesFromContext(out);
+  if (normalizedLines.length > 0) {
+    out.itemsHtml = buildKotItemsHtml(normalizedLines);
+    out.itemsTbodyHtml = buildLegacyKotTbodyRows(normalizedLines);
+  }
+
+  return out;
 };
 
 const replaceElementInnerHtml = (
@@ -188,16 +258,34 @@ export const hydrateLegacyKotTemplate = (
   let out = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 
   const orderDate = String(context.orderDate ?? '').trim();
+  const orderTime = String(context.orderTime ?? '').trim();
+  const orderDateTimeLine = String(
+    context.orderDateTimeLine ??
+      (orderDate && orderTime ? `${orderDate} - ${orderTime}` : orderDate),
+  ).trim();
   const orderNo = String(
     context.orderNo ?? context.invoiceNumber ?? context.invoiceId ?? '',
   ).trim();
   const orderType = String(
-    context.orderTypeLabel ?? context.orderType ?? '',
+    context.orderTypeDisplay ??
+      context.orderTypeLabel ??
+      context.orderType ??
+      '',
   ).trim();
-  const orderTime = String(context.orderTime ?? '').trim();
 
+  if (orderDateTimeLine) {
+    out = replaceElementInnerHtml(
+      out,
+      'order-datetime',
+      escapeHtml(orderDateTimeLine),
+    );
+  }
   if (orderDate) {
-    out = replaceElementInnerHtml(out, 'order-date', escapeHtml(orderDate));
+    out = replaceElementInnerHtml(
+      out,
+      'order-date',
+      escapeHtml(orderDateTimeLine),
+    );
   }
   if (orderNo) {
     out = replaceElementInnerHtml(
@@ -210,8 +298,17 @@ export const hydrateLegacyKotTemplate = (
     out = replaceElementInnerHtml(out, 'order-type', escapeHtml(orderType));
   }
 
+  const customerName = String(context.customerName ?? '').trim();
+  if (context.showCustomerName && customerName) {
+    out = replaceElementInnerHtml(
+      out,
+      'customer-name',
+      escapeHtml(customerName),
+    );
+  }
+
   if (lines.length > 0 && isEmptyTbody(out, 'kot-items')) {
-    const rows = buildLegacyKotTbodyRows(lines, orderTime);
+    const rows = buildLegacyKotTbodyRows(lines);
     out = out.replace(
       /(<tbody[^>]*\bid=["']kot-items["'][^>]*>)\s*(<\/tbody>)/i,
       `$1${rows}$2`,
@@ -225,33 +322,42 @@ export const buildKotPreviewContext = (
   state: POSState,
   derived: POSDerived,
   lines: OrderItem[],
-  options?: { invoiceNumber?: string; cashierName?: string },
+  options?: KotPreviewContextOptions,
 ): Record<string, unknown> => {
   const createdAt = new Date().toISOString();
   const createdDate = new Date(createdAt);
   const mappedLines = mapKotLinesToContext(lines);
   const orderType = state.orderType as OrderType;
+  const isRunningOrder = options?.isRunningOrder ?? false;
 
   const invoiceNumber = options?.invoiceNumber ?? `POS-${Date.now()}`;
+  const orderDate = formatPrintDate(createdDate);
   const orderTime = formatPrintTime(createdDate);
+  const tableName = derived.selectedTableName || '';
+  const customerName =
+    (state.selectedCustomer?.name ?? state.deliveryCustomerName.trim()) ||
+    WALK_IN_GUEST;
 
   return {
     invoiceNumber,
     invoiceId: invoiceNumber,
     orderNo: invoiceNumber,
-    tableName: derived.selectedTableName || '',
-    table: derived.selectedTableName || '',
+    tableName,
+    table: tableName,
     orderType: ORDER_TYPE_TO_API[orderType],
     orderTypeLabel: orderTypeLabel[orderType],
+    orderTypeDisplay: resolveKotOrderTypeDisplay(orderType, tableName),
     saleType: ORDER_TYPE_TO_API[orderType],
     tokenNumber: '',
     createdAt,
-    orderDate: createdDate.toLocaleDateString(),
+    orderDate,
     orderTime,
+    orderDateTimeLine: `${orderDate} - ${orderTime}`,
+    orderStatusLabel: resolveKotOrderStatusLabel(isRunningOrder),
+    isRunningOrder,
     cashierName: options?.cashierName ?? 'Cashier',
-    customerName:
-      (state.selectedCustomer?.name ?? state.deliveryCustomerName.trim()) ||
-      'Walk-in Guest',
+    customerName,
+    showCustomerName: resolveKotShowCustomerName(customerName),
     showItemDetails: true,
     lines: mappedLines,
     orderLines: mappedLines,
@@ -262,12 +368,11 @@ export const buildKotPreviewContext = (
       menuItemName: line.name,
       quantity: line.quantity,
       qty: line.quantity,
-      time: orderTime,
       variantName: line.variantName,
       notes: line.notes,
       addons: line.addons,
     })),
     itemsHtml: buildKotItemsHtml(mappedLines),
-    itemsTbodyHtml: buildLegacyKotTbodyRows(mappedLines, orderTime),
+    itemsTbodyHtml: buildLegacyKotTbodyRows(mappedLines),
   };
 };
