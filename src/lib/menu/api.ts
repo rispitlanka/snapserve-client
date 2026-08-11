@@ -157,21 +157,6 @@ export const addAddonPriceToMenuItem = async (
     'Failed to attach addon price to menu item.',
   );
 
-export const addVariantPriceToMenuItem = async (
-  accessToken: string,
-  menuItemId: string,
-  payload: MenuVariantPricePayload,
-) =>
-  requestJson(
-    `/menu/items/${encodeURIComponent(menuItemId)}/variants`,
-    accessToken,
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    },
-    'Failed to attach variant price to menu item.',
-  );
-
 export const createMenuItem = async (
   accessToken: string,
   payload: CreateMenuItemPayload,
@@ -210,10 +195,14 @@ export const updateMenuItem = async (
   accessToken: string,
   menuItemId: string,
   payload: UpdateMenuItemPayload,
+  imageFile?: File,
 ) => {
   const body = new FormData();
   if (Object.keys(payload).length > 0) {
     body.append('data', JSON.stringify(payload));
+  }
+  if (imageFile) {
+    body.append('image', imageFile);
   }
 
   return requestJson(
@@ -225,6 +214,19 @@ export const updateMenuItem = async (
     },
     'Failed to update menu item.',
   );
+};
+
+export const addVariantPriceToMenuItem = async (
+  accessToken: string,
+  menuItemId: string,
+  payload: MenuVariantPricePayload,
+  existingItem: UpdateMenuItemPayload,
+) => {
+  const existingVariants = existingItem.varients ?? [];
+  return updateMenuItem(accessToken, menuItemId, {
+    ...existingItem,
+    varients: [...existingVariants, payload],
+  });
 };
 
 export const createMenuCategory = async (
