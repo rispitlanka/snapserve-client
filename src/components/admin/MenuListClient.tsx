@@ -20,6 +20,10 @@ import {
   listMenuItems,
   listMenuVariants,
   updateMenuItem,
+  type MenuAddonPricePayload,
+  type MenuType,
+  type MenuVariantPricePayload,
+  type UpdateMenuItemPayload,
 } from '@/lib/menu';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import { useRouter } from 'next/navigation';
@@ -125,6 +129,142 @@ const getSellingPrice = (row: Record<string, unknown>): number => {
   return getNumber(row, ['cost']);
 };
 
+const getMenuTypes = (record: Record<string, unknown>): MenuType[] => {
+  const raw = record.menuType ?? record.menu_type ?? record.menuTypes;
+  const values: string[] = [];
+  if (Array.isArray(raw)) {
+    for (const entry of raw) {
+      if (typeof entry === 'string' && entry.trim())
+        values.push(entry.trim().toUpperCase());
+    }
+  } else if (typeof raw === 'string' && raw.trim()) {
+    values.push(
+      ...raw
+        .split(',')
+        .map((part) => part.trim().toUpperCase())
+        .filter(Boolean),
+    );
+  }
+  if (values.length === 0) return ['DINEIN', 'TAKE_AWAY'];
+  const menuType: MenuType[] = [];
+  if (values.includes('DINEIN')) menuType.push('DINEIN');
+  if (values.includes('TAKE_AWAY') || values.includes('TAKEAWAY')) {
+    menuType.push('TAKE_AWAY');
+  }
+  return menuType.length > 0 ? menuType : ['DINEIN', 'TAKE_AWAY'];
+};
+
+const parseItemVariantPrices = (
+  row: Record<string, unknown>,
+): MenuVariantPricePayload[] => {
+  const raw = row.varients ?? row.variants;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((entry) => {
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+        return null;
+      const record = entry as Record<string, unknown>;
+      const nested =
+        record.variant &&
+        typeof record.variant === 'object' &&
+        !Array.isArray(record.variant)
+          ? (record.variant as Record<string, unknown>)
+          : null;
+      const id =
+        (nested ? getValue(nested, ['id', 'variantId', 'varientId']) : '') ||
+        getValue(record, ['variantId', 'varientId', 'masterVariantId']) ||
+        getValue(record, ['id', 'variantId', 'varientId']);
+      if (!id) return null;
+      return {
+        id,
+        varientPrice: getNumber(record, [
+          'varientPrice',
+          'variantPrice',
+          'price',
+        ]),
+      };
+    })
+    .filter((item): item is MenuVariantPricePayload => item !== null);
+};
+
+const parseItemAddonPrices = (
+  row: Record<string, unknown>,
+): MenuAddonPricePayload[] => {
+  const raw = row.addons ?? row.addOns ?? row.add_on;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((entry) => {
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+        return null;
+      const record = entry as Record<string, unknown>;
+      const nested =
+        record.addon &&
+        typeof record.addon === 'object' &&
+        !Array.isArray(record.addon)
+          ? (record.addon as Record<string, unknown>)
+          : null;
+      const relation =
+        record.menuAddon &&
+        typeof record.menuAddon === 'object' &&
+        !Array.isArray(record.menuAddon)
+          ? (record.menuAddon as Record<string, unknown>)
+          : null;
+      const id =
+        (nested ? getValue(nested, ['id', 'addonId']) : '') ||
+        (relation ? getValue(relation, ['addonId', 'addonsId']) : '') ||
+        getValue(record, ['addonId', 'addonsId', 'masterAddonId']) ||
+        getValue(record, ['id']);
+      if (!id) return null;
+      return {
+        id,
+        addonsPrice: getNumber(record, ['addonsPrice', 'addonPrice', 'price']),
+      };
+    })
+    .filter((item): item is MenuAddonPricePayload => item !== null);
+};
+
+const toUpdateMenuItemPayload = (
+  row: Record<string, unknown>,
+): UpdateMenuItemPayload => {
+  let categoryId = getValue(row, [
+    'categoryId',
+    'menuCategoryId',
+    'category_id',
+  ]);
+  const nestedCat = row.category;
+  if (
+    !categoryId &&
+    nestedCat &&
+    typeof nestedCat === 'object' &&
+    !Array.isArray(nestedCat)
+  ) {
+    categoryId = getValue(nestedCat as Record<string, unknown>, [
+      'id',
+      'categoryId',
+    ]);
+  }
+
+  const name = getValue(row, ['name', 'title', 'itemName']);
+  const menuImage = getValue(row, ['menuImage', 'image', 'imageUrl', 'photo']);
+
+  const payload: UpdateMenuItemPayload = {
+    name: name || undefined,
+    categoryId: categoryId || undefined,
+    menuType: getMenuTypes(row),
+    kotEnabled: getBool(row, ['kotEnabled', 'kot_enabled'], false),
+    cost: getNumber(row, ['cost', 'baseCost']),
+    status: getBool(row, ['status', 'active', 'isActive']),
+    varients: parseItemVariantPrices(row),
+    addons: parseItemAddonPrices(row),
+  };
+
+  if (menuImage && !menuImage.startsWith('data:')) {
+    payload.menuImage = menuImage;
+  }
+
+  return payload;
+};
+
 const sortSelectClass =
   'h-10 min-w-[12rem] rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
@@ -210,6 +350,9 @@ export default function MenuListClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [items, setItems] = useState<MenuItemRow[]>([]);
+  const [rawItemsById, setRawItemsById] = useState<
+    Record<string, Record<string, unknown>>
+  >({});
   const [addons, setAddons] = useState<{ id: string; name: string }[]>([]);
   const [variants, setVariants] = useState<VariantOption[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
@@ -270,6 +413,15 @@ export default function MenuListClient() {
         if (id) nameMap[id] = getValue(row, ['name', 'categoryName']) || '—';
       }
 
+      const rawMap: Record<string, Record<string, unknown>> = {};
+      for (const item of itemList as unknown[]) {
+        if (typeof item !== 'object' || item === null || Array.isArray(item))
+          continue;
+        const row = item as Record<string, unknown>;
+        const id = getValue(row, ['id', 'menuItemId', 'itemId']);
+        if (id) rawMap[id] = row;
+      }
+      setRawItemsById(rawMap);
       setItems(normalizeMenuItems(itemList as unknown[], nameMap));
 
       const addonRows = addonList
@@ -378,6 +530,16 @@ export default function MenuListClient() {
     return list;
   }, [filtered, sortBy]);
 
+  const availableVariants = useMemo(() => {
+    if (!variantItemId) return variants;
+    const existing = rawItemsById[variantItemId];
+    if (!existing) return variants;
+    const attachedIds = new Set(
+      parseItemVariantPrices(existing).map((variant) => variant.id),
+    );
+    return variants.filter((variant) => !attachedIds.has(variant.id));
+  }, [rawItemsById, variantItemId, variants]);
+
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const effectivePage = Math.min(Math.max(1, page), totalPages);
   const paged = useClientPagedSlice(sorted, effectivePage, pageSize);
@@ -397,6 +559,11 @@ export default function MenuListClient() {
           r.id === row.id ? { ...r, status: next, updatedAtMs: Date.now() } : r,
         ),
       );
+      setRawItemsById((prev) => {
+        const current = prev[row.id];
+        if (!current) return prev;
+        return { ...prev, [row.id]: { ...current, status: next } };
+      });
       toast.success(next ? 'Item activated.' : 'Item deactivated.');
     } catch (err) {
       toast.error(
@@ -450,12 +617,30 @@ export default function MenuListClient() {
       toast.error('Session not found.');
       return;
     }
+    const existingRow = rawItemsById[variantItemId];
+    if (!existingRow) {
+      toast.error('Menu item not found.');
+      return;
+    }
+    const existingPayload = toUpdateMenuItemPayload(existingRow);
+    const existingVariants = existingPayload.varients ?? [];
+    if (
+      existingVariants.some((variant) => variant.id === variantForm.variantId)
+    ) {
+      toast.error('That variant is already added.');
+      return;
+    }
     setVariantSaving(true);
     try {
-      await addVariantPriceToMenuItem(session.accessToken, variantItemId, {
-        id: variantForm.variantId,
-        varientPrice: price,
-      });
+      await addVariantPriceToMenuItem(
+        session.accessToken,
+        variantItemId,
+        {
+          id: variantForm.variantId,
+          varientPrice: price,
+        },
+        existingPayload,
+      );
       toast.success('Variant price saved.');
       closeVariant();
       await loadAll();
@@ -884,7 +1069,7 @@ export default function MenuListClient() {
                 className={sortSelectClass + ' w-full'}
               >
                 <option value="">Select variant</option>
-                {variants.map((variant) => (
+                {availableVariants.map((variant) => (
                   <option key={variant.id} value={variant.id}>
                     {formatVariantCategoryLabel(variant.categoryLabel)}:{' '}
                     {variant.name}
