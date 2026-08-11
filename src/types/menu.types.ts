@@ -30,7 +30,9 @@ export type CreateMenuItemPayload = {
   status: boolean;
 };
 
-export type UpdateMenuItemPayload = Partial<CreateMenuItemPayload>;
+export type UpdateMenuItemPayload = Partial<
+  Omit<CreateMenuItemPayload, 'id' | 'sku'>
+>;
 
 export type UpsertMenuCategoryPayload = {
   name: string;
