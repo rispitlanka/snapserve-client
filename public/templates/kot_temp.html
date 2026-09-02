@@ -65,13 +65,8 @@
         margin-top: 4px;
       }
 
-      .order-no {
-        font-size: 14px;
-        margin-top: 2px;
-      }
-
       .order-type {
-        font-size: 26px;
+        font-size: 13px;
         font-weight: bold;
         margin-top: 6px;
         letter-spacing: 1px;
@@ -113,9 +108,10 @@
       }
 
       tbody tr td {
-        padding: 8px 2px;
+        padding: 0 2px;
         font-size: 13px;
         vertical-align: top;
+        line-height: 1.25;
       }
 
       tbody tr td.right {
@@ -173,7 +169,7 @@
         <div class="order-datetime" id="order-datetime">
           {{orderDateTimeLine}}
         </div>
-        <div class="order-no">Order No: <strong>{{invoiceNumber}}</strong></div>
+        <!-- <div class="order-no">Order No: <strong>{{invoiceNumber}}</strong></div> -->
         {{#if showOrderType}}
         <div class="order-type" id="order-type">{{orderTypeDisplay}}</div>
         {{/if}} {{#if showCustomerName}}

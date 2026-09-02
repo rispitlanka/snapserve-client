@@ -916,8 +916,8 @@ export default function RestaurantAdminSummaryCards() {
             Monthly Sales Trend
           </h2>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            12-month sales for {new Date().getFullYear()} (not affected by
-            date filter)
+            12-month sales for {new Date().getFullYear()} (not affected by date
+            filter)
           </p>
           <div className="mt-4">
             {isYearlyLoading ? (

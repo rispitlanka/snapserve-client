@@ -88,6 +88,7 @@ const Input: FC<InputProps> = ({
         disabled={disabled}
         readOnly={readOnly}
         className={inputClasses}
+        suppressHydrationWarning
       />
 
       {/* Optional Hint Text */}
