@@ -2,6 +2,7 @@
 
 import Label from '@/components/form/Label';
 import Input from '@/components/form/input/InputField';
+import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
 import Button from '@/components/ui/button/Button';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
 import { Modal } from '@/components/ui/modal';
@@ -29,11 +30,50 @@ import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 
+const toDateInputValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const defaultReimbursementRange = () => {
+  const today = new Date();
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  return {
+    startDate: toDateInputValue(monthStart),
+    endDate: toDateInputValue(today),
+  };
+};
+
 const toIsoDate = (dateInput: string) => {
   if (!dateInput) return new Date().toISOString();
   const d = new Date(`${dateInput}T12:00:00`);
   if (Number.isNaN(d.getTime())) return new Date().toISOString();
   return d.toISOString();
+};
+
+const entryDateKey = (entry: PettyCashEntry): string => {
+  if (typeof entry.date === 'string' && entry.date) {
+    const slice = entry.date.slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(slice)) return slice;
+  }
+  return '';
+};
+
+const isReimbursementEntry = (entry: PettyCashEntry) =>
+  String(entry.type ?? '').toUpperCase() === 'REIMBURSEMENT';
+
+const isEntryInDateRange = (
+  entry: PettyCashEntry,
+  startDate: string,
+  endDate: string,
+) => {
+  const dateKey = entryDateKey(entry);
+  if (!dateKey) return false;
+  if (startDate && dateKey < startDate) return false;
+  if (endDate && dateKey > endDate) return false;
+  return true;
 };
 
 const entryAmount = (entry: PettyCashEntry) => {
@@ -127,11 +167,28 @@ export default function PettyCashSection({
   );
   const [isSavingEntry, setIsSavingEntry] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [dateFilter, setDateFilter] = useState(defaultReimbursementRange);
+  const [appliedDateFilter, setAppliedDateFilter] = useState(
+    defaultReimbursementRange,
+  );
+  const [filterError, setFilterError] = useState('');
+
+  const dateFilteredEntries = useMemo(
+    () =>
+      entries.filter((entry) =>
+        isEntryInDateRange(
+          entry,
+          appliedDateFilter.startDate,
+          appliedDateFilter.endDate,
+        ),
+      ),
+    [entries, appliedDateFilter],
+  );
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return entries;
-    return entries.filter((entry) => {
+    if (!q) return dateFilteredEntries;
+    return dateFilteredEntries.filter((entry) => {
       const dateStr =
         typeof entry.date === 'string'
           ? entry.date.slice(0, 10).toLowerCase()
@@ -153,9 +210,45 @@ export default function PettyCashSection({
         receiptStr.includes(q)
       );
     });
-  }, [entries, searchQuery]);
+  }, [dateFilteredEntries, searchQuery]);
+
+  const totalReimbursement = useMemo(
+    () =>
+      dateFilteredEntries.reduce((sum, entry) => {
+        if (!isReimbursementEntry(entry)) return sum;
+        return sum + entryAmount(entry);
+      }, 0),
+    [dateFilteredEntries],
+  );
+
+  const reimbursementRangeLabel =
+    appliedDateFilter.startDate && appliedDateFilter.endDate
+      ? `${appliedDateFilter.startDate} to ${appliedDateFilter.endDate}`
+      : 'All dates';
 
   const pagedEntries = useClientPagedSlice(filteredEntries, page, pageSize);
+
+  const applyDateFilter = () => {
+    if (!dateFilter.startDate || !dateFilter.endDate) {
+      setFilterError('Select both from and to dates.');
+      return;
+    }
+    if (dateFilter.startDate > dateFilter.endDate) {
+      setFilterError('From date cannot be after to date.');
+      return;
+    }
+    setFilterError('');
+    setAppliedDateFilter({ ...dateFilter });
+    setPage(1);
+  };
+
+  const resetDateFilter = () => {
+    const resetRange = defaultReimbursementRange();
+    setFilterError('');
+    setDateFilter(resetRange);
+    setAppliedDateFilter(resetRange);
+    setPage(1);
+  };
 
   const refresh = useCallback(async () => {
     if (!registerId) return;
@@ -383,7 +476,50 @@ export default function PettyCashSection({
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <FlatpickrDateInput
+            label="From date"
+            value={dateFilter.startDate}
+            onChange={(startDate) =>
+              setDateFilter((prev) => ({ ...prev, startDate }))
+            }
+            maxDate={dateFilter.endDate}
+          />
+          <FlatpickrDateInput
+            label="To date"
+            value={dateFilter.endDate}
+            onChange={(endDate) =>
+              setDateFilter((prev) => ({ ...prev, endDate }))
+            }
+            minDate={dateFilter.startDate}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              className="h-11"
+              onClick={applyDateFilter}
+              disabled={isLoading}
+            >
+              Apply
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={resetDateFilter}
+              disabled={isLoading}
+            >
+              Reset
+            </Button>
+          </div>
+        </div>
+        {filterError ? (
+          <p className="mt-2 text-sm text-error-600 dark:text-error-400">
+            {filterError}
+          </p>
+        ) : null}
+
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
             <p className="text-sm text-gray-600 dark:text-gray-400">
               Opening amount
@@ -411,9 +547,23 @@ export default function PettyCashSection({
             </p>
           </article>
           <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Total Reimbursement
+            </p>
+            <p className="mt-1 text-lg font-semibold text-success-600 dark:text-success-400">
+              {formatLkr(totalReimbursement)}
+            </p>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {reimbursementRangeLabel}
+            </p>
+          </article>
+          <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
             <p className="text-sm text-gray-600 dark:text-gray-400">Entries</p>
             <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-              {entries.length}
+              {dateFilteredEntries.length}
+            </p>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {reimbursementRangeLabel}
             </p>
           </article>
         </div>
@@ -486,7 +636,7 @@ export default function PettyCashSection({
                     >
                       {searchQuery
                         ? 'No matching petty cash entries found.'
-                        : 'No petty cash entries yet.'}
+                        : 'No petty cash entries in this date range.'}
                     </td>
                   </tr>
                 ) : null}
