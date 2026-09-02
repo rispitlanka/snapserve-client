@@ -442,10 +442,14 @@ export type DashboardDateRangeParams = {
   endDate: string;
 };
 
-export type DashboardMonthlyRevenuePoint = {
+export type DashboardMonthlySalesPoint = {
   month: string;
   label: string;
-  revenue: number;
+  cashPayment: number;
+  cardPayment: number;
+  bankTransfer: number;
+  creditSales: number;
+  totalSales: number;
 };
 
 export type DashboardSummary = {
@@ -456,7 +460,7 @@ export type DashboardSummary = {
   totalPurchases: number;
   totalCreditFutureSettlement: number;
   netProfit: number;
-  monthlyRevenueSeries: DashboardMonthlyRevenuePoint[];
+  monthlySalesSummary: DashboardMonthlySalesPoint[];
 };
 
 export type DashboardPaymentSummary = {
@@ -515,9 +519,9 @@ const readMoneyField = (
   return 0;
 };
 
-const normalizeMonthlyRevenueSeries = (
+const normalizeMonthlySalesSummary = (
   raw: unknown,
-): DashboardMonthlyRevenuePoint[] => {
+): DashboardMonthlySalesPoint[] => {
   if (!Array.isArray(raw)) return [];
 
   return raw
@@ -527,15 +531,18 @@ const normalizeMonthlyRevenueSeries = (
       const row = entry as Record<string, unknown>;
       const month = getTrimmedString(row, ['month']);
       const label = getTrimmedString(row, ['label']);
-      const revenue = readMoneyField(row, ['revenue']);
       if (!month && !label) return null;
       return {
         month,
         label: label || month,
-        revenue,
+        cashPayment: readMoneyField(row, ['cashPayment', 'cash_payment']),
+        cardPayment: readMoneyField(row, ['cardPayment', 'card_payment']),
+        bankTransfer: readMoneyField(row, ['bankTransfer', 'bank_transfer']),
+        creditSales: readMoneyField(row, ['creditSales', 'credit_sales']),
+        totalSales: readMoneyField(row, ['totalSales', 'total_sales']),
       };
     })
-    .filter((point): point is DashboardMonthlyRevenuePoint => point !== null);
+    .filter((point): point is DashboardMonthlySalesPoint => point !== null);
 };
 
 /** GET /dashboard/summary?startDate=&endDate= */
@@ -565,8 +572,8 @@ export const fetchDashboardSummary = async (
       'total_credit_future_settlement',
     ]),
     netProfit: readMoneyField(data, ['netProfit', 'net_profit']),
-    monthlyRevenueSeries: normalizeMonthlyRevenueSeries(
-      data.monthlyRevenueSeries ?? data.monthly_revenue_series,
+    monthlySalesSummary: normalizeMonthlySalesSummary(
+      data.monthlySalesSummary ?? data.monthly_sales_summary,
     ),
   };
 };

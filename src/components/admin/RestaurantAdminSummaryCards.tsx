@@ -49,8 +49,8 @@ type AdminSummary = {
   totalExpensesLkr: number;
   totalPurchasesLkr: number;
   totalCreditFutureSettlementLkr: number;
-  monthlyRevenueSeries: number[];
-  monthlyRevenueLabels: string[];
+  monthlySalesSeries: number[];
+  monthlySalesLabels: string[];
   weeklyAverageSalesSeries: number[];
   weeklyAverageSalesLabels: string[];
   newCustomersInRange: number;
@@ -244,8 +244,8 @@ export default function RestaurantAdminSummaryCards() {
     totalExpensesLkr: 0,
     totalPurchasesLkr: 0,
     totalCreditFutureSettlementLkr: 0,
-    monthlyRevenueSeries: [],
-    monthlyRevenueLabels: [],
+    monthlySalesSeries: [],
+    monthlySalesLabels: [],
     weeklyAverageSalesSeries: [],
     weeklyAverageSalesLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     newCustomersInRange: 0,
@@ -256,9 +256,9 @@ export default function RestaurantAdminSummaryCards() {
     topSellingItems: [],
   });
 
-  // Separate state for the full-year monthly revenue chart (not affected by top filter)
-  const [yearlyRevenueSeries, setYearlyRevenueSeries] = useState<number[]>([]);
-  const [yearlyRevenueLabels, setYearlyRevenueLabels] = useState<string[]>([
+  // Separate state for the full-year monthly sales chart (not affected by top filter)
+  const [yearlySalesSeries, setYearlySalesSeries] = useState<number[]>([]);
+  const [yearlySalesLabels, setYearlySalesLabels] = useState<string[]>([
     'Jan',
     'Feb',
     'Mar',
@@ -276,7 +276,7 @@ export default function RestaurantAdminSummaryCards() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Fetch full-year 12-month revenue once on mount (independent of date filter)
+  // Fetch full-year 12-month sales once on mount (independent of date filter)
   useEffect(() => {
     const loadYearlyRevenue = async () => {
       const session = getAuthSession();
@@ -308,12 +308,12 @@ export default function RestaurantAdminSummaryCards() {
           'Dec',
         ];
 
-        if (yearlyStats?.monthlyRevenueSeries.length) {
-          setYearlyRevenueLabels(
-            yearlyStats.monthlyRevenueSeries.map((p) => p.label),
+        if (yearlyStats?.monthlySalesSummary.length) {
+          setYearlySalesLabels(
+            yearlyStats.monthlySalesSummary.map((p) => p.label),
           );
-          setYearlyRevenueSeries(
-            yearlyStats.monthlyRevenueSeries.map((p) => p.revenue),
+          setYearlySalesSeries(
+            yearlyStats.monthlySalesSummary.map((p) => p.totalSales),
           );
         } else {
           // Client-side fallback: fetch orders and bucket by month
@@ -347,8 +347,8 @@ export default function RestaurantAdminSummaryCards() {
                     : 0;
             monthlySeries[createdAt.getMonth()] += amount as number;
           }
-          setYearlyRevenueLabels(defaultLabels);
-          setYearlyRevenueSeries(monthlySeries);
+          setYearlySalesLabels(defaultLabels);
+          setYearlySalesSeries(monthlySeries);
         }
       } catch {
         // silently keep zeros
@@ -411,7 +411,7 @@ export default function RestaurantAdminSummaryCards() {
           dashboardStats?.totalCreditFutureSettlement ?? 0;
 
         const currentYear = new Date().getFullYear();
-        const defaultMonthlyRevenueLabels = [
+        const defaultMonthlySalesLabels = [
           'Jan',
           'Feb',
           'Mar',
@@ -425,15 +425,15 @@ export default function RestaurantAdminSummaryCards() {
           'Nov',
           'Dec',
         ];
-        let monthlyRevenueLabels = defaultMonthlyRevenueLabels;
-        let monthlyRevenueSeries = new Array<number>(12).fill(0);
+        let monthlySalesLabels = defaultMonthlySalesLabels;
+        let monthlySalesSeries = new Array<number>(12).fill(0);
 
-        if (dashboardStats?.monthlyRevenueSeries.length) {
-          monthlyRevenueLabels = dashboardStats.monthlyRevenueSeries.map(
+        if (dashboardStats?.monthlySalesSummary.length) {
+          monthlySalesLabels = dashboardStats.monthlySalesSummary.map(
             (point) => point.label,
           );
-          monthlyRevenueSeries = dashboardStats.monthlyRevenueSeries.map(
-            (point) => point.revenue,
+          monthlySalesSeries = dashboardStats.monthlySalesSummary.map(
+            (point) => point.totalSales,
           );
         }
 
@@ -496,11 +496,11 @@ export default function RestaurantAdminSummaryCards() {
 
           // Fall back to client-side monthly trend only when API does not provide it.
           if (
-            !dashboardStats?.monthlyRevenueSeries.length &&
+            !dashboardStats?.monthlySalesSummary.length &&
             createdAt &&
             createdAt.getFullYear() === currentYear
           ) {
-            monthlyRevenueSeries[createdAt.getMonth()] += amount;
+            monthlySalesSeries[createdAt.getMonth()] += amount;
           }
 
           if (
@@ -645,8 +645,8 @@ export default function RestaurantAdminSummaryCards() {
           totalExpensesLkr: rangeExpensesLkr,
           totalPurchasesLkr: rangePurchasesLkr,
           totalCreditFutureSettlementLkr: creditFutureSettlementLkr,
-          monthlyRevenueSeries,
-          monthlyRevenueLabels,
+          monthlySalesSeries,
+          monthlySalesLabels,
           weeklyAverageSalesSeries,
           weeklyAverageSalesLabels: [
             'Mon',
@@ -738,7 +738,7 @@ export default function RestaurantAdminSummaryCards() {
     dataLabels: { enabled: false },
     colors: ['#22c55e'],
     xaxis: {
-      categories: yearlyRevenueLabels,
+      categories: yearlySalesLabels,
       axisBorder: { show: false },
       axisTicks: { show: false },
       labels: { rotate: -35 },
@@ -756,8 +756,8 @@ export default function RestaurantAdminSummaryCards() {
 
   const chartSeries = [
     {
-      name: 'Monthly Revenue',
-      data: yearlyRevenueSeries,
+      name: 'Monthly Sales',
+      data: yearlySalesSeries,
     },
   ];
 
@@ -913,16 +913,16 @@ export default function RestaurantAdminSummaryCards() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs transition-all duration-300 dark:border-gray-800 dark:bg-white/3">
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-            Monthly Revenue Trend
+            Monthly Sales Trend
           </h2>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            12-month revenue for {new Date().getFullYear()} (not affected by
+            12-month sales for {new Date().getFullYear()} (not affected by
             date filter)
           </p>
           <div className="mt-4">
             {isYearlyLoading ? (
               <div className="h-[280px] animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
-            ) : yearlyRevenueSeries.length === 0 ? (
+            ) : yearlySalesSeries.length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">
                 No monthly sales data available.
               </p>
