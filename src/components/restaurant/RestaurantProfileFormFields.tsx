@@ -19,7 +19,7 @@ import {
   isSriLankaProvince,
   SRI_LANKA_COUNTRY,
 } from '@/lib/location/sri-lanka-provinces';
-import { useCallback, useId, useMemo } from 'react';
+import { useCallback, useEffect, useId, useMemo } from 'react';
 import { useDropzone } from 'react-dropzone';
 import toast from 'react-hot-toast';
 
@@ -71,10 +71,36 @@ function RestaurantLocationFields({
   const countryDatalistId = useId();
   const isSriLanka = isSriLankaCountry(values.country);
   const provinceOptions = useMemo(() => getSriLankaProvinceNames(), []);
+  const hasValidProvince =
+    Boolean(values.province.trim()) && isSriLankaProvince(values.province);
   const cityOptions = useMemo(
-    () => (isSriLanka ? getSriLankaDistricts(values.province) : []),
-    [isSriLanka, values.province],
+    () =>
+      isSriLanka && hasValidProvince
+        ? getSriLankaDistricts(values.province)
+        : [],
+    [hasValidProvince, isSriLanka, values.province],
   );
+  const selectedProvince = hasValidProvince ? values.province : '';
+  const selectedCity =
+    hasValidProvince && isSriLankaDistrict(values.province, values.city)
+      ? values.city
+      : '';
+
+  useEffect(() => {
+    if (!isSriLanka) return;
+
+    if (values.province.trim() && !isSriLankaProvince(values.province)) {
+      onChange({ province: '', city: '' });
+      return;
+    }
+
+    if (
+      values.city.trim() &&
+      (!hasValidProvince || !isSriLankaDistrict(values.province, values.city))
+    ) {
+      onChange({ city: '' });
+    }
+  }, [hasValidProvince, isSriLanka, onChange, values.city, values.province]);
 
   const handleCountryChange = (country: string) => {
     const patch: Partial<RestaurantProfileFormValues> = { country };
@@ -97,7 +123,9 @@ function RestaurantLocationFields({
   const handleProvinceChange = (province: string) => {
     const patch: Partial<RestaurantProfileFormValues> = { province };
 
-    if (
+    if (!province.trim()) {
+      patch.city = '';
+    } else if (
       isSriLanka &&
       values.city &&
       !isSriLankaDistrict(province, values.city)
@@ -126,7 +154,7 @@ function RestaurantLocationFields({
         <Label>Province</Label>
         {isSriLanka ? (
           <select
-            value={values.province}
+            value={selectedProvince}
             onChange={(e) => handleProvinceChange(e.target.value)}
             className={selectFieldClass}
           >
@@ -149,13 +177,13 @@ function RestaurantLocationFields({
         <Label>City</Label>
         {isSriLanka ? (
           <select
-            value={values.city}
+            value={selectedCity}
             onChange={(e) => onChange({ city: e.target.value })}
-            disabled={!values.province}
+            disabled={!hasValidProvince}
             className={selectFieldClass}
           >
             <option value="">
-              {values.province ? 'Select city' : 'Select province first'}
+              {hasValidProvince ? 'Select city' : 'Select province first'}
             </option>
             {cityOptions.map((city) => (
               <option key={city} value={city}>
