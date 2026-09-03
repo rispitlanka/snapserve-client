@@ -24,3 +24,16 @@ export type CustomerLoyaltyPoints = {
   pointsBalance?: number;
   recentTransactions: LoyaltyTransaction[];
 } & Record<string, unknown>;
+
+export type CreateCustomerEventPayload = {
+  name: string;
+  eventDate: string;
+};
+
+export type CustomerEvent = {
+  id: string;
+  name: string;
+  eventDate: string;
+  customerId?: string;
+  createdBy?: { id: string; name: string } | null;
+} & Record<string, unknown>;

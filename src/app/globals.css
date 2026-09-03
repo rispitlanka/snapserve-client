@@ -491,6 +491,12 @@ span.flatpickr-weekday,
   @apply right-0;
 }
 
+/* Floating calendars appended to body (modals). Sit above modal z-99999. */
+.flatpickr-calendar.flatpickr-calendar-overlay {
+  z-index: 1000000 !important;
+  margin-top: 4px !important;
+}
+
 .fc .fc-view-harness {
   @apply max-w-full overflow-x-auto custom-scrollbar;
 }

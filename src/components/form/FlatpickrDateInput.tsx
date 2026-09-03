@@ -13,6 +13,11 @@ type FlatpickrDateInputProps = {
   minDate?: string;
   maxDate?: string;
   className?: string;
+  /**
+   * Floating calendar attached to `document.body`. Use inside scrollable
+   * modals so the picker is not clipped and does not stretch the dialog.
+   */
+  overlay?: boolean;
 };
 
 /**
@@ -26,6 +31,7 @@ export default function FlatpickrDateInput({
   minDate,
   maxDate,
   className = '',
+  overlay = false,
 }: FlatpickrDateInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const fpRef = useRef<flatpickr.Instance | null>(null);
@@ -44,12 +50,21 @@ export default function FlatpickrDateInput({
     const fp = flatpickr(el, {
       dateFormat: 'Y-m-d',
       defaultDate: value || undefined,
-      static: true,
+      static: !overlay,
+      appendTo: overlay ? document.body : undefined,
       monthSelectorType: 'static',
       clickOpens: true,
       allowInput: false,
+      disableMobile: true,
       minDate: minDate || undefined,
       maxDate: maxDate || undefined,
+      onReady: (_dates, _dateStr, instance) => {
+        if (overlay) {
+          instance.calendarContainer.classList.add(
+            'flatpickr-calendar-overlay',
+          );
+        }
+      },
       onChange: (_dates, dateStr) => {
         if (dateStr) onChangeRef.current(dateStr);
       },
@@ -62,8 +77,8 @@ export default function FlatpickrDateInput({
       instance.destroy();
       fpRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- init once; value/min/max synced in other effects
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- value/min/max synced in other effects
+  }, [overlay]);
 
   useEffect(() => {
     const fp = fpRef.current;
