@@ -1,8 +1,10 @@
 import { AUTH_API_BASE_URL } from '../auth/constants';
 import type {
+  CreateCustomerEventPayload,
   CreateCustomerPayload,
   Customer,
   CustomerCredit,
+  CustomerEvent,
   CustomerLoyaltyPoints,
   CustomerSale,
   LoyaltyTransaction,
@@ -373,4 +375,100 @@ export const getCustomerLoyaltyPoints = async (
     pointsBalance: getNumber(obj, ['pointsBalance', 'points', 'balance']),
     recentTransactions,
   };
+};
+
+const mapCustomerEvent = (raw: unknown): CustomerEvent | null => {
+  const mapped = mapEntityWithId<Record<string, unknown>>(raw);
+  if (!mapped) return null;
+  const name = getString(mapped, ['name', 'eventName', 'title']);
+  const eventDate = getString(mapped, ['eventDate', 'event_date', 'date']).slice(
+    0,
+    10,
+  );
+  if (!name || !eventDate) return null;
+  return {
+    ...mapped,
+    name,
+    eventDate,
+  };
+};
+
+/** GET /customers/{customerId}/events — occasions for this customer. */
+export const listCustomerEvents = async (
+  accessToken: string,
+  customerId: string,
+): Promise<CustomerEvent[]> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/customers/${encodeURIComponent(customerId)}/events`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(accessToken),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to load customer events.'),
+    );
+  }
+
+  const body = (await parseUnknownBody(response)) as unknown;
+  const rows = getListData(body, ['events']);
+  return rows
+    .map(mapCustomerEvent)
+    .filter((row): row is CustomerEvent => row !== null);
+};
+
+/** POST /customers/{customerId}/events — add an event (cashier or restaurant admin). */
+export const createCustomerEvent = async (
+  accessToken: string,
+  customerId: string,
+  payload: CreateCustomerEventPayload,
+): Promise<CustomerEvent> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/customers/${encodeURIComponent(customerId)}/events`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to add customer event.'),
+    );
+  }
+
+  const body = (await parseUnknownBody(response)) as unknown;
+  const source =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? ((body as Record<string, unknown>).data ?? body)
+      : body;
+  const mapped = mapCustomerEvent(source);
+  if (!mapped) {
+    throw new Error('Invalid customer event response from server.');
+  }
+  return mapped;
+};
+
+/** DELETE /customers/{customerId}/events/{eventId} */
+export const deleteCustomerEvent = async (
+  accessToken: string,
+  customerId: string,
+  eventId: string,
+): Promise<void> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/customers/${encodeURIComponent(customerId)}/events/${encodeURIComponent(eventId)}`,
+    {
+      method: 'DELETE',
+      headers: getAuthHeaders(accessToken),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to delete customer event.'),
+    );
+  }
 };

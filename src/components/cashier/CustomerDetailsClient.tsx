@@ -1,6 +1,7 @@
 'use client';
 
 import { AdminTableFrame } from '@/components/admin/AdminTable';
+import CustomerEventsPanel from '@/components/cashier/CustomerEventsPanel';
 import AppLoader from '@/components/common/AppLoader';
 import Button from '@/components/ui/button/Button';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
@@ -95,6 +96,7 @@ export default function CustomerDetailsClient({
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [accessToken, setAccessToken] = useState('');
   const [customerName, setCustomerName] = useState('Customer');
   const [customerPhone, setCustomerPhone] = useState('—');
   const [customerAddress, setCustomerAddress] = useState('');
@@ -123,6 +125,7 @@ export default function CustomerDetailsClient({
 
       setIsLoading(true);
       setError('');
+      setAccessToken(session.accessToken);
       try {
         const decodedId = decodeURIComponent(customerId);
         const [customers, sales, credits, loyalty] = await Promise.all([
@@ -452,6 +455,16 @@ export default function CustomerDetailsClient({
         <div className="rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
           {error}
         </div>
+      ) : null}
+
+      {accessToken ? (
+        <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+          <CustomerEventsPanel
+            key={decodeURIComponent(customerId)}
+            customerId={decodeURIComponent(customerId)}
+            accessToken={accessToken}
+          />
+        </section>
       ) : null}
 
       <section className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">

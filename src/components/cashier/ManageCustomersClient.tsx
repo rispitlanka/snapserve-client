@@ -4,14 +4,25 @@ import {
   AdminTableFrame,
   AdminTableSection,
 } from '@/components/admin/AdminTable';
+import CustomerEventsPanel, {
+  parseCustomerEvents,
+  previewCustomerEvent,
+} from '@/components/cashier/CustomerEventsPanel';
 import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
+import FlatpickrDateInput from '@/components/form/FlatpickrDateInput';
 import Label from '@/components/form/Label';
 import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from '@/lib/auth';
-import { createCustomer, listCustomers, type Customer } from '@/lib/customers';
+import {
+  createCustomer,
+  createCustomerEvent,
+  listCustomers,
+  type Customer,
+} from '@/lib/customers';
+import { formatDateForDisplay } from '@/lib/format';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -20,12 +31,18 @@ import toast from 'react-hot-toast';
 type CustomerFormState = {
   name: string;
   mobileNumber: string;
+  eventName: string;
+  eventDate: string;
 };
 
 const emptyCustomerForm: CustomerFormState = {
   name: '',
   mobileNumber: '',
+  eventName: '',
+  eventDate: '',
 };
+
+const NEW_CUSTOMER_EVENT_PRESETS = ['Birthday', 'Anniversary', 'Party'] as const;
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 const CUSTOMER_BREADCRUMB_EVENT = 'app:customer-breadcrumb-label-updated';
@@ -75,6 +92,7 @@ export default function ManageCustomersClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [userRole, setUserRole] = useState<'admin' | 'cashier' | null>(null);
+  const [accessToken, setAccessToken] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(false);
   const [isSavingCustomer, setIsSavingCustomer] = useState(false);
@@ -85,6 +103,10 @@ export default function ManageCustomersClient() {
   const [customerPage, setCustomerPage] = useState(1);
   const [customerPageSize, setCustomerPageSize] = useState(10);
   const [customerSort, setCustomerSort] = useState<CustomerSortOption>('name');
+  const [eventsCustomer, setEventsCustomer] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const refreshCustomers = async () => {
     const session = getAuthSession();
@@ -117,6 +139,7 @@ export default function ManageCustomersClient() {
       }
 
       setUserRole(session.user.role);
+      setAccessToken(session.accessToken);
       setSessionReady(true);
       await refreshCustomers();
     };
@@ -144,6 +167,7 @@ export default function ManageCustomersClient() {
           'loyalty_points',
           'points',
         ]),
+        ...parseCustomerEvents(row.events).map((event) => event.name),
       ]
         .join(' ')
         .toLowerCase();
@@ -248,11 +272,33 @@ export default function ManageCustomersClient() {
 
     setIsSavingCustomer(true);
     try {
-      await createCustomer(session.accessToken, {
+      const created = await createCustomer(session.accessToken, {
         name,
         mobileNumber,
       });
-      toast.success('Customer created successfully.');
+      const eventName = customerForm.eventName.trim();
+      const eventDate = customerForm.eventDate.trim();
+      if (eventName && /^\d{4}-\d{2}-\d{2}$/.test(eventDate)) {
+        try {
+          await createCustomerEvent(session.accessToken, created.id, {
+            name: eventName,
+            eventDate,
+          });
+          toast.success('Customer and event saved.');
+        } catch {
+          toast.success(
+            'Customer created. Event could not be saved — add it from Events.',
+          );
+        }
+      } else {
+        if (eventName || eventDate) {
+          toast.error(
+            'Customer was created. To save an event, fill both the event name and date.',
+          );
+        } else {
+          toast.success('Customer created successfully.');
+        }
+      }
       closeCustomerModal();
       await refreshCustomers();
     } catch (saveError) {
@@ -321,7 +367,7 @@ export default function ManageCustomersClient() {
             setSearchQuery(event.target.value);
             setCustomerPage(1);
           }}
-          placeholder="Search by name, mobile number, address, or loyalty points"
+          placeholder="Search by name, mobile number, address, loyalty points, or event"
           className="h-10! md:max-w-sm"
         />
 
@@ -332,6 +378,7 @@ export default function ManageCustomersClient() {
                 <th className="px-3 py-3">Name</th>
                 <th className="px-3 py-3">Mobile Number</th>
                 <th className="px-3 py-3">Loyalty Points</th>
+                <th className="px-3 py-3">Upcoming event</th>
                 <th className="px-3 py-3 text-right">Action</th>
               </tr>
             </thead>
@@ -339,7 +386,7 @@ export default function ManageCustomersClient() {
               {isLoadingCustomers ? (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
                   >
                     Loading customers...
@@ -348,7 +395,7 @@ export default function ManageCustomersClient() {
               ) : sortedCustomers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
                   >
                     {customers.length === 0
@@ -359,10 +406,14 @@ export default function ManageCustomersClient() {
               ) : (
                 pagedCustomers.slice.map((record) => {
                   const row = record as Record<string, unknown>;
+                  const customerName =
+                    getValue(row, ['name', 'customerName']) || '-';
+                  const events = parseCustomerEvents(row.events);
+                  const preview = previewCustomerEvent(events);
                   return (
                     <tr key={record.id}>
                       <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
-                        {getValue(row, ['name', 'customerName']) || '-'}
+                        {customerName}
                       </td>
                       <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {getValue(row, [
@@ -380,29 +431,76 @@ export default function ManageCustomersClient() {
                           'points',
                         ]) || '0'}
                       </td>
+                      <td className="px-3 py-3">
+                        {preview ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEventsCustomer({
+                                id: record.id,
+                                name: customerName,
+                              })
+                            }
+                            className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-left text-xs font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
+                          >
+                            <span className="truncate">
+                              {preview.name} ·{' '}
+                              {formatDateForDisplay(preview.eventDate)}
+                            </span>
+                            {events.length > 1 ? (
+                              <span className="shrink-0 text-brand-500">
+                                +{events.length - 1}
+                              </span>
+                            ) : null}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEventsCustomer({
+                                id: record.id,
+                                name: customerName,
+                              })
+                            }
+                            className="text-xs text-gray-400 hover:text-brand-600 dark:text-gray-500 dark:hover:text-brand-400"
+                          >
+                            Add event
+                          </button>
+                        )}
+                      </td>
                       <td className="px-3 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const customerName = getValue(row, [
-                              'name',
-                              'customerName',
-                            ]);
-                            const mobile = getValue(row, [
-                              'mobileNumber',
-                              'phone',
-                              'contactNumber',
-                              'mobile',
-                            ]) as string;
-                            setCustomerBreadcrumbName(mobile, customerName);
-                            router.push(
-                              `/manage-customers/${encodeURIComponent(mobile)}`,
-                            );
-                          }}
-                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                        >
-                          View
-                        </button>
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEventsCustomer({
+                                id: record.id,
+                                name: customerName,
+                              })
+                            }
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                          >
+                            Events
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const mobile = getValue(row, [
+                                'mobileNumber',
+                                'phone',
+                                'contactNumber',
+                                'mobile',
+                              ]) as string;
+                              setCustomerBreadcrumbName(mobile, customerName);
+                              router.push(
+                                `/manage-customers/${encodeURIComponent(mobile)}`,
+                              );
+                            }}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                          >
+                            View
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -431,9 +529,40 @@ export default function ManageCustomersClient() {
       </AdminTableSection>
 
       <Modal
+        isOpen={Boolean(eventsCustomer)}
+        onClose={() => setEventsCustomer(null)}
+        className="max-h-[90vh] max-w-xl overflow-y-auto p-4 sm:p-6"
+      >
+        {eventsCustomer ? (
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+                Events for {eventsCustomer.name}
+              </h3>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Add a name and date. Cashiers and restaurant admins can both
+                keep these up to date.
+              </p>
+            </div>
+            {accessToken ? (
+              <CustomerEventsPanel
+                key={eventsCustomer.id}
+                compact
+                customerId={eventsCustomer.id}
+                accessToken={accessToken}
+                onChanged={() => {
+                  void refreshCustomers();
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
         isOpen={isCustomerModalOpen && userRole === 'cashier'}
         onClose={closeCustomerModal}
-        className="max-w-130 p-4 sm:p-6"
+        className="max-w-xl p-4 sm:p-6"
       >
         <div className="space-y-5">
           <div>
@@ -474,6 +603,67 @@ export default function ManageCustomersClient() {
                 }
                 placeholder="9835543210"
               />
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+              <div>
+                <p className="text-sm font-medium text-gray-800 dark:text-white/90">
+                  Event (optional)
+                </p>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  You can add more events later from Events.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {NEW_CUSTOMER_EVENT_PRESETS.map((preset) => {
+                  const isActive =
+                    customerForm.eventName.trim().toLowerCase() ===
+                    preset.toLowerCase();
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        setCustomerForm((prev) => ({
+                          ...prev,
+                          eventName: preset,
+                        }))
+                      }
+                      className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${
+                        isActive
+                          ? 'bg-brand-500 text-white shadow-theme-xs'
+                          : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <Label>Event name</Label>
+                  <Input
+                    type="text"
+                    value={customerForm.eventName}
+                    onChange={(event) =>
+                      setCustomerForm((prev) => ({
+                        ...prev,
+                        eventName: event.target.value,
+                      }))
+                    }
+                    placeholder="Birthday, Anniversary, Party..."
+                  />
+                </div>
+                <FlatpickrDateInput
+                  label="Event date"
+                  value={customerForm.eventDate}
+                  onChange={(eventDate) =>
+                    setCustomerForm((prev) => ({ ...prev, eventDate }))
+                  }
+                  overlay
+                />
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-3">

@@ -11,7 +11,15 @@ import {
   getRestaurantTypeLabel,
   RESTAURANT_TYPE_OPTIONS,
 } from '@/lib/restaurant-types';
-import { useCallback } from 'react';
+import {
+  getSriLankaDistricts,
+  getSriLankaProvinceNames,
+  isSriLankaCountry,
+  isSriLankaDistrict,
+  isSriLankaProvince,
+  SRI_LANKA_COUNTRY,
+} from '@/lib/location/sri-lanka-provinces';
+import { useCallback, useEffect, useId, useMemo } from 'react';
 import { useDropzone } from 'react-dropzone';
 import toast from 'react-hot-toast';
 
@@ -44,6 +52,164 @@ export type RestaurantProfileFormValues = {
 };
 
 type FieldAccess = 'readonly' | 'editable';
+
+const selectFieldClass =
+  'h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
+
+type RestaurantLocationFieldsProps = {
+  values: Pick<
+    RestaurantProfileFormValues,
+    'country' | 'province' | 'city' | 'postalCode'
+  >;
+  onChange: (patch: Partial<RestaurantProfileFormValues>) => void;
+};
+
+function RestaurantLocationFields({
+  values,
+  onChange,
+}: RestaurantLocationFieldsProps) {
+  const countryDatalistId = useId();
+  const isSriLanka = isSriLankaCountry(values.country);
+  const provinceOptions = useMemo(() => getSriLankaProvinceNames(), []);
+  const hasValidProvince =
+    Boolean(values.province.trim()) && isSriLankaProvince(values.province);
+  const cityOptions = useMemo(
+    () =>
+      isSriLanka && hasValidProvince
+        ? getSriLankaDistricts(values.province)
+        : [],
+    [hasValidProvince, isSriLanka, values.province],
+  );
+  const selectedProvince = hasValidProvince ? values.province : '';
+  const selectedCity =
+    hasValidProvince && isSriLankaDistrict(values.province, values.city)
+      ? values.city
+      : '';
+
+  useEffect(() => {
+    if (!isSriLanka) return;
+
+    if (values.province.trim() && !isSriLankaProvince(values.province)) {
+      onChange({ province: '', city: '' });
+      return;
+    }
+
+    if (
+      values.city.trim() &&
+      (!hasValidProvince || !isSriLankaDistrict(values.province, values.city))
+    ) {
+      onChange({ city: '' });
+    }
+  }, [hasValidProvince, isSriLanka, onChange, values.city, values.province]);
+
+  const handleCountryChange = (country: string) => {
+    const patch: Partial<RestaurantProfileFormValues> = { country };
+
+    if (isSriLankaCountry(country)) {
+      if (values.province && !isSriLankaProvince(values.province)) {
+        patch.province = '';
+        patch.city = '';
+      } else if (
+        values.city &&
+        !isSriLankaDistrict(values.province, values.city)
+      ) {
+        patch.city = '';
+      }
+    }
+
+    onChange(patch);
+  };
+
+  const handleProvinceChange = (province: string) => {
+    const patch: Partial<RestaurantProfileFormValues> = { province };
+
+    if (!province.trim()) {
+      patch.city = '';
+    } else if (
+      isSriLanka &&
+      values.city &&
+      !isSriLankaDistrict(province, values.city)
+    ) {
+      patch.city = '';
+    }
+
+    onChange(patch);
+  };
+
+  return (
+    <>
+      <div>
+        <Label>Country</Label>
+        <Input
+          list={countryDatalistId}
+          value={values.country}
+          onChange={(e) => handleCountryChange(e.target.value)}
+          placeholder="Country"
+        />
+        <datalist id={countryDatalistId}>
+          <option value={SRI_LANKA_COUNTRY} />
+        </datalist>
+      </div>
+      <div>
+        <Label>Province</Label>
+        {isSriLanka ? (
+          <select
+            value={selectedProvince}
+            onChange={(e) => handleProvinceChange(e.target.value)}
+            className={selectFieldClass}
+          >
+            <option value="">Select province</option>
+            {provinceOptions.map((province) => (
+              <option key={province} value={province}>
+                {province}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <Input
+            value={values.province}
+            onChange={(e) => onChange({ province: e.target.value })}
+            placeholder="Province / State"
+          />
+        )}
+      </div>
+      <div>
+        <Label>City</Label>
+        {isSriLanka ? (
+          <select
+            value={selectedCity}
+            onChange={(e) => onChange({ city: e.target.value })}
+            disabled={!hasValidProvince}
+            className={selectFieldClass}
+          >
+            <option value="">
+              {hasValidProvince ? 'Select city' : 'Select province first'}
+            </option>
+            {cityOptions.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <Input
+            value={values.city}
+            onChange={(e) => onChange({ city: e.target.value })}
+            placeholder="City"
+          />
+        )}
+      </div>
+      <div>
+        <Label>Postal Code</Label>
+        <Input
+          value={values.postalCode}
+          onChange={(e) => onChange({ postalCode: e.target.value })}
+          placeholder="Postal code"
+        />
+      </div>
+    </>
+  );
+}
 
 type RestaurantProfileFormFieldsProps = {
   values: RestaurantProfileFormValues;
@@ -456,38 +622,7 @@ export default function RestaurantProfileFormFields({
                 placeholder="Building, suite, landmark"
               />
             </div>
-            <div>
-              <Label>City</Label>
-              <Input
-                value={values.city}
-                onChange={(e) => onChange({ city: e.target.value })}
-                placeholder="City"
-              />
-            </div>
-            <div>
-              <Label>Province</Label>
-              <Input
-                value={values.province}
-                onChange={(e) => onChange({ province: e.target.value })}
-                placeholder="Province / State"
-              />
-            </div>
-            <div>
-              <Label>Postal Code</Label>
-              <Input
-                value={values.postalCode}
-                onChange={(e) => onChange({ postalCode: e.target.value })}
-                placeholder="Postal code"
-              />
-            </div>
-            <div>
-              <Label>Country</Label>
-              <Input
-                value={values.country}
-                onChange={(e) => onChange({ country: e.target.value })}
-                placeholder="Country"
-              />
-            </div>
+            <RestaurantLocationFields values={values} onChange={onChange} />
           </div>
         </section>
 
@@ -678,38 +813,7 @@ export default function RestaurantProfileFormFields({
               placeholder="Building, suite, landmark"
             />
           </div>
-          <div>
-            <Label>City</Label>
-            <Input
-              value={values.city}
-              onChange={(e) => onChange({ city: e.target.value })}
-              placeholder="City"
-            />
-          </div>
-          <div>
-            <Label>Province</Label>
-            <Input
-              value={values.province}
-              onChange={(e) => onChange({ province: e.target.value })}
-              placeholder="Province / State"
-            />
-          </div>
-          <div>
-            <Label>Postal Code</Label>
-            <Input
-              value={values.postalCode}
-              onChange={(e) => onChange({ postalCode: e.target.value })}
-              placeholder="Postal code"
-            />
-          </div>
-          <div>
-            <Label>Country</Label>
-            <Input
-              value={values.country}
-              onChange={(e) => onChange({ country: e.target.value })}
-              placeholder="Country"
-            />
-          </div>
+          <RestaurantLocationFields values={values} onChange={onChange} />
         </div>
       </section>
 
