@@ -42,7 +42,11 @@ const emptyCustomerForm: CustomerFormState = {
   eventDate: '',
 };
 
-const NEW_CUSTOMER_EVENT_PRESETS = ['Birthday', 'Anniversary', 'Party'] as const;
+const NEW_CUSTOMER_EVENT_PRESETS = [
+  'Birthday',
+  'Anniversary',
+  'Party',
+] as const;
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 const CUSTOMER_BREADCRUMB_EVENT = 'app:customer-breadcrumb-label-updated';
