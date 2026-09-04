@@ -50,8 +50,7 @@ const eventStatus = (eventDate: string) => {
 };
 
 const statusClass: Record<EventStatusKind, string> = {
-  today:
-    'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
+  today: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
   upcoming:
     'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
   past: 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-400',
@@ -332,7 +331,9 @@ export default function CustomerEventsPanel({
               <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
                 Past
               </h3>
-              <ul className="space-y-2">{groupedEvents.past.map(renderEventRow)}</ul>
+              <ul className="space-y-2">
+                {groupedEvents.past.map(renderEventRow)}
+              </ul>
             </div>
           ) : null}
         </div>
