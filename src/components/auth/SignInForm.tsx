@@ -158,9 +158,12 @@ export default function SignInForm() {
                 <Input
                   placeholder="Enter your business id"
                   type="text"
+                  name="businessId"
+                  autoComplete="organization"
                   value={restaurantId}
                   onChange={(e) => setRestaurantId(e.target.value)}
                   disabled={isSubmitting}
+                  suppressHydrationWarning
                   className="h-12 rounded-xl border-slate-300 bg-white/80 pl-11 dark:border-slate-700 dark:bg-slate-900/60"
                 />
               </div>
@@ -177,9 +180,12 @@ export default function SignInForm() {
                 <Input
                   placeholder="Enter your email or username"
                   type="text"
+                  name="username"
+                  autoComplete="username"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={isSubmitting}
+                  suppressHydrationWarning
                   className="h-12 rounded-xl border-slate-300 bg-white/80 pl-11 dark:border-slate-700 dark:bg-slate-900/60"
                 />
               </div>
@@ -195,10 +201,13 @@ export default function SignInForm() {
                 </span>
                 <Input
                   type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  autoComplete="current-password"
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isSubmitting}
+                  suppressHydrationWarning
                   className="h-12 rounded-xl border-slate-300 bg-white/80 pl-11 pr-11 dark:border-slate-700 dark:bg-slate-900/60"
                 />
                 <button
