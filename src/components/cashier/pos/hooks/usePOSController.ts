@@ -709,7 +709,12 @@ export const usePOSController = () => {
   const didFetchOpenOrdersRef = useRef(false);
   /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef('');
+  const stateRef = useRef(state);
   usePOSBootstrapData(dispatch);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   useEffect(() => {
     return () => {
@@ -2420,72 +2425,10 @@ export const usePOSController = () => {
             : '';
         })();
 
-        if (resolvedOrderId) {
-          currentOrderIdRef.current = resolvedOrderId;
-          dispatch({
-            type: 'SET_ACTIVE_ORDERS',
-            payload: state.activeOrders.map((order) =>
-              order.id === state.activeOrderId
-                ? { ...order, backendOrderId: resolvedOrderId }
-                : order,
-            ),
-          });
-        }
-
         // Backend PATCH /orders/{id}/close is not used yet — order finalize via POST only.
-        /*
-        if (resolvedOrderId) {
-          try {
-            await closeOrderBill(orderAccessToken, resolvedOrderId, isCreditSale);
-          } catch (closeError) {
-            if (!isOrderAlreadyClosedError(closeError)) {
-              throw closeError;
-            }
-          }
-        }
-        */
         void isCreditSale;
 
         toast.success('Order placed successfully.');
-
-        if (resolvedOrderId) {
-          try {
-            const billPayments = [
-              ...normalizedPayments.map((payment) => ({
-                method: PAYMENT_METHOD_TO_API[payment.method],
-                methodLabel: formatPaymentMethodCode(
-                  PAYMENT_METHOD_TO_API[payment.method],
-                ),
-                amount: payment.amount,
-              })),
-              ...(hasOutstandingBalance
-                ? [
-                    {
-                      method: 'CREDIT',
-                      methodLabel: formatPaymentMethodCode('CREDIT'),
-                      amount: Math.max(derived.total - totalPaid, 0),
-                    },
-                  ]
-                : []),
-            ];
-            clearPosBillPrintCache();
-            const billHtml = await renderPosBillHtml(
-              orderAccessToken,
-              saleState,
-              derived,
-              {
-                cashierName: resolveCashierName(session),
-                invoiceNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
-                payments: billPayments,
-              },
-            );
-            if (billHtml.trim()) {
-              openPrintWindow(billHtml, 'Bill');
-            }
-          } catch {
-            /* Bill preview is best-effort after payment */
-          }
-        }
 
         if (orderResponse && typeof orderResponse === 'object') {
           const responseBody = orderResponse as Record<string, unknown>;
@@ -2508,9 +2451,10 @@ export const usePOSController = () => {
           if (warningText)
             toast.error(`Stock warnings:\n${warningText}`, { duration: 6000 });
         }
+
         const priorBackendOrderId =
-          state.activeOrders
-            .find((order) => order.id === state.activeOrderId)
+          saleState.activeOrders
+            .find((order) => order.id === saleState.activeOrderId)
             ?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
         if (priorBackendOrderId) clearKotPrintedRecord(priorBackendOrderId);
         if (resolvedOrderId) clearKotPrintedRecord(resolvedOrderId);
@@ -2522,24 +2466,160 @@ export const usePOSController = () => {
           derived.resolvedRegisterId;
         currentOrderIdRef.current = '';
 
-        await loadPendingOrders({ preferEmptyWorkingDraft: true });
+        // Unlock POS immediately so the next order can start while bill print
+        // and pending-order sync continue in the background.
+        const remainingOrders = saleState.activeOrders.filter(
+          (order) => order.id !== saleState.activeOrderId,
+        );
+        const { orders: nextOrders, emptyDraft } =
+          buildActiveOrdersWithWorkingDraft(remainingOrders);
+        const nextSessionRegisterName =
+          (persistedId
+            ? state.registerCatalog
+                .find((register) => register.id === persistedId)
+                ?.name?.trim() ||
+              updatedSession?.user?.register?.trim() ||
+              persistedId
+            : state.sessionRegisterName) || '';
 
         dispatch({
           type: 'PATCH',
           payload: {
+            activeOrders: nextOrders,
+            activeOrderId: emptyDraft.id,
+            ...draftToWorkspacePatch(emptyDraft),
             sessionRegisterId: persistedId || state.sessionRegisterId,
-            sessionRegisterName:
-              (persistedId
-                ? state.registerCatalog
-                    .find((register) => register.id === persistedId)
-                    ?.name?.trim() ||
-                  updatedSession?.user?.register?.trim() ||
-                  persistedId
-                : state.sessionRegisterName) || '',
+            sessionRegisterName: nextSessionRegisterName,
             isPaymentModalOpen: false,
+            isSubmitting: false,
             finalizeState: 'DRAFT',
           },
         });
+
+        const saleDerived = derivePOSState(saleState);
+        const billPayments = [
+          ...normalizedPayments.map((payment) => ({
+            method: PAYMENT_METHOD_TO_API[payment.method],
+            methodLabel: formatPaymentMethodCode(
+              PAYMENT_METHOD_TO_API[payment.method],
+            ),
+            amount: payment.amount,
+          })),
+          ...(hasOutstandingBalance
+            ? [
+                {
+                  method: 'CREDIT',
+                  methodLabel: formatPaymentMethodCode('CREDIT'),
+                  amount: Math.max(saleDerived.total - totalPaid, 0),
+                },
+              ]
+            : []),
+        ];
+        const cashierName = resolveCashierName(session);
+        const tablesSnapshot = state.tables;
+        const customersSnapshot = state.customers;
+
+        void (async () => {
+          if (resolvedOrderId) {
+            try {
+              const billHtml = await renderPosBillHtml(
+                orderAccessToken,
+                saleState,
+                saleDerived,
+                {
+                  cashierName,
+                  invoiceNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
+                  payments: billPayments,
+                },
+              );
+              if (billHtml.trim()) {
+                openPrintWindow(billHtml, 'Bill');
+              }
+            } catch {
+              /* Bill print is best-effort after payment */
+            }
+          }
+
+          try {
+            const latestSession = getAuthSession();
+            if (!latestSession?.accessToken) return;
+
+            const serverRows = await fetchCurrentAccountOrders(
+              latestSession.accessToken,
+              { pending: true },
+            );
+            const mappedDrafts = serverRows
+              .map((order) =>
+                mapServerOrderToDraft(order, tablesSnapshot, customersSnapshot),
+              )
+              .filter((draft) => {
+                const backendId = draft.backendOrderId?.trim();
+                return !backendId || backendId !== resolvedOrderId;
+              });
+
+            const current = stateRef.current;
+            const active = current.activeOrders.find(
+              (order) => order.id === current.activeOrderId,
+            );
+            const isLocalWorking =
+              Boolean(active) && !active?.backendOrderId?.trim();
+
+            if (isLocalWorking && active) {
+              const preservedWorking: ActiveDraftOrder = {
+                ...active,
+                orderType: current.orderType,
+                selectedTable: current.selectedTable,
+                selectedWaiterId: current.selectedWaiterId,
+                selectedCustomer: current.selectedCustomer,
+                deliveryCustomerName: current.deliveryCustomerName,
+                deliveryCustomerMobile: current.deliveryCustomerMobile,
+                deliveryAddress: current.deliveryAddress,
+                orderItems: current.orderItems,
+                discountType: current.discountType,
+                discountPercent: current.discountPercent,
+                discountFixedAmount: current.discountFixedAmount,
+                discountInput: current.discountInput,
+                discountReason: current.discountReason,
+                extraCharges: current.extraCharges,
+                serviceChargeEnabled: current.serviceChargeEnabled,
+                serviceChargeType: current.serviceChargeType,
+                serviceChargeValue: current.serviceChargeValue,
+              };
+              const otherLocalDrafts = current.activeOrders.filter(
+                (order) =>
+                  !order.backendOrderId?.trim() &&
+                  order.id !== current.activeOrderId,
+              );
+              dispatch({
+                type: 'PATCH',
+                payload: {
+                  activeOrders: normalizeOrderLabels([
+                    ...mappedDrafts,
+                    ...otherLocalDrafts,
+                    preservedWorking,
+                  ]),
+                },
+              });
+              return;
+            }
+
+            const { orders: syncedOrders, emptyDraft: syncedEmpty } =
+              buildActiveOrdersWithWorkingDraft(mappedDrafts);
+            dispatch({
+              type: 'PATCH',
+              payload: {
+                activeOrders: syncedOrders,
+                activeOrderId: syncedEmpty.id,
+                ...draftToWorkspacePatch(syncedEmpty),
+              },
+            });
+          } catch (error) {
+            console.error(
+              'Failed to refresh pending orders after payment:',
+              error,
+            );
+          }
+        })();
       } catch (error) {
         dispatch({ type: 'PATCH', payload: { finalizeState: 'FAILED' } });
         toast.error(

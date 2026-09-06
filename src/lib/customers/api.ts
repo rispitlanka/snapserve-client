@@ -381,10 +381,11 @@ const mapCustomerEvent = (raw: unknown): CustomerEvent | null => {
   const mapped = mapEntityWithId<Record<string, unknown>>(raw);
   if (!mapped) return null;
   const name = getString(mapped, ['name', 'eventName', 'title']);
-  const eventDate = getString(mapped, ['eventDate', 'event_date', 'date']).slice(
-    0,
-    10,
-  );
+  const eventDate = getString(mapped, [
+    'eventDate',
+    'event_date',
+    'date',
+  ]).slice(0, 10);
   if (!name || !eventDate) return null;
   return {
     ...mapped,
