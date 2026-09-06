@@ -20,6 +20,10 @@ import { downloadCsv } from '@/lib/export/csv';
 import { buildReportPrintHtml } from '@/lib/export/reportPrint';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import { formatMoney } from '@/lib/format';
+import {
+  DEFAULT_VARIANT_NAME,
+  isDefaultVariantName,
+} from '@/lib/menu/constants';
 import { listMenuCategories } from '@/lib/menu';
 import { openPrintWindow } from '@/lib/print/openPrintWindow';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
@@ -45,6 +49,19 @@ type CategoryOption = {
 };
 
 type DetailSortKey = 'date' | 'time' | 'invoice' | 'variant' | 'quantity';
+
+/** One summary table/export row — split by variant when non-default sizes exist. */
+type MenuSalesSummaryRow = {
+  rowKey: string;
+  menuItemId: string;
+  menuItemName: string;
+  categoryId: string;
+  categoryName: string;
+  variantName: string;
+  variantLabel: string;
+  quantitySold: number;
+  sales: MenuSalesLine[];
+};
 
 const getField = (
   record: Record<string, unknown>,
@@ -76,8 +93,98 @@ const formatQuantity = (value: unknown) =>
   });
 
 /** Total price = sum of (qty × unit price) across sale lines. */
-const getItemTotalPrice = (item: MenuSalesItem): number =>
-  item.sales.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+const getSalesTotalPrice = (sales: MenuSalesLine[]): number =>
+  sales.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+
+const resolveVariantGroupKey = (variantName: string): string => {
+  const trimmed = variantName.trim();
+  if (!trimmed || trimmed === '—') return DEFAULT_VARIANT_NAME;
+  if (isDefaultVariantName(trimmed)) return DEFAULT_VARIANT_NAME;
+  return trimmed.toLowerCase();
+};
+
+const resolveVariantLabel = (variantName: string, groupKey: string): string => {
+  if (groupKey === DEFAULT_VARIANT_NAME) return 'Default';
+  const trimmed = variantName.trim();
+  return trimmed && trimmed !== '—' ? trimmed : 'Default';
+};
+
+/**
+ * Split a menu item into one row per variant when any non-default variant was sold.
+ * Default-only items stay as a single row so the summary stays compact.
+ */
+const expandMenuItemToSummaryRows = (
+  item: MenuSalesItem,
+): MenuSalesSummaryRow[] => {
+  const groups = new Map<string, { label: string; sales: MenuSalesLine[] }>();
+
+  for (const sale of item.sales) {
+    const groupKey = resolveVariantGroupKey(sale.variantName);
+    const existing = groups.get(groupKey);
+    if (!existing) {
+      groups.set(groupKey, {
+        label: resolveVariantLabel(sale.variantName, groupKey),
+        sales: [sale],
+      });
+      continue;
+    }
+    existing.sales.push(sale);
+  }
+
+  if (groups.size === 0) {
+    return [
+      {
+        rowKey: item.menuItemId,
+        menuItemId: item.menuItemId,
+        menuItemName: item.menuItemName,
+        categoryId: item.categoryId,
+        categoryName: item.categoryName,
+        variantName: DEFAULT_VARIANT_NAME,
+        variantLabel: '—',
+        quantitySold: item.quantitySold,
+        sales: [],
+      },
+    ];
+  }
+
+  const hasNonDefaultVariant = Array.from(groups.keys()).some(
+    (key) => key !== DEFAULT_VARIANT_NAME,
+  );
+
+  if (!hasNonDefaultVariant) {
+    const onlyGroup = groups.values().next().value!;
+    const quantitySold =
+      onlyGroup.sales.reduce((sum, line) => sum + line.quantity, 0) ||
+      item.quantitySold;
+    return [
+      {
+        rowKey: item.menuItemId,
+        menuItemId: item.menuItemId,
+        menuItemName: item.menuItemName,
+        categoryId: item.categoryId,
+        categoryName: item.categoryName,
+        variantName: DEFAULT_VARIANT_NAME,
+        variantLabel: '—',
+        quantitySold,
+        sales: onlyGroup.sales,
+      },
+    ];
+  }
+
+  return Array.from(groups.entries())
+    .sort((a, b) => a[1].label.localeCompare(b[1].label))
+    .map(([groupKey, group]) => ({
+      rowKey: `${item.menuItemId}::${groupKey}`,
+      menuItemId: item.menuItemId,
+      menuItemName: item.menuItemName,
+      categoryId: item.categoryId,
+      categoryName: item.categoryName,
+      variantName: groupKey,
+      variantLabel: group.label,
+      quantitySold: group.sales.reduce((sum, line) => sum + line.quantity, 0),
+      sales: group.sales,
+    }));
+};
 
 const splitInvoiceDate = (raw: string): { date: string; time: string } => {
   if (!raw.trim()) return { date: '—', time: '—' };
@@ -159,7 +266,9 @@ export default function MenuSalesReportClient() {
 
   const isAllCategories = !categoryId.trim();
 
-  const [viewingItem, setViewingItem] = useState<MenuSalesItem | null>(null);
+  const [viewingItem, setViewingItem] = useState<MenuSalesSummaryRow | null>(
+    null,
+  );
   const [detailSortKey, setDetailSortKey] = useState<DetailSortKey>('date');
   const [detailSortDir, setDetailSortDir] = useState<'asc' | 'desc'>('desc');
 
@@ -298,10 +407,16 @@ export default function MenuSalesReportClient() {
       ? rows
       : rows.filter((item) => item.menuItemName.toLowerCase().includes(query));
 
-    return [...filtered].sort((a, b) => {
+    const expanded = filtered.flatMap((item) =>
+      expandMenuItemToSummaryRows(item),
+    );
+
+    return expanded.sort((a, b) => {
       const categoryCompare = a.categoryName.localeCompare(b.categoryName);
       if (categoryCompare !== 0) return categoryCompare;
-      return a.menuItemName.localeCompare(b.menuItemName);
+      const nameCompare = a.menuItemName.localeCompare(b.menuItemName);
+      if (nameCompare !== 0) return nameCompare;
+      return a.variantLabel.localeCompare(b.variantLabel);
     });
   }, [report?.items, isAllCategories, itemSearchQuery]);
 
@@ -320,7 +435,11 @@ export default function MenuSalesReportClient() {
   );
 
   const totalPriceSold = useMemo(
-    () => sortedItems.reduce((sum, item) => sum + getItemTotalPrice(item), 0),
+    () =>
+      sortedItems.reduce(
+        (sum, item) => sum + getSalesTotalPrice(item.sales),
+        0,
+      ),
     [sortedItems],
   );
 
@@ -397,9 +516,10 @@ export default function MenuSalesReportClient() {
       sortedItems.map((item, index) => [
         String(index + 1),
         item.menuItemName,
+        item.variantLabel,
         item.categoryName || report?.categoryName || '—',
         String(item.quantitySold),
-        formatMoney(getItemTotalPrice(item)),
+        formatMoney(getSalesTotalPrice(item.sales)),
       ]),
     [sortedItems, report?.categoryName],
   );
@@ -407,6 +527,7 @@ export default function MenuSalesReportClient() {
   const exportSummaryHeaders = [
     '#',
     'Menu Item',
+    'Variant',
     'Category',
     'Quantity Sold',
     'Total Price',
@@ -436,7 +557,7 @@ export default function MenuSalesReportClient() {
       subtitle: `${report.categoryName} · ${appliedDateFilter.startDate} to ${appliedDateFilter.endDate}`,
       columns: exportSummaryHeaders.map((header, index) => ({
         header,
-        align: index >= 3 ? 'right' : 'left',
+        align: index >= 4 ? 'right' : 'left',
       })),
       rows: exportSummaryRows,
       footerNote: `Total quantity sold: ${totalQuantitySold} · Total price: ${formatMoney(totalPriceSold)} · Generated on ${new Date().toLocaleString()}`,
@@ -595,6 +716,9 @@ export default function MenuSalesReportClient() {
                     Menu item
                   </TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                    Variant
+                  </TableCell>
+                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
                     Category
                   </TableCell>
                   <TableCell
@@ -621,7 +745,7 @@ export default function MenuSalesReportClient() {
                 {isLoading ? (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={7}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
                       Loading menu sales...
@@ -630,7 +754,7 @@ export default function MenuSalesReportClient() {
                 ) : sortedItems.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={7}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
                       {itemSearchQuery.trim() && isAllCategories
@@ -645,7 +769,7 @@ export default function MenuSalesReportClient() {
                     const rowNum = (paged.safePage - 1) * pageSize + idx + 1;
                     return (
                       <TableRow
-                        key={`${item.menuItemId}-${idx}`}
+                        key={item.rowKey}
                         className="hover:bg-gray-50/70 dark:hover:bg-white/5"
                       >
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
@@ -655,13 +779,16 @@ export default function MenuSalesReportClient() {
                           {item.menuItemName}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                          {item.variantLabel}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                           {item.categoryName || report?.categoryName || '—'}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm font-medium text-success-600 dark:text-success-400">
                           {formatQuantity(item.quantitySold)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm font-medium text-gray-800 dark:text-gray-100">
-                          {formatMoney(getItemTotalPrice(item))}
+                          {formatMoney(getSalesTotalPrice(item.sales))}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right">
                           <button
@@ -712,6 +839,9 @@ export default function MenuSalesReportClient() {
           <div className="p-5 sm:p-6">
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
               {viewingItem.menuItemName}
+              {viewingItem.variantName !== DEFAULT_VARIANT_NAME
+                ? ` · ${viewingItem.variantLabel}`
+                : ''}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               Individual sales · {appliedDateFilter.startDate} to{' '}
