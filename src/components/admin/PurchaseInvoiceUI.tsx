@@ -107,6 +107,8 @@ interface PurchaseInvoiceUIProps {
   initialData?: PurchaseInvoiceSubmitPayload | null;
   onDraftChange?: (data: PurchaseInvoiceSubmitPayload) => void;
   existingReferenceNos?: string[];
+  /** Most recent existing purchase reference/invoice number (suggestion hint). */
+  lastReferenceNo?: string;
 }
 
 const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
@@ -122,6 +124,7 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
   initialData = null,
   onDraftChange,
   existingReferenceNos = [],
+  lastReferenceNo = '',
 }) => {
   const todayDate = getTodayDateString();
   const [isCreateItemModalOpen, setIsCreateItemModalOpen] = useState(false);
@@ -549,6 +552,14 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                       }))
                     }
                   />
+                  {lastReferenceNo ? (
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                      Last invoice:{' '}
+                      <span className="font-semibold text-gray-700 dark:text-gray-200">
+                        {lastReferenceNo}
+                      </span>
+                    </p>
+                  ) : null}
                   {isReferenceNoDuplicate ? (
                     <p className="text-sm text-red-600 dark:text-red-400">
                       This reference number is already used by another purchase.

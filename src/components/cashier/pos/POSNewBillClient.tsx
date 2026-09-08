@@ -1,7 +1,6 @@
 'use client';
 
 import AppLoader from '@/components/common/AppLoader';
-import AppHeader from '@/layout/AppHeader';
 import AppSidebar from '@/layout/AppSidebar';
 import {
   ROLE_DASHBOARD_ROUTE,
@@ -33,12 +32,24 @@ function POSNewBillScreen() {
     (item) => item.lineId === state.editingItemLineId,
   );
 
+  const takeawayDeliveryOpenOrdersCount =
+    derived.deliveryOpenOrdersCount + derived.takeawayOpenOrdersCount;
+  const openOrdersCountForType =
+    state.orderType === 'DINEIN'
+      ? derived.dineInOpenOrdersCount
+      : takeawayDeliveryOpenOrdersCount;
+
+  const handleViewAllOrders = useCallback(() => {
+    if (state.orderType === 'DINEIN') {
+      handlers.openTableModal();
+      return;
+    }
+    handlers.openOrdersModal();
+  }, [handlers, state.orderType]);
+
   return (
     <div className="flex h-dvh max-h-dvh flex-col overflow-hidden bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
       <AppSidebar overlayOnly />
-      <div className="shrink-0">
-        <AppHeader />
-      </div>
       {sidebar.isMobileOpen ? (
         <div
           className="fixed inset-0 z-40 bg-gray-900/50"
@@ -46,7 +57,7 @@ function POSNewBillScreen() {
         />
       ) : null}
       <div
-        className="flex min-h-0 flex-1 flex-col overflow-hidden px-2 py-2 md:px-3 md:py-3"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden px-1.5 py-1.5 md:px-2 md:py-2"
         suppressHydrationWarning
       >
         <div className="shrink-0">
@@ -60,10 +71,10 @@ function POSNewBillScreen() {
             waiters={state.waiters}
             waitersError={state.waitersError}
             dineInOpenOrdersCount={derived.dineInOpenOrdersCount}
-            takeawayDeliveryOpenOrdersCount={
-              derived.deliveryOpenOrdersCount + derived.takeawayOpenOrdersCount
-            }
+            takeawayDeliveryOpenOrdersCount={takeawayDeliveryOpenOrdersCount}
             orderTypeLabel={orderTypeLabel}
+            isSidebarOpen={sidebar.isMobileOpen}
+            onToggleSidebar={handlers.toggleMobileSidebar}
             onOrderTypeChange={handlers.setOrderType}
             onOpenTableModal={handlers.openTableModal}
             onWaiterChange={handlers.setSelectedWaiterId}
@@ -73,7 +84,7 @@ function POSNewBillScreen() {
         </div>
 
         <div
-          className="mt-2 grid min-h-0 flex-1 gap-2 overflow-y-auto overscroll-contain lg:grid-cols-[200px_1fr_380px] lg:overflow-hidden"
+          className="mt-1.5 grid min-h-0 flex-1 gap-2 overflow-y-auto overscroll-contain lg:grid-cols-[200px_1fr_380px] lg:overflow-hidden"
           suppressHydrationWarning
         >
           <div className="min-h-0 overflow-hidden lg:h-full">
@@ -130,6 +141,8 @@ function POSNewBillScreen() {
               extraCharges={state.extraCharges}
               serviceChargeAmount={derived.serviceChargeAmount}
               onOpenExtraChargeModal={handlers.openExtraChargeModal}
+              openOrdersCount={openOrdersCountForType}
+              onViewAllOrders={handleViewAllOrders}
             />
           </div>
         </div>
