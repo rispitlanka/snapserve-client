@@ -726,6 +726,26 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     [purchases],
   );
 
+  const lastPurchaseReferenceNo = useMemo(() => {
+    const withRef = purchases
+      .map((purchase) => {
+        const row = purchase as Record<string, unknown>;
+        const refNo = getPurchaseReferenceNo(row);
+        if (!refNo) return null;
+        return { refNo, ts: purchaseRowDateTs(row) };
+      })
+      .filter((entry): entry is { refNo: string; ts: number } => entry !== null);
+
+    if (withRef.length === 0) return '';
+
+    withRef.sort((a, b) => {
+      if (a.ts !== b.ts) return a.ts - b.ts;
+      return a.refNo.localeCompare(b.refNo);
+    });
+
+    return withRef[withRef.length - 1]?.refNo ?? '';
+  }, [purchases]);
+
   const creditOnly =
     section === 'summary' &&
     (searchParams.get('status') ?? '').trim().toLowerCase() === 'credit';
@@ -1757,6 +1777,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
               initialData={restoredInvoiceData}
               onDraftChange={setDraftSnapshot}
               existingReferenceNos={existingPurchaseReferenceNos}
+              lastReferenceNo={lastPurchaseReferenceNo}
             />
           )}
         </div>
