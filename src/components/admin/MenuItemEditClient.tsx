@@ -765,11 +765,7 @@ export default function MenuItemEditClient({
       return;
     }
     const trimmedCost = cost.trim();
-    if (!trimmedCost) {
-      toast.error('Cost is required.');
-      return;
-    }
-    const costNum = Number(trimmedCost);
+    const costNum = trimmedCost === '' ? 0 : Number(trimmedCost);
     if (!Number.isFinite(costNum) || costNum < 0) {
       toast.error('Enter a valid cost (0 or greater).');
       return;
@@ -1008,9 +1004,7 @@ export default function MenuItemEditClient({
             </div>
 
             <div>
-              <Label>
-                Cost <span className="text-red-500">*</span>
-              </Label>
+              <Label>Cost</Label>
               <Input
                 type="number"
                 min="0"
@@ -1018,7 +1012,6 @@ export default function MenuItemEditClient({
                 value={cost}
                 onChange={(e) => setCost(e.target.value)}
                 placeholder="0.00"
-                required
               />
             </div>
 

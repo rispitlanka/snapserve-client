@@ -1305,6 +1305,12 @@ export default function SalesOrderDetailsClient({
               {resolveCustomerMobile(orderRow)}
             </p>
           </div>
+          <div className="rounded-lg border border-gray-200 px-3 py-2 md:col-span-2 xl:col-span-2 2xl:col-span-2 dark:border-gray-700">
+            <p className="text-xs text-gray-500 dark:text-gray-400">Remarks</p>
+            <p className="text-sm font-medium whitespace-pre-wrap text-gray-800 dark:text-gray-100">
+              {getField(orderRow ?? {}, ['remarks', 'notes', 'remark'])}
+            </p>
+          </div>
         </div>
       </section>
 

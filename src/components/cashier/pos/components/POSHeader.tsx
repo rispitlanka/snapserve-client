@@ -21,6 +21,8 @@ type POSHeaderProps = {
   onOpenOrdersModal: () => void;
 };
 
+const controlClass = 'h-7 rounded-md border px-2 text-xs leading-none';
+
 export default function POSHeader(props: POSHeaderProps) {
   const {
     businessId,
@@ -45,18 +47,18 @@ export default function POSHeader(props: POSHeaderProps) {
   const isDineIn = orderType === 'DINEIN';
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1.5 dark:border-gray-800 dark:bg-gray-900 md:flex-row md:items-center md:justify-between md:gap-2 md:px-2.5 md:py-1.5">
-      <div className="flex min-w-0 items-center gap-2">
+    <div className="flex flex-col gap-1 rounded-md border border-gray-200 bg-white px-1.5 py-1 dark:border-gray-800 dark:bg-gray-900 md:flex-row md:items-center md:justify-between md:gap-2 md:px-2 md:py-1">
+      <div className="flex min-w-0 items-center gap-1.5">
         <button
           type="button"
           onClick={onToggleSidebar}
           aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-gray-200 text-gray-500 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 dark:border-gray-700 dark:text-gray-400 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-gray-200 text-gray-500 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 dark:border-gray-700 dark:text-gray-400 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
         >
           {isSidebarOpen ? (
             <svg
-              width="18"
-              height="18"
+              width="16"
+              height="16"
               viewBox="0 0 24 24"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
@@ -71,8 +73,8 @@ export default function POSHeader(props: POSHeaderProps) {
             </svg>
           ) : (
             <svg
-              width="14"
-              height="11"
+              width="13"
+              height="10"
               viewBox="0 0 16 12"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
@@ -87,27 +89,27 @@ export default function POSHeader(props: POSHeaderProps) {
             </svg>
           )}
         </button>
-        <div className="flex min-w-0 flex-col gap-0 leading-tight">
-          <p className="truncate text-sm font-semibold tracking-wide">
+        <div className="flex min-w-0 items-baseline gap-1.5 truncate leading-none">
+          <p className="truncate text-xs font-semibold tracking-wide">
             {businessId}
           </p>
           {resolvedRegisterId ? (
             <p className="truncate text-[10px] font-medium text-success-600 dark:text-success-400">
-              Register: {registerDisplayLabel}
+              · {registerDisplayLabel}
             </p>
           ) : (
             <p className="truncate text-[10px] font-medium text-warning-500 dark:text-warning-400">
-              No register selected
+              · No register
             </p>
           )}
         </div>
       </div>
-      <div className="flex flex-col items-stretch gap-1.5 md:flex-row md:items-center">
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 md:w-[480px] xl:w-[620px]">
+      <div className="flex flex-col items-stretch gap-1 md:flex-row md:items-center">
+        <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 md:w-[440px] xl:w-[560px]">
           <select
             value={orderType}
             onChange={(e) => onOrderTypeChange(e.target.value as OrderType)}
-            className="h-8 rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className={`${controlClass} border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200`}
           >
             {Object.entries(orderTypeLabel).map(([key, label]) => (
               <option key={key} value={key}>
@@ -119,7 +121,7 @@ export default function POSHeader(props: POSHeaderProps) {
             type="button"
             onClick={onOpenTableModal}
             disabled={!isDineIn}
-            className={`h-8 rounded-md border px-2 text-left text-xs ${
+            className={`${controlClass} text-left ${
               isDineIn
                 ? 'border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
                 : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
@@ -131,7 +133,7 @@ export default function POSHeader(props: POSHeaderProps) {
             value={selectedWaiterId}
             onChange={(e) => onWaiterChange(e.target.value)}
             disabled={!isDineIn}
-            className={`h-8 rounded-md border px-2 text-xs ${
+            className={`${controlClass} ${
               isDineIn
                 ? 'border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
                 : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
@@ -146,16 +148,16 @@ export default function POSHeader(props: POSHeaderProps) {
           </select>
         </div>
         {waitersError ? (
-          <p className="text-[10px] text-error-500 dark:text-error-400">
+          <p className="text-[10px] leading-none text-error-500 dark:text-error-400">
             {waitersError}
           </p>
         ) : null}
-        <div className="flex items-center gap-1.5 md:pl-1">
+        <div className="flex items-center gap-1 md:pl-0.5">
           <button
             type="button"
             onClick={onOpenTableModal}
             disabled={!isDineIn}
-            className={`relative inline-flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] ${
+            className={`relative inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] leading-none ${
               isDineIn
                 ? 'border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
                 : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
@@ -163,7 +165,7 @@ export default function POSHeader(props: POSHeaderProps) {
           >
             Tables
             {dineInOpenOrdersCount > 0 ? (
-              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 py-0.5 text-[9px] font-semibold text-white">
+              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 py-px text-[9px] font-semibold leading-none text-white">
                 {dineInOpenOrdersCount}
               </span>
             ) : null}
@@ -171,18 +173,18 @@ export default function POSHeader(props: POSHeaderProps) {
           <button
             type="button"
             onClick={onOpenCustomerModal}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] leading-none text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           >
             Customers
           </button>
           <button
             type="button"
             onClick={onOpenOrdersModal}
-            className="relative inline-flex h-8 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className="relative inline-flex h-7 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] leading-none text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
           >
             Orders
             {takeawayDeliveryOpenOrdersCount > 0 ? (
-              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 py-0.5 text-[9px] font-semibold text-white">
+              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 py-px text-[9px] font-semibold leading-none text-white">
                 {takeawayDeliveryOpenOrdersCount}
               </span>
             ) : null}

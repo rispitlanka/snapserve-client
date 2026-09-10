@@ -734,7 +734,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
         if (!refNo) return null;
         return { refNo, ts: purchaseRowDateTs(row) };
       })
-      .filter((entry): entry is { refNo: string; ts: number } => entry !== null);
+      .filter(
+        (entry): entry is { refNo: string; ts: number } => entry !== null,
+      );
 
     if (withRef.length === 0) return '';
 
