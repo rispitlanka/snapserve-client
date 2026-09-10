@@ -231,16 +231,16 @@ const AppHeader: React.FC = () => {
   return (
     <header className="sticky top-0 flex w-full bg-white border-gray-200 z-99999 dark:border-gray-800 dark:bg-gray-900 lg:border-b">
       <div className="flex flex-col items-center justify-between grow lg:flex-row lg:px-6">
-        <div className="flex items-center justify-between w-full gap-2 px-3 py-3 border-b border-gray-200 dark:border-gray-800 sm:gap-4 lg:justify-normal lg:border-b-0 lg:px-0 lg:py-4">
+        <div className="flex w-full items-center justify-between gap-2 border-b border-gray-200 px-3 py-1.5 dark:border-gray-800 sm:gap-4 lg:justify-normal lg:border-b-0 lg:px-0 lg:py-2">
           <button
-            className="items-center justify-center w-10 h-10 text-gray-500 border-gray-200 rounded-lg z-99999 dark:border-gray-800 lg:flex dark:text-gray-400 lg:h-11 lg:w-11 lg:border"
+            className="z-99999 items-center justify-center rounded-lg border-gray-200 text-gray-500 dark:border-gray-800 dark:text-gray-400 lg:flex h-9 w-9 lg:border"
             onClick={handleToggle}
             aria-label="Toggle Sidebar"
           >
             {isMobileOpen ? (
               <svg
-                width="24"
-                height="24"
+                width="20"
+                height="20"
                 viewBox="0 0 24 24"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
@@ -274,13 +274,13 @@ const AppHeader: React.FC = () => {
           <Link href={logoHomeHref} className="lg:hidden">
             <div className="flex items-center gap-2">
               <Image
-                width={28}
-                height={28}
+                width={24}
+                height={24}
                 src="/images/logo/logo-icon.svg"
                 alt="Snapserve"
                 loading="eager"
               />
-              <span className="text-lg font-semibold text-gray-900 dark:text-white">
+              <span className="text-base font-semibold text-gray-900 dark:text-white">
                 Snapserve
               </span>
             </div>
@@ -329,7 +329,7 @@ const AppHeader: React.FC = () => {
             className="hidden min-w-0 lg:flex lg:items-center"
             aria-label="Breadcrumb"
           >
-            <ol className="flex min-w-0 items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+            <ol className="flex min-w-0 items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
               {breadcrumbs.map((crumb, index) => {
                 const isLast = index === breadcrumbs.length - 1;
                 return (
@@ -353,8 +353,8 @@ const AppHeader: React.FC = () => {
             </ol>
           </nav>
         </div>
-        <div className="hidden w-full items-center justify-end gap-4 px-5 py-4 lg:flex lg:px-0 lg:shadow-none">
-          <div className="flex items-center gap-2 2xsm:gap-3">
+        <div className="hidden w-full items-center justify-end gap-3 px-5 py-2 lg:flex lg:px-0 lg:shadow-none">
+          <div className="flex items-center gap-2">
             {/* <!-- Dark Mode Toggler --> */}
             <ThemeToggleButton />
             {/* <!-- Dark Mode Toggler --> */}

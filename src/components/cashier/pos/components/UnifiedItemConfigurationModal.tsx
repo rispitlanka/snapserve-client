@@ -54,7 +54,9 @@ export default function UnifiedItemConfigurationModal(
   const [selectedAddonIds, setSelectedAddonIds] = useState(
     initialAddonIds ?? [],
   );
-  const [quantity, setQuantity] = useState(editQuantity);
+  const [quantityInput, setQuantityInput] = useState(() =>
+    String(Math.max(1, Math.floor(editQuantity) || 1)),
+  );
   const [notes, setNotes] = useState(initialNotes ?? '');
   const [pendingConfigs, setPendingConfigs] = useState<
     ItemConfigurationDraft[]
@@ -101,7 +103,14 @@ export default function UnifiedItemConfigurationModal(
       ? parsedUnitPrice
       : catalogUnitPrice;
   const effectiveUnitPrice = isEditMode ? safeUnitPrice : catalogUnitPrice;
-  const currentLineTotal = effectiveUnitPrice * Math.max(quantity, 1);
+  const safeQuantity =
+    quantityInput.trim() === ''
+      ? 0
+      : Math.max(0, Math.floor(Number(quantityInput)) || 0);
+  const canSubmitQuantity = safeQuantity >= 1;
+  const canConfirm =
+    canSubmitQuantity || (!isEditMode && pendingConfigs.length > 0);
+  const currentLineTotal = effectiveUnitPrice * safeQuantity;
   const baseMenuPrice = getBaseMenuPrice(selectedMenuItem);
   const variantAdjustment = getVariantAdjustment(
     selectedMenuItem,
@@ -134,26 +143,27 @@ export default function UnifiedItemConfigurationModal(
     const defaultVariant = getAutoSelectedVariant(selectedMenuItem);
     setVariantId(defaultVariant?.id ?? '');
     setSelectedAddonIds([]);
-    setQuantity(1);
+    setQuantityInput('1');
     setNotes('');
   };
 
   const buildCurrentConfig = (): ItemConfigurationSubmit => ({
     variantId,
     addonIds: selectedAddonIds,
-    quantity,
+    quantity: Math.max(1, safeQuantity),
     notes,
     ...(isEditMode ? { unitPrice: safeUnitPrice } : {}),
   });
 
   const handleAddAnother = () => {
+    if (!canSubmitQuantity) return;
     setPendingConfigs((prev) => [
       ...prev,
       {
         id: createConfigurationId(),
         variantId,
         addonIds: [...selectedAddonIds],
-        quantity,
+        quantity: Math.max(1, safeQuantity),
         notes,
       },
     ]);
@@ -165,18 +175,27 @@ export default function UnifiedItemConfigurationModal(
   };
 
   const handleConfirm = () => {
-    const configs = isEditMode
-      ? [buildCurrentConfig()]
-      : [
-          ...pendingConfigs.map((c) => ({
-            variantId: c.variantId,
-            addonIds: c.addonIds,
-            quantity: c.quantity,
-            notes: c.notes,
-          })),
-          buildCurrentConfig(),
-        ];
-    onSubmitConfigurations(configs);
+    if (isEditMode) {
+      if (!canSubmitQuantity) return;
+      onSubmitConfigurations([buildCurrentConfig()]);
+      return;
+    }
+
+    const queued = pendingConfigs.map((c) => ({
+      variantId: c.variantId,
+      addonIds: c.addonIds,
+      quantity: c.quantity,
+      notes: c.notes,
+    }));
+
+    if (canSubmitQuantity) {
+      onSubmitConfigurations([...queued, buildCurrentConfig()]);
+      return;
+    }
+
+    if (queued.length > 0) {
+      onSubmitConfigurations(queued);
+    }
   };
 
   const toggleAddon = (addonId: string) => {
@@ -189,9 +208,13 @@ export default function UnifiedItemConfigurationModal(
 
   const confirmLabel = isEditMode
     ? 'Update Item'
-    : pendingConfigs.length > 0
-      ? `Add ${pendingConfigs.length + 1} to Order`
-      : 'Add to Order';
+    : canSubmitQuantity
+      ? pendingConfigs.length > 0
+        ? `Add ${pendingConfigs.length + 1} to Order`
+        : 'Add to Order'
+      : pendingConfigs.length > 0
+        ? `Add ${pendingConfigs.length} to Order`
+        : 'Add to Order';
 
   return (
     <Modal
@@ -312,6 +335,7 @@ export default function UnifiedItemConfigurationModal(
                   variant="outline"
                   className="min-h-11 w-full"
                   onClick={handleAddAnother}
+                  disabled={!canSubmitQuantity}
                 >
                   + Add another variant
                 </Button>
@@ -326,33 +350,45 @@ export default function UnifiedItemConfigurationModal(
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    onClick={() =>
+                      setQuantityInput(String(Math.max(0, safeQuantity - 1)))
+                    }
                     className="flex h-12 items-center justify-center rounded-xl border text-xl font-semibold"
                   >
                     −
                   </button>
-                  <Input
+                  <input
                     type="text"
                     inputMode="numeric"
-                    value={quantity}
-                    onChange={(e) =>
-                      setQuantity(
-                        Math.max(
-                          1,
-                          Number(e.target.value.replace(/\D/g, '')) || 1,
-                        ),
-                      )
-                    }
-                    className="h-12! text-center"
+                    pattern="[0-9]*"
+                    autoComplete="off"
+                    value={quantityInput}
+                    onChange={(e) => {
+                      // Allow empty while typing; only digits are kept.
+                      setQuantityInput(e.target.value.replace(/\D/g, ''));
+                    }}
+                    onBlur={() => {
+                      // Keep empty on blur so the cashier can continue editing;
+                      // submit still requires qty >= 1.
+                      if (quantityInput.trim() === '') return;
+                      setQuantityInput(String(safeQuantity));
+                    }}
+                    aria-label="Quantity"
+                    className="h-12 w-full rounded-xl border border-gray-300 bg-transparent text-center text-base font-semibold tabular-nums text-gray-800 outline-none focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800"
                   />
                   <button
                     type="button"
-                    onClick={() => setQuantity(quantity + 1)}
+                    onClick={() => setQuantityInput(String(safeQuantity + 1))}
                     className="flex h-12 items-center justify-center rounded-xl border text-xl font-semibold"
                   >
                     +
                   </button>
                 </div>
+                {!canSubmitQuantity ? (
+                  <p className="mt-2 text-xs text-error-500">
+                    Enter a quantity of at least 1 to add this item.
+                  </p>
+                ) : null}
               </section>
 
               {isEditMode ? (
@@ -378,8 +414,8 @@ export default function UnifiedItemConfigurationModal(
                     />
                   </div>
                   <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                    Line amount: {formatLkr(currentLineTotal)} ({quantity} ×{' '}
-                    {formatLkr(effectiveUnitPrice)})
+                    Line amount: {formatLkr(currentLineTotal)} (
+                    {safeQuantity || 0} × {formatLkr(effectiveUnitPrice)})
                   </p>
                 </section>
               ) : null}
@@ -397,25 +433,27 @@ export default function UnifiedItemConfigurationModal(
                   <>
                     <div className="flex justify-between">
                       <span className="text-gray-500">Base item</span>
-                      <span>{formatLkr(baseMenuPrice * quantity)}</span>
+                      <span>{formatLkr(baseMenuPrice * safeQuantity)}</span>
                     </div>
                     {variantAdjustment > 0 ? (
                       <div className="mt-1 flex justify-between">
                         <span className="text-gray-500">Variant adj.</span>
-                        <span>{formatLkr(variantAdjustment * quantity)}</span>
+                        <span>
+                          {formatLkr(variantAdjustment * safeQuantity)}
+                        </span>
                       </div>
                     ) : null}
                     {addonsTotal > 0 ? (
                       <div className="mt-1 flex justify-between">
                         <span className="text-gray-500">Add-ons</span>
-                        <span>{formatLkr(addonsTotal * quantity)}</span>
+                        <span>{formatLkr(addonsTotal * safeQuantity)}</span>
                       </div>
                     ) : null}
                   </>
                 )}
                 <div className="mt-1 flex justify-between">
                   <span className="text-gray-500">Qty</span>
-                  <span>{quantity}</span>
+                  <span>{safeQuantity || 0}</span>
                 </div>
                 <div className="mt-1 flex justify-between">
                   <span className="text-gray-500">Subtotal</span>
@@ -508,7 +546,8 @@ export default function UnifiedItemConfigurationModal(
                   })}
                   <li className="rounded-lg border border-brand-200 bg-brand-50/50 p-2 dark:border-brand-500/30 dark:bg-brand-500/10">
                     <p className="font-medium">
-                      {selectedVariant?.name ?? 'Current'} · Qty {quantity}
+                      {selectedVariant?.name ?? 'Current'} · Qty{' '}
+                      {safeQuantity || 0}
                     </p>
                     {selectedAddons.length > 0 ? (
                       <p className="text-xs text-gray-500">
@@ -549,6 +588,7 @@ export default function UnifiedItemConfigurationModal(
                 type="button"
                 className="min-h-11 w-full sm:min-w-36"
                 onClick={handleConfirm}
+                disabled={!canConfirm}
               >
                 {confirmLabel}
               </Button>

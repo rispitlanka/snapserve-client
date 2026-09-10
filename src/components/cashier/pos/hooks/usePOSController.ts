@@ -2041,6 +2041,19 @@ export const usePOSController = () => {
         },
       });
     },
+    clearCustomer: () => {
+      dispatch({
+        type: 'PATCH',
+        payload: {
+          selectedCustomer: null,
+          deliveryCustomerName: '',
+          deliveryCustomerMobile: '',
+          deliveryAddress: '',
+          customerSearch: '',
+        },
+      });
+      dispatch({ type: 'SYNC_ACTIVE_DRAFT' });
+    },
     createCustomer: async (
       nameInput: string,
       mobileInput: string,

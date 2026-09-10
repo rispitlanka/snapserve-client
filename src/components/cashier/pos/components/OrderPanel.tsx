@@ -245,6 +245,7 @@ type OrderPanelProps = {
   onUpdateQty: (lineId: string, delta: number) => void;
   onItemEditClick: (item: OrderItem) => void;
   onOpenCustomerModal: () => void;
+  onClearCustomer?: () => void;
   onOpenDiscountModal: () => void;
   onSaveDraft: () => void;
   onPrintKOT: () => void;
@@ -282,6 +283,7 @@ export default function OrderPanel(props: OrderPanelProps) {
     onUpdateQty,
     onItemEditClick,
     onOpenCustomerModal,
+    onClearCustomer,
     onOpenDiscountModal,
     onSaveDraft,
     onPrintKOT,
@@ -353,45 +355,61 @@ export default function OrderPanel(props: OrderPanelProps) {
             />
           </div>
           {showCustomerCard ? (
-            <button
-              type="button"
-              onClick={onOpenCustomerModal}
-              disabled={isSubmitting}
-              className="mb-2 w-full rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-left text-xs text-brand-700 transition hover:border-brand-300 hover:bg-brand-100/80 disabled:cursor-not-allowed disabled:opacity-60 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/20"
-            >
-              {hasCustomerDetails ? (
-                <>
-                  <p>
-                    Customer:{' '}
-                    <span className="font-semibold">
-                      {displayCustomerName || '—'}
+            <div className="mb-2 flex items-stretch gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenCustomerModal}
+                disabled={isSubmitting}
+                className="min-w-0 flex-1 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-left text-xs text-brand-700 transition hover:border-brand-300 hover:bg-brand-100/80 disabled:cursor-not-allowed disabled:opacity-60 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/20"
+              >
+                {hasCustomerDetails ? (
+                  <>
+                    <p>
+                      Customer:{' '}
+                      <span className="font-semibold">
+                        {displayCustomerName || '—'}
+                      </span>
+                    </p>
+                    {displayCustomerMobile ? (
+                      <p className="mt-0.5">Tel: {displayCustomerMobile}</p>
+                    ) : null}
+                    {displayCustomerAddress ? (
+                      <p className="mt-0.5">
+                        Address: {displayCustomerAddress}
+                      </p>
+                    ) : orderType === 'DELIVERY' ? (
+                      <p className="mt-0.5 text-warning-600 dark:text-warning-400">
+                        Address required — tap to add
+                      </p>
+                    ) : null}
+                    <p className="mt-1 text-[10px] font-medium text-brand-500/80 dark:text-brand-400/80">
+                      Tap to change customer
+                    </p>
+                  </>
+                ) : (
+                  <p className="font-medium">
+                    {orderType === 'DELIVERY'
+                      ? 'Add delivery customer'
+                      : 'Add take-away customer'}
+                    <span className="mt-0.5 block text-[10px] font-normal text-brand-500/80 dark:text-brand-400/80">
+                      Tap to select or create a customer
                     </span>
                   </p>
-                  {displayCustomerMobile ? (
-                    <p className="mt-0.5">Tel: {displayCustomerMobile}</p>
-                  ) : null}
-                  {displayCustomerAddress ? (
-                    <p className="mt-0.5">Address: {displayCustomerAddress}</p>
-                  ) : orderType === 'DELIVERY' ? (
-                    <p className="mt-0.5 text-warning-600 dark:text-warning-400">
-                      Address required — tap to add
-                    </p>
-                  ) : null}
-                  <p className="mt-1 text-[10px] font-medium text-brand-500/80 dark:text-brand-400/80">
-                    Tap to change customer
-                  </p>
-                </>
-              ) : (
-                <p className="font-medium">
-                  {orderType === 'DELIVERY'
-                    ? 'Add delivery customer'
-                    : 'Add take-away customer'}
-                  <span className="mt-0.5 block text-[10px] font-normal text-brand-500/80 dark:text-brand-400/80">
-                    Tap to select or create a customer
-                  </span>
-                </p>
-              )}
-            </button>
+                )}
+              </button>
+              {hasCustomerDetails && onClearCustomer ? (
+                <button
+                  type="button"
+                  onClick={onClearCustomer}
+                  disabled={isSubmitting}
+                  title="Remove customer"
+                  aria-label="Remove customer"
+                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-error-300 bg-error-50 px-2.5 text-[11px] font-semibold text-error-600 transition hover:bg-error-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-error-500/40 dark:bg-error-500/10 dark:text-error-400 dark:hover:bg-error-500/20"
+                >
+                  Remove
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -449,7 +467,9 @@ export default function OrderPanel(props: OrderPanelProps) {
                 ) : null}
                 {vatAmount > 0 ? (
                   <div className="mb-1 flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">VAT</span>
+                    <span className="text-gray-500 dark:text-gray-400">
+                      VAT
+                    </span>
                     <span>{formatLkr(vatAmount)}</span>
                   </div>
                 ) : null}

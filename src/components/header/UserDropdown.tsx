@@ -75,18 +75,18 @@ export default function UserDropdown() {
         onClick={toggleDropdown}
         className="flex items-center text-gray-700 dark:text-gray-400 dropdown-toggle"
       >
-        <span className="mr-3 overflow-hidden rounded-full h-11 w-11">
+        <span className="mr-2 h-9 w-9 overflow-hidden rounded-full">
           <Image
-            width={44}
-            height={44}
+            width={36}
+            height={36}
             src={USER_AVATAR}
             alt={`${userName} profile`}
             loading="eager"
-            className="h-11 w-11 rounded-full object-cover"
+            className="h-9 w-9 rounded-full object-cover"
           />
         </span>
 
-        <span className="mr-1 hidden font-medium text-theme-sm sm:block">
+        <span className="mr-1 hidden text-sm font-medium sm:block">
           {userName}
         </span>
 
