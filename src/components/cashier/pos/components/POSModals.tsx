@@ -42,6 +42,7 @@ type CustomerModalBodyProps = {
   draftCustomerAddress: string;
   onCustomerSearchChange: (value: string) => void;
   onSelectCustomer: (customer: CustomerChoice) => void;
+  onClearCustomer?: () => void;
   onCreateCustomer: (
     name: string,
     mobileNumber: string,
@@ -62,6 +63,7 @@ function CustomerModalBody({
   draftCustomerAddress,
   onCustomerSearchChange,
   onSelectCustomer,
+  onClearCustomer,
   onCreateCustomer,
 }: CustomerModalBodyProps) {
   const [newCustomerName, setNewCustomerName] = useState(draftCustomerName);
@@ -89,6 +91,31 @@ function CustomerModalBody({
       {customersError ? (
         <div className="mt-3 rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-xs text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
           {customersError}
+        </div>
+      ) : null}
+      {hasDraftCustomer ? (
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 dark:border-brand-500/30 dark:bg-brand-500/10">
+          <div className="min-w-0 text-xs text-brand-700 dark:text-brand-300">
+            <p className="truncate font-semibold">
+              Selected: {draftCustomerName.trim() || '—'}
+            </p>
+            {draftCustomerMobile.trim() ? (
+              <p className="truncate text-[11px] opacity-80">
+                {draftCustomerMobile.trim()}
+              </p>
+            ) : null}
+          </div>
+          {onClearCustomer ? (
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              onClick={onClearCustomer}
+              className="h-8 shrink-0 border-error-300 bg-white text-xs text-error-600 hover:bg-error-50 dark:border-error-500/40 dark:bg-transparent dark:text-error-400 dark:hover:bg-error-500/10"
+            >
+              Remove
+            </Button>
+          ) : null}
         </div>
       ) : null}
       <div className="mt-3 space-y-2">
@@ -457,6 +484,7 @@ type POSModalsProps = {
   draftCustomerAddress: string;
   onCustomerSearchChange: (value: string) => void;
   onSelectCustomer: (customer: CustomerChoice) => void;
+  onClearCustomer?: () => void;
   onCreateCustomer: (
     name: string,
     mobileNumber: string,
@@ -540,6 +568,7 @@ export default function POSModals(props: POSModalsProps) {
     draftCustomerAddress,
     onCustomerSearchChange,
     onSelectCustomer,
+    onClearCustomer,
     onCreateCustomer,
     onCloseCustomerModal,
     onCloseTableModal,
@@ -600,6 +629,7 @@ export default function POSModals(props: POSModalsProps) {
             draftCustomerAddress={draftCustomerAddress}
             onCustomerSearchChange={onCustomerSearchChange}
             onSelectCustomer={onSelectCustomer}
+            onClearCustomer={onClearCustomer}
             onCreateCustomer={onCreateCustomer}
           />
         ) : null}

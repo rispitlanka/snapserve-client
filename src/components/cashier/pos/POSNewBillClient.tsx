@@ -57,7 +57,7 @@ function POSNewBillScreen() {
         />
       ) : null}
       <div
-        className="flex min-h-0 flex-1 flex-col overflow-hidden px-1.5 py-1.5 md:px-2 md:py-2"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden px-1.5 py-1 md:px-2 md:py-1.5"
         suppressHydrationWarning
       >
         <div className="shrink-0">
@@ -84,7 +84,7 @@ function POSNewBillScreen() {
         </div>
 
         <div
-          className="mt-1.5 grid min-h-0 flex-1 gap-2 overflow-y-auto overscroll-contain lg:grid-cols-[200px_1fr_380px] lg:overflow-hidden"
+          className="mt-1 grid min-h-0 flex-1 gap-2 overflow-y-auto overscroll-contain lg:grid-cols-[200px_1fr_380px] lg:overflow-hidden"
           suppressHydrationWarning
         >
           <div className="min-h-0 overflow-hidden lg:h-full">
@@ -131,6 +131,7 @@ function POSNewBillScreen() {
               onUpdateQty={handlers.updateQty}
               onItemEditClick={handlers.handleItemEditClick}
               onOpenCustomerModal={handlers.openCustomerModal}
+              onClearCustomer={handlers.clearCustomer}
               onOpenDiscountModal={handlers.openDiscountModal}
               onSaveDraft={handlers.saveCurrentAsDraftAndClear}
               onPrintKOT={handlers.printKOT}
@@ -205,6 +206,7 @@ function POSNewBillScreen() {
         }
         onCustomerSearchChange={handlers.setCustomerSearch}
         onSelectCustomer={handlers.selectCustomer}
+        onClearCustomer={handlers.clearCustomer}
         onCreateCustomer={handlers.createCustomer}
         onCloseCustomerModal={handlers.closeCustomerModal}
         onCloseTableModal={handlers.closeTableModal}

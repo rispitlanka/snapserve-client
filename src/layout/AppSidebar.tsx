@@ -446,19 +446,20 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
     ? 'w-[290px]'
     : isExpanded || isMobileOpen
       ? 'w-[290px]'
-      : 'w-[90px]';
+      : 'w-16';
   const sidebarVisibilityClass = overlayOnly
     ? isMobileOpen
       ? 'translate-x-0'
       : '-translate-x-full'
     : `${isMobileOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`;
+  const sidebarPaddingClass = isCollapsedDesktop ? 'px-2' : 'px-5';
 
   return (
     <aside
-      className={`fixed mt-16 flex flex-col lg:mt-0 top-0 px-5 left-0 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-screen transition-all duration-300 ease-in-out z-50 border-r border-gray-200 ${sidebarWidthClass} ${sidebarVisibilityClass}`}
+      className={`fixed top-0 left-0 z-50 mt-12 flex h-screen flex-col border-r border-gray-200 bg-white text-gray-900 transition-all duration-300 ease-in-out lg:mt-0 dark:border-gray-800 dark:bg-gray-900 ${sidebarWidthClass} ${sidebarVisibilityClass} ${sidebarPaddingClass}`}
     >
       <div
-        className={`py-8 flex  ${
+        className={`flex ${isCollapsedDesktop ? 'py-4' : 'py-8'} ${
           !isExpanded && !isMobileOpen ? 'lg:justify-center' : 'justify-start'
         }`}
       >
@@ -480,8 +481,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
             <Image
               src="/images/logo/logo-icon.svg"
               alt="Snapserve"
-              width={32}
-              height={32}
+              width={28}
+              height={28}
               loading="eager"
             />
           )}

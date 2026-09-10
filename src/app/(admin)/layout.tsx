@@ -89,7 +89,7 @@ export default function AdminLayout({
     ? 'ml-0'
     : isExpanded
       ? 'lg:ml-[290px]'
-      : 'lg:ml-[90px]';
+      : 'lg:ml-16';
 
   return (
     <div className="min-h-screen xl:flex">

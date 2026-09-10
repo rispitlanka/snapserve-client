@@ -693,7 +693,7 @@ export default function SalesSummaryClient() {
                 setSearchQuery(event.target.value);
                 setPage(1);
               }}
-              placeholder="Invoice ID, type, payment status, amounts, remarks..."
+              placeholder="Invoice ID, type, payment status, amounts..."
               className={`${summaryInlineFieldClass} sm:shrink-0`}
             />
             {sortOption === 'type' ? (
@@ -775,9 +775,6 @@ export default function SalesSummaryClient() {
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3">
                     Payment status
                   </TableCell>
-                  <TableCell isHeader className="min-w-32 px-3 py-3">
-                    Remarks
-                  </TableCell>
                   <TableCell
                     isHeader
                     className="whitespace-nowrap px-3 py-3 text-right"
@@ -790,7 +787,7 @@ export default function SalesSummaryClient() {
                 {isLoading ? (
                   <TableRow>
                     <TableCell
-                      colSpan={10}
+                      colSpan={9}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
                       {activeRole === 'cashier'
@@ -801,7 +798,7 @@ export default function SalesSummaryClient() {
                 ) : salesRows.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={10}
+                      colSpan={9}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
                       {activeRole === 'cashier'
@@ -812,7 +809,7 @@ export default function SalesSummaryClient() {
                 ) : sorted.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={10}
+                      colSpan={9}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
                       No sales match your search.
@@ -865,9 +862,6 @@ export default function SalesSummaryClient() {
                           <span className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-white/5 dark:text-gray-200">
                             {formatSalesSummaryPaymentStatusCell(row)}
                           </span>
-                        </TableCell>
-                        <TableCell className="max-w-xs truncate px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {getField(row, ['remarks'])}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right">
                           <div className="inline-flex items-center gap-2">
