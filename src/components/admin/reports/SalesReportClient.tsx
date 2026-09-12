@@ -53,6 +53,30 @@ import toast from 'react-hot-toast';
 const filterSelectClass =
   'h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
+const headerSortClass =
+  'h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
+
+type SalesReportSortOption =
+  'recent' | 'payment_complete' | 'credit_sale' | 'cash_credit';
+
+const PAYMENT_STATUS_SORT_OPTIONS = [
+  { value: 'payment_complete', label: 'Payment Complete' },
+  { value: 'credit_sale', label: 'Credit Sale' },
+  { value: 'cash_credit', label: 'Cash + Credit' },
+] as const satisfies ReadonlyArray<{
+  value: SalesReportSortOption;
+  label: string;
+}>;
+
+const paymentStatusLabelForSort = (
+  sortOption: SalesReportSortOption,
+): string | null => {
+  const match = PAYMENT_STATUS_SORT_OPTIONS.find(
+    (option) => option.value === sortOption,
+  );
+  return match?.label ?? null;
+};
+
 type CompactSummaryCard = {
   title: string;
   value: string;
@@ -118,6 +142,7 @@ export default function SalesReportClient() {
   });
   const [filterError, setFilterError] = useState('');
 
+  const [sortOption, setSortOption] = useState<SalesReportSortOption>('recent');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -201,14 +226,21 @@ export default function SalesReportClient() {
 
   const sortedRows = useMemo(() => {
     const rows = report?.sales ?? [];
-    return [...rows].sort((a, b) => {
+    const paymentStatusLabel = paymentStatusLabelForSort(sortOption);
+    const filtered = paymentStatusLabel
+      ? rows.filter(
+          (row) => formatPaymentStatusLabel(row) === paymentStatusLabel,
+        )
+      : rows;
+
+    return [...filtered].sort((a, b) => {
       const aTs = Date.parse(getField(a, ['invoiceDate', 'createdAt'], ''));
       const bTs = Date.parse(getField(b, ['invoiceDate', 'createdAt'], ''));
       return (
         (Number.isFinite(bTs) ? bTs : 0) - (Number.isFinite(aTs) ? aTs : 0)
       );
     });
-  }, [report?.sales]);
+  }, [report?.sales, sortOption]);
 
   const summaryCards = useMemo<CompactSummaryCard[]>(() => {
     const breakdown = paymentBreakdown ?? {};
@@ -397,8 +429,8 @@ export default function SalesReportClient() {
 
   return (
     <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <div className="min-w-0 shrink-0">
           <h1 className="text-2xl font-semibold text-gray-800 dark:text-white/90">
             Sales Report
           </h1>
@@ -408,25 +440,48 @@ export default function SalesReportClient() {
             </p>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleExportCsv}
-            disabled={!report}
-          >
-            Export CSV
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleExportPdf}
-            disabled={!report}
-          >
-            Export PDF
-          </Button>
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3 lg:min-w-0 lg:flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+              Sort
+            </span>
+            <select
+              id="sales-report-sort"
+              value={sortOption}
+              onChange={(event) => {
+                setSortOption(event.target.value as SalesReportSortOption);
+                setPage(1);
+              }}
+              className={headerSortClass}
+            >
+              <option value="recent">Recent</option>
+              {PAYMENT_STATUS_SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleExportCsv}
+              disabled={!report}
+            >
+              Export CSV
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleExportPdf}
+              disabled={!report}
+            >
+              Export PDF
+            </Button>
+          </div>
         </div>
       </div>
 

@@ -30,6 +30,7 @@ import {
   listInventoryItems,
   listInventorySubCategories,
 } from '@/lib/inventory';
+import { resolveLastSku, suggestNextSku } from '@/lib/sku/suggest-next-sku';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -93,7 +94,6 @@ export default function AddInventoryItemClient() {
   const [isCreatingBrand, setIsCreatingBrand] = useState(false);
   const [existingItems, setExistingItems] = useState<InventoryItem[]>([]);
   const [isNameSuggestionsOpen, setIsNameSuggestionsOpen] = useState(false);
-  const [lastSku, setLastSku] = useState<string>('');
   const [itemForm, setItemForm] = useState<ItemFormState>(emptyItemForm);
   const [categoryCreateForm, setCategoryCreateForm] =
     useState<CategoryCreateFormState>(emptyCategoryCreateForm);
@@ -145,22 +145,9 @@ export default function AddInventoryItemClient() {
         setBrands(brandList);
         setExistingItems(existingItems);
 
-        const itemsWithSku = existingItems.filter(
-          (item) => item.sku && item.sku.trim(),
-        );
-        if (itemsWithSku.length > 0) {
-          itemsWithSku.sort((a, b) => {
-            const dateA = new Date(a.createdAt || 0).getTime();
-            const dateB = new Date(b.createdAt || 0).getTime();
-            if (dateA !== dateB) return dateA - dateB;
-            return (a.id || '').localeCompare(b.id || '');
-          });
-          const lastItem = itemsWithSku[itemsWithSku.length - 1];
-          setLastSku(lastItem.sku || '');
-        }
-
+        const nextSku = suggestNextSku(resolveLastSku(existingItems));
         setItemForm({
-          sku: '',
+          sku: nextSku,
           name: '',
           categoryId: '',
           subCategoryId: '',
@@ -568,14 +555,6 @@ export default function AddInventoryItemClient() {
                 className={inputClass}
                 required
               />
-              {lastSku && (
-                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  Last SKU:{' '}
-                  <span className="font-semibold text-gray-700 dark:text-gray-200">
-                    {lastSku}
-                  </span>
-                </p>
-              )}
             </div>
 
             <div>

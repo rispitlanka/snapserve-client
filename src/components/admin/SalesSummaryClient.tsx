@@ -73,7 +73,41 @@ const summaryInlineFieldClass =
 
 const SALES_ROLES = ['admin', 'cashier'] as const;
 
-type SalesSortOption = 'recent' | 'invoice' | 'type' | 'payment_status';
+type SalesSortOption =
+  | 'recent'
+  | 'invoice'
+  | 'type'
+  | 'payment_complete'
+  | 'credit_sale'
+  | 'cash_credit';
+
+/** Canonical payment statuses for Sales Summary sort filters. */
+const PAYMENT_STATUS_SORT_OPTIONS = [
+  {
+    value: 'payment_complete',
+    label: 'Payment Complete',
+  },
+  {
+    value: 'credit_sale',
+    label: 'Credit Sale',
+  },
+  {
+    value: 'cash_credit',
+    label: 'Cash + Credit',
+  },
+] as const satisfies ReadonlyArray<{
+  value: SalesSortOption;
+  label: string;
+}>;
+
+const paymentStatusLabelForSort = (
+  sortOption: SalesSortOption,
+): string | null => {
+  const match = PAYMENT_STATUS_SORT_OPTIONS.find(
+    (option) => option.value === sortOption,
+  );
+  return match?.label ?? null;
+};
 
 type CompactSummaryCard = {
   title: string;
@@ -187,7 +221,6 @@ export default function SalesSummaryClient() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState<SalesSortOption>('recent');
   const [typeFilter, setTypeFilter] = useState('');
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [printingOrderId, setPrintingOrderId] = useState('');
@@ -464,30 +497,20 @@ export default function SalesSummaryClient() {
     );
   }, [salesRows]);
 
-  const paymentStatusOptions = useMemo(() => {
-    const statuses = new Set<string>();
-    for (const row of salesRows) {
-      const status = formatPaymentStatusLabel(row);
-      if (status && status !== '—') statuses.add(status);
-    }
-    return [...statuses].sort((a, b) =>
-      a.localeCompare(b, undefined, { sensitivity: 'base' }),
-    );
-  }, [salesRows]);
-
   const categoryFiltered = useMemo(() => {
     if (sortOption === 'type' && typeFilter) {
       return filtered.filter(
         (row) => getField(row, ['type', 'saleType']) === typeFilter,
       );
     }
-    if (sortOption === 'payment_status' && paymentStatusFilter) {
+    const paymentStatusLabel = paymentStatusLabelForSort(sortOption);
+    if (paymentStatusLabel) {
       return filtered.filter(
-        (row) => formatPaymentStatusLabel(row) === paymentStatusFilter,
+        (row) => formatPaymentStatusLabel(row) === paymentStatusLabel,
       );
     }
     return filtered;
-  }, [filtered, paymentStatusFilter, sortOption, typeFilter]);
+  }, [filtered, sortOption, typeFilter]);
 
   const sorted = useMemo(() => {
     const list = [...categoryFiltered];
@@ -618,7 +641,6 @@ export default function SalesSummaryClient() {
               onChange={(event) => {
                 setSortOption(event.target.value as SalesSortOption);
                 setTypeFilter('');
-                setPaymentStatusFilter('');
                 setPage(1);
               }}
               className={summaryHeaderSortClass}
@@ -626,7 +648,11 @@ export default function SalesSummaryClient() {
               <option value="recent">Recent</option>
               <option value="invoice">Invoice</option>
               <option value="type">Type</option>
-              <option value="payment_status">Payment status</option>
+              {PAYMENT_STATUS_SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </div>
           {activeRole === 'cashier' ? (
@@ -711,25 +737,6 @@ export default function SalesSummaryClient() {
                 {saleTypeOptions.map((type) => (
                   <option key={type} value={type}>
                     {formatSaleTypeLabel(type)}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            {sortOption === 'payment_status' ? (
-              <select
-                id="sales-summary-payment-status-filter"
-                value={paymentStatusFilter}
-                onChange={(event) => {
-                  setPaymentStatusFilter(event.target.value);
-                  setPage(1);
-                }}
-                className={`${summaryInlineFieldClass} sm:ml-auto`}
-                aria-label="Filter by payment status"
-              >
-                <option value="">All statuses</option>
-                {paymentStatusOptions.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
                   </option>
                 ))}
               </select>
