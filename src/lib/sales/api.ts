@@ -154,6 +154,15 @@ const isOpenOrderRecord = (order: Record<string, unknown>): boolean => {
   return true;
 };
 
+/** Table is held only for unpaid drafts, not after cash/card/bank/credit payment. */
+const isUnpaidTableOccupancy = (order: Record<string, unknown>): boolean => {
+  const payment = getTrimmedString(order, [
+    'paymentStatus',
+    'payment_status',
+  ]).toUpperCase();
+  return !payment || payment === 'PENDING';
+};
+
 /** Payment method label for a sale row (same field shapes as order details). */
 const resolvePaymentMethodLabel = (order: Record<string, unknown>): string => {
   const direct = getTrimmedString(order, ['paymentMethod', 'payment_method']);
@@ -923,8 +932,8 @@ export const fetchOrderByInvoiceId = async (
 };
 
 /**
- * Returns the latest OPEN order for a table, or null when none exists.
- * "Open" is treated as any order not void/cancelled/waste/refunded/closed.
+ * Returns the latest unpaid OPEN draft for a table, or null when none exists.
+ * Paid and credit bills stay open but no longer occupy the table.
  */
 export const getOpenOrderByTable = async (
   accessToken: string,
@@ -949,6 +958,7 @@ export const getOpenOrderByTable = async (
         .filter((row) => getTableId(row) === normalizedTableId)
         .filter((row) => Boolean(getOrderId(row)))
         .filter((row) => isOpenOrderRecord(row))
+        .filter((row) => isUnpaidTableOccupancy(row))
         .sort((a, b) => getOrderTimestampMs(b) - getOrderTimestampMs(a));
 
       if (openForTable.length > 0) return openForTable[0];
