@@ -33,12 +33,13 @@ import {
   formatPaymentMethodCode,
 } from '@/lib/format';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
+import { suggestNextSku } from '@/lib/sku/suggest-next-sku';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 
 type ExpenseSortOption =
-  'recent' | 'oldest' | 'payee' | 'amount_high' | 'amount_low';
+  'ref' | 'recent' | 'oldest' | 'payee' | 'amount_high' | 'amount_low';
 
 type ExpenseFormState = {
   expenseDate: string;
@@ -113,6 +114,22 @@ const getAmount = (record: Record<string, unknown>) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const getExpenseReferenceNo = (record: Record<string, unknown>) => {
+  const ref = getField(record, ['refNo', 'ref_no', 'reference']).trim();
+  return ref === '—' ? '' : ref;
+};
+
+const expenseRowDateTs = (record: Record<string, unknown>) => {
+  const raw = getField(record, [
+    'expenseDate',
+    'expense_date',
+    'createdAt',
+    'created_at',
+  ]).trim();
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
 const toDateInputValue = (raw: string) => {
   if (!raw.trim()) return '';
   const parsed = new Date(raw);
@@ -140,7 +157,7 @@ export default function ExpensesClient() {
   const [registers, setRegisters] = useState<Register[]>([]);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOption, setSortOption] = useState<ExpenseSortOption>('recent');
+  const [sortOption, setSortOption] = useState<ExpenseSortOption>('ref');
   const [expensePage, setExpensePage] = useState(1);
   const [expensePageSize, setExpensePageSize] = useState(10);
 
@@ -223,7 +240,19 @@ export default function ExpensesClient() {
   const sortedExpenses = useMemo(() => {
     const list = [...filteredExpenses];
 
-    if (sortOption === 'recent') {
+    if (sortOption === 'ref') {
+      list.sort((a, b) => {
+        const ra = getExpenseReferenceNo(a as Record<string, unknown>);
+        const rb = getExpenseReferenceNo(b as Record<string, unknown>);
+        if (!ra && !rb) return 0;
+        if (!ra) return 1;
+        if (!rb) return -1;
+        return ra.localeCompare(rb, undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      });
+    } else if (sortOption === 'recent') {
       list.sort((a, b) => {
         const ta =
           Date.parse(
@@ -300,6 +329,36 @@ export default function ExpensesClient() {
     return list;
   }, [filteredExpenses, sortOption]);
 
+  const lastExpenseReferenceNo = useMemo(() => {
+    const withRef = expenses
+      .map((expense) => {
+        const row = expense as Record<string, unknown>;
+        const refNo = getExpenseReferenceNo(row);
+        if (!refNo) return null;
+        return { refNo, ts: expenseRowDateTs(row) };
+      })
+      .filter(
+        (entry): entry is { refNo: string; ts: number } => entry !== null,
+      );
+
+    if (withRef.length === 0) return '';
+
+    withRef.sort((a, b) => {
+      if (a.ts !== b.ts) return a.ts - b.ts;
+      return a.refNo.localeCompare(b.refNo, undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+    });
+
+    return withRef[withRef.length - 1]?.refNo ?? '';
+  }, [expenses]);
+
+  const nextExpenseReferenceNo = useMemo(
+    () => suggestNextSku(lastExpenseReferenceNo),
+    [lastExpenseReferenceNo],
+  );
+
   const expenseTotalPages = Math.max(
     1,
     Math.ceil(sortedExpenses.length / expensePageSize),
@@ -319,6 +378,7 @@ export default function ExpensesClient() {
     setExpenseForm({
       ...emptyExpenseForm,
       expenseDate: toDateInputValue(new Date().toISOString()),
+      refNo: nextExpenseReferenceNo,
     });
     setIsExpenseModalOpen(true);
   };
@@ -470,6 +530,7 @@ export default function ExpensesClient() {
                 }}
                 className="h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
               >
+                <option value="ref">Ref no.</option>
                 <option value="recent">Date (newest first)</option>
                 <option value="oldest">Date (oldest first)</option>
                 <option value="payee">Payee (A-Z)</option>
