@@ -1,5 +1,6 @@
 import { normalizeUrlForApi } from '@/lib/restaurant-types';
 import { AUTH_API_BASE_URL } from './constants';
+import { redirectIfAuthSessionEnded } from './session';
 import type {
   ApiActionResult,
   AuthSession,
@@ -201,6 +202,9 @@ const makeRequest = async (
 
     if (!response.ok) {
       const errorBody = await response.clone().text();
+      if (response.status === 401 && !quiet) {
+        redirectIfAuthSessionEnded(401, errorBody);
+      }
       // 401/403 can happen during role-based flows; avoid noisy console errors.
       if (!quiet && response.status !== 401 && response.status !== 403) {
         console.error(`API Error [${response.status}]:`, {

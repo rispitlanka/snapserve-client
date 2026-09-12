@@ -1,4 +1,5 @@
 import { AUTH_API_BASE_URL } from '@/lib/auth/constants';
+import { redirectIfAuthSessionEnded } from '@/lib/auth/session';
 import { parseApiErrorMessage, SaleApiError } from './api-errors';
 
 const authHeaders = (accessToken: string) => ({
@@ -56,6 +57,7 @@ const getJson = async (accessToken: string, path: string): Promise<unknown> => {
   });
   const text = (await response.text()).trim();
   if (!response.ok) {
+    redirectIfAuthSessionEnded(response.status, text);
     throw new Error(text || `Request failed (${response.status})`);
   }
   if (!text) return null;
