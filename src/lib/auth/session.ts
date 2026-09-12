@@ -24,3 +24,22 @@ export const clearAuthSession = () => {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(AUTH_STORAGE_KEY);
 };
+
+/** Other browsers after close-shift / last-session logout. */
+export const redirectIfAuthSessionEnded = (
+  status: number,
+  message: string,
+) => {
+  if (typeof window === 'undefined') return;
+  if (status !== 401) return;
+  const text = message.toLowerCase();
+  if (
+    !text.includes('register session is not active') &&
+    !text.includes('invalid refresh token')
+  ) {
+    return;
+  }
+  if (window.location.pathname === '/signin') return;
+  clearAuthSession();
+  window.location.replace('/signin');
+};
