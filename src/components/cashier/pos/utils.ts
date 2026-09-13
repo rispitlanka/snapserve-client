@@ -30,6 +30,13 @@ export const normalizeMenuItem = (
     ['categoryName', 'category', 'groupName'],
     'Uncategorized',
   ),
+  categoryIconUrl:
+    toText(raw, ['categoryIconUrl', 'categoryIcon']) ||
+    (raw.category &&
+    typeof raw.category === 'object' &&
+    !Array.isArray(raw.category)
+      ? toText(raw.category as Record<string, unknown>, ['iconUrl', 'icon'])
+      : ''),
   price:
     Number(
       raw.price ??

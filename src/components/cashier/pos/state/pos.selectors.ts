@@ -175,11 +175,17 @@ export const getSelectedVariant = (
 };
 
 export const derivePOSState = (state: POSState): POSDerived => {
+  const categoryIcons = new Map<string, string | undefined>();
+  for (const item of state.menuItems) {
+    if (!categoryIcons.has(item.category) || !categoryIcons.get(item.category)) {
+      categoryIcons.set(item.category, item.categoryIconUrl);
+    }
+  }
   const categories = [
-    'All',
-    ...Array.from(new Set(state.menuItems.map((item) => item.category))).sort(
-      (a, b) => a.localeCompare(b),
-    ),
+    { name: 'All' },
+    ...Array.from(categoryIcons.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, iconUrl]) => ({ name, iconUrl })),
   ];
   const selectedTableName =
     state.tables.find((table) => table.id === state.selectedTable)?.name ?? '';

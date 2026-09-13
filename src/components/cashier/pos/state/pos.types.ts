@@ -228,8 +228,13 @@ export const initialPOSState: POSState = {
   activeOrderId: 'draft-1',
 };
 
+export type POSCategoryOption = {
+  name: string;
+  iconUrl?: string;
+};
+
 export type POSDerived = {
-  categories: string[];
+  categories: POSCategoryOption[];
   selectedTableName: string;
   resolvedRegisterId: string;
   registerDisplayLabel: string;

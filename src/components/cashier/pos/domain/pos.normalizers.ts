@@ -177,16 +177,22 @@ export const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] =>
         textField(row, ['name', 'title', 'itemName', 'menuItemName']) ||
         `Item ${idx + 1}`;
       let category = textField(row, ['categoryName', 'category', 'groupName']);
-      if (
-        !category &&
-        row.category &&
-        typeof row.category === 'object' &&
-        !Array.isArray(row.category)
-      ) {
-        category = textField(row.category as Record<string, unknown>, [
-          'name',
-          'categoryName',
-        ]);
+      let categoryIconUrl = textField(row, [
+        'categoryIconUrl',
+        'categoryIcon',
+      ]);
+      if (row.category && typeof row.category === 'object' && !Array.isArray(row.category)) {
+        const nestedCategory = row.category as Record<string, unknown>;
+        if (!category) {
+          category = textField(nestedCategory, ['name', 'categoryName']);
+        }
+        if (!categoryIconUrl) {
+          categoryIconUrl = textField(nestedCategory, [
+            'iconUrl',
+            'icon',
+            'imageUrl',
+          ]);
+        }
       }
       const isActive = boolField(row, ['status', 'active', 'isActive'], true);
       const kotEnabled = boolField(row, ['kotEnabled', 'kot_enabled'], true);
@@ -197,6 +203,7 @@ export const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] =>
         id,
         name,
         category: category || 'Uncategorized',
+        categoryIconUrl: categoryIconUrl || undefined,
         price: defaultVariant?.price || sellingPriceFromRow(row),
         imageUrl: textField(row, ['menuImage', 'image', 'imageUrl', 'photo']),
         variants,

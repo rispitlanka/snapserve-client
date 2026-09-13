@@ -37,6 +37,7 @@ export type UpdateMenuItemPayload = Partial<
 export type UpsertMenuCategoryPayload = {
   name: string;
   status: boolean;
+  iconUrl?: string | null;
 };
 
 export type CreateMenuVariantPayload = {
