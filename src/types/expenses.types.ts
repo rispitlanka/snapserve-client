@@ -1,14 +1,3 @@
-export type ExpenseCategory =
-  | 'CLEANING'
-  | 'RENT'
-  | 'UTILITIES'
-  | 'SALARY'
-  | 'TRANSPORT'
-  | 'MAINTENANCE'
-  | 'MARKETING'
-  | 'OTHER'
-  | string;
-
 export type ExpensePaymentMethod =
   | 'CASH'
   | 'CARD'
@@ -24,6 +13,15 @@ export type ExpenseCreatedBy = {
   name: string;
 };
 
+export type ExpenseCategory = {
+  id: string;
+  name: string;
+  status: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  _count?: { expenses: number };
+};
+
 export type Expense = {
   id: string;
   restaurantId?: string;
@@ -31,7 +29,8 @@ export type Expense = {
   refNo?: string;
   payeeName?: string;
   description?: string;
-  category?: ExpenseCategory;
+  categoryId?: string;
+  category?: ExpenseCategory | string;
   paymentMethod?: ExpensePaymentMethod;
   amount?: string | number;
   createdByUserId?: string;
@@ -45,13 +44,22 @@ export type CreateExpensePayload = {
   refNo: string;
   payeeName: string;
   description: string;
-  category: ExpenseCategory;
+  categoryId: string;
   paymentMethod: ExpensePaymentMethod;
   amount: number;
   registerId?: string;
 };
 
 export type UpdateExpensePayload = Partial<CreateExpensePayload>;
+
+export type CreateExpenseCategoryPayload = {
+  name: string;
+};
+
+export type UpdateExpenseCategoryPayload = {
+  name?: string;
+  status?: boolean;
+};
 
 export type DeleteExpenseResult = {
   success: boolean;

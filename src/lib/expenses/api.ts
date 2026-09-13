@@ -1,8 +1,11 @@
 import { AUTH_API_BASE_URL } from '../auth/constants';
 import type {
+  CreateExpenseCategoryPayload,
   CreateExpensePayload,
   DeleteExpenseResult,
   Expense,
+  ExpenseCategory,
+  UpdateExpenseCategoryPayload,
   UpdateExpensePayload,
 } from './types';
 
@@ -238,4 +241,128 @@ export const deleteExpense = async (
     success: true,
     message: 'Expense deleted successfully.',
   };
+};
+
+const mapExpenseCategory = (raw: unknown): ExpenseCategory | null => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+  const obj = raw as Record<string, unknown>;
+  const id = getString(obj, ['id', '_id', 'categoryId', 'category_id']);
+  const name = getString(obj, ['name']);
+  if (!id || !name) return null;
+
+  const countObj =
+    obj._count && typeof obj._count === 'object' && !Array.isArray(obj._count)
+      ? (obj._count as Record<string, unknown>)
+      : null;
+  const expenseCount = Number(countObj?.expenses ?? 0);
+
+  return {
+    id,
+    name,
+    status: obj.status !== false,
+    createdAt: getString(obj, ['createdAt', 'created_at']) || undefined,
+    updatedAt: getString(obj, ['updatedAt', 'updated_at']) || undefined,
+    _count: { expenses: Number.isFinite(expenseCount) ? expenseCount : 0 },
+  };
+};
+
+/** GET /expenses/categories — list managed categories for this restaurant. */
+export const listExpenseCategories = async (
+  accessToken: string,
+): Promise<ExpenseCategory[]> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/expenses/categories`,
+    {
+      method: 'GET',
+      headers: getAuthHeaders(accessToken),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to load expense categories.'),
+    );
+  }
+
+  const body = (await response.json()) as unknown;
+  const list = getListData(body);
+  return list
+    .map(mapExpenseCategory)
+    .filter((row): row is ExpenseCategory => row !== null);
+};
+
+/** POST /expenses/categories — create a category. */
+export const createExpenseCategory = async (
+  accessToken: string,
+  payload: CreateExpenseCategoryPayload,
+): Promise<ExpenseCategory> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/expenses/categories`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to create expense category.'),
+    );
+  }
+
+  const mapped = mapExpenseCategory(await parseUnknownBody(response));
+  if (!mapped) {
+    throw new Error('Unexpected create expense category response.');
+  }
+  return mapped;
+};
+
+/** PATCH /expenses/categories/{id} — rename or toggle status. */
+export const updateExpenseCategory = async (
+  accessToken: string,
+  categoryId: string,
+  payload: UpdateExpenseCategoryPayload,
+): Promise<ExpenseCategory> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/expenses/categories/${encodeURIComponent(categoryId)}`,
+    {
+      method: 'PATCH',
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to update expense category.'),
+    );
+  }
+
+  const mapped = mapExpenseCategory(await parseUnknownBody(response));
+  if (!mapped) {
+    throw new Error('Unexpected update expense category response.');
+  }
+  return mapped;
+};
+
+/** DELETE /expenses/categories/{id} — remove an unused category. */
+export const deleteExpenseCategory = async (
+  accessToken: string,
+  categoryId: string,
+): Promise<void> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/expenses/categories/${encodeURIComponent(categoryId)}`,
+    {
+      method: 'DELETE',
+      headers: getAuthHeaders(accessToken),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to delete expense category.'),
+    );
+  }
 };

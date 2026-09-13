@@ -48,6 +48,9 @@ export type RestaurantDetails = {
   serviceChargeEnabled?: boolean;
   serviceChargeType?: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue?: number;
+  deliveryEnabled?: boolean;
+  deliveryLat?: number | null;
+  deliveryLng?: number | null;
   loyaltyEnabled?: boolean;
   loyaltyMargin?: number;
   loyaltyPercentage?: number;
