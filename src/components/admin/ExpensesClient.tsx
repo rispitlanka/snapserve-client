@@ -10,6 +10,7 @@ import {
 } from '@/components/admin/AdminTable';
 import AppLoader from '@/components/common/AppLoader';
 import ClientTablePagination from '@/components/common/ClientTablePagination';
+import StatusToggleControl from '@/components/common/StatusToggleControl';
 import Label from '@/components/form/Label';
 import Input from '@/components/form/input/InputField';
 import Button from '@/components/ui/button/Button';
@@ -22,9 +23,14 @@ import {
 } from '@/lib/auth';
 import {
   createExpense,
+  createExpenseCategory,
+  deleteExpenseCategory,
+  listExpenseCategories,
   listExpenses,
   updateExpense,
+  updateExpenseCategory,
   type Expense,
+  type ExpenseCategory,
 } from '@/lib/expenses';
 import {
   formatDateTimeForDisplay,
@@ -46,7 +52,7 @@ type ExpenseFormState = {
   refNo: string;
   payeeName: string;
   description: string;
-  category: string;
+  categoryId: string;
   paymentMethod: string;
   amount: string;
   registerId?: string;
@@ -57,41 +63,10 @@ const emptyExpenseForm: ExpenseFormState = {
   refNo: '',
   payeeName: '',
   description: '',
-  category: 'DEFAULT',
+  categoryId: '',
   paymentMethod: 'CASH',
   amount: '',
   registerId: '',
-};
-
-const EXPENSE_CATEGORIES = [
-  'CLEANING',
-  'DEFAULT',
-  'INSTALLMENTS',
-  'KITCHEN',
-  'MARKETING',
-  'STAFF_SALARY',
-  'STAFF_UTILITY',
-  'UTILITY',
-] as const;
-
-const LEGACY_CATEGORY_MAP: Record<string, (typeof EXPENSE_CATEGORIES)[number]> =
-  {
-    OTHER: 'DEFAULT',
-    RENT: 'INSTALLMENTS',
-    UTILITIES: 'UTILITY',
-    SALARY: 'STAFF_SALARY',
-    TRANSPORT: 'DEFAULT',
-    MAINTENANCE: 'DEFAULT',
-  };
-
-const normalizeExpenseCategory = (
-  raw: string,
-): (typeof EXPENSE_CATEGORIES)[number] => {
-  const value = raw.trim().toUpperCase();
-  if ((EXPENSE_CATEGORIES as readonly string[]).includes(value)) {
-    return value as (typeof EXPENSE_CATEGORIES)[number];
-  }
-  return LEGACY_CATEGORY_MAP[value] ?? 'DEFAULT';
 };
 
 const PAYMENT_METHODS = ['CASH', 'CARD', 'BANK_TRANSFER'] as const;
@@ -106,6 +81,25 @@ const getField = (record: Record<string, unknown>, keys: string[]) => {
       return String(value);
   }
   return '';
+};
+
+const getExpenseCategoryName = (record: Record<string, unknown>) => {
+  const nested = record.category;
+  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+    const name = (nested as Record<string, unknown>).name;
+    if (typeof name === 'string' && name.trim()) return name.trim();
+  }
+  const raw = getField(record, ['category']);
+  return raw ? formatExpenseCategoryLabel(raw) : '';
+};
+
+const getExpenseCategoryId = (record: Record<string, unknown>) => {
+  const nested = record.category;
+  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+    const id = (nested as Record<string, unknown>).id;
+    if (typeof id === 'string' && id.trim()) return id.trim();
+  }
+  return getField(record, ['categoryId', 'category_id']);
 };
 
 const getAmount = (record: Record<string, unknown>) => {
@@ -152,9 +146,16 @@ export default function ExpensesClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [isLoadingExpenses, setIsLoadingExpenses] = useState(false);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
   const [registers, setRegisters] = useState<Register[]>([]);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [categoryNameDraft, setCategoryNameDraft] = useState('');
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(
+    null,
+  );
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState<ExpenseSortOption>('ref');
@@ -171,7 +172,12 @@ export default function ExpensesClient() {
     if (!session) return;
     setIsLoadingExpenses(true);
     try {
-      setExpenses(await listExpenses(session.accessToken));
+      const [expenseRows, categoryRows] = await Promise.all([
+        listExpenses(session.accessToken),
+        listExpenseCategories(session.accessToken),
+      ]);
+      setExpenses(expenseRows);
+      setCategories(categoryRows);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : 'Failed to load expenses.',
@@ -180,6 +186,19 @@ export default function ExpensesClient() {
       setIsLoadingExpenses(false);
     }
   };
+
+  const refreshCategories = async () => {
+    const session = getAuthSession();
+    if (!session) return;
+    setCategories(await listExpenseCategories(session.accessToken));
+  };
+
+  const activeCategories = useMemo(
+    () => categories.filter((category) => category.status),
+    [categories],
+  );
+
+  const defaultCategoryId = activeCategories[0]?.id ?? '';
 
   useEffect(() => {
     const initialize = async () => {
@@ -227,7 +246,7 @@ export default function ExpensesClient() {
         getField(row, ['refNo', 'ref_no', 'reference']),
         getField(row, ['payeeName', 'payee_name', 'vendorName', 'vendor_name']),
         getField(row, ['description', 'notes', 'note']),
-        getField(row, ['category']),
+        getExpenseCategoryName(row),
         getField(row, ['paymentMethod', 'payment_method']),
         formatMoney(getField(row, ['amount'])),
       ]
@@ -379,6 +398,7 @@ export default function ExpensesClient() {
       ...emptyExpenseForm,
       expenseDate: toDateInputValue(new Date().toISOString()),
       refNo: nextExpenseReferenceNo,
+      categoryId: defaultCategoryId,
     });
     setIsExpenseModalOpen(true);
   };
@@ -403,7 +423,7 @@ export default function ExpensesClient() {
         'vendor_name',
       ]),
       description: getField(row, ['description', 'notes', 'note']),
-      category: normalizeExpenseCategory(getField(row, ['category'])),
+      categoryId: getExpenseCategoryId(row),
       paymentMethod: PAYMENT_METHODS.includes(
         (getField(row, ['paymentMethod', 'payment_method']) ||
           'CASH') as (typeof PAYMENT_METHODS)[number],
@@ -422,6 +442,101 @@ export default function ExpensesClient() {
     setExpenseForm(emptyExpenseForm);
   };
 
+  const openCategoryModal = () => {
+    setCategoryNameDraft('');
+    setEditingCategoryId(null);
+    setIsCategoryModalOpen(true);
+  };
+
+  const closeCategoryModal = () => {
+    setIsCategoryModalOpen(false);
+    setCategoryNameDraft('');
+    setEditingCategoryId(null);
+  };
+
+  const handleCategorySave = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    const name = categoryNameDraft.trim();
+    if (!name) {
+      toast.error('Category name is required.');
+      return;
+    }
+
+    const session = getAuthSession();
+    if (!session) {
+      toast.error('Session not found. Please sign in again.');
+      return;
+    }
+
+    setIsSavingCategory(true);
+    try {
+      if (editingCategoryId) {
+        await updateExpenseCategory(
+          session.accessToken,
+          editingCategoryId,
+          { name },
+        );
+        toast.success('Category updated.');
+      } else {
+        await createExpenseCategory(session.accessToken, { name });
+        toast.success('Category created.');
+      }
+      setCategoryNameDraft('');
+      setEditingCategoryId(null);
+      await refreshCategories();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to save category.',
+      );
+    } finally {
+      setIsSavingCategory(false);
+    }
+  };
+
+  const handleCategoryStatus = async (
+    category: ExpenseCategory,
+    status: boolean,
+  ) => {
+    const session = getAuthSession();
+    if (!session) return;
+    try {
+      await updateExpenseCategory(session.accessToken, category.id, {
+        status,
+      });
+      await refreshCategories();
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Failed to update category status.',
+      );
+    }
+  };
+
+  const handleCategoryDelete = async (category: ExpenseCategory) => {
+    if ((category._count?.expenses ?? 0) > 0) {
+      toast.error('Category is in use by one or more expenses.');
+      return;
+    }
+    const session = getAuthSession();
+    if (!session) return;
+    try {
+      await deleteExpenseCategory(session.accessToken, category.id);
+      toast.success('Category deleted.');
+      if (editingCategoryId === category.id) {
+        setEditingCategoryId(null);
+        setCategoryNameDraft('');
+      }
+      await refreshCategories();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to delete category.',
+      );
+    }
+  };
+
   const handleExpenseSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -429,7 +544,7 @@ export default function ExpensesClient() {
     const refNo = expenseForm.refNo.trim();
     const payeeName = expenseForm.payeeName.trim();
     const description = expenseForm.description.trim();
-    const category = normalizeExpenseCategory(expenseForm.category);
+    const categoryId = expenseForm.categoryId.trim();
     const paymentMethod = expenseForm.paymentMethod.trim() || 'CASH';
     const amount = Number(expenseForm.amount);
 
@@ -447,6 +562,10 @@ export default function ExpensesClient() {
     }
     if (!description) {
       toast.error('Description is required.');
+      return;
+    }
+    if (!categoryId) {
+      toast.error('Category is required.');
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -471,7 +590,7 @@ export default function ExpensesClient() {
         refNo,
         payeeName,
         description,
-        category,
+        categoryId,
         paymentMethod,
         amount,
         ...(paymentMethod === 'CASH' && expenseForm.registerId
@@ -539,6 +658,14 @@ export default function ExpensesClient() {
               </select>
             </div>
           ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={openCategoryModal}
+          >
+            Manage Categories
+          </Button>
           <Button type="button" size="sm" onClick={openAddExpenseModal}>
             Add Expense
           </Button>
@@ -641,9 +768,7 @@ export default function ExpensesClient() {
                       ]) || '—'}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {formatExpenseCategoryLabel(
-                        getField(row, ['category']),
-                      ) || '—'}
+                      {getExpenseCategoryName(row) || '—'}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {formatPaymentMethodCode(
@@ -803,20 +928,28 @@ export default function ExpensesClient() {
                 <Label htmlFor="expense-category">Category</Label>
                 <select
                   id="expense-category"
-                  value={expenseForm.category}
+                  value={expenseForm.categoryId}
                   onChange={(event) =>
                     setExpenseForm((current) => ({
                       ...current,
-                      category: event.target.value,
+                      categoryId: event.target.value,
                     }))
                   }
                   className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 >
-                  {EXPENSE_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      {formatExpenseCategoryLabel(category)}
-                    </option>
-                  ))}
+                  <option value="">-- Select category --</option>
+                  {categories
+                    .filter(
+                      (category) =>
+                        category.status ||
+                        category.id === expenseForm.categoryId,
+                    )
+                    .map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                        {category.status ? '' : ' (Inactive)'}
+                      </option>
+                    ))}
                 </select>
               </div>
               <div>
@@ -893,6 +1026,117 @@ export default function ExpensesClient() {
               </Button>
             </div>
           </form>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={isCategoryModalOpen}
+        onClose={closeCategoryModal}
+        className="max-w-xl p-4 sm:p-6"
+      >
+        <div className="space-y-5">
+          <div>
+            <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              Expense Categories
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Add, rename, hide, or remove categories used when recording
+              expenses.
+            </p>
+          </div>
+
+          <form className="flex items-end gap-2" onSubmit={handleCategorySave}>
+            <div className="min-w-0 flex-1">
+              <Label htmlFor="expense-category-name">
+                {editingCategoryId ? 'Rename category' : 'New category'}
+              </Label>
+              <Input
+                id="expense-category-name"
+                type="text"
+                value={categoryNameDraft}
+                onChange={(event) => setCategoryNameDraft(event.target.value)}
+                placeholder="Kitchen supplies"
+              />
+            </div>
+            <Button type="submit" size="sm" disabled={isSavingCategory}>
+              {isSavingCategory
+                ? 'Saving...'
+                : editingCategoryId
+                  ? 'Update'
+                  : 'Add'}
+            </Button>
+            {editingCategoryId ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setEditingCategoryId(null);
+                  setCategoryNameDraft('');
+                }}
+              >
+                Cancel
+              </Button>
+            ) : null}
+          </form>
+
+          <div className="max-h-80 space-y-2 overflow-y-auto">
+            {categories.length === 0 ? (
+              <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                No categories yet.
+              </p>
+            ) : (
+              categories.map((category) => {
+                const inUse = (category._count?.expenses ?? 0) > 0;
+                return (
+                  <div
+                    key={category.id}
+                    className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-gray-800 dark:text-white/90">
+                        {category.name}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        {inUse
+                          ? `${category._count?.expenses} expense${
+                              (category._count?.expenses ?? 0) === 1 ? '' : 's'
+                            }`
+                          : 'Unused'}
+                      </p>
+                    </div>
+                    <StatusToggleControl
+                      checked={category.status}
+                      showBadge={false}
+                      showOnOffLabel={false}
+                      ariaLabel={`Toggle ${category.name}`}
+                      onChange={(status) =>
+                        void handleCategoryStatus(category, status)
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCategoryId(category.id);
+                        setCategoryNameDraft(category.name);
+                      }}
+                      className="rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCategoryDelete(category)}
+                      disabled={inUse}
+                      className="rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       </Modal>
     </section>

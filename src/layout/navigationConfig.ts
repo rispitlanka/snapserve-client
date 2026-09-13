@@ -8,6 +8,7 @@ import {
   CreditSettlementIcon,
   CustomersIcon,
   DashboardIcon,
+  DeliveryIcon,
   DiningTableIcon,
   InvoiceIcon,
   MenuFoodIcon,
@@ -256,6 +257,7 @@ export const navItems: NavItem[] = [
         path: '/settings/system-controls',
         icon: SystemControlsIcon,
       },
+      { name: 'Delivery', path: '/settings/delivery', icon: DeliveryIcon },
       { name: 'Print Settings', path: '/settings/printing', icon: PrinterIcon },
       {
         name: 'Restaurant Details',

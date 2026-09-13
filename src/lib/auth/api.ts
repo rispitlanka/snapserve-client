@@ -725,6 +725,19 @@ const mapRestaurantDetails = (raw: unknown): RestaurantDetails | null => {
       ['serviceChargeValue', 'service_charge_value'],
       0,
     ),
+    deliveryEnabled: getBoolean(
+      obj,
+      ['deliveryEnabled', 'delivery_enabled'],
+      false,
+    ),
+    deliveryLat: (() => {
+      const value = getNumber(obj, ['deliveryLat', 'delivery_lat'], Number.NaN);
+      return Number.isFinite(value) ? value : null;
+    })(),
+    deliveryLng: (() => {
+      const value = getNumber(obj, ['deliveryLng', 'delivery_lng'], Number.NaN);
+      return Number.isFinite(value) ? value : null;
+    })(),
     loyaltyEnabled: getBoolean(
       obj,
       ['loyaltyEnabled', 'loyalty_enabled'],
