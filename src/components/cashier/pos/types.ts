@@ -5,6 +5,7 @@ export interface MenuItem {
   id: string;
   name: string;
   category: string;
+  categoryIconUrl?: string;
   price: number;
   imageUrl?: string;
   variants?: MenuItemVariant[];

@@ -36,6 +36,7 @@ const emptyCategoryForm: CategoryFormState = { name: '', status: true };
 type MenuCategoryRow = {
   id: string;
   name: string;
+  iconUrl: string;
   status: boolean;
   updatedAtMs: number;
 };
@@ -86,8 +87,9 @@ const normalizeCategories = (raw: unknown[]): MenuCategoryRow[] =>
       const name =
         getValue(row, ['name', 'categoryName', 'label']) || 'Unnamed';
       const status = getBool(row, ['status', 'active', 'isActive']);
+      const iconUrl = getValue(row, ['iconUrl', 'icon', 'imageUrl']);
       const updatedAtMs = getUpdatedMs(row);
-      return { id, name, status, updatedAtMs };
+      return { id, name, iconUrl, status, updatedAtMs };
     })
     .filter((row): row is MenuCategoryRow => row !== null);
 
@@ -109,6 +111,8 @@ export default function MenuCategoriesClient() {
     null,
   );
   const [form, setForm] = useState<CategoryFormState>(emptyCategoryForm);
+  const [iconFile, setIconFile] = useState<File | null>(null);
+  const [iconPreview, setIconPreview] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -198,10 +202,16 @@ export default function MenuCategoriesClient() {
       ?.name;
   }, [categories, editingCategoryId, modalMode]);
 
+  const resetIconState = () => {
+    setIconFile(null);
+    setIconPreview(null);
+  };
+
   const openAdd = () => {
     setModalMode('add');
     setEditingCategoryId(null);
     setForm(emptyCategoryForm);
+    resetIconState();
     setIsModalOpen(true);
   };
 
@@ -209,6 +219,8 @@ export default function MenuCategoriesClient() {
     setModalMode('edit');
     setEditingCategoryId(row.id);
     setForm({ name: row.name, status: row.status });
+    setIconFile(null);
+    setIconPreview(row.iconUrl || null);
     setIsModalOpen(true);
   };
 
@@ -217,6 +229,17 @@ export default function MenuCategoriesClient() {
     setModalMode('add');
     setEditingCategoryId(null);
     setForm(emptyCategoryForm);
+    resetIconState();
+  };
+
+  const onIconFile = (file: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please choose an image file for the category icon.');
+      return;
+    }
+    setIconFile(file);
+    setIconPreview(URL.createObjectURL(file));
   };
 
   const handleModalSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -236,16 +259,25 @@ export default function MenuCategoriesClient() {
     setIsSavingModal(true);
     try {
       if (modalMode === 'edit' && editingCategoryId) {
-        await updateMenuCategory(session.accessToken, editingCategoryId, {
-          name,
-          status: form.status,
-        });
-        toast.success('Category name updated.');
+        await updateMenuCategory(
+          session.accessToken,
+          editingCategoryId,
+          {
+            name,
+            status: form.status,
+          },
+          iconFile ?? undefined,
+        );
+        toast.success('Category updated.');
       } else {
-        await createMenuCategory(session.accessToken, {
-          name,
-          status: form.status,
-        });
+        await createMenuCategory(
+          session.accessToken,
+          {
+            name,
+            status: form.status,
+          },
+          iconFile ?? undefined,
+        );
         toast.success('Category created.');
       }
       closeModal();
@@ -346,6 +378,7 @@ export default function MenuCategoriesClient() {
           <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                <th className="px-3 py-3">Icon</th>
                 <th className="px-3 py-3">Name</th>
                 <th className="px-3 py-3">Status</th>
                 <th className="px-3 py-3 text-right">Actions</th>
@@ -355,7 +388,7 @@ export default function MenuCategoriesClient() {
               {isLoading ? (
                 <tr>
                   <td
-                    colSpan={3}
+                    colSpan={4}
                     className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
                   >
                     Loading categories...
@@ -364,7 +397,7 @@ export default function MenuCategoriesClient() {
               ) : sorted.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={3}
+                    colSpan={4}
                     className="px-3 py-6 text-sm text-gray-500 dark:text-gray-400"
                   >
                     No categories found.
@@ -375,6 +408,20 @@ export default function MenuCategoriesClient() {
                   const busy = updatingStatusId === row.id;
                   return (
                     <tr key={row.id}>
+                      <td className="px-3 py-3">
+                        {row.iconUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={row.iconUrl}
+                            alt=""
+                            className="h-9 w-9 rounded-lg object-cover"
+                          />
+                        ) : (
+                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-[10px] text-gray-400 dark:bg-gray-800">
+                            —
+                          </span>
+                        )}
+                      </td>
                       <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
                         {row.name}
                       </td>
@@ -431,12 +478,12 @@ export default function MenuCategoriesClient() {
         <div className="min-h-72 space-y-5">
           <div>
             <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              {modalMode === 'edit' ? 'Edit category name' : 'Add category'}
+              {modalMode === 'edit' ? 'Edit category' : 'Add category'}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {modalMode === 'edit'
-                ? 'Update the category display name. Use the table toggle to change active status.'
-                : 'Set the display name and whether this category is active on the menu.'}
+                ? 'Update the display name or icon. Use the table toggle to change active status.'
+                : 'Set the display name, optional icon, and whether this category is active on the menu.'}
             </p>
           </div>
 
@@ -454,6 +501,39 @@ export default function MenuCategoriesClient() {
                 duplicateMessage="A category with this name already exists."
                 compact
               />
+            </div>
+
+            <div>
+              <Label>Icon</Label>
+              <div className="mt-1 flex items-center gap-3">
+                {iconPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={iconPreview}
+                    alt=""
+                    className="h-12 w-12 rounded-lg object-cover"
+                  />
+                ) : (
+                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-lg bg-gray-100 text-xs text-gray-400 dark:bg-gray-800">
+                    None
+                  </span>
+                )}
+                <div className="space-y-1">
+                  <input
+                    id="menu-category-icon"
+                    type="file"
+                    accept="image/*"
+                    className="block text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-brand-500 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white dark:text-gray-300"
+                    onChange={(event) => {
+                      onIconFile(event.target.files?.[0] ?? null);
+                      event.target.value = '';
+                    }}
+                  />
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Optional. PNG or JPG works best.
+                  </p>
+                </div>
+              </div>
             </div>
 
             {modalMode === 'add' ? (
@@ -493,7 +573,7 @@ export default function MenuCategoriesClient() {
                 {isSavingModal
                   ? 'Saving...'
                   : modalMode === 'edit'
-                    ? 'Save name'
+                    ? 'Save category'
                     : 'Create category'}
               </Button>
             </div>

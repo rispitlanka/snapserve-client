@@ -232,8 +232,24 @@ export const addVariantPriceToMenuItem = async (
 export const createMenuCategory = async (
   accessToken: string,
   payload: UpsertMenuCategoryPayload,
-) =>
-  requestJson(
+  iconFile?: File,
+) => {
+  if (iconFile) {
+    const body = new FormData();
+    body.append('data', JSON.stringify(payload));
+    body.append('icon', iconFile);
+    return requestJson(
+      '/menu/categories',
+      accessToken,
+      {
+        method: 'POST',
+        body,
+      },
+      'Failed to create menu category.',
+    );
+  }
+
+  return requestJson(
     '/menu/categories',
     accessToken,
     {
@@ -242,6 +258,7 @@ export const createMenuCategory = async (
     },
     'Failed to create menu category.',
   );
+};
 
 export const listMenuCategories = async <T = Record<string, unknown>>(
   accessToken: string,
@@ -259,8 +276,24 @@ export const updateMenuCategory = async (
   accessToken: string,
   categoryId: string,
   payload: UpsertMenuCategoryPayload,
-) =>
-  requestJson(
+  iconFile?: File,
+) => {
+  if (iconFile) {
+    const body = new FormData();
+    body.append('data', JSON.stringify(payload));
+    body.append('icon', iconFile);
+    return requestJson(
+      `/menu/categories/${encodeURIComponent(categoryId)}`,
+      accessToken,
+      {
+        method: 'PATCH',
+        body,
+      },
+      'Failed to update menu category.',
+    );
+  }
+
+  return requestJson(
     `/menu/categories/${encodeURIComponent(categoryId)}`,
     accessToken,
     {
@@ -269,6 +302,7 @@ export const updateMenuCategory = async (
     },
     'Failed to update menu category.',
   );
+};
 
 export const createMenuVariant = async (
   accessToken: string,
