@@ -37,6 +37,7 @@ type DeliveryZoneMapProps = {
   clickMode: 'none' | 'pin' | 'draw';
   onMapClick: (lat: number, lng: number) => void;
   onSelectZone: (id: string) => void;
+  onCloseDraft?: () => void;
 };
 
 function Recenter({
@@ -80,6 +81,7 @@ export default function DeliveryZoneMap({
   clickMode,
   onMapClick,
   onSelectZone,
+  onCloseDraft,
 }: DeliveryZoneMapProps) {
   const hasPin = restaurantLat != null && restaurantLng != null;
   const center: [number, number] = hasPin
@@ -130,22 +132,50 @@ export default function DeliveryZoneMap({
 
       {draftPoints.length > 0 ? (
         <>
-          <Polyline
-            positions={draftPoints.map((point) => [point.lat, point.lng])}
-            pathOptions={{ color: '#111827', weight: 2, dashArray: '6 6' }}
-          />
-          {draftPoints.map((point, index) => (
-            <CircleMarker
-              key={`draft-${index}`}
-              center={[point.lat, point.lng]}
-              radius={7}
+          {draftPoints.length >= 3 ? (
+            <Polygon
+              positions={draftPoints.map((point) => [point.lat, point.lng])}
               pathOptions={{
                 color: '#111827',
-                fillColor: '#f8fafc',
-                fillOpacity: 1,
+                weight: 2,
+                dashArray: '6 6',
+                fillColor: '#111827',
+                fillOpacity: 0.08,
               }}
             />
-          ))}
+          ) : (
+            <Polyline
+              positions={draftPoints.map((point) => [point.lat, point.lng])}
+              pathOptions={{ color: '#111827', weight: 2, dashArray: '6 6' }}
+            />
+          )}
+          {draftPoints.map((point, index) => {
+            const isStart = index === 0;
+            const canClose = isStart && draftPoints.length >= 3;
+            return (
+              <CircleMarker
+                key={`draft-${index}`}
+                center={[point.lat, point.lng]}
+                radius={canClose ? 10 : 7}
+                pathOptions={{
+                  color: canClose ? '#16a34a' : '#111827',
+                  fillColor: canClose ? '#22c55e' : '#f8fafc',
+                  fillOpacity: 1,
+                  weight: canClose ? 3 : 2,
+                }}
+                eventHandlers={
+                  canClose && onCloseDraft
+                    ? {
+                        click: (event) => {
+                          event.originalEvent.stopPropagation();
+                          onCloseDraft();
+                        },
+                      }
+                    : undefined
+                }
+              />
+            );
+          })}
         </>
       ) : null}
 
