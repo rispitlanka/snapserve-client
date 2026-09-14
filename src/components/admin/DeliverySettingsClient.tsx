@@ -61,6 +61,7 @@ export default function DeliverySettingsClient() {
   const [editingZoneId, setEditingZoneId] = useState<string | null>(null);
   const [zoneName, setZoneName] = useState('');
   const [zoneAmount, setZoneAmount] = useState('');
+  const [includeGeometry, setIncludeGeometry] = useState(false);
 
   const selectedZone = useMemo(
     () => zones.find((zone) => zone.id === selectedZoneId) ?? null,
@@ -193,6 +194,21 @@ export default function DeliverySettingsClient() {
     setZoneModalOpen(true);
   };
 
+  const closeDraftZone = (points: DeliveryPoint[]) => {
+    if (points.length < 3) {
+      toast.error('Click at least 3 points, then click the first point to close the zone.');
+      return;
+    }
+    const first = points[0];
+    const last = points[points.length - 1];
+    const closed = isNear(first, last) ? points : [...points, first];
+    const zone = editingZoneId
+      ? zones.find((item) => item.id === editingZoneId)
+      : undefined;
+    setIncludeGeometry(true);
+    openZoneModal(closed, zone);
+  };
+
   const handleMapClick = (lat: number, lng: number) => {
     if (clickMode === 'pin') {
       setLatInput(lat.toFixed(6));
@@ -205,28 +221,10 @@ export default function DeliverySettingsClient() {
 
     const nextPoint = { lat, lng };
     if (draftPoints.length >= 3 && isNear(draftPoints[0], nextPoint)) {
-      const zone = editingZoneId
-        ? zones.find((item) => item.id === editingZoneId)
-        : undefined;
-      openZoneModal(draftPoints, zone);
-      return;
-    }
-    if (draftPoints.length >= 4) {
-      toast.error('A zone can have at most 4 corners.');
+      closeDraftZone(draftPoints);
       return;
     }
     setDraftPoints((prev) => [...prev, nextPoint]);
-  };
-
-  const finishDraftZone = () => {
-    if (draftPoints.length < 3) {
-      toast.error('Click at least 3 points to make a zone.');
-      return;
-    }
-    const zone = editingZoneId
-      ? zones.find((item) => item.id === editingZoneId)
-      : undefined;
-    openZoneModal(draftPoints, zone);
   };
 
   const handleSaveZone = async (event: React.FormEvent) => {
@@ -241,9 +239,17 @@ export default function DeliverySettingsClient() {
       toast.error('Enter a valid delivery amount.');
       return;
     }
-    if (draftPoints.length < 3) {
-      toast.error('A zone needs at least 3 points.');
-      return;
+    if (!editingZoneId || includeGeometry) {
+      if (draftPoints.length < 4) {
+        toast.error('A zone must close by ending at the starting point.');
+        return;
+      }
+      const first = draftPoints[0];
+      const last = draftPoints[draftPoints.length - 1];
+      if (!isNear(first, last)) {
+        toast.error('Click the first point again to close the zone.');
+        return;
+      }
     }
 
     const session = getAuthSession();
@@ -261,7 +267,7 @@ export default function DeliverySettingsClient() {
           {
             name,
             deliveryAmount: amount,
-            points: draftPoints,
+            ...(includeGeometry ? { points: draftPoints } : {}),
           },
         );
         setZones((prev) =>
@@ -281,6 +287,7 @@ export default function DeliverySettingsClient() {
       setClickMode('none');
       setDraftPoints([]);
       setEditingZoneId(null);
+      setIncludeGeometry(false);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'Failed to save delivery zone.',
@@ -422,18 +429,10 @@ export default function DeliverySettingsClient() {
             {clickMode === 'draw' ? (
               <div className="mt-3 space-y-2 rounded-lg bg-gray-50 p-3 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                 <p>
-                  Click 3 or 4 corners (A → B → C → A). Click the first point
-                  again or use Finish.
+                  Click as many corners as you need. To close the zone, click
+                  the first point again (it turns green after 3 points).
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={finishDraftZone}
-                    disabled={draftPoints.length < 3}
-                  >
-                    Finish zone ({draftPoints.length})
-                  </Button>
                   <Button
                     type="button"
                     size="sm"
@@ -455,6 +454,14 @@ export default function DeliverySettingsClient() {
                     Cancel
                   </Button>
                 </div>
+                {draftPoints.length > 0 ? (
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                    {draftPoints.length} point{draftPoints.length === 1 ? '' : 's'}
+                    {draftPoints.length >= 3
+                      ? ' — click the first point to close'
+                      : ''}
+                  </p>
+                ) : null}
               </div>
             ) : null}
 
@@ -498,7 +505,10 @@ export default function DeliverySettingsClient() {
                             type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() => openZoneModal(zone.points, zone)}
+                            onClick={() => {
+                              setIncludeGeometry(false);
+                              openZoneModal(zone.points, zone);
+                            }}
                           >
                             Edit
                           </Button>
@@ -544,6 +554,7 @@ export default function DeliverySettingsClient() {
             clickMode={clickMode}
             onMapClick={handleMapClick}
             onSelectZone={setSelectedZoneId}
+            onCloseDraft={() => closeDraftZone(draftPoints)}
           />
         </div>
       </div>
