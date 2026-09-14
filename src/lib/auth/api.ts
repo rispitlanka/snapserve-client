@@ -1103,6 +1103,16 @@ const prepareRestaurantUpdatePayload = (
 ): UpdateRestaurantPayload => {
   const next = { ...payload };
 
+  // Superadmin create/update may send either field; persist both when present.
+  const resolvedName =
+    (typeof next.displayName === 'string' && next.displayName.trim()) ||
+    (typeof next.name === 'string' && next.name.trim()) ||
+    '';
+  if (resolvedName) {
+    next.name = resolvedName;
+    next.displayName = resolvedName;
+  }
+
   if ('brandColor' in next) {
     const raw = next.brandColor;
     if (raw === null) {
@@ -1131,6 +1141,92 @@ const prepareRestaurantUpdatePayload = (
   return next;
 };
 
+/** Exact `PATCH /restaurants/me/profile` JSON/`data` body fields. */
+export type MyRestaurantProfilePayload = {
+  displayName: string;
+  /** Backend also accepts `name`; kept in sync with displayName. */
+  name?: string;
+  logoUrl?: string | null;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  mobileNumber: string;
+  email: string;
+  website: string | null;
+  brandColor: string | null;
+  imagePreviewOnPosScreen: boolean;
+  serviceChargeEnabled: boolean;
+  serviceChargeType: 'PERCENTAGE' | 'FIXED';
+  serviceChargeValue: number;
+  deliveryLat?: number | null;
+  deliveryLng?: number | null;
+};
+
+const prepareMyRestaurantProfilePayload = (
+  payload: MyRestaurantProfilePayload,
+): Record<string, unknown> => {
+  const displayName = payload.displayName.trim();
+  const name =
+    (typeof payload.name === 'string' && payload.name.trim()) || displayName;
+
+  const body: Record<string, unknown> = {
+    displayName,
+    name,
+    addressLine1: payload.addressLine1.trim(),
+    addressLine2: (payload.addressLine2 ?? '').trim(),
+    city: payload.city.trim(),
+    province: (payload.province ?? '').trim(),
+    postalCode: (payload.postalCode ?? '').trim(),
+    country: (payload.country ?? '').trim(),
+    mobileNumber: payload.mobileNumber.trim(),
+    email: payload.email.trim(),
+    website:
+      typeof payload.website === 'string' && payload.website.trim()
+        ? normalizeUrlForApi(payload.website.trim())
+        : null,
+    brandColor:
+      typeof payload.brandColor === 'string' && payload.brandColor.trim()
+        ? payload.brandColor.trim()
+        : null,
+    imagePreviewOnPosScreen: Boolean(payload.imagePreviewOnPosScreen),
+    serviceChargeEnabled: Boolean(payload.serviceChargeEnabled),
+    serviceChargeType:
+      payload.serviceChargeType === 'FIXED' ? 'FIXED' : 'PERCENTAGE',
+    serviceChargeValue: Number(payload.serviceChargeValue) || 0,
+  };
+
+  if ('logoUrl' in payload) {
+    const raw = payload.logoUrl;
+    if (raw === null) {
+      body.logoUrl = null;
+    } else if (typeof raw === 'string' && raw.trim()) {
+      body.logoUrl = normalizeUrlForApi(raw.trim());
+    } else {
+      body.logoUrl = null;
+    }
+  }
+
+  if ('deliveryLat' in payload) {
+    body.deliveryLat =
+      typeof payload.deliveryLat === 'number' &&
+      Number.isFinite(payload.deliveryLat)
+        ? payload.deliveryLat
+        : null;
+  }
+  if ('deliveryLng' in payload) {
+    body.deliveryLng =
+      typeof payload.deliveryLng === 'number' &&
+      Number.isFinite(payload.deliveryLng)
+        ? payload.deliveryLng
+        : null;
+  }
+
+  return body;
+};
+
 /**
  * Updates a restaurant. `PATCH /restaurants/{id}` — body matches backend DTO.
  */
@@ -1157,27 +1253,39 @@ export const updateRestaurant = async (
   return (await response.json()) as unknown;
 };
 
+/**
+ * Updates a restaurant. `PATCH /restaurants/{id}`.
+ * - Without logo file: JSON body (`Content-Type: application/json`)
+ * - With logo file: multipart (`data` JSON part + `logo` file), same as create
+ */
 export const updateRestaurantDetails = async (
   accessToken: string,
   restaurantId: string,
   payload: UpdateRestaurantPayload,
   logoFile?: File,
 ): Promise<RestaurantDetails | null> => {
-  const body = new FormData();
-  body.append('data', JSON.stringify(prepareRestaurantUpdatePayload(payload)));
-  if (logoFile) body.append('logo', logoFile);
+  const preparedPayload = prepareRestaurantUpdatePayload({ ...payload });
+  if (logoFile && 'logoUrl' in preparedPayload) {
+    delete preparedPayload.logoUrl;
+  }
 
-  const headers: Record<string, string> = {};
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  const url = `${AUTH_API_BASE_URL}/restaurants/${encodeURIComponent(restaurantId)}`;
 
-  const response = await makeRequest(
-    `${AUTH_API_BASE_URL}/restaurants/${encodeURIComponent(restaurantId)}`,
-    {
+  let response: Response;
+  if (logoFile) {
+    const body = new FormData();
+    body.append('data', JSON.stringify(preparedPayload));
+    body.append('logo', logoFile);
+    const headers: Record<string, string> = {};
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    response = await makeRequest(url, { method: 'PATCH', headers, body });
+  } else {
+    response = await makeRequest(url, {
       method: 'PATCH',
-      headers,
-      body,
-    },
-  );
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(preparedPayload),
+    });
+  }
 
   if (!response.ok) {
     throw new Error(
@@ -1187,7 +1295,9 @@ export const updateRestaurantDetails = async (
 
   const result = (await response.json()) as unknown;
   const candidate = (result as { data?: unknown })?.data ?? result;
-  return mapRestaurantDetails(candidate);
+  const mapped = mapRestaurantDetails(candidate);
+  if (mapped) return mapped;
+  return null;
 };
 
 const RESTAURANT_PROFILE_KEYS = [
@@ -1214,6 +1324,8 @@ const RESTAURANT_PROFILE_KEYS = [
 
 /**
  * Updates current admin's restaurant profile. `PATCH /restaurants/me/profile`.
+ * - Without logo file: JSON body
+ * - With logo file: multipart (`data` JSON part + `logo` file)
  */
 export const updateMyRestaurantProfile = async (
   accessToken: string,
@@ -1247,25 +1359,21 @@ export const updateMyRestaurantProfile = async (
   const headers: Record<string, string> = {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
-  let body: BodyInit;
+  let response: Response;
   if (logoFile) {
-    const formData = new FormData();
-    formData.append('data', JSON.stringify(preparedPayload));
-    formData.append('logo', logoFile);
-    body = formData;
+    const body = new FormData();
+    body.append('data', JSON.stringify(preparedPayload));
+    body.append('logo', logoFile);
+    const headers: Record<string, string> = {};
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    response = await makeRequest(url, { method: 'PATCH', headers, body });
   } else {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(preparedPayload);
-  }
-
-  const response = await makeRequest(
-    `${AUTH_API_BASE_URL}/restaurants/me/profile`,
-    {
+    response = await makeRequest(url, {
       method: 'PATCH',
-      headers,
-      body,
-    },
-  );
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(preparedPayload),
+    });
+  }
 
   if (!response.ok) {
     throw new Error(
@@ -1275,7 +1383,11 @@ export const updateMyRestaurantProfile = async (
 
   const result = (await response.json()) as unknown;
   const candidate = (result as { data?: unknown })?.data ?? result;
-  return mapRestaurantDetails(candidate);
+  const mapped = mapRestaurantDetails(candidate);
+  if (mapped) return mapped;
+
+  // Some profile responses are ack-only; reload authoritative GET /restaurants/me.
+  return getRestaurantDetails(accessToken);
 };
 
 /**

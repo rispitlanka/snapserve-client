@@ -336,6 +336,20 @@
           <td class="right">{{formatMoney serviceCharge}}</td>
           <!-- Currency argument removed -->
         </tr>
+        {{/if}} {{#if deliveryZoneName}}
+        <tr>
+          <td>Delivery Zone</td>
+          <td class="right">{{deliveryZoneName}}</td>
+        </tr>
+        {{/if}} {{#if deliveryCharge}}
+        <tr>
+          <td>
+            Delivery Charge{{#if deliveryChargePayableSeparately}}
+            <br /><span style="font-size: 10px">(Pay to delivery person)</span
+            >{{/if}}
+          </td>
+          <td class="right">{{formatMoney deliveryCharge}}</td>
+        </tr>
         {{/if}} {{#each extraCharges}}
         <tr>
           <td>{{reason}}</td>
@@ -350,7 +364,12 @@
           <!-- Currency argument removed -->
         </tr>
       </table>
-      {{else}}
+      {{#if deliveryChargePayableSeparately}}
+      <p style="margin-top: 8px; font-size: 11px; text-align: center">
+        Delivery charge of {{formatMoney deliveryCharge}} is to be paid to the
+        delivery person (not included in paid total).
+      </p>
+      {{/if}} {{else}}
       <hr class="divider" />
       <table class="summary-table">
         <tr class="total-row">

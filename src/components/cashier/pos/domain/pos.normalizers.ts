@@ -177,11 +177,12 @@ export const normalizePosMenuItems = (rawRows: unknown[]): MenuItem[] =>
         textField(row, ['name', 'title', 'itemName', 'menuItemName']) ||
         `Item ${idx + 1}`;
       let category = textField(row, ['categoryName', 'category', 'groupName']);
-      let categoryIconUrl = textField(row, [
-        'categoryIconUrl',
-        'categoryIcon',
-      ]);
-      if (row.category && typeof row.category === 'object' && !Array.isArray(row.category)) {
+      let categoryIconUrl = textField(row, ['categoryIconUrl', 'categoryIcon']);
+      if (
+        row.category &&
+        typeof row.category === 'object' &&
+        !Array.isArray(row.category)
+      ) {
         const nestedCategory = row.category as Record<string, unknown>;
         if (!category) {
           category = textField(nestedCategory, ['name', 'categoryName']);

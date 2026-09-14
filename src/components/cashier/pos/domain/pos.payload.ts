@@ -154,10 +154,28 @@ export const buildSalePayload = ({
 
   const customerName = state.deliveryCustomerName.trim();
   const customerMobile = state.deliveryCustomerMobile.trim();
-  const deliveryAddress = state.deliveryAddress.trim();
   if (customerName) payload.customerName = customerName;
   if (customerMobile) payload.customerMobile = customerMobile;
-  if (deliveryAddress) payload.deliveryAddress = deliveryAddress;
+
+  if (state.orderType === 'DELIVERY') {
+    const deliveryChargeAmount = Math.max(state.deliveryChargeAmount, 0);
+    const zoneName = state.deliveryZoneName.trim();
+    if (state.deliveryZoneId.trim()) {
+      payload.deliveryZoneId = state.deliveryZoneId.trim();
+    }
+    if (zoneName) {
+      payload.deliveryZoneName = zoneName;
+      // Backend address field carries the selected zone name.
+      payload.deliveryAddress = zoneName;
+    }
+    payload.deliveryChargeAmount = toMoney(deliveryChargeAmount);
+    payload.includeDeliveryChargeInSale = Boolean(
+      state.includeDeliveryChargeInSale,
+    );
+  } else {
+    const deliveryAddress = state.deliveryAddress.trim();
+    if (deliveryAddress) payload.deliveryAddress = deliveryAddress;
+  }
 
   // Backend create-sale DTO forbids lifecycle fields (e.g. orderStatus); omit them here.
   delete payload.status;

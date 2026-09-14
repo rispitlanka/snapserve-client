@@ -47,6 +47,10 @@ type PaymentModalProps = {
   isSubmitting: boolean;
   onClose: () => void;
   onPay: (payments: SplitPaymentLine[]) => void;
+  showDeliveryChargeToggle?: boolean;
+  deliveryChargeAmount?: number;
+  includeDeliveryChargeInSale?: boolean;
+  onIncludeDeliveryChargeInSaleChange?: (include: boolean) => void;
 };
 
 export default function PaymentModal({
@@ -55,6 +59,10 @@ export default function PaymentModal({
   isSubmitting,
   onClose,
   onPay,
+  showDeliveryChargeToggle = false,
+  deliveryChargeAmount = 0,
+  includeDeliveryChargeInSale = true,
+  onIncludeDeliveryChargeInSaleChange,
 }: PaymentModalProps) {
   const [paymentAmounts, setPaymentAmounts] = useState<
     Record<PaymentMethod, string>
@@ -190,6 +198,49 @@ export default function PaymentModal({
           below.
         </p>
       </div>
+
+      {showDeliveryChargeToggle && deliveryChargeAmount > 0 ? (
+        <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/60">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 text-left">
+              <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                Add Delivery Charge to Sale
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                Delivery charge: {formatLkr(deliveryChargeAmount)}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeDeliveryChargeInSale}
+              onClick={() =>
+                onIncludeDeliveryChargeInSaleChange?.(
+                  !includeDeliveryChargeInSale,
+                )
+              }
+              className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition ${
+                includeDeliveryChargeInSale
+                  ? 'bg-brand-500'
+                  : 'bg-gray-300 dark:bg-gray-600'
+              }`}
+            >
+              <span
+                className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition ${
+                  includeDeliveryChargeInSale
+                    ? 'translate-x-7'
+                    : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
+            {includeDeliveryChargeInSale
+              ? 'Delivery charge is included in the sale total and POS payment.'
+              : 'Delivery charge is excluded from POS payment — collect it separately via the delivery person. It will still appear on the bill.'}
+          </p>
+        </div>
+      ) : null}
 
       <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {PAYMENT_METHODS.map((method) => {

@@ -44,6 +44,7 @@ import {
   formatPaymentStatusLabel,
   formatSaleStatusLabel,
   formatSalesSummaryPaymentStatusCell,
+  saleRowHasPaymentMethod,
 } from '@/lib/sales/format';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -57,7 +58,14 @@ const headerSortClass =
   'h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
 
 type SalesReportSortOption =
-  'recent' | 'payment_complete' | 'credit_sale' | 'cash_credit';
+  | 'recent'
+  | 'type'
+  | 'payment_complete'
+  | 'credit_sale'
+  | 'cash_credit'
+  | 'cash'
+  | 'card'
+  | 'bank_transfer';
 
 const PAYMENT_STATUS_SORT_OPTIONS = [
   { value: 'payment_complete', label: 'Payment Complete' },
@@ -68,6 +76,16 @@ const PAYMENT_STATUS_SORT_OPTIONS = [
   label: string;
 }>;
 
+const PAYMENT_METHOD_SORT_OPTIONS = [
+  { value: 'cash', label: 'Cash', method: 'cash' },
+  { value: 'card', label: 'Card', method: 'card' },
+  { value: 'bank_transfer', label: 'Bank Transfer', method: 'bank' },
+] as const satisfies ReadonlyArray<{
+  value: SalesReportSortOption;
+  label: string;
+  method: 'cash' | 'card' | 'bank';
+}>;
+
 const paymentStatusLabelForSort = (
   sortOption: SalesReportSortOption,
 ): string | null => {
@@ -75,6 +93,15 @@ const paymentStatusLabelForSort = (
     (option) => option.value === sortOption,
   );
   return match?.label ?? null;
+};
+
+const paymentMethodForSort = (
+  sortOption: SalesReportSortOption,
+): 'cash' | 'card' | 'bank' | null => {
+  const match = PAYMENT_METHOD_SORT_OPTIONS.find(
+    (option) => option.value === sortOption,
+  );
+  return match?.method ?? null;
 };
 
 type CompactSummaryCard = {
@@ -143,6 +170,7 @@ export default function SalesReportClient() {
   const [filterError, setFilterError] = useState('');
 
   const [sortOption, setSortOption] = useState<SalesReportSortOption>('recent');
+  const [typeFilter, setTypeFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -224,14 +252,42 @@ export default function SalesReportClient() {
     void init();
   }, [router, loadReport, monthStart, today]);
 
+  const saleTypeOptions = useMemo(() => {
+    const types = new Set<string>();
+    for (const row of report?.sales ?? []) {
+      const type = getField(row, ['type', 'saleType'], '');
+      if (type && type !== '—') types.add(type);
+    }
+    return [...types].sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: 'base' }),
+    );
+  }, [report?.sales]);
+
   const sortedRows = useMemo(() => {
     const rows = report?.sales ?? [];
-    const paymentStatusLabel = paymentStatusLabelForSort(sortOption);
-    const filtered = paymentStatusLabel
-      ? rows.filter(
+    let filtered = rows;
+
+    if (sortOption === 'type') {
+      filtered = typeFilter
+        ? rows.filter(
+            (row) => getField(row, ['type', 'saleType']) === typeFilter,
+          )
+        : rows;
+    } else {
+      const paymentStatusLabel = paymentStatusLabelForSort(sortOption);
+      if (paymentStatusLabel) {
+        filtered = rows.filter(
           (row) => formatPaymentStatusLabel(row) === paymentStatusLabel,
-        )
-      : rows;
+        );
+      } else {
+        const paymentMethod = paymentMethodForSort(sortOption);
+        if (paymentMethod) {
+          filtered = rows.filter((row) =>
+            saleRowHasPaymentMethod(row, paymentMethod),
+          );
+        }
+      }
+    }
 
     return [...filtered].sort((a, b) => {
       const aTs = Date.parse(getField(a, ['invoiceDate', 'createdAt'], ''));
@@ -240,7 +296,7 @@ export default function SalesReportClient() {
         (Number.isFinite(bTs) ? bTs : 0) - (Number.isFinite(aTs) ? aTs : 0)
       );
     });
-  }, [report?.sales, sortOption]);
+  }, [report?.sales, sortOption, typeFilter]);
 
   const summaryCards = useMemo<CompactSummaryCard[]>(() => {
     const breakdown = paymentBreakdown ?? {};
@@ -441,7 +497,7 @@ export default function SalesReportClient() {
           ) : null}
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3 lg:min-w-0 lg:flex-1">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
               Sort
             </span>
@@ -450,17 +506,43 @@ export default function SalesReportClient() {
               value={sortOption}
               onChange={(event) => {
                 setSortOption(event.target.value as SalesReportSortOption);
+                setTypeFilter('');
                 setPage(1);
               }}
               className={headerSortClass}
             >
               <option value="recent">Recent</option>
+              <option value="type">Type</option>
               {PAYMENT_STATUS_SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
+              {PAYMENT_METHOD_SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
+            {sortOption === 'type' ? (
+              <select
+                id="sales-report-type-filter"
+                value={typeFilter}
+                onChange={(event) => {
+                  setTypeFilter(event.target.value);
+                  setPage(1);
+                }}
+                className={headerSortClass}
+                aria-label="Filter by type"
+              >
+                <option value="">All types</option>
+                {saleTypeOptions.map((type) => (
+                  <option key={type} value={type}>
+                    {formatSaleTypeLabel(type)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button

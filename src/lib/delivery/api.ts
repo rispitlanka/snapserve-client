@@ -98,9 +98,9 @@ const parseZone = (raw: unknown): DeliveryZone | null => {
   const name = asString(record.name);
   const deliveryAmount = asNumber(record.deliveryAmount) ?? 0;
   const points = Array.isArray(record.points)
-    ? record.points.map(parsePoint).filter((point): point is DeliveryPoint =>
-        Boolean(point),
-      )
+    ? record.points
+        .map(parsePoint)
+        .filter((point): point is DeliveryPoint => Boolean(point))
     : [];
   if (!id || !name || points.length < 3) return null;
   return { id, name, deliveryAmount, points };
