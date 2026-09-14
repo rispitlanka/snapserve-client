@@ -1190,6 +1190,28 @@ export const updateRestaurantDetails = async (
   return mapRestaurantDetails(candidate);
 };
 
+const RESTAURANT_PROFILE_KEYS = [
+  'displayName',
+  'name',
+  'logoUrl',
+  'addressLine1',
+  'addressLine2',
+  'city',
+  'province',
+  'postalCode',
+  'country',
+  'mobileNumber',
+  'email',
+  'website',
+  'brandColor',
+  'imagePreviewOnPosScreen',
+  'serviceChargeEnabled',
+  'serviceChargeType',
+  'serviceChargeValue',
+  'deliveryLat',
+  'deliveryLng',
+] as const;
+
 /**
  * Updates current admin's restaurant profile. `PATCH /restaurants/me/profile`.
  */
@@ -1210,10 +1232,18 @@ export const updateMyRestaurantProfile = async (
     | 'website'
     | 'brandColor'
     | 'imagePreviewOnPosScreen'
+    | 'serviceChargeEnabled'
+    | 'serviceChargeType'
+    | 'serviceChargeValue'
   >,
   logoFile?: File,
 ): Promise<RestaurantDetails | null> => {
-  const preparedPayload = prepareRestaurantUpdatePayload(payload);
+  const profileOnly = Object.fromEntries(
+    Object.entries(payload).filter(([key]) =>
+      (RESTAURANT_PROFILE_KEYS as readonly string[]).includes(key),
+    ),
+  ) as UpdateRestaurantPayload;
+  const preparedPayload = prepareRestaurantUpdatePayload(profileOnly);
   const headers: Record<string, string> = {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
