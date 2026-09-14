@@ -153,7 +153,9 @@ export default function DeliverySettingsClient() {
   const handleToggleEnabled = async () => {
     const next = !enabled;
     if (next && (restaurantLat == null || restaurantLng == null)) {
-      toast.error('Set the restaurant location on the map before enabling delivery.');
+      toast.error(
+        'Set the restaurant location on the map before enabling delivery.',
+      );
       setClickMode('pin');
       return;
     }
@@ -196,7 +198,9 @@ export default function DeliverySettingsClient() {
 
   const closeDraftZone = (points: DeliveryPoint[]) => {
     if (points.length < 3) {
-      toast.error('Click at least 3 points, then click the first point to close the zone.');
+      toast.error(
+        'Click at least 3 points, then click the first point to close the zone.',
+      );
       return;
     }
     const first = points[0];
@@ -366,7 +370,11 @@ export default function DeliverySettingsClient() {
                   value={latInput}
                   onChange={(event) => {
                     const next = event.target.value;
-                    if (next === '' || next === '-' || COORD_INPUT_RE.test(next))
+                    if (
+                      next === '' ||
+                      next === '-' ||
+                      COORD_INPUT_RE.test(next)
+                    )
                       setLatInput(next);
                   }}
                   placeholder="9.661500"
@@ -380,7 +388,11 @@ export default function DeliverySettingsClient() {
                   value={lngInput}
                   onChange={(event) => {
                     const next = event.target.value;
-                    if (next === '' || next === '-' || COORD_INPUT_RE.test(next))
+                    if (
+                      next === '' ||
+                      next === '-' ||
+                      COORD_INPUT_RE.test(next)
+                    )
                       setLngInput(next);
                   }}
                   placeholder="80.025500"
@@ -456,7 +468,8 @@ export default function DeliverySettingsClient() {
                 </div>
                 {draftPoints.length > 0 ? (
                   <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                    {draftPoints.length} point{draftPoints.length === 1 ? '' : 's'}
+                    {draftPoints.length} point
+                    {draftPoints.length === 1 ? '' : 's'}
                     {draftPoints.length >= 3
                       ? ' — click the first point to close'
                       : ''}
@@ -571,7 +584,10 @@ export default function DeliverySettingsClient() {
         onClose={() => setZoneModalOpen(false)}
         className="w-full max-w-md p-5 sm:p-6"
       >
-        <form className="space-y-4" onSubmit={(event) => void handleSaveZone(event)}>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => void handleSaveZone(event)}
+        >
           <div>
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
               {editingZoneId ? 'Edit zone' : 'Name this zone'}

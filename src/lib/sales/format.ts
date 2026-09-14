@@ -478,3 +478,19 @@ const formatPaymentMethodValue = (
 
   return formatPaymentMethodCode(raw);
 };
+
+/** True when the sale includes the given tender (cash / card / bank transfer). */
+export const saleRowHasPaymentMethod = (
+  row: Record<string, unknown> | null | undefined,
+  method: 'cash' | 'card' | 'bank',
+): boolean => {
+  if (!row) return false;
+
+  const label = formatPaymentMethodLabel(row).toLowerCase();
+  if (method === 'cash') return label.includes('cash');
+  if (method === 'card') return label.includes('card');
+  if (method === 'bank') {
+    return label.includes('bank') || label.includes('transfer');
+  }
+  return false;
+};

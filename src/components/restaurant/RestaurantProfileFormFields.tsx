@@ -15,11 +15,11 @@ import {
   getSriLankaDistricts,
   getSriLankaProvinceNames,
   isSriLankaCountry,
-  isSriLankaDistrict,
-  isSriLankaProvince,
+  resolveSriLankaDistrict,
+  resolveSriLankaProvince,
   SRI_LANKA_COUNTRY,
 } from '@/lib/location/sri-lanka-provinces';
-import { useCallback, useEffect, useId, useMemo } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
 import toast from 'react-hot-toast';
 
@@ -62,58 +62,120 @@ type RestaurantLocationFieldsProps = {
     'country' | 'province' | 'city' | 'postalCode'
   >;
   onChange: (patch: Partial<RestaurantProfileFormValues>) => void;
+  countryAccess?: FieldAccess;
+  provinceAccess?: FieldAccess;
+  cityAccess?: FieldAccess;
+  postalCodeAccess?: FieldAccess;
 };
 
 function RestaurantLocationFields({
   values,
   onChange,
+  countryAccess = 'editable',
+  provinceAccess = 'editable',
+  cityAccess = 'editable',
+  postalCodeAccess = 'editable',
 }: RestaurantLocationFieldsProps) {
   const countryDatalistId = useId();
+  const onChangeRef = useRef(onChange);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
   const isSriLanka = isSriLankaCountry(values.country);
   const provinceOptions = useMemo(() => getSriLankaProvinceNames(), []);
-  const hasValidProvince =
-    Boolean(values.province.trim()) && isSriLankaProvince(values.province);
+  const resolvedProvince = resolveSriLankaProvince(values.province);
+  const hasValidProvince = Boolean(resolvedProvince);
+  const resolvedCity = resolvedProvince
+    ? resolveSriLankaDistrict(resolvedProvince, values.city)
+    : null;
   const cityOptions = useMemo(
     () =>
-      isSriLanka && hasValidProvince
-        ? getSriLankaDistricts(values.province)
+      isSriLanka && resolvedProvince
+        ? getSriLankaDistricts(resolvedProvince)
         : [],
-    [hasValidProvince, isSriLanka, values.province],
+    [isSriLanka, resolvedProvince],
   );
-  const selectedProvince = hasValidProvince ? values.province : '';
-  const selectedCity =
-    hasValidProvince && isSriLankaDistrict(values.province, values.city)
-      ? values.city
-      : '';
+  // Always use canonical option values so existing records auto-select.
+  const selectedProvince = resolvedProvince ?? '';
+  const selectedCity = resolvedCity ?? '';
+  const countryDisabled = countryAccess === 'readonly';
+  const provinceDisabled = provinceAccess === 'readonly';
+  const cityDisabled = cityAccess === 'readonly';
+  const postalCodeDisabled = postalCodeAccess === 'readonly';
 
   useEffect(() => {
     if (!isSriLanka) return;
-
-    if (values.province.trim() && !isSriLankaProvince(values.province)) {
-      onChange({ province: '', city: '' });
+    // Do not mutate locked location fields from auto-canonicalize.
+    if (
+      countryDisabled ||
+      provinceDisabled ||
+      cityDisabled ||
+      postalCodeDisabled
+    ) {
       return;
     }
 
-    if (
-      values.city.trim() &&
-      (!hasValidProvince || !isSriLankaDistrict(values.province, values.city))
-    ) {
-      onChange({ city: '' });
+    const patch: Partial<RestaurantProfileFormValues> = {};
+
+    if (values.province.trim()) {
+      if (!resolvedProvince) {
+        onChangeRef.current({ province: '', city: '' });
+        return;
+      }
+      if (resolvedProvince !== values.province) {
+        patch.province = resolvedProvince;
+      }
     }
-  }, [hasValidProvince, isSriLanka, onChange, values.city, values.province]);
+
+    if (values.city.trim()) {
+      if (!resolvedProvince || !resolvedCity) {
+        patch.city = '';
+      } else if (resolvedCity !== values.city) {
+        patch.city = resolvedCity;
+      }
+    }
+
+    if (Object.keys(patch).length > 0) {
+      onChangeRef.current(patch);
+    }
+  }, [
+    cityDisabled,
+    countryDisabled,
+    isSriLanka,
+    postalCodeDisabled,
+    provinceDisabled,
+    resolvedCity,
+    resolvedProvince,
+    values.city,
+    values.province,
+  ]);
 
   const handleCountryChange = (country: string) => {
+    if (countryDisabled) return;
     const patch: Partial<RestaurantProfileFormValues> = { country };
 
     if (isSriLankaCountry(country)) {
-      if (values.province && !isSriLankaProvince(values.province)) {
+      const nextProvince = resolveSriLankaProvince(values.province);
+      if (values.province && !nextProvince) {
         patch.province = '';
         patch.city = '';
-      } else if (
-        values.city &&
-        !isSriLankaDistrict(values.province, values.city)
-      ) {
-        patch.city = '';
+      } else if (nextProvince && values.province !== nextProvince) {
+        patch.province = nextProvince;
+        const nextCity = resolveSriLankaDistrict(nextProvince, values.city);
+        if (values.city && !nextCity) {
+          patch.city = '';
+        } else if (nextCity && values.city !== nextCity) {
+          patch.city = nextCity;
+        }
+      } else if (values.city) {
+        const nextCity = resolveSriLankaDistrict(values.province, values.city);
+        if (!nextCity) {
+          patch.city = '';
+        } else if (nextCity !== values.city) {
+          patch.city = nextCity;
+        }
       }
     }
 
@@ -121,16 +183,18 @@ function RestaurantLocationFields({
   };
 
   const handleProvinceChange = (province: string) => {
+    if (provinceDisabled) return;
     const patch: Partial<RestaurantProfileFormValues> = { province };
 
     if (!province.trim()) {
       patch.city = '';
-    } else if (
-      isSriLanka &&
-      values.city &&
-      !isSriLankaDistrict(province, values.city)
-    ) {
-      patch.city = '';
+    } else if (isSriLanka && values.city) {
+      const nextCity = resolveSriLankaDistrict(province, values.city);
+      if (!nextCity) {
+        patch.city = '';
+      } else if (nextCity !== values.city) {
+        patch.city = nextCity;
+      }
     }
 
     onChange(patch);
@@ -145,6 +209,7 @@ function RestaurantLocationFields({
           value={values.country}
           onChange={(e) => handleCountryChange(e.target.value)}
           placeholder="Country"
+          disabled={countryDisabled}
         />
         <datalist id={countryDatalistId}>
           <option value={SRI_LANKA_COUNTRY} />
@@ -157,6 +222,7 @@ function RestaurantLocationFields({
             value={selectedProvince}
             onChange={(e) => handleProvinceChange(e.target.value)}
             className={selectFieldClass}
+            disabled={provinceDisabled}
           >
             <option value="">Select province</option>
             {provinceOptions.map((province) => (
@@ -170,6 +236,7 @@ function RestaurantLocationFields({
             value={values.province}
             onChange={(e) => onChange({ province: e.target.value })}
             placeholder="Province / State"
+            disabled={provinceDisabled}
           />
         )}
       </div>
@@ -179,7 +246,7 @@ function RestaurantLocationFields({
           <select
             value={selectedCity}
             onChange={(e) => onChange({ city: e.target.value })}
-            disabled={!hasValidProvince}
+            disabled={cityDisabled || !hasValidProvince}
             className={selectFieldClass}
           >
             <option value="">
@@ -196,6 +263,7 @@ function RestaurantLocationFields({
             value={values.city}
             onChange={(e) => onChange({ city: e.target.value })}
             placeholder="City"
+            disabled={cityDisabled}
           />
         )}
       </div>
@@ -205,6 +273,7 @@ function RestaurantLocationFields({
           value={values.postalCode}
           onChange={(e) => onChange({ postalCode: e.target.value })}
           placeholder="Postal code"
+          disabled={postalCodeDisabled}
         />
       </div>
     </>
@@ -220,6 +289,20 @@ type RestaurantProfileFormFieldsProps = {
   restaurantTypeAccess?: FieldAccess;
   businessRegistrationNumberAccess?: FieldAccess;
   taxIdAccess?: FieldAccess;
+  logoAccess?: FieldAccess;
+  /**
+   * `upload` = file dropzone (create only).
+   * `url` = logoUrl text field (update APIs accept URL string only).
+   */
+  logoInputMode?: 'upload' | 'url';
+  /** When set, locks address extras while allowing city edits (rest-admin profile). */
+  locationAccess?: {
+    country?: FieldAccess;
+    province?: FieldAccess;
+    city?: FieldAccess;
+    postalCode?: FieldAccess;
+  };
+  addressLine2Access?: FieldAccess;
   isActive?: boolean;
   onIsActiveChange?: (value: boolean) => void;
   legalSectionDescription?: string;
@@ -240,6 +323,10 @@ export default function RestaurantProfileFormFields({
   restaurantTypeAccess = 'readonly',
   businessRegistrationNumberAccess = 'readonly',
   taxIdAccess = 'readonly',
+  logoAccess = 'editable',
+  logoInputMode = 'upload',
+  locationAccess,
+  addressLine2Access = 'editable',
   isActive,
   onIsActiveChange,
   legalSectionDescription = 'Formal identifiers managed by your platform administrator.',
@@ -248,11 +335,19 @@ export default function RestaurantProfileFormFields({
   layout = 'sections',
 }: RestaurantProfileFormFieldsProps) {
   const markRequired = showRequiredMarks;
+  const logoReadonly = logoAccess === 'readonly';
+  const logoViaUrl = logoInputMode === 'url';
+  const addressLine2Readonly = addressLine2Access === 'readonly';
+  const countryAccess = locationAccess?.country ?? 'editable';
+  const provinceAccess = locationAccess?.province ?? 'editable';
+  const cityAccess = locationAccess?.city ?? 'editable';
+  const postalCodeAccess = locationAccess?.postalCode ?? 'editable';
   const sectionGridClass = 'grid grid-cols-1 gap-6 md:grid-cols-2';
   const leftAlignedSwitchClass =
     'inline-flex w-fit cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-800';
   const applyLogoFile = useCallback(
     (file: File) => {
+      if (logoReadonly || logoViaUrl) return;
       if (!file.type.startsWith('image/')) {
         toast.error('Only image files are allowed.');
         return;
@@ -265,11 +360,12 @@ export default function RestaurantProfileFormFields({
 
       onLogoFileSelect(file);
     },
-    [onLogoFileSelect],
+    [logoReadonly, logoViaUrl, onLogoFileSelect],
   );
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     multiple: false,
+    disabled: logoReadonly || logoViaUrl,
     maxSize: MAX_RESTAURANT_LOGO_BYTES,
     accept: {
       'image/png': ['.png'],
@@ -282,20 +378,52 @@ export default function RestaurantProfileFormFields({
       if (file) applyLogoFile(file);
     },
     onDropRejected: () => {
+      if (logoReadonly || logoViaUrl) return;
       toast.error('Upload a PNG, JPG, WebP, or SVG image up to 2 MB.');
     },
   });
+
+  const logoUrlField = (
+    <div className="space-y-3">
+      {logoPreviewSrc ? (
+        <div className="aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={logoPreviewSrc}
+            alt="Restaurant logo preview"
+            className="h-full w-full object-cover"
+          />
+        </div>
+      ) : null}
+      <div>
+        <Label>Logo URL</Label>
+        <Input
+          value={values.logoUrl}
+          onChange={(e) => onChange({ logoUrl: e.target.value })}
+          placeholder="https://res.cloudinary.com/.../logo.png"
+          disabled={logoReadonly}
+        />
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          Full https URL only. File upload is not supported when updating.
+        </p>
+      </div>
+    </div>
+  );
 
   const logoUpload = (
     <div
       {...getRootProps()}
       className={`group relative aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border-2 border-dashed transition ${
-        isDragActive
-          ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-500/10'
-          : 'border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40'
+        logoReadonly
+          ? 'cursor-default border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/40'
+          : isDragActive
+            ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-500/10'
+            : 'border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40'
       }`}
     >
-      <input {...getInputProps()} aria-label="Upload restaurant logo" />
+      {!logoReadonly ? (
+        <input {...getInputProps()} aria-label="Upload restaurant logo" />
+      ) : null}
 
       {logoPreviewSrc ? (
         <>
@@ -305,41 +433,51 @@ export default function RestaurantProfileFormFields({
             alt="Restaurant logo preview"
             className="h-full w-full object-cover"
           />
-          <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="border-white/40 bg-white/90 text-gray-800 hover:bg-white"
-              onClick={(event) => {
-                event.stopPropagation();
-                open();
-              }}
-            >
-              Update Logo
-            </Button>
-          </div>
+          {!logoReadonly ? (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-white/40 bg-white/90 text-gray-800 hover:bg-white"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  open();
+                }}
+              >
+                Update Logo
+              </Button>
+            </div>
+          ) : null}
         </>
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
           <p className="text-sm font-medium text-gray-800 dark:text-white/90">
-            {isDragActive ? 'Drop logo here' : 'Upload restaurant logo'}
+            {logoReadonly
+              ? 'No logo uploaded'
+              : isDragActive
+                ? 'Drop logo here'
+                : 'Upload restaurant logo'}
           </p>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            PNG, JPG, WebP, or SVG · max 2 MB
-            {markRequired ? ' · Optional' : ''}
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={(event) => {
-              event.stopPropagation();
-              open();
-            }}
-          >
-            Browse
-          </Button>
+          {!logoReadonly ? (
+            <>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                PNG, JPG, WebP, or SVG · max 2 MB
+                {markRequired ? ' · Optional' : ''}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  open();
+                }}
+              >
+                Browse
+              </Button>
+            </>
+          ) : null}
         </div>
       )}
     </div>
@@ -545,7 +683,7 @@ export default function RestaurantProfileFormFields({
       <div className="space-y-5">
         <section className={restaurantProfileSectionCardClass}>
           <div className={sectionGridClass}>
-            <div>{logoUpload}</div>
+            <div>{logoViaUrl ? logoUrlField : logoUpload}</div>
             <div className="space-y-4">
               <div>
                 <Label required={markRequired}>Display Name</Label>
@@ -620,9 +758,17 @@ export default function RestaurantProfileFormFields({
                 value={values.addressLine2}
                 onChange={(e) => onChange({ addressLine2: e.target.value })}
                 placeholder="Building, suite, landmark"
+                disabled={addressLine2Readonly}
               />
             </div>
-            <RestaurantLocationFields values={values} onChange={onChange} />
+            <RestaurantLocationFields
+              values={values}
+              onChange={onChange}
+              countryAccess={countryAccess}
+              provinceAccess={provinceAccess}
+              cityAccess={cityAccess}
+              postalCodeAccess={postalCodeAccess}
+            />
           </div>
         </section>
 

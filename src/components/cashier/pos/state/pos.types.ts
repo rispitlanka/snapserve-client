@@ -29,6 +29,12 @@ export type ActiveDraftOrder = {
   deliveryCustomerName: string;
   deliveryCustomerMobile: string;
   deliveryAddress: string;
+  /** Selected delivery zone (delivery orders only). */
+  deliveryZoneId: string;
+  deliveryZoneName: string;
+  deliveryChargeAmount: number;
+  /** When true, delivery charge is included in sale total/payment. */
+  includeDeliveryChargeInSale: boolean;
   orderItems: OrderItem[];
   discountType: DiscountType;
   discountPercent: number;
@@ -56,6 +62,12 @@ export type POSState = {
   deliveryCustomerName: string;
   deliveryCustomerMobile: string;
   deliveryAddress: string;
+  deliveryZoneId: string;
+  deliveryZoneName: string;
+  deliveryChargeAmount: number;
+  includeDeliveryChargeInSale: boolean;
+  /** Catalog of restaurant delivery zones for POS selection. */
+  deliveryZones: Array<{ id: string; name: string; deliveryAmount: number }>;
   orderItems: OrderItem[];
   discountType: DiscountType;
   discountPercent: number;
@@ -153,6 +165,10 @@ export const createInitialDraft = (): ActiveDraftOrder => ({
   deliveryCustomerName: '',
   deliveryCustomerMobile: '',
   deliveryAddress: '',
+  deliveryZoneId: '',
+  deliveryZoneName: '',
+  deliveryChargeAmount: 0,
+  includeDeliveryChargeInSale: true,
   orderItems: [],
   discountType: 'PERCENT',
   discountPercent: 0,
@@ -174,6 +190,11 @@ export const initialPOSState: POSState = {
   deliveryCustomerName: '',
   deliveryCustomerMobile: '',
   deliveryAddress: '',
+  deliveryZoneId: '',
+  deliveryZoneName: '',
+  deliveryChargeAmount: 0,
+  includeDeliveryChargeInSale: true,
+  deliveryZones: [],
   orderItems: [],
   discountType: 'PERCENT',
   discountPercent: 0,
@@ -258,6 +279,11 @@ export type POSDerived = {
   vatAmount: number;
   serviceChargeAmount: number;
   extraChargesAmount: number;
+  /** Delivery charge amount shown on bill (delivery orders with a zone). */
+  deliveryChargeAmount: number;
+  /** Portion of delivery charge included in payable sale total. */
+  deliveryChargeInSaleAmount: number;
+  includeDeliveryChargeInSale: boolean;
   total: number;
   earnedLoyaltyPoints: number;
   totalLoyaltyPoints: number;

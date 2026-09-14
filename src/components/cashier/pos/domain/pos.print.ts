@@ -486,6 +486,25 @@ export const buildBillDataFromOrder = (
     'extra_charge',
   ]);
   const extraCharges = getOrderExtraCharges(order);
+  const deliveryZoneName = pickString(order, [
+    'deliveryZoneName',
+    'delivery_zone_name',
+  ]);
+  const deliveryCharge = pickNumber(order, [
+    'deliveryChargeAmount',
+    'delivery_charge_amount',
+    'deliveryCharge',
+    'delivery_charge',
+  ]);
+  const includeDeliveryChargeInSale =
+    order.includeDeliveryChargeInSale === false ||
+    order.include_delivery_charge_in_sale === false
+      ? false
+      : true;
+  const deliveryChargePayableSeparately =
+    resolveOrderTypeLabel(order).toLowerCase().includes('delivery') &&
+    !includeDeliveryChargeInSale &&
+    deliveryCharge > 0;
   const total =
     pickNumber(order, [
       'netAmount',
@@ -530,6 +549,10 @@ export const buildBillDataFromOrder = (
     serviceCharge,
     extraCharge,
     extraCharges,
+    deliveryZoneName,
+    deliveryCharge,
+    includeDeliveryChargeInSale,
+    deliveryChargePayableSeparately,
     total,
     currency: 'LKR',
     payments: options?.payments ?? resolveOrderPayments(order),
@@ -590,6 +613,18 @@ export const buildBillDataFromPos = (
       reason: ec.reason,
       amount: ec.amount,
     })),
+    deliveryZoneName:
+      state.orderType === 'DELIVERY' ? state.deliveryZoneName.trim() : '',
+    deliveryCharge:
+      state.orderType === 'DELIVERY' ? derived.deliveryChargeAmount : 0,
+    includeDeliveryChargeInSale:
+      state.orderType === 'DELIVERY'
+        ? derived.includeDeliveryChargeInSale
+        : false,
+    deliveryChargePayableSeparately:
+      state.orderType === 'DELIVERY' &&
+      !derived.includeDeliveryChargeInSale &&
+      derived.deliveryChargeAmount > 0,
     total: derived.total,
     currency: 'LKR',
     payments: options?.payments ?? [],

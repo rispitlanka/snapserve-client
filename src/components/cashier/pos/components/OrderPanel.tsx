@@ -3,8 +3,9 @@
 import { formatLkr } from '@/lib/format';
 import Button from '@/components/ui/button/Button';
 import IconActionButton from '@/components/ui/button/IconActionButton';
+import SearchableSelect from '@/components/form/SearchableSelect';
 import { ChevronDownIcon, ChevronUpIcon } from '@/icons';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { formatAddonSummary } from '../domain/item-configuration';
 import {
   computeOrderItemDiscountAmount,
@@ -242,6 +243,12 @@ type OrderPanelProps = {
   deliveryCustomerName: string;
   deliveryCustomerMobile: string;
   deliveryAddress: string;
+  deliveryZones?: Array<{ id: string; name: string; deliveryAmount: number }>;
+  deliveryZoneId?: string;
+  deliveryZoneName?: string;
+  deliveryChargeAmount?: number;
+  includeDeliveryChargeInSale?: boolean;
+  onDeliveryZoneChange?: (zoneId: string) => void;
   onUpdateQty: (lineId: string, delta: number) => void;
   onItemEditClick: (item: OrderItem) => void;
   onOpenCustomerModal: () => void;
@@ -280,6 +287,12 @@ export default function OrderPanel(props: OrderPanelProps) {
     deliveryCustomerName,
     deliveryCustomerMobile,
     deliveryAddress,
+    deliveryZones = [],
+    deliveryZoneId = '',
+    deliveryZoneName = '',
+    deliveryChargeAmount = 0,
+    includeDeliveryChargeInSale = true,
+    onDeliveryZoneChange,
     onUpdateQty,
     onItemEditClick,
     onOpenCustomerModal,
@@ -299,6 +312,15 @@ export default function OrderPanel(props: OrderPanelProps) {
   } = props;
 
   const [totalsOpen, setTotalsOpen] = useState(() => readTotalsOpen());
+
+  const deliveryZoneOptions = useMemo(
+    () =>
+      deliveryZones.map((zone) => ({
+        value: zone.id,
+        label: `${zone.name} — ${formatLkr(zone.deliveryAmount)}`,
+      })),
+    [deliveryZones],
+  );
 
   const toggleTotals = useCallback(() => {
     setTotalsOpen((prev) => {
@@ -320,7 +342,9 @@ export default function OrderPanel(props: OrderPanelProps) {
   const displayCustomerMobile =
     selectedCustomer?.mobileNumber?.trim() || deliveryCustomerMobile.trim();
   const displayCustomerAddress =
-    selectedCustomer?.address?.trim() || deliveryAddress.trim();
+    orderType === 'DELIVERY'
+      ? deliveryZoneName.trim()
+      : selectedCustomer?.address?.trim() || deliveryAddress.trim();
   const hasCustomerDetails =
     Boolean(displayCustomerName) ||
     Boolean(displayCustomerMobile) ||
@@ -373,13 +397,11 @@ export default function OrderPanel(props: OrderPanelProps) {
                     {displayCustomerMobile ? (
                       <p className="mt-0.5">Tel: {displayCustomerMobile}</p>
                     ) : null}
-                    {displayCustomerAddress ? (
+                    {orderType === 'DELIVERY' && displayCustomerAddress ? (
+                      <p className="mt-0.5">Zone: {displayCustomerAddress}</p>
+                    ) : orderType !== 'DELIVERY' && displayCustomerAddress ? (
                       <p className="mt-0.5">
                         Address: {displayCustomerAddress}
-                      </p>
-                    ) : orderType === 'DELIVERY' ? (
-                      <p className="mt-0.5 text-warning-600 dark:text-warning-400">
-                        Address required — tap to add
                       </p>
                     ) : null}
                     <p className="mt-1 text-[10px] font-medium text-brand-500/80 dark:text-brand-400/80">
@@ -409,6 +431,20 @@ export default function OrderPanel(props: OrderPanelProps) {
                   Remove
                 </button>
               ) : null}
+            </div>
+          ) : null}
+          {orderType === 'DELIVERY' ? (
+            <div className="mb-2">
+              <SearchableSelect
+                id="pos-delivery-zone"
+                options={deliveryZoneOptions}
+                value={deliveryZoneId}
+                onChange={(value) => onDeliveryZoneChange?.(value)}
+                placeholder="Select delivery zone"
+                searchPlaceholder="Search zones..."
+                emptyMessage="No delivery zones found."
+                disabled={isSubmitting}
+              />
             </div>
           ) : null}
         </div>
@@ -495,6 +531,19 @@ export default function OrderPanel(props: OrderPanelProps) {
                         <span>{formatLkr(ec.amount)}</span>
                       </div>
                     ))}
+                  </div>
+                ) : null}
+                {orderType === 'DELIVERY' && deliveryChargeAmount > 0 ? (
+                  <div className="mb-1 flex justify-between text-xs">
+                    <span className="text-gray-500 dark:text-gray-400">
+                      Delivery Charge
+                      {!includeDeliveryChargeInSale ? (
+                        <span className="ml-1 font-medium text-warning-600 dark:text-warning-400">
+                          (not in sale)
+                        </span>
+                      ) : null}
+                    </span>
+                    <span>{formatLkr(deliveryChargeAmount)}</span>
                   </div>
                 ) : null}
                 <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
