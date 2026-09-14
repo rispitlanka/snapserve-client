@@ -43,16 +43,11 @@ type CustomerModalBodyProps = {
   onCustomerSearchChange: (value: string) => void;
   onSelectCustomer: (customer: CustomerChoice) => void;
   onClearCustomer?: () => void;
-  onCreateCustomer: (
-    name: string,
-    mobileNumber: string,
-    address: string,
-  ) => void;
+  onCreateCustomer: (name: string, mobileNumber: string) => void;
 };
 
 /** Remount via `key` when the modal opens so draft fields initialize without an effect. */
 function CustomerModalBody({
-  orderType,
   customersError,
   isCustomersLoading,
   isCreatingCustomer,
@@ -60,7 +55,6 @@ function CustomerModalBody({
   customerSearch,
   draftCustomerName,
   draftCustomerMobile,
-  draftCustomerAddress,
   onCustomerSearchChange,
   onSelectCustomer,
   onClearCustomer,
@@ -69,19 +63,9 @@ function CustomerModalBody({
   const [newCustomerName, setNewCustomerName] = useState(draftCustomerName);
   const [newCustomerMobile, setNewCustomerMobile] =
     useState(draftCustomerMobile);
-  const [newCustomerAddress, setNewCustomerAddress] = useState(
-    orderType === 'DELIVERY' ? draftCustomerAddress : '',
-  );
 
   const hasDraftCustomer =
-    Boolean(draftCustomerName.trim()) ||
-    Boolean(draftCustomerMobile.trim()) ||
-    (orderType === 'DELIVERY' && Boolean(draftCustomerAddress.trim()));
-
-  const resolveDeliveryAddress = (fallback?: string) =>
-    orderType === 'DELIVERY'
-      ? newCustomerAddress.trim() || fallback || draftCustomerAddress
-      : fallback;
+    Boolean(draftCustomerName.trim()) || Boolean(draftCustomerMobile.trim());
 
   return (
     <>
@@ -133,10 +117,7 @@ function CustomerModalBody({
           onClick={() => {
             const customer = filteredCustomers[0];
             if (!customer) return;
-            onSelectCustomer({
-              ...customer,
-              address: resolveDeliveryAddress(customer.address),
-            });
+            onSelectCustomer(customer);
           }}
           disabled={isCustomersLoading || filteredCustomers.length === 0}
           className="h-10 w-full"
@@ -161,25 +142,11 @@ function CustomerModalBody({
           placeholder="Mobile number"
           className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
         />
-        {orderType === 'DELIVERY' ? (
-          <Input
-            id="new-customer-address"
-            type="text"
-            value={newCustomerAddress}
-            onChange={(e) => setNewCustomerAddress(e.target.value)}
-            placeholder="Delivery address"
-            className="h-10! w-full border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-          />
-        ) : null}
         <Button
           size="sm"
           type="button"
           onClick={() => {
-            onCreateCustomer(
-              newCustomerName,
-              newCustomerMobile,
-              orderType === 'DELIVERY' ? newCustomerAddress : '',
-            );
+            onCreateCustomer(newCustomerName, newCustomerMobile);
           }}
           disabled={isCreatingCustomer}
           className="h-10 w-full"
@@ -209,12 +176,7 @@ function CustomerModalBody({
                 key={customer.id}
                 type="button"
                 className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-left hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40"
-                onClick={() =>
-                  onSelectCustomer({
-                    ...customer,
-                    address: resolveDeliveryAddress(customer.address),
-                  })
-                }
+                onClick={() => onSelectCustomer(customer)}
               >
                 <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">
                   {customer.name}
@@ -222,11 +184,6 @@ function CustomerModalBody({
                 <p className="truncate text-xs text-gray-500 dark:text-gray-400">
                   {customer.mobileNumber || 'No mobile'}
                 </p>
-                {customer.address?.trim() ? (
-                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">
-                    {customer.address.trim()}
-                  </p>
-                ) : null}
               </button>
             ))}
           </div>
@@ -316,7 +273,8 @@ function ActiveOrderDraftList({
     );
 
     if (variant === 'compact') {
-      const deliveryAddress = draft.deliveryAddress.trim();
+      const deliveryZoneLabel =
+        draft.deliveryZoneName.trim() || draft.deliveryAddress.trim();
       return (
         <button
           key={draft.id}
@@ -362,9 +320,9 @@ function ActiveOrderDraftList({
                   </span>
                 ) : null}
               </div>
-              {draft.orderType === 'DELIVERY' && deliveryAddress ? (
+              {draft.orderType === 'DELIVERY' && deliveryZoneLabel ? (
                 <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
-                  {deliveryAddress}
+                  Zone: {deliveryZoneLabel}
                 </p>
               ) : null}
             </div>
@@ -485,11 +443,7 @@ type POSModalsProps = {
   onCustomerSearchChange: (value: string) => void;
   onSelectCustomer: (customer: CustomerChoice) => void;
   onClearCustomer?: () => void;
-  onCreateCustomer: (
-    name: string,
-    mobileNumber: string,
-    address: string,
-  ) => void;
+  onCreateCustomer: (name: string, mobileNumber: string) => void;
   onCloseCustomerModal: () => void;
   onCloseTableModal: () => void;
   onSwitchDraftOrder: (draftId: string) => void;
@@ -515,6 +469,10 @@ type POSModalsProps = {
   ) => void;
   onClosePaymentModal: () => void;
   onPay: (payments: SplitPaymentLine[]) => void;
+  showDeliveryChargeToggle?: boolean;
+  deliveryChargeAmount?: number;
+  includeDeliveryChargeInSale?: boolean;
+  onIncludeDeliveryChargeInSaleChange?: (include: boolean) => void;
   isExtraChargeModalOpen: boolean;
   extraCharges: { reason: string; amount: number }[];
   onCloseExtraChargeModal: () => void;
@@ -583,6 +541,10 @@ export default function POSModals(props: POSModalsProps) {
     onSubmitItemConfigurations,
     onClosePaymentModal,
     onPay,
+    showDeliveryChargeToggle = false,
+    deliveryChargeAmount = 0,
+    includeDeliveryChargeInSale = true,
+    onIncludeDeliveryChargeInSaleChange,
     isExtraChargeModalOpen,
     extraCharges,
     onCloseExtraChargeModal,
@@ -852,6 +814,12 @@ export default function POSModals(props: POSModalsProps) {
         isSubmitting={isSubmitting}
         onClose={onClosePaymentModal}
         onPay={onPay}
+        showDeliveryChargeToggle={showDeliveryChargeToggle}
+        deliveryChargeAmount={deliveryChargeAmount}
+        includeDeliveryChargeInSale={includeDeliveryChargeInSale}
+        onIncludeDeliveryChargeInSaleChange={
+          onIncludeDeliveryChargeInSaleChange
+        }
       />
 
       {isExtraChargeModalOpen ? (

@@ -6,6 +6,7 @@ import {
   listTables,
 } from '@/lib/auth';
 import { listCustomers } from '@/lib/customers';
+import { getDeliverySettings } from '@/lib/delivery';
 import { listMenuItems } from '@/lib/menu';
 import {
   fetchAndCacheRestaurantPosSettings,
@@ -190,6 +191,22 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
                 : 'Failed to load waiters.',
           },
         });
+      }
+
+      try {
+        const settings = await getDeliverySettings(session.accessToken);
+        dispatch({
+          type: 'PATCH',
+          payload: {
+            deliveryZones: (settings.zones ?? []).map((zone) => ({
+              id: zone.id,
+              name: zone.name,
+              deliveryAmount: zone.deliveryAmount,
+            })),
+          },
+        });
+      } catch {
+        dispatch({ type: 'PATCH', payload: { deliveryZones: [] } });
       }
     };
 

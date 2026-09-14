@@ -128,6 +128,12 @@ function POSNewBillScreen() {
               deliveryCustomerName={state.deliveryCustomerName}
               deliveryCustomerMobile={state.deliveryCustomerMobile}
               deliveryAddress={state.deliveryAddress}
+              deliveryZones={state.deliveryZones}
+              deliveryZoneId={state.deliveryZoneId}
+              deliveryZoneName={state.deliveryZoneName}
+              deliveryChargeAmount={derived.deliveryChargeAmount}
+              includeDeliveryChargeInSale={derived.includeDeliveryChargeInSale}
+              onDeliveryZoneChange={handlers.setDeliveryZoneId}
               onUpdateQty={handlers.updateQty}
               onItemEditClick={handlers.handleItemEditClick}
               onOpenCustomerModal={handlers.openCustomerModal}
@@ -221,6 +227,14 @@ function POSNewBillScreen() {
         onSubmitItemConfigurations={handlers.submitItemConfigurations}
         onClosePaymentModal={handlers.closePaymentModal}
         onPay={handlers.pay}
+        showDeliveryChargeToggle={
+          state.orderType === 'DELIVERY' && derived.deliveryChargeAmount > 0
+        }
+        deliveryChargeAmount={derived.deliveryChargeAmount}
+        includeDeliveryChargeInSale={derived.includeDeliveryChargeInSale}
+        onIncludeDeliveryChargeInSaleChange={
+          handlers.setIncludeDeliveryChargeInSale
+        }
         isExtraChargeModalOpen={state.isExtraChargeModalOpen}
         extraCharges={state.extraCharges}
         onCloseExtraChargeModal={handlers.closeExtraChargeModal}

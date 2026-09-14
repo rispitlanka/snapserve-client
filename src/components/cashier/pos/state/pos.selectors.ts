@@ -24,6 +24,8 @@ export const computePosBillBreakdown = (args: {
   serviceChargeType?: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue?: number;
   extraChargesAmount?: number;
+  /** Delivery charge included in payable total (0 when toggle OFF or non-delivery). */
+  deliveryChargeInSaleAmount?: number;
 }) => {
   const roundMoney = (value: number) =>
     Math.round((value + Number.EPSILON) * 100) / 100;
@@ -48,8 +50,15 @@ export const computePosBillBreakdown = (args: {
   }
 
   const extraChargesAmount = roundMoney(args.extraChargesAmount ?? 0);
+  const deliveryChargeInSaleAmount = roundMoney(
+    Math.max(args.deliveryChargeInSaleAmount ?? 0, 0),
+  );
   const total = roundMoney(
-    taxable + vatAmount + serviceChargeAmount + extraChargesAmount,
+    taxable +
+      vatAmount +
+      serviceChargeAmount +
+      extraChargesAmount +
+      deliveryChargeInSaleAmount,
   );
   return {
     subtotal,
@@ -58,6 +67,7 @@ export const computePosBillBreakdown = (args: {
     vatAmount,
     serviceChargeAmount,
     extraChargesAmount,
+    deliveryChargeInSaleAmount,
     total,
   };
 };
@@ -78,12 +88,19 @@ export const computeDraftOrderNetTotal = (
     (sum, ec) => sum + ec.amount,
     0,
   );
+  const deliveryChargeInSaleAmount =
+    draft.orderType === 'DELIVERY' &&
+    draft.includeDeliveryChargeInSale &&
+    draft.deliveryChargeAmount > 0
+      ? draft.deliveryChargeAmount
+      : 0;
   const computed = computePosBillBreakdown({
     subtotal: lineSubtotal,
     discountType: draft.discountType,
     discountPercent: draft.discountPercent,
     discountFixedAmount: draft.discountFixedAmount,
     extraChargesAmount: extraChargesSum,
+    deliveryChargeInSaleAmount,
     serviceChargeEnabled: serviceChargeSettings.serviceChargeEnabled,
     serviceChargeType: serviceChargeSettings.serviceChargeType,
     serviceChargeValue: serviceChargeSettings.serviceChargeValue,
@@ -177,7 +194,10 @@ export const getSelectedVariant = (
 export const derivePOSState = (state: POSState): POSDerived => {
   const categoryIcons = new Map<string, string | undefined>();
   for (const item of state.menuItems) {
-    if (!categoryIcons.has(item.category) || !categoryIcons.get(item.category)) {
+    if (
+      !categoryIcons.has(item.category) ||
+      !categoryIcons.get(item.category)
+    ) {
       categoryIcons.set(item.category, item.categoryIconUrl);
     }
   }
@@ -284,6 +304,16 @@ export const derivePOSState = (state: POSState): POSDerived => {
     (sum, ec) => sum + ec.amount,
     0,
   );
+  const deliveryChargeAmount =
+    state.orderType === 'DELIVERY' && state.deliveryChargeAmount > 0
+      ? state.deliveryChargeAmount
+      : 0;
+  const includeDeliveryChargeInSale =
+    state.orderType === 'DELIVERY' ? state.includeDeliveryChargeInSale : false;
+  const deliveryChargeInSaleAmount =
+    includeDeliveryChargeInSale && deliveryChargeAmount > 0
+      ? deliveryChargeAmount
+      : 0;
   const {
     subtotal,
     discountAmount,
@@ -301,6 +331,7 @@ export const derivePOSState = (state: POSState): POSDerived => {
     serviceChargeType: state.serviceChargeType,
     serviceChargeValue: state.serviceChargeValue,
     extraChargesAmount: extraChargesSum,
+    deliveryChargeInSaleAmount,
   });
 
   const selectedVariant = state.selectedMenuItem
@@ -355,6 +386,9 @@ export const derivePOSState = (state: POSState): POSDerived => {
     vatAmount,
     serviceChargeAmount,
     extraChargesAmount,
+    deliveryChargeAmount,
+    deliveryChargeInSaleAmount,
+    includeDeliveryChargeInSale,
     total,
     earnedLoyaltyPoints: loyaltyContext.earnedPoints,
     totalLoyaltyPoints: loyaltyContext.totalLoyaltyPoints,

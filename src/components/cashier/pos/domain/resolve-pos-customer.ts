@@ -38,13 +38,9 @@ export const validateTakeawayDeliveryCustomerFields = (
 
   const mobile = input.deliveryCustomerMobile.trim().replace(/\D/g, '');
 
-  if (input.orderType === 'DELIVERY') {
-    const address = input.deliveryAddress.trim();
-    if (!address) return 'Delivery address is required for delivery orders.';
-  }
-
-  // Both TAKEAWAY and DELIVERY order customer fields are optional.
-  // But if a mobile number is entered, validate that it is 10-15 digits.
+  // TAKEAWAY / DELIVERY customer fields are optional.
+  // Delivery location is the selected delivery zone (not a free-text address).
+  // If a mobile number is entered, validate that it is 10-15 digits.
   if (mobile && !/^[0-9]{10,15}$/.test(mobile)) {
     return 'Customer mobile number must be 10-15 digits.';
   }

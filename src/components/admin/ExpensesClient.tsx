@@ -473,11 +473,9 @@ export default function ExpensesClient() {
     setIsSavingCategory(true);
     try {
       if (editingCategoryId) {
-        await updateExpenseCategory(
-          session.accessToken,
-          editingCategoryId,
-          { name },
-        );
+        await updateExpenseCategory(session.accessToken, editingCategoryId, {
+          name,
+        });
         toast.success('Category updated.');
       } else {
         await createExpenseCategory(session.accessToken, { name });

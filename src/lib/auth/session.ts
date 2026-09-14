@@ -26,10 +26,7 @@ export const clearAuthSession = () => {
 };
 
 /** Other browsers after close-shift / last-session logout. */
-export const redirectIfAuthSessionEnded = (
-  status: number,
-  message: string,
-) => {
+export const redirectIfAuthSessionEnded = (status: number, message: string) => {
   if (typeof window === 'undefined') return;
   if (status !== 401) return;
   const text = message.toLowerCase();

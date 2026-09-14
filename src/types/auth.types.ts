@@ -185,7 +185,7 @@ export type UpdateRegisterPayload = {
   isActive?: boolean;
 };
 
-/** `PATCH /restaurants/{id}` */
+/** `PATCH /restaurants/{id}` and `PATCH /restaurants/me/profile` */
 export type UpdateRestaurantPayload = {
   name?: string;
   displayName?: string;
@@ -209,6 +209,8 @@ export type UpdateRestaurantPayload = {
   serviceChargeEnabled?: boolean;
   serviceChargeType?: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue?: number;
+  deliveryLat?: number | null;
+  deliveryLng?: number | null;
   isActive?: boolean;
 };
 

@@ -351,6 +351,10 @@ const snapshotActiveDraftOrder = (
   deliveryCustomerName: state.deliveryCustomerName,
   deliveryCustomerMobile: state.deliveryCustomerMobile,
   deliveryAddress: state.deliveryAddress,
+  deliveryZoneId: state.deliveryZoneId,
+  deliveryZoneName: state.deliveryZoneName,
+  deliveryChargeAmount: state.deliveryChargeAmount,
+  includeDeliveryChargeInSale: state.includeDeliveryChargeInSale,
   orderItems: state.orderItems,
   discountType: state.discountType,
   discountPercent: state.discountPercent,
@@ -372,6 +376,10 @@ const draftToWorkspacePatch = (draft: ActiveDraftOrder): Partial<POSState> => ({
   deliveryCustomerName: draft.deliveryCustomerName,
   deliveryCustomerMobile: draft.deliveryCustomerMobile,
   deliveryAddress: draft.deliveryAddress,
+  deliveryZoneId: draft.deliveryZoneId ?? '',
+  deliveryZoneName: draft.deliveryZoneName ?? '',
+  deliveryChargeAmount: draft.deliveryChargeAmount ?? 0,
+  includeDeliveryChargeInSale: draft.includeDeliveryChargeInSale ?? true,
   orderItems: draft.orderItems,
   discountType: draft.discountType,
   discountPercent: draft.discountPercent,
@@ -606,6 +614,11 @@ const mapServerOrderToDraft = (
     deliveryCustomerName: customerName,
     deliveryCustomerMobile: customerMobile,
     deliveryAddress: customerAddress,
+    deliveryZoneId: readApiString(order.deliveryZoneId),
+    deliveryZoneName: readApiString(order.deliveryZoneName),
+    deliveryChargeAmount: readApiNumber(order.deliveryChargeAmount),
+    includeDeliveryChargeInSale:
+      order.includeDeliveryChargeInSale === false ? false : true,
     orderItems: restoredItems,
     discountType,
     discountPercent,
@@ -791,6 +804,10 @@ export const usePOSController = () => {
     state.deliveryCustomerName,
     state.deliveryCustomerMobile,
     state.deliveryAddress,
+    state.deliveryZoneId,
+    state.deliveryZoneName,
+    state.deliveryChargeAmount,
+    state.includeDeliveryChargeInSale,
     state.discountType,
     state.discountPercent,
     state.discountFixedAmount,
@@ -1236,8 +1253,40 @@ export const usePOSController = () => {
   const handlers = {
     setSelectedCategory: (selectedCategory: string) =>
       dispatch({ type: 'PATCH', payload: { selectedCategory } }),
-    setOrderType: (orderType: typeof state.orderType) =>
-      dispatch({ type: 'PATCH', payload: { orderType } }),
+    setOrderType: (orderType: typeof state.orderType) => {
+      if (orderType === 'DELIVERY') {
+        dispatch({ type: 'PATCH', payload: { orderType } });
+        return;
+      }
+      dispatch({
+        type: 'PATCH',
+        payload: {
+          orderType,
+          deliveryZoneId: '',
+          deliveryZoneName: '',
+          deliveryChargeAmount: 0,
+          includeDeliveryChargeInSale: true,
+          deliveryAddress: '',
+        },
+      });
+    },
+    setDeliveryZoneId: (deliveryZoneId: string) => {
+      const zone =
+        state.deliveryZones.find((entry) => entry.id === deliveryZoneId) ??
+        null;
+      dispatch({
+        type: 'PATCH',
+        payload: {
+          deliveryZoneId: zone?.id ?? '',
+          deliveryZoneName: zone?.name ?? '',
+          deliveryChargeAmount: zone?.deliveryAmount ?? 0,
+          // Use zone name in place of free-text delivery address.
+          deliveryAddress: zone?.name ?? '',
+        },
+      });
+    },
+    setIncludeDeliveryChargeInSale: (includeDeliveryChargeInSale: boolean) =>
+      dispatch({ type: 'PATCH', payload: { includeDeliveryChargeInSale } }),
     setSelectedWaiterId: (selectedWaiterId: string) =>
       dispatch({ type: 'PATCH', payload: { selectedWaiterId } }),
     setSearchQuery: (searchQuery: string) =>
@@ -1364,8 +1413,13 @@ export const usePOSController = () => {
       }),
     closeDiscountModal: () =>
       dispatch({ type: 'PATCH', payload: { isDiscountModalOpen: false } }),
-    openPaymentModal: () =>
-      dispatch({ type: 'PATCH', payload: { isPaymentModalOpen: true } }),
+    openPaymentModal: () => {
+      if (state.orderType === 'DELIVERY' && !state.deliveryZoneId.trim()) {
+        toast.error('Select a delivery zone before payment.');
+        return;
+      }
+      dispatch({ type: 'PATCH', payload: { isPaymentModalOpen: true } });
+    },
     closePaymentModal: () =>
       dispatch({ type: 'PATCH', payload: { isPaymentModalOpen: false } }),
     openExtraChargeModal: () =>
@@ -1640,6 +1694,10 @@ export const usePOSController = () => {
             deliveryCustomerName: '',
             deliveryCustomerMobile: '',
             deliveryAddress: '',
+            deliveryZoneId: '',
+            deliveryZoneName: '',
+            deliveryChargeAmount: 0,
+            includeDeliveryChargeInSale: true,
             orderItems: [],
             discountType: 'PERCENT',
             discountPercent: 0,
@@ -2015,15 +2073,6 @@ export const usePOSController = () => {
       });
     },
     selectCustomer: (customer: typeof state.selectedCustomer) => {
-      if (
-        state.orderType === 'DELIVERY' &&
-        !(customer?.address?.trim() || state.deliveryAddress.trim())
-      ) {
-        toast.error(
-          'Delivery address is required. Enter an address, then select the customer again.',
-        );
-        return;
-      }
       dispatch({
         type: 'PATCH',
         payload: {
@@ -2033,7 +2082,7 @@ export const usePOSController = () => {
             customer?.mobileNumber ?? state.deliveryCustomerMobile,
           deliveryAddress:
             state.orderType === 'DELIVERY'
-              ? customer?.address?.trim() || state.deliveryAddress
+              ? state.deliveryZoneName.trim() || state.deliveryAddress
               : state.orderType === 'TAKEAWAY'
                 ? ''
                 : (customer?.address ?? state.deliveryAddress),
@@ -2054,15 +2103,10 @@ export const usePOSController = () => {
       });
       dispatch({ type: 'SYNC_ACTIVE_DRAFT' });
     },
-    createCustomer: async (
-      nameInput: string,
-      mobileInput: string,
-      addressInput: string,
-    ) => {
+    createCustomer: async (nameInput: string, mobileInput: string) => {
       const name = nameInput.trim();
       const mobileRaw = mobileInput.trim();
       const mobileNumber = mobileRaw.replace(/\D/g, '');
-      const address = addressInput.trim();
 
       if (!name) return toast.error('Customer name is required.');
       if (!mobileRaw) return toast.error('Mobile number is required.');
@@ -2071,16 +2115,18 @@ export const usePOSController = () => {
           'Mobile number must be 10-15 digits (numbers only).',
         );
       }
-      if (state.orderType === 'DELIVERY' && !address) {
-        return toast.error('Delivery address is required.');
-      }
 
       const session = getAuthSession();
       if (!session?.accessToken)
         return toast.error('Session expired. Please sign in again.');
 
+      const deliveryAddressForOrder =
+        state.orderType === 'DELIVERY'
+          ? state.deliveryZoneName.trim() || state.deliveryAddress.trim()
+          : state.deliveryAddress;
+
       // If this mobile already exists locally, update the order customer details
-      // (including delivery address) without creating a duplicate.
+      // without creating a duplicate.
       const existingLocal = state.customers.find(
         (customer) => customer.mobileNumber.replace(/\D/g, '') === mobileNumber,
       );
@@ -2091,15 +2137,10 @@ export const usePOSController = () => {
             selectedCustomer: {
               ...existingLocal,
               name,
-              address:
-                state.orderType === 'DELIVERY'
-                  ? address || existingLocal.address
-                  : existingLocal.address,
             },
             deliveryCustomerName: name,
             deliveryCustomerMobile: existingLocal.mobileNumber || mobileNumber,
-            deliveryAddress:
-              state.orderType === 'DELIVERY' ? address : state.deliveryAddress,
+            deliveryAddress: deliveryAddressForOrder,
             isCustomerModalOpen: false,
             customerSearch: '',
           },
@@ -2117,26 +2158,19 @@ export const usePOSController = () => {
         const normalized = normalizePosCustomers([created])[0];
         if (!normalized)
           throw new Error('Failed to normalize created customer.');
-        const withAddress = {
-          ...normalized,
-          address:
-            state.orderType === 'DELIVERY'
-              ? address || normalized.address
-              : normalized.address,
-        };
         const exists = state.customers.some(
-          (customer) => customer.id === withAddress.id,
+          (customer) => customer.id === normalized.id,
         );
         dispatch({
           type: 'PATCH',
           payload: {
             customers: exists
               ? state.customers
-              : [withAddress, ...state.customers],
-            selectedCustomer: withAddress,
+              : [normalized, ...state.customers],
+            selectedCustomer: normalized,
             deliveryCustomerName: name,
-            deliveryCustomerMobile: withAddress.mobileNumber || mobileNumber,
-            deliveryAddress: state.orderType === 'DELIVERY' ? address : '',
+            deliveryCustomerMobile: normalized.mobileNumber || mobileNumber,
+            deliveryAddress: deliveryAddressForOrder,
             isCustomerModalOpen: false,
             customerSearch: '',
           },
@@ -2296,6 +2330,9 @@ export const usePOSController = () => {
     },
     pay: async (payments: SplitPaymentLine[]) => {
       if (state.orderItems.length === 0) return;
+      if (state.orderType === 'DELIVERY' && !state.deliveryZoneId.trim()) {
+        return toast.error('Select a delivery zone before completing payment.');
+      }
       const session = getAuthSession();
       if (!session?.accessToken)
         return toast.error('Session expired. Please sign in again.');
@@ -2587,6 +2624,11 @@ export const usePOSController = () => {
                 deliveryCustomerName: current.deliveryCustomerName,
                 deliveryCustomerMobile: current.deliveryCustomerMobile,
                 deliveryAddress: current.deliveryAddress,
+                deliveryZoneId: current.deliveryZoneId,
+                deliveryZoneName: current.deliveryZoneName,
+                deliveryChargeAmount: current.deliveryChargeAmount,
+                includeDeliveryChargeInSale:
+                  current.includeDeliveryChargeInSale,
                 orderItems: current.orderItems,
                 discountType: current.discountType,
                 discountPercent: current.discountPercent,
