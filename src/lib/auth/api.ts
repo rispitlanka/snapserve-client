@@ -1354,10 +1354,9 @@ export const updateMyRestaurantProfile = async (
     Object.entries(payload).filter(([key]) =>
       (RESTAURANT_PROFILE_KEYS as readonly string[]).includes(key),
     ),
-  ) as UpdateRestaurantPayload;
-  const preparedPayload = prepareRestaurantUpdatePayload(profileOnly);
-  const headers: Record<string, string> = {};
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  ) as MyRestaurantProfilePayload;
+  const preparedPayload = prepareMyRestaurantProfilePayload(profileOnly);
+  const url = `${AUTH_API_BASE_URL}/restaurants/me/profile`;
 
   let response: Response;
   if (logoFile) {
