@@ -209,27 +209,27 @@ function getDraftOrderTypeMeta(draft: ActiveDraftOrder): {
     return {
       label: getDraftOrderTypeLabel(draft),
       Icon: PendingIcon,
-      iconClassName: 'text-warning-600 dark:text-warning-400',
+      iconClassName: 'text-feedback-caution',
     };
   }
   if (draft.orderType === 'DELIVERY') {
     return {
       label: 'Delivery',
       Icon: DeliveryIcon,
-      iconClassName: 'text-brand-600 dark:text-brand-400',
+      iconClassName: 'text-feedback-informative',
     };
   }
   if (draft.orderType === 'TAKEAWAY') {
     return {
       label: 'Take-Away',
       Icon: PurchasesIcon,
-      iconClassName: 'text-warning-600 dark:text-warning-400',
+      iconClassName: 'text-feedback-caution',
     };
   }
   return {
     label: getDraftOrderTypeLabel(draft),
     Icon: PurchasesIcon,
-    iconClassName: 'text-gray-600 dark:text-gray-300',
+    iconClassName: 'text-content-secondary',
   };
 }
 
@@ -250,7 +250,7 @@ function ActiveOrderDraftList({
 }: ActiveOrderDraftListProps) {
   if (orders.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+      <div className="rounded-lg border border-dashed border-border-strong p-4 text-center text-sm text-content-muted">
         {emptyLabel}
       </div>
     );
@@ -271,6 +271,10 @@ function ActiveOrderDraftList({
       (sum, item) => sum + item.quantity,
       0,
     );
+    const isActive = draft.id === activeOrderId;
+    const cardClass = isActive
+      ? 'border-border-focus bg-brand-primary-soft ring-1 ring-border-focus/40'
+      : 'border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-subtle';
 
     if (variant === 'compact') {
       const deliveryZoneLabel =
@@ -280,31 +284,27 @@ function ActiveOrderDraftList({
           key={draft.id}
           type="button"
           onClick={() => onSelect(draft.id)}
-          className={`w-full rounded-lg border px-3 py-2.5 text-left ${
-            draft.id === activeOrderId
-              ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
-              : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
-          }`}
+          className={`w-full rounded-lg border px-3 py-2.5 text-left ${cardClass}`}
         >
           <div className="flex items-center gap-2.5">
             <span
-              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-base ${orderTypeMeta.iconClassName}`}
               title={orderTypeMeta.label}
             >
               <OrderTypeIcon fontSize="small" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                <p className="truncate text-sm font-semibold text-content-primary">
                   {invoiceLabel}
                 </p>
-                <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
+                <p className="shrink-0 text-sm font-semibold tabular-nums text-content-primary">
                   {netAmount != null ? formatLkr(netAmount) : '—'}
                 </p>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-content-tertiary">
                 {customerName ? (
-                  <span className="truncate font-medium text-gray-700 dark:text-gray-200">
+                  <span className="truncate font-medium text-content-secondary">
                     {customerName}
                   </span>
                 ) : null}
@@ -321,7 +321,7 @@ function ActiveOrderDraftList({
                 ) : null}
               </div>
               {draft.orderType === 'DELIVERY' && deliveryZoneLabel ? (
-                <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
+                <p className="mt-1 truncate text-xs text-content-muted">
                   Zone: {deliveryZoneLabel}
                 </p>
               ) : null}
@@ -336,46 +336,44 @@ function ActiveOrderDraftList({
         key={draft.id}
         type="button"
         onClick={() => onSelect(draft.id)}
-        className={`w-full rounded-lg border px-3 py-3 text-left ${
-          draft.id === activeOrderId
-            ? 'border-brand-400 bg-brand-50 dark:border-brand-500 dark:bg-brand-500/15'
-            : 'border-gray-200 bg-gray-50 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40'
-        }`}
+        className={`w-full rounded-lg border px-3 py-3 text-left ${cardClass}`}
       >
         <div className="flex items-start gap-3">
           <span
-            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-gray-900 ${orderTypeMeta.iconClassName}`}
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-base ${orderTypeMeta.iconClassName}`}
           >
             <OrderTypeIcon fontSize="small" />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                <p className="truncate text-sm font-semibold text-content-primary">
                   {invoiceLabel}
                 </p>
-                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                <p className="mt-0.5 text-xs text-content-tertiary">
                   {orderTypeMeta.label}
                 </p>
               </div>
-              <p className="shrink-0 text-sm font-semibold text-brand-600 dark:text-brand-300">
+              <p className="shrink-0 text-sm font-semibold tabular-nums text-content-primary">
                 {netAmount != null ? formatLkr(netAmount) : '—'}
               </p>
             </div>
             {customerName || customerPhone ? (
-              <div className="mt-2 text-sm text-gray-700 dark:text-gray-200">
+              <div className="mt-2 text-sm text-content-secondary">
                 {customerName ? (
-                  <p className="truncate font-medium">{customerName}</p>
+                  <p className="truncate font-medium text-content-primary">
+                    {customerName}
+                  </p>
                 ) : null}
                 {customerPhone ? (
-                  <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-content-tertiary">
                     <PhoneRoundedIcon sx={{ fontSize: 14 }} />
                     <span className="truncate">{customerPhone}</span>
                   </p>
                 ) : null}
               </div>
             ) : (
-              <p className="mt-2 text-xs italic text-gray-400 dark:text-gray-500">
+              <p className="mt-2 text-xs italic text-content-muted">
                 No customer assigned
               </p>
             )}
@@ -698,7 +696,7 @@ export default function POSModals(props: POSModalsProps) {
                       </p>
                     ) : null}
                     {tableOrderAmount != null ? (
-                      <p className="mt-1 text-xs font-semibold text-brand-600 dark:text-brand-300">
+                      <p className="mt-1 text-xs font-semibold text-content-primary">
                         {formatLkr(tableOrderAmount)}
                       </p>
                     ) : null}
@@ -713,29 +711,27 @@ export default function POSModals(props: POSModalsProps) {
       <Modal
         isOpen={isOrdersModalOpen}
         onClose={onCloseOrdersModal}
-        className="mx-4 max-w-3xl p-5 dark:bg-gray-900"
+        className="mx-4 max-w-3xl bg-surface-base p-5"
       >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-          Orders
-        </h3>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        <h3 className="text-lg font-semibold text-content-primary">Orders</h3>
+        <p className="mt-1 text-xs text-content-tertiary">
           Take-away and delivery orders for this register.
         </p>
         <div className="mt-4 max-h-[480px] space-y-4 overflow-y-auto">
           {openTakeawayDeliveryCount === 0 ? (
-            <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-700">
+            <div className="rounded-lg border border-dashed border-border-strong p-4 text-center text-sm text-content-muted">
               No active take-away or delivery orders.
             </div>
           ) : null}
           {takeawayOrders.length > 0 ? (
             <section>
               <div className="mb-2 flex items-center gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-feedback-caution-surface text-feedback-caution">
                   <PurchasesIcon fontSize="small" />
                 </span>
-                <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                <h4 className="text-sm font-semibold text-content-primary">
                   Take-Away
-                  <span className="ml-1.5 text-xs font-normal text-gray-500 dark:text-gray-400">
+                  <span className="ml-1.5 text-xs font-normal text-content-tertiary">
                     ({takeawayOrders.length})
                   </span>
                 </h4>
@@ -752,12 +748,12 @@ export default function POSModals(props: POSModalsProps) {
           {deliveryOrders.length > 0 ? (
             <section>
               <div className="mb-2 flex items-center gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-feedback-informative-surface text-feedback-informative">
                   <DeliveryIcon fontSize="small" />
                 </span>
-                <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                <h4 className="text-sm font-semibold text-content-primary">
                   Delivery
-                  <span className="ml-1.5 text-xs font-normal text-gray-500 dark:text-gray-400">
+                  <span className="ml-1.5 text-xs font-normal text-content-tertiary">
                     ({deliveryOrders.length})
                   </span>
                 </h4>

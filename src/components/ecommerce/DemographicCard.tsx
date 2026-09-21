@@ -19,7 +19,7 @@ export default function DemographicCard() {
   }
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/3 sm:p-6">
+    <div className="rounded-2xl border border-border-default bg-surface-base p-5 dark:border-border-default sm:p-6">
       <div className="flex justify-between">
         <div>
           <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">

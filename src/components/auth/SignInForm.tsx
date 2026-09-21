@@ -129,30 +129,31 @@ export default function SignInForm() {
 
   return (
     <div className="relative z-10 w-full max-w-[460px]">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-        <div className="mb-6 text-center sm:mb-8">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 shadow-sm dark:bg-amber-300/20 dark:text-amber-200">
-            <DollarLineIcon className="h-8 w-8" aria-hidden="true" />
+      <div className="rounded-2xl border border-border-default bg-surface-base p-4 shadow-xl max-[699px]:p-4 sm:p-8">
+        <div className="mb-4 text-center max-[699px]:mb-3 sm:mb-8">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-feedback-caution-surface text-feedback-caution shadow-sm max-[699px]:mb-2 max-[699px]:h-11 max-[699px]:w-11 sm:mb-4 sm:h-14 sm:w-14">
+            <DollarLineIcon
+              className="h-7 w-7 max-[699px]:h-6 max-[699px]:w-6 sm:h-8 sm:w-8"
+              aria-hidden="true"
+            />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+          <h1 className="text-lg font-semibold tracking-tight text-content-primary max-[699px]:text-base sm:text-2xl">
             Restaurent POS
           </h1>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+          <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-content-primary max-[699px]:mt-1 max-[699px]:text-lg sm:mt-2 sm:text-3xl">
             Welcome Back
           </h2>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          <p className="mt-1.5 text-sm text-content-tertiary max-[699px]:mt-1">
             Sign in to continue.
           </p>
         </div>
 
         <form onSubmit={handleSignIn}>
-          <div className="space-y-5">
+          <div className="space-y-3.5 max-[699px]:space-y-3 sm:space-y-5">
             <div>
-              <Label className="text-slate-700 dark:text-slate-300">
-                Business ID
-              </Label>
+              <Label className="text-content-secondary">Business ID</Label>
               <div className="relative">
-                <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 dark:text-slate-500">
+                <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-content-muted">
                   <UserIcon className="h-5 w-5 fill-current" />
                 </span>
                 <Input
@@ -164,17 +165,15 @@ export default function SignInForm() {
                   onChange={(e) => setRestaurantId(e.target.value)}
                   disabled={isSubmitting}
                   suppressHydrationWarning
-                  className="h-12 rounded-xl border-slate-300 bg-white/80 pl-11 dark:border-slate-700 dark:bg-slate-900/60"
+                  className="h-11 rounded-xl border-border-strong bg-surface-base pl-11 sm:h-12"
                 />
               </div>
             </div>
 
             <div>
-              <Label className="text-slate-700 dark:text-slate-300">
-                Email / Username
-              </Label>
+              <Label className="text-content-secondary">Email / Username</Label>
               <div className="relative">
-                <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 dark:text-slate-500">
+                <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-content-muted">
                   <EnvelopeIcon className="h-5 w-5 fill-current" />
                 </span>
                 <Input
@@ -186,17 +185,17 @@ export default function SignInForm() {
                   onChange={(e) => setName(e.target.value)}
                   disabled={isSubmitting}
                   suppressHydrationWarning
-                  className="h-12 rounded-xl border-slate-300 bg-white/80 pl-11 dark:border-slate-700 dark:bg-slate-900/60"
+                  className="h-11 rounded-xl border-border-strong bg-surface-base pl-11 sm:h-12"
                 />
               </div>
             </div>
 
             <div>
-              <Label className="text-slate-700 dark:text-slate-300">
-                Password <span className="text-error-500">*</span>
+              <Label className="text-content-secondary">
+                Password <span className="text-feedback-negative">*</span>
               </Label>
               <div className="relative">
-                <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 dark:text-slate-500">
+                <span className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-content-muted">
                   <LockIcon className="h-5 w-5 fill-current" />
                 </span>
                 <Input
@@ -208,12 +207,12 @@ export default function SignInForm() {
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isSubmitting}
                   suppressHydrationWarning
-                  className="h-12 rounded-xl border-slate-300 bg-white/80 pl-11 pr-11 dark:border-slate-700 dark:bg-slate-900/60"
+                  className="h-11 rounded-xl border-border-strong bg-surface-base pl-11 pr-11 sm:h-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 z-30 -translate-y-1/2 text-slate-500 transition hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                  className="absolute right-4 top-1/2 z-30 -translate-y-1/2 text-content-muted transition hover:text-content-secondary"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? (
@@ -228,22 +227,20 @@ export default function SignInForm() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <Checkbox checked={isChecked} onChange={setIsChecked} />
-                <span className="block text-sm font-normal text-slate-700 dark:text-slate-300">
+                <span className="block text-sm font-normal text-content-secondary">
                   Keep me logged in
                 </span>
               </div>
             </div>
 
             {error ? (
-              <div className="rounded-xl border border-error-200 bg-error-50 p-3 dark:border-error-500/20 dark:bg-error-500/10">
-                <p className="text-sm text-error-600 dark:text-error-400">
-                  {error}
-                </p>
+              <div className="rounded-xl border border-feedback-negative/30 bg-feedback-negative-surface p-3">
+                <p className="text-sm text-feedback-negative">{error}</p>
               </div>
             ) : null}
 
             <Button
-              className="h-12 w-full rounded-xl bg-slate-900 text-base font-semibold text-white hover:bg-slate-800 dark:bg-brand-500 dark:hover:bg-brand-600"
+              className="h-11 w-full rounded-xl text-base font-semibold sm:h-12"
               size="sm"
               type="submit"
               disabled={isSubmitting}
@@ -253,11 +250,11 @@ export default function SignInForm() {
           </div>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-300">
+        <p className="mt-4 text-center text-sm text-content-tertiary max-[699px]:mt-3 sm:mt-6">
           Need help?{' '}
           <Link
             href="mailto:support@snapserve.com"
-            className="font-medium text-brand-600 underline decoration-brand-500/70 underline-offset-2 transition hover:text-brand-500 dark:text-brand-400"
+            className="font-medium text-brand-primary underline decoration-brand-primary/40 underline-offset-2 transition hover:text-brand-primary-hover"
           >
             Contact Support
           </Link>

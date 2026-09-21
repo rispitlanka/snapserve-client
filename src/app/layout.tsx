@@ -13,7 +13,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className="dark:bg-gray-900 antialiased"
+        className="dark:bg-surface-app antialiased"
         style={{
           fontFamily:
             'Inter, Outfit, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',

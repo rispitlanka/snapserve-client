@@ -326,6 +326,8 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const [settlementRegisterId, setSettlementRegisterId] = useState('');
   const [settlementNote, setSettlementNote] = useState('');
   const [submittingSettlement, setSubmittingSettlement] = useState(false);
+  const [settlementListPage, setSettlementListPage] = useState(1);
+  const [settlementListPageSize, setSettlementListPageSize] = useState(10);
 
   const getScopedAdminSession = useCallback(() => {
     const session = getAuthSession();
@@ -1357,6 +1359,36 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
   const settlementPurchaseFromQuery =
     searchParams.get('purchaseId')?.trim() ?? '';
 
+  const loadSettlementIntoForm = useCallback(
+    (purchaseId: string) => {
+      const purchase =
+        settlementOptions.find((row) => row.id === purchaseId) ?? null;
+      if (!purchase) {
+        toast.error('Settlement not found.');
+        return;
+      }
+      const outstanding = getPurchaseOutstandingAmount(
+        purchase as Record<string, unknown>,
+      );
+      setSettlementPurchaseId(purchaseId);
+      setSettlementAmount(
+        outstanding != null && outstanding > 0 ? String(outstanding) : '',
+      );
+      requestAnimationFrame(() => {
+        document
+          .getElementById('settlement-details-card')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    },
+    [settlementOptions],
+  );
+
+  const settlementListPaged = useClientPagedSlice(
+    settlementOptions,
+    settlementListPage,
+    settlementListPageSize,
+  );
+
   useEffect(() => {
     if (section !== 'settlement') return;
     if (!settlementPurchaseFromQuery) return;
@@ -1366,7 +1398,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     );
     if (existsInOptions) {
       Promise.resolve().then(() =>
-        setSettlementPurchaseId(settlementPurchaseFromQuery),
+        loadSettlementIntoForm(settlementPurchaseFromQuery),
       );
     }
   }, [
@@ -1374,6 +1406,7 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
     settlementOptions,
     settlementPurchaseFromQuery,
     settlementPurchaseId,
+    loadSettlementIntoForm,
   ]);
 
   useEffect(() => {
@@ -1802,7 +1835,10 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                 </div>
               ) : null}
 
-              <div className="rounded-xl border border-gray-200 bg-gray-50/80 p-5 dark:border-gray-800 dark:bg-gray-900/20">
+              <div
+                id="settlement-details-card"
+                className="rounded-xl border border-gray-200 bg-gray-50/80 p-5 dark:border-gray-800 dark:bg-gray-900/20"
+              >
                 <h2 className="mb-4 text-sm font-semibold text-gray-800 dark:text-white/90">
                   Settlement details
                 </h2>
@@ -1812,7 +1848,27 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                     <select
                       id="settle-purchase"
                       value={settlementPurchaseId}
-                      onChange={(e) => setSettlementPurchaseId(e.target.value)}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSettlementPurchaseId(nextId);
+                        if (!nextId) {
+                          setSettlementAmount('');
+                          return;
+                        }
+                        const purchase =
+                          settlementOptions.find((row) => row.id === nextId) ??
+                          null;
+                        const outstanding = purchase
+                          ? getPurchaseOutstandingAmount(
+                              purchase as Record<string, unknown>,
+                            )
+                          : null;
+                        setSettlementAmount(
+                          outstanding != null && outstanding > 0
+                            ? String(outstanding)
+                            : '',
+                        );
+                      }}
                       className={invoiceSelectClass}
                       required
                     >
@@ -1918,6 +1974,125 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       placeholder="Optional"
                     />
                   </div>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+                <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+                  <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+                    Pending settlements
+                  </h2>
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    Select Settle to load a purchase into the form above.
+                  </p>
+                </div>
+                <div className="p-4">
+                  <AdminTableFrame>
+                    <Table className="divide-y divide-gray-200 dark:divide-gray-700">
+                      <TableHeader>
+                        <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                          <TableCell isHeader className="px-3 py-3">
+                            Date
+                          </TableCell>
+                          <TableCell isHeader className="px-3 py-3">
+                            Ref
+                          </TableCell>
+                          <TableCell isHeader className="px-3 py-3">
+                            Supplier
+                          </TableCell>
+                          <TableCell isHeader className="px-3 py-3 text-right">
+                            Outstanding
+                          </TableCell>
+                          <TableCell isHeader className="px-3 py-3 text-right">
+                            Action
+                          </TableCell>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        {settlementOptions.length === 0 ? (
+                          <TableRow>
+                            <TableCell
+                              colSpan={5}
+                              className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                            >
+                              No pending credit settlements.
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          settlementListPaged.slice.map((row) => {
+                            const r = row as Record<string, unknown>;
+                            const outstanding =
+                              getPurchaseOutstandingAmount(r) ?? 0;
+                            const isSelected = row.id === settlementPurchaseId;
+                            return (
+                              <TableRow
+                                key={row.id}
+                                className={
+                                  isSelected
+                                    ? 'bg-brand-50 dark:bg-brand-500/10'
+                                    : 'bg-white dark:bg-transparent'
+                                }
+                              >
+                                <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
+                                  {formatDateForDisplay(
+                                    getField(r, [
+                                      'receiveDate',
+                                      'receive_date',
+                                      'createdAt',
+                                      'created_at',
+                                    ]),
+                                  )}
+                                </TableCell>
+                                <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                                  {getField(r, [
+                                    'refNo',
+                                    'ref_no',
+                                    'reference',
+                                  ])}
+                                </TableCell>
+                                <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                                  {resolveSupplierDisplay(r, supplierNameById)}
+                                </TableCell>
+                                <TableCell className="px-3 py-3 text-right text-sm font-semibold text-error-600 dark:text-error-400">
+                                  {formatMoney(outstanding)}
+                                </TableCell>
+                                <TableCell className="px-3 py-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      loadSettlementIntoForm(row.id)
+                                    }
+                                    className={`rounded-md border px-2.5 py-1 text-xs ${
+                                      isSelected
+                                        ? 'border-brand-400 bg-brand-500 text-white dark:border-brand-500'
+                                        : 'border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+                                    }`}
+                                  >
+                                    {isSelected ? 'Selected' : 'Settle'}
+                                  </button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })
+                        )}
+                      </TableBody>
+                    </Table>
+                  </AdminTableFrame>
+                  {settlementOptions.length > 0 ? (
+                    <ClientTablePagination
+                      page={settlementListPaged.safePage}
+                      totalPages={settlementListPaged.totalPages}
+                      totalItems={settlementListPaged.total}
+                      pageSize={settlementListPageSize}
+                      rangeFrom={settlementListPaged.rangeFrom}
+                      rangeTo={settlementListPaged.rangeTo}
+                      onPageChange={setSettlementListPage}
+                      onPageSizeChange={(size) => {
+                        setSettlementListPageSize(size);
+                        setSettlementListPage(1);
+                      }}
+                    />
+                  ) : null}
                 </div>
               </div>
             </>

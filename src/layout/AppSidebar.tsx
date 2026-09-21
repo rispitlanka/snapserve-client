@@ -456,7 +456,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
 
   return (
     <aside
-      className={`fixed top-0 left-0 z-50 mt-12 flex h-screen flex-col border-r border-gray-200 bg-white text-gray-900 transition-all duration-300 ease-in-out lg:mt-0 dark:border-gray-800 dark:bg-gray-900 ${sidebarWidthClass} ${sidebarVisibilityClass} ${sidebarPaddingClass}`}
+      className={`fixed top-0 left-0 z-50 mt-12 flex h-screen flex-col border-r border-border-default bg-surface-sidebar text-content-primary transition-all duration-300 ease-in-out lg:mt-0 ${sidebarWidthClass} ${sidebarVisibilityClass} ${sidebarPaddingClass}`}
     >
       <div
         className={`flex ${isCollapsedDesktop ? 'py-4' : 'py-8'} ${
@@ -516,7 +516,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
       {isCollapsedDesktop && flyoutMenu?.nav.subItems?.length
         ? createPortal(
             <div
-              className="fixed z-50 w-64 overflow-hidden rounded-xl border border-gray-200 bg-white p-2 shadow-2xl transition-all duration-200 dark:border-gray-700 dark:bg-gray-900"
+              className="fixed z-50 w-64 overflow-hidden rounded-xl border border-border-default bg-surface-raised p-2 shadow-2xl transition-all duration-200"
               style={{
                 top: flyoutMenu.top,
                 left: flyoutMenu.left,
@@ -539,8 +539,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
                           href={subItem.path}
                           className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors ${
                             isActive(subItem.path)
-                              ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
-                              : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10'
+                              ? 'bg-brand-primary-soft text-brand-primary dark:bg-brand-primary/15 dark:text-brand-primary'
+                              : 'text-content-secondary hover:bg-surface-subtle dark:text-content-secondary dark:hover:bg-white/10 dark:hover:text-content-primary'
                           }`}
                           role="menuitem"
                           onClick={() => setFlyoutMenu(null)}
