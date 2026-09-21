@@ -801,7 +801,7 @@ export default function RestaurantAdminSummaryCards() {
 
   return (
     <section className="space-y-6">
-      <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/3 sm:p-5">
+      <div className="rounded-2xl border border-border-default bg-surface-base p-4 shadow-theme-xs dark:border-border-default sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="inline-flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
             <CalenderIcon className="size-4" />
@@ -911,7 +911,7 @@ export default function RestaurantAdminSummaryCards() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs transition-all duration-300 dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-border-default bg-surface-base p-5 shadow-theme-xs transition-all duration-300 dark:border-border-default">
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
             Monthly Sales Trend
           </h2>
@@ -937,7 +937,7 @@ export default function RestaurantAdminSummaryCards() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs transition-all duration-300 dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-border-default bg-surface-base p-5 shadow-theme-xs transition-all duration-300 dark:border-border-default">
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
             Weekly Sales Summary
           </h2>
@@ -965,7 +965,7 @@ export default function RestaurantAdminSummaryCards() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-border-default bg-surface-base p-5 shadow-theme-xs dark:border-border-default">
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
               <UserIcon className="size-5 text-brand-600 dark:text-brand-400" />
@@ -1000,7 +1000,7 @@ export default function RestaurantAdminSummaryCards() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-border-default bg-surface-base p-5 shadow-theme-xs dark:border-border-default">
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
               <AlertIcon className="size-5 text-warning-600 dark:text-warning-400" />
@@ -1045,7 +1045,7 @@ export default function RestaurantAdminSummaryCards() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-border-default bg-surface-base p-5 shadow-theme-xs dark:border-border-default">
           <div className="flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white/90">
               <DollarLineIcon className="size-5 text-brand-600 dark:text-brand-400" />
@@ -1097,7 +1097,7 @@ export default function RestaurantAdminSummaryCards() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/3">
+        <div className="rounded-2xl border border-border-default bg-surface-base p-4 shadow-theme-xs dark:border-border-default">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
               Top-Selling Items
@@ -1187,7 +1187,7 @@ export default function RestaurantAdminSummaryCards() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white px-4 py-3 text-center text-sm text-gray-600 shadow-theme-xs dark:border-gray-800 dark:bg-white/3 dark:text-gray-300">
+      <div className="rounded-2xl border border-border-default bg-surface-base px-4 py-3 text-center text-sm text-gray-600 shadow-theme-xs dark:border-border-default dark:text-gray-300">
         Snapserve - A product of Rispit | Made in Jaffna with ❤️
       </div>
     </section>

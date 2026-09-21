@@ -544,53 +544,103 @@ export default function CashierDashboardClient() {
     );
   });
 
+  const accountDetailRows = currentAccount
+    ? [
+        { label: 'Register', value: currentAccount.registerName || '-' },
+        { label: 'Cashier', value: currentAccount.openedByName || '-' },
+        {
+          label: 'Opened At',
+          value: formatDateTime(currentAccount.openedAt),
+        },
+        {
+          label: 'Total Sales',
+          value: formatRs(currentAccount.totalSales),
+        },
+        {
+          label: 'Total Orders',
+          value: String(currentAccount.totalOrders),
+        },
+        {
+          label: 'Paid Orders',
+          value: String(currentAccount.paidOrders),
+        },
+        {
+          label: 'Total Refunds',
+          value: formatRs(currentAccount.totalRefunds),
+        },
+        {
+          label: 'Account Status',
+          value: currentAccount.closedAt ? 'Closed' : 'Open',
+        },
+        ...(currentAccount.closedAt
+          ? [
+              {
+                label: 'Closed At',
+                value: formatDateTime(currentAccount.closedAt),
+              },
+              ...(currentAccount.closedByName
+                ? [
+                    {
+                      label: 'Closed By',
+                      value: currentAccount.closedByName,
+                    },
+                  ]
+                : []),
+            ]
+          : []),
+      ]
+    : [];
+
   return (
     <>
       <div className="space-y-6">
-        <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <section className="rounded-2xl border border-border-default bg-surface-base p-4 max-[699px]:p-4 sm:p-6">
+          <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:items-start min-[700px]:justify-between">
             <div className="flex items-center gap-2">
               <ReceiptIcon className="text-gray-500" fontSize="small" />
-              <h2 className="text-xl font-semibold text-gray-800 dark:text-white/90">
+              <h2 className="text-lg font-semibold text-gray-800 max-[699px]:text-base sm:text-xl dark:text-white/90">
                 Current Account Summary
               </h2>
             </div>
             {!needsRegisterSelection ? (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-nowrap items-center gap-1.5 max-[699px]:gap-1 min-[700px]:w-auto min-[700px]:flex-wrap min-[700px]:gap-2">
                 {currentAccount && !currentAccount.closedAt ? (
                   <Button
                     type="button"
+                    size="sm"
                     variant="outline"
+                    className="min-w-0 flex-1 whitespace-nowrap !px-2 !py-2 !text-xs max-[699px]:!px-1.5 sm:!px-4 sm:!py-3 sm:!text-sm min-[700px]:flex-none"
                     onClick={() => setIsCashMovementModalOpen(true)}
                   >
                     Cash Movement
                   </Button>
                 ) : null}
-                <div className="flex items-center gap-2">
-                  {currentAccount && !currentAccount.closedAt ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-500/10"
-                      onClick={handleCloseAccount}
-                      disabled={isClosingAccount}
-                    >
-                      {isClosingAccount ? 'Closing...' : 'Close Shift'}
-                    </Button>
-                  ) : null}
+                {currentAccount && !currentAccount.closedAt ? (
                   <Button
                     type="button"
+                    size="sm"
                     variant="outline"
-                    onClick={handleLogout}
+                    className="min-w-0 flex-1 whitespace-nowrap border-red-200 !px-2 !py-2 !text-xs text-red-600 hover:bg-red-50 max-[699px]:!px-1.5 sm:!px-4 sm:!py-3 sm:!text-sm dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-500/10 min-[700px]:flex-none"
+                    onClick={handleCloseAccount}
+                    disabled={isClosingAccount}
                   >
-                    Log out
+                    {isClosingAccount ? 'Closing...' : 'Close Shift'}
                   </Button>
-                </div>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="min-w-0 flex-1 whitespace-nowrap !px-2 !py-2 !text-xs max-[699px]:!px-1.5 sm:!px-4 sm:!py-3 sm:!text-sm min-[700px]:flex-none"
+                  onClick={handleLogout}
+                >
+                  Log out
+                </Button>
               </div>
             ) : null}
           </div>
 
-          <div className="mt-5 space-y-5">
+          <div className="mt-4 space-y-4 max-[699px]:mt-3 max-[699px]:space-y-3 sm:mt-5 sm:space-y-5">
             {needsRegisterSelection ? (
               <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                 <p className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
@@ -612,155 +662,175 @@ export default function CashierDashboardClient() {
               </div>
             ) : currentAccount ? (
               <>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Register
-                    </p>
-                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {currentAccount.registerName || '-'}
-                    </p>
-                  </article>
-                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Cashier
-                    </p>
-                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {currentAccount.openedByName || '-'}
-                    </p>
-                  </article>
-                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Opened At
-                    </p>
-                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {formatDateTime(currentAccount.openedAt)}
-                    </p>
-                  </article>
-                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Total Sales
-                    </p>
-                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {formatRs(currentAccount.totalSales)}
-                    </p>
-                  </article>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Total Orders
-                    </p>
-                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
-                      {currentAccount.totalOrders}
-                    </p>
-                  </article>
-                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Paid Orders
-                    </p>
-                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
-                      {currentAccount.paidOrders}
-                    </p>
-                  </article>
-                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Total Refunds
-                    </p>
-                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
-                      {formatRs(currentAccount.totalRefunds)}
-                    </p>
-                  </article>
-                  <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Account Status
-                    </p>
-                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {currentAccount.closedAt ? `Closed` : `Open`}
-                    </p>
-                  </article>
-                </div>
-
-                {paymentSummary && (
-                  <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-4 dark:border-gray-700 dark:bg-gray-900/20">
-                    <h3 className="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">
+                {paymentSummary ? (
+                  <div className="rounded-xl border border-border-default bg-surface-subtle p-4">
+                    <h3 className="mb-3 text-base font-semibold text-gray-800 max-[699px]:mb-2 sm:mb-4 sm:text-lg dark:text-white/90">
                       Drawer Summary
                     </h3>
                     <div className="space-y-2 text-sm text-gray-700 dark:text-gray-300">
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-3">
                         <span>Opening Balance:</span>
-                        <span className="font-medium text-gray-900 dark:text-white">
+                        <span className="shrink-0 font-medium text-gray-900 dark:text-white">
                           {formatRs(paymentSummary.openingBalance)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-3">
                         <span>Total Cash Sales (+):</span>
-                        <span className="font-medium text-green-600">
+                        <span className="shrink-0 font-medium text-green-600">
                           {formatRs(paymentSummary.cashPayment)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-3">
                         <span>Credit Settlement Cash (+):</span>
-                        <span className="font-medium text-green-600">
+                        <span className="shrink-0 font-medium text-green-600">
                           {formatRs(paymentSummary.creditSettlementCash ?? 0)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-3">
                         <span>Cash In (+):</span>
-                        <span className="font-medium text-green-600">
+                        <span className="shrink-0 font-medium text-green-600">
                           {formatRs(paymentSummary.cashInTotal)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-3">
                         <span>Total Cash Purchases (-):</span>
-                        <span className="font-medium text-red-600">
+                        <span className="shrink-0 font-medium text-red-600">
                           {formatRs(paymentSummary.totalPurchases)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-3">
                         <span>Total Cash Expenses (-):</span>
-                        <span className="font-medium text-red-600">
+                        <span className="shrink-0 font-medium text-red-600">
                           {formatRs(paymentSummary.totalExpenses)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-3">
                         <span>Petty Cash (-):</span>
-                        <span className="font-medium text-red-600">
+                        <span className="shrink-0 font-medium text-red-600">
                           {formatRs(paymentSummary.pettyCashReimbursement)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-3">
                         <span>Cash Out (-):</span>
-                        <span className="font-medium text-red-600">
+                        <span className="shrink-0 font-medium text-red-600">
                           {formatRs(paymentSummary.cashOutTotal)}
                         </span>
                       </div>
-                      <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 font-semibold text-gray-900 dark:border-gray-700 dark:text-white">
+                      <div className="mt-2 flex justify-between gap-3 border-t border-gray-200 pt-2 font-semibold text-gray-900 dark:border-gray-700 dark:text-white">
                         <span>Expected Closing Balance:</span>
-                        <span>
+                        <span className="shrink-0">
                           {formatRs(paymentSummary.expectedClosingBalance)}
                         </span>
                       </div>
                     </div>
                   </div>
-                )}
-
-                {currentAccount.closedAt ? (
-                  <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Closed At
-                    </p>
-                    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                      {formatDateTime(currentAccount.closedAt)}
-                    </p>
-                    {currentAccount.closedByName ? (
-                      <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                        Closed By: {currentAccount.closedByName}
-                      </p>
-                    ) : null}
-                  </div>
                 ) : null}
+
+                {/* Mobile: simple list */}
+                <div className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 dark:divide-gray-700 dark:border-gray-700 min-[700px]:hidden">
+                  {accountDetailRows.map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-sm"
+                    >
+                      <span className="shrink-0 text-gray-600 dark:text-gray-400">
+                        {row.label}
+                      </span>
+                      <span className="text-right font-medium text-gray-900 dark:text-white">
+                        {row.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop/tablet: card grid */}
+                <div className="hidden space-y-4 min-[700px]:block">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Register
+                      </p>
+                      <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                        {currentAccount.registerName || '-'}
+                      </p>
+                    </article>
+                    <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Cashier
+                      </p>
+                      <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                        {currentAccount.openedByName || '-'}
+                      </p>
+                    </article>
+                    <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Opened At
+                      </p>
+                      <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                        {formatDateTime(currentAccount.openedAt)}
+                      </p>
+                    </article>
+                    <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Total Sales
+                      </p>
+                      <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                        {formatRs(currentAccount.totalSales)}
+                      </p>
+                    </article>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Total Orders
+                      </p>
+                      <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
+                        {currentAccount.totalOrders}
+                      </p>
+                    </article>
+                    <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Paid Orders
+                      </p>
+                      <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
+                        {currentAccount.paidOrders}
+                      </p>
+                    </article>
+                    <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Total Refunds
+                      </p>
+                      <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
+                        {formatRs(currentAccount.totalRefunds)}
+                      </p>
+                    </article>
+                    <article className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Account Status
+                      </p>
+                      <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                        {currentAccount.closedAt ? `Closed` : `Open`}
+                      </p>
+                    </article>
+                  </div>
+
+                  {currentAccount.closedAt ? (
+                    <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Closed At
+                      </p>
+                      <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
+                        {formatDateTime(currentAccount.closedAt)}
+                      </p>
+                      {currentAccount.closedByName ? (
+                        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                          Closed By: {currentAccount.closedByName}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
               </>
             ) : (
               <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">

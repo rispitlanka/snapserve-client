@@ -56,11 +56,11 @@ function OrderPanelHeaderActions({
     <button
       type="button"
       onClick={onViewAllOrders}
-      className="relative inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
+      className="relative inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-default bg-surface-base px-2 py-1 text-[11px] font-medium text-content-secondary transition hover:border-border-strong hover:bg-surface-subtle"
     >
       {ordersButtonLabel}
       {openOrdersCount > 0 ? (
-        <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 py-0.5 text-[9px] font-semibold text-white">
+        <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-brand-primary px-1 py-0.5 text-[9px] font-semibold text-content-on-brand">
           {openOrdersCount}
         </span>
       ) : null}
@@ -82,11 +82,11 @@ function OrderLineQtyStepper({
   onUpdateQty,
 }: OrderLineQtyStepperProps) {
   const buttonClass =
-    'flex h-5 w-5 shrink-0 items-center justify-center text-xs font-semibold text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-300 dark:hover:bg-white/10';
+    'flex h-5 w-5 shrink-0 items-center justify-center text-xs font-semibold text-content-secondary transition hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <div
-      className="inline-flex w-fit shrink-0 items-center overflow-hidden rounded border border-gray-200 bg-white dark:border-gray-600 dark:bg-gray-800"
+      className="inline-flex w-fit shrink-0 items-center overflow-hidden rounded border border-border-default bg-surface-base"
       aria-label="Quantity"
     >
       <button
@@ -94,11 +94,11 @@ function OrderLineQtyStepper({
         aria-label="Decrease quantity"
         disabled={disabled || quantity <= 1}
         onClick={() => onUpdateQty(lineId, -1)}
-        className={`${buttonClass} border-r border-gray-200 dark:border-gray-600`}
+        className={`${buttonClass} border-r border-border-default`}
       >
         −
       </button>
-      <span className="min-w-5 px-1 text-center text-[11px] font-bold tabular-nums leading-5 text-gray-900 dark:text-gray-100">
+      <span className="min-w-5 px-1 text-center text-[11px] font-bold tabular-nums leading-5 text-content-primary">
         {quantity}
       </span>
       <button
@@ -106,7 +106,7 @@ function OrderLineQtyStepper({
         aria-label="Increase quantity"
         disabled={disabled}
         onClick={() => onUpdateQty(lineId, 1)}
-        className={`${buttonClass} border-l border-gray-200 dark:border-gray-600`}
+        className={`${buttonClass} border-l border-border-default`}
       >
         +
       </button>
@@ -136,7 +136,7 @@ function OrderLineCard({
   ].filter(Boolean);
 
   return (
-    <article className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 transition hover:border-brand-300 dark:border-gray-700 dark:bg-gray-800/80 dark:hover:border-brand-500/40">
+    <article className="rounded-lg border border-border-default bg-surface-raised px-2 py-1.5 transition hover:border-border-strong hover:bg-surface-subtle">
       <div className="flex items-center gap-1.5">
         <button
           type="button"
@@ -145,25 +145,25 @@ function OrderLineCard({
           className="min-w-0 flex-1 text-left"
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p className="truncate text-sm font-medium text-content-primary">
               {item.name}
             </p>
-            <p className="shrink-0 text-sm font-semibold tabular-nums text-brand-600 dark:text-brand-400">
+            <p className="shrink-0 text-sm font-semibold tabular-nums text-content-primary">
               {formatLkr(lineNet)}
             </p>
           </div>
           {metaParts.length > 0 ? (
-            <p className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-gray-400">
+            <p className="mt-0.5 truncate text-[11px] text-content-tertiary">
               {metaParts.join(' · ')}
             </p>
           ) : null}
           {item.notes?.trim() ? (
-            <p className="mt-0.5 truncate text-[11px] italic text-gray-500">
+            <p className="mt-0.5 truncate text-[11px] italic text-content-muted">
               {item.notes}
             </p>
           ) : null}
           {lineDiscount > 0 ? (
-            <p className="mt-0.5 text-[10px] text-error-500">
+            <p className="mt-0.5 text-[10px] text-feedback-negative">
               Discount −{formatLkr(lineDiscount)}
               {item.itemDiscountType === 'AMOUNT' &&
               (item.itemDiscountQuantity ?? 1) > 1
@@ -207,9 +207,9 @@ function TotalsToggleBar({ open, total, onToggle }: TotalsToggleBarProps) {
       aria-expanded={open}
       aria-controls="pos-order-totals-panel"
       title={open ? 'Close totals' : 'Open totals'}
-      className="flex h-9 w-full shrink-0 items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 text-left transition hover:border-brand-300 hover:bg-brand-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
+      className="flex h-9 w-full shrink-0 items-center justify-between gap-2 rounded-lg border border-border-default bg-surface-subtle px-3 text-left transition hover:border-border-strong hover:bg-surface-raised"
     >
-      <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">
+      <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-content-secondary">
         {open ? (
           <ChevronDownIcon className="h-4 w-4" />
         ) : (
@@ -217,7 +217,7 @@ function TotalsToggleBar({ open, total, onToggle }: TotalsToggleBarProps) {
         )}
         {open ? 'Close totals' : 'Open totals'}
       </span>
-      <span className="text-sm font-bold tabular-nums text-brand-600 dark:text-brand-400">
+      <span className="text-sm font-bold tabular-nums text-content-primary">
         {formatLkr(total)}
       </span>
     </button>
@@ -360,15 +360,15 @@ export default function OrderPanel(props: OrderPanelProps) {
     (Boolean(resolvedRegisterId) || orderType === 'DINEIN');
 
   return (
-    <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+    <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border-default bg-surface-base p-3">
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="shrink-0">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <h2 className="truncate text-sm font-semibold xl:text-base">
+              <h2 className="truncate text-sm font-semibold text-content-primary xl:text-base">
                 Current Order {activeOrder ? `- ${activeOrder.label}` : ''}
               </h2>
-              <span className="shrink-0 rounded-full bg-brand-500/15 px-2 py-0.5 text-[11px] font-medium text-brand-500 xl:px-2.5 xl:py-1 xl:text-xs">
+              <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-content-secondary xl:px-2.5 xl:py-1 xl:text-xs">
                 {orderItems.length} items
               </span>
             </div>
@@ -384,36 +384,40 @@ export default function OrderPanel(props: OrderPanelProps) {
                 type="button"
                 onClick={onOpenCustomerModal}
                 disabled={isSubmitting}
-                className="min-w-0 flex-1 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-left text-xs text-brand-700 transition hover:border-brand-300 hover:bg-brand-100/80 disabled:cursor-not-allowed disabled:opacity-60 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:border-brand-400/50 dark:hover:bg-brand-500/20"
+                className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-subtle px-3 py-2 text-left text-xs text-content-secondary transition hover:border-border-strong hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {hasCustomerDetails ? (
                   <>
                     <p>
                       Customer:{' '}
-                      <span className="font-semibold">
+                      <span className="font-semibold text-content-primary">
                         {displayCustomerName || '—'}
                       </span>
                     </p>
                     {displayCustomerMobile ? (
-                      <p className="mt-0.5">Tel: {displayCustomerMobile}</p>
+                      <p className="mt-0.5 text-content-tertiary">
+                        Tel: {displayCustomerMobile}
+                      </p>
                     ) : null}
                     {orderType === 'DELIVERY' && displayCustomerAddress ? (
-                      <p className="mt-0.5">Zone: {displayCustomerAddress}</p>
+                      <p className="mt-0.5 text-content-tertiary">
+                        Zone: {displayCustomerAddress}
+                      </p>
                     ) : orderType !== 'DELIVERY' && displayCustomerAddress ? (
-                      <p className="mt-0.5">
+                      <p className="mt-0.5 text-content-tertiary">
                         Address: {displayCustomerAddress}
                       </p>
                     ) : null}
-                    <p className="mt-1 text-[10px] font-medium text-brand-500/80 dark:text-brand-400/80">
+                    <p className="mt-1 text-[10px] font-medium text-content-muted">
                       Tap to change customer
                     </p>
                   </>
                 ) : (
-                  <p className="font-medium">
+                  <p className="font-medium text-content-primary">
                     {orderType === 'DELIVERY'
                       ? 'Add delivery customer'
                       : 'Add take-away customer'}
-                    <span className="mt-0.5 block text-[10px] font-normal text-brand-500/80 dark:text-brand-400/80">
+                    <span className="mt-0.5 block text-[10px] font-normal text-content-muted">
                       Tap to select or create a customer
                     </span>
                   </p>
@@ -426,7 +430,7 @@ export default function OrderPanel(props: OrderPanelProps) {
                   disabled={isSubmitting}
                   title="Remove customer"
                   aria-label="Remove customer"
-                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-error-300 bg-error-50 px-2.5 text-[11px] font-semibold text-error-600 transition hover:bg-error-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-error-500/40 dark:bg-error-500/10 dark:text-error-400 dark:hover:bg-error-500/20"
+                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-feedback-negative/40 bg-feedback-negative-surface px-2.5 text-[11px] font-semibold text-feedback-negative transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Remove
                 </button>
@@ -451,7 +455,7 @@ export default function OrderPanel(props: OrderPanelProps) {
 
         <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-0.5">
           {orderItems.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-gray-300 p-5 text-center text-sm text-gray-500 dark:border-gray-700">
+            <div className="rounded-lg border border-dashed border-border-strong p-5 text-center text-sm text-content-muted">
               No items in order
             </div>
           ) : (
@@ -468,7 +472,7 @@ export default function OrderPanel(props: OrderPanelProps) {
         </div>
       </div>
 
-      <div className="mt-2 shrink-0 space-y-2">
+      <div className="mt-2 shrink-0 space-y-2 border-t border-border-subtle pt-2">
         <TotalsToggleBar
           open={totalsOpen}
           total={total}
@@ -483,49 +487,45 @@ export default function OrderPanel(props: OrderPanelProps) {
         >
           <div className="min-h-0 overflow-hidden">
             <div className="space-y-2 pt-0.5">
-              <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm dark:border-gray-700 dark:bg-gray-800">
+              <div className="rounded-lg border border-border-default bg-surface-subtle p-3 text-sm text-content-primary">
                 <div className="mb-1 flex justify-between">
-                  <span className="text-gray-500 dark:text-gray-400">
-                    Subtotal
-                  </span>
+                  <span className="text-content-tertiary">Subtotal</span>
                   <span>{formatLkr(subtotal)}</span>
                 </div>
                 {discountAmount > 0 ? (
-                  <div className="mb-1 flex justify-between text-error-500">
+                  <div className="mb-1 flex justify-between text-feedback-negative">
                     <span>{discountLabel}</span>
                     <span>-{formatLkr(discountAmount)}</span>
                   </div>
                 ) : null}
                 {discountReason ? (
-                  <p className="mb-1 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="mb-1 text-xs text-content-tertiary">
                     Reason: {discountReason}
                   </p>
                 ) : null}
                 {vatAmount > 0 ? (
                   <div className="mb-1 flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">
-                      VAT
-                    </span>
+                    <span className="text-content-tertiary">VAT</span>
                     <span>{formatLkr(vatAmount)}</span>
                   </div>
                 ) : null}
                 {serviceChargeAmount > 0 ? (
                   <div className="mb-1 flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">
+                    <span className="text-content-tertiary">
                       Service Charge
                     </span>
                     <span>{formatLkr(serviceChargeAmount)}</span>
                   </div>
                 ) : null}
                 {extraCharges.length > 0 ? (
-                  <div className="mb-1 mt-1 border-t border-gray-200 pt-1 dark:border-gray-700">
-                    <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                  <div className="mb-1 mt-1 border-t border-border-default pt-1">
+                    <span className="text-xs font-semibold text-content-tertiary">
                       Extra Charges
                     </span>
                     {extraCharges.map((ec, idx) => (
                       <div
                         key={idx}
-                        className="flex justify-between pl-2 text-xs text-gray-600 dark:text-gray-300"
+                        className="flex justify-between pl-2 text-xs text-content-secondary"
                       >
                         <span>{ec.reason}</span>
                         <span>{formatLkr(ec.amount)}</span>
@@ -535,10 +535,10 @@ export default function OrderPanel(props: OrderPanelProps) {
                 ) : null}
                 {orderType === 'DELIVERY' && deliveryChargeAmount > 0 ? (
                   <div className="mb-1 flex justify-between text-xs">
-                    <span className="text-gray-500 dark:text-gray-400">
+                    <span className="text-content-tertiary">
                       Delivery Charge
                       {!includeDeliveryChargeInSale ? (
-                        <span className="ml-1 font-medium text-warning-600 dark:text-warning-400">
+                        <span className="ml-1 font-medium text-feedback-caution">
                           (not in sale)
                         </span>
                       ) : null}
@@ -546,9 +546,9 @@ export default function OrderPanel(props: OrderPanelProps) {
                     <span>{formatLkr(deliveryChargeAmount)}</span>
                   </div>
                 ) : null}
-                <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-lg font-bold dark:border-gray-700">
+                <div className="mt-2 flex justify-between border-t border-border-default pt-2 text-lg font-bold">
                   <span>Total</span>
-                  <span className="text-brand-600 dark:text-brand-400">
+                  <span className="text-content-primary">
                     {formatLkr(total)}
                   </span>
                 </div>
@@ -558,7 +558,7 @@ export default function OrderPanel(props: OrderPanelProps) {
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-10 border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                  className="min-h-9 border-border-default bg-surface-base text-content-secondary max-[699px]:min-h-8 max-[699px]:text-xs min-[700px]:min-h-10"
                   onClick={onOpenDiscountModal}
                   disabled={orderItems.length === 0}
                 >
@@ -567,76 +567,71 @@ export default function OrderPanel(props: OrderPanelProps) {
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-10 border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                  className="min-h-9 border-border-default bg-surface-base text-content-secondary max-[699px]:min-h-8 max-[699px]:text-xs min-[700px]:min-h-10"
                   onClick={onOpenExtraChargeModal}
                   disabled={orderItems.length === 0}
                 >
                   Extra Charge
                 </Button>
               </div>
-
-              {!resolvedRegisterId && orderType !== 'DINEIN' ? (
-                <div className="rounded-lg border border-warning-300 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400">
-                  No register assigned. Select a terminal from the Cashier
-                  Dashboard before placing{' '}
-                  {orderType === 'TAKEAWAY' ? 'take-away' : 'delivery'} orders.
-                </div>
-              ) : null}
-
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  className="min-h-10"
-                  variant="outline"
-                  onClick={onSaveDraft}
-                  disabled={
-                    !isHydrated || orderItems.length === 0 || isSubmitting
-                  }
-                >
-                  Submit
-                </Button>
-                <Button
-                  className="min-h-10"
-                  variant="outline"
-                  onClick={onPrintKOT}
-                  disabled={
-                    !isHydrated ||
-                    orderItems.length === 0 ||
-                    isSubmitting ||
-                    !canPrintKOT
-                  }
-                >
-                  Print KOT
-                </Button>
-                <Button
-                  className="min-h-10"
-                  variant="outline"
-                  onClick={onPrintBill}
-                  disabled={
-                    !isHydrated || orderItems.length === 0 || isSubmitting
-                  }
-                >
-                  Print Bill
-                </Button>
-                <Button
-                  className="min-h-10 border-error-500/40 bg-error-500/10 text-error-500"
-                  variant="outline"
-                  onClick={onClearOrder}
-                  disabled={
-                    !isHydrated || orderItems.length === 0 || isSubmitting
-                  }
-                >
-                  Clear
-                </Button>
-                <Button
-                  className="col-span-2 min-h-12 bg-brand-500 text-base text-white hover:bg-brand-600"
-                  onClick={onOpenPaymentModal}
-                  disabled={!canPay}
-                >
-                  Pay
-                </Button>
-              </div>
             </div>
           </div>
+        </div>
+
+        {!resolvedRegisterId && orderType !== 'DINEIN' ? (
+          <div className="rounded-lg border border-feedback-caution/40 bg-feedback-caution-surface px-3 py-2 text-xs text-feedback-caution">
+            No register assigned. Select a terminal from the Cashier Dashboard
+            before placing {orderType === 'TAKEAWAY' ? 'take-away' : 'delivery'}{' '}
+            orders.
+          </div>
+        ) : null}
+
+        {/* Always visible — not inside collapsible totals */}
+        <div className="grid grid-cols-4 gap-1.5 max-[699px]:gap-1 min-[700px]:grid-cols-2 min-[700px]:gap-2">
+          <Button
+            className="min-h-9 max-[699px]:min-h-8 max-[699px]:px-1 max-[699px]:text-[11px] min-[700px]:min-h-10"
+            variant="outline"
+            onClick={onSaveDraft}
+            disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
+          >
+            Submit
+          </Button>
+          <Button
+            className="min-h-9 max-[699px]:min-h-8 max-[699px]:px-1 max-[699px]:text-[11px] min-[700px]:min-h-10"
+            variant="outline"
+            onClick={onPrintKOT}
+            disabled={
+              !isHydrated ||
+              orderItems.length === 0 ||
+              isSubmitting ||
+              !canPrintKOT
+            }
+          >
+            Print KOT
+          </Button>
+          <Button
+            className="min-h-9 max-[699px]:min-h-8 max-[699px]:px-1 max-[699px]:text-[11px] min-[700px]:min-h-10"
+            variant="outline"
+            onClick={onPrintBill}
+            disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
+          >
+            Print Bill
+          </Button>
+          <Button
+            className="min-h-9 border-feedback-negative/40 bg-feedback-negative-surface text-feedback-negative max-[699px]:min-h-8 max-[699px]:px-1 max-[699px]:text-[11px] min-[700px]:min-h-10"
+            variant="outline"
+            onClick={onClearOrder}
+            disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
+          >
+            Clear
+          </Button>
+          <Button
+            className="col-span-4 min-h-11 bg-brand-primary text-base text-content-on-brand hover:bg-brand-primary-hover max-[699px]:min-h-10 min-[700px]:col-span-2 min-[700px]:min-h-12"
+            onClick={onOpenPaymentModal}
+            disabled={!canPay}
+          >
+            Pay · {formatLkr(total)}
+          </Button>
         </div>
       </div>
     </section>

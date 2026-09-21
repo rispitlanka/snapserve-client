@@ -35,25 +35,23 @@ const Badge: React.FC<BadgeProps> = ({
   const variants = {
     light: {
       primary:
-        'bg-brand-50 text-brand-500 dark:bg-brand-500/15 dark:text-brand-400',
-      success:
-        'bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-500',
-      error:
-        'bg-error-50 text-error-600 dark:bg-error-500/15 dark:text-error-500',
-      warning:
-        'bg-warning-50 text-warning-600 dark:bg-warning-500/15 dark:text-orange-400',
-      info: 'bg-blue-light-50 text-blue-light-500 dark:bg-blue-light-500/15 dark:text-blue-light-500',
-      light: 'bg-gray-100 text-gray-700 dark:bg-white/5 dark:text-white/80',
-      dark: 'bg-gray-500 text-white dark:bg-white/5 dark:text-white',
+        'bg-brand-primary-soft text-brand-primary dark:bg-brand-primary/15 dark:text-brand-primary',
+      success: 'bg-feedback-positive-surface text-feedback-positive',
+      error: 'bg-feedback-negative-surface text-feedback-negative',
+      warning: 'bg-feedback-caution-surface text-feedback-caution',
+      info: 'bg-feedback-informative-surface text-feedback-informative',
+      light: 'bg-surface-subtle text-content-secondary',
+      dark: 'bg-content-tertiary text-content-on-brand dark:bg-white/5 dark:text-content-primary',
     },
     solid: {
-      primary: 'bg-brand-500 text-white dark:text-white',
-      success: 'bg-success-500 text-white dark:text-white',
-      error: 'bg-error-500 text-white dark:text-white',
-      warning: 'bg-warning-500 text-white dark:text-white',
-      info: 'bg-blue-light-500 text-white dark:text-white',
-      light: 'bg-gray-400 dark:bg-white/5 text-white dark:text-white/80',
-      dark: 'bg-gray-700 text-white dark:text-white',
+      primary: 'bg-brand-primary text-content-on-brand',
+      success: 'bg-feedback-positive text-content-on-brand',
+      error: 'bg-feedback-negative text-content-on-brand',
+      warning: 'bg-feedback-caution text-content-on-brand',
+      info: 'bg-feedback-informative text-content-on-brand',
+      light:
+        'bg-state-inactive text-content-on-brand dark:bg-white/5 dark:text-content-secondary',
+      dark: 'bg-content-secondary text-content-on-brand dark:bg-content-primary dark:text-surface-app',
     },
   };
 

@@ -58,17 +58,17 @@ const Input: FC<InputProps> = ({
   suppressHydrationWarning = false,
 }) => {
   // Determine input styles based on state (disabled, success, error)
-  let inputClasses = `h-11 w-full rounded-lg border appearance-none px-4 py-2.5 text-sm shadow-theme-xs placeholder:text-gray-400 focus:outline-hidden focus:ring-3 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800 ${className}`;
+  let inputClasses = `h-11 w-full rounded-lg border appearance-none px-4 py-2.5 text-sm shadow-theme-xs placeholder:text-content-muted focus:outline-hidden focus:ring-3 dark:bg-surface-base dark:text-content-primary dark:placeholder:text-content-muted dark:focus:border-border-focus ${className}`;
 
   // Add styles for the different states
   if (disabled) {
-    inputClasses += ` text-gray-500 border-gray-300 cursor-not-allowed dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700`;
+    inputClasses += ` text-content-muted border-border-default cursor-not-allowed dark:bg-surface-raised dark:text-content-muted dark:border-border-default`;
   } else if (error) {
-    inputClasses += ` text-error-800 border-error-500 focus:ring-3 focus:ring-error-500/10  dark:text-error-400 dark:border-error-500`;
+    inputClasses += ` text-feedback-negative border-feedback-negative focus:ring-3 focus:ring-feedback-negative/10 dark:text-feedback-negative dark:border-feedback-negative`;
   } else if (success) {
-    inputClasses += ` text-success-500 border-success-400 focus:ring-success-500/10 focus:border-success-300  dark:text-success-400 dark:border-success-500`;
+    inputClasses += ` text-feedback-positive border-feedback-positive focus:ring-feedback-positive/10 focus:border-feedback-positive dark:text-feedback-positive dark:border-feedback-positive`;
   } else {
-    inputClasses += ` bg-transparent text-gray-800 border-gray-300 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800`;
+    inputClasses += ` bg-surface-base text-content-primary border-border-strong focus:border-border-focus focus:ring-3 focus:ring-brand-primary/10 dark:border-border-default dark:bg-surface-base dark:text-content-primary dark:focus:border-border-focus`;
   }
 
   return (
