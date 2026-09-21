@@ -21,7 +21,8 @@ type POSHeaderProps = {
   onOpenOrdersModal: () => void;
 };
 
-const controlClass = 'h-7 rounded-md border px-2 text-xs leading-none';
+const controlClass =
+  'h-7 min-w-0 w-full rounded-md border px-1.5 text-[11px] leading-none max-[699px]:px-1 sm:px-2 sm:text-xs';
 
 export default function POSHeader(props: POSHeaderProps) {
   const {
@@ -47,13 +48,13 @@ export default function POSHeader(props: POSHeaderProps) {
   const isDineIn = orderType === 'DINEIN';
 
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-gray-200 bg-white px-1.5 py-1 dark:border-gray-800 dark:bg-gray-900 md:flex-row md:items-center md:justify-between md:gap-2 md:px-2 md:py-1">
+    <div className="flex flex-col gap-1.5 rounded-md border border-border-default bg-surface-base px-1.5 py-1.5 max-[699px]:gap-1 max-[699px]:px-1.5 max-[699px]:py-1 min-[700px]:flex-row min-[700px]:items-center min-[700px]:justify-between min-[700px]:gap-2 min-[700px]:px-2 min-[700px]:py-1">
       <div className="flex min-w-0 items-center gap-1.5">
         <button
           type="button"
           onClick={onToggleSidebar}
           aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-gray-200 text-gray-500 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-600 dark:border-gray-700 dark:text-gray-400 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border-default text-content-tertiary transition hover:border-brand-primary hover:bg-brand-primary-soft hover:text-brand-primary"
         >
           {isSidebarOpen ? (
             <svg
@@ -90,26 +91,29 @@ export default function POSHeader(props: POSHeaderProps) {
           )}
         </button>
         <div className="flex min-w-0 items-baseline gap-1.5 truncate leading-none">
-          <p className="truncate text-xs font-semibold tracking-wide">
+          <p className="truncate text-xs font-semibold tracking-wide text-content-primary">
             {businessId}
           </p>
           {resolvedRegisterId ? (
-            <p className="truncate text-[10px] font-medium text-success-600 dark:text-success-400">
+            <p className="truncate text-[10px] font-medium text-feedback-positive">
               · {registerDisplayLabel}
             </p>
           ) : (
-            <p className="truncate text-[10px] font-medium text-warning-500 dark:text-warning-400">
+            <p className="truncate text-[10px] font-medium text-feedback-caution">
               · No register
             </p>
           )}
         </div>
       </div>
-      <div className="flex flex-col items-stretch gap-1 md:flex-row md:items-center">
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 md:w-[440px] xl:w-[560px]">
+
+      {/* Mobile: 3×2 · Desktop: type/table/waiter + action buttons side by side */}
+      <div className="flex w-full flex-col gap-1 min-[700px]:w-auto min-[700px]:flex-row min-[700px]:items-center">
+        <div className="grid w-full grid-cols-3 gap-1 min-[700px]:w-[440px] xl:w-[560px]">
           <select
             value={orderType}
             onChange={(e) => onOrderTypeChange(e.target.value as OrderType)}
-            className={`${controlClass} border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200`}
+            aria-label="Sales type"
+            className={`${controlClass} border-border-default bg-surface-base text-content-primary`}
           >
             {Object.entries(orderTypeLabel).map(([key, label]) => (
               <option key={key} value={key}>
@@ -121,10 +125,11 @@ export default function POSHeader(props: POSHeaderProps) {
             type="button"
             onClick={onOpenTableModal}
             disabled={!isDineIn}
-            className={`${controlClass} text-left ${
+            aria-label="Select table"
+            className={`${controlClass} truncate text-left ${
               isDineIn
-                ? 'border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
-                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
+                ? 'border-border-default bg-surface-base text-content-primary'
+                : 'cursor-not-allowed border-border-subtle bg-surface-subtle text-content-muted'
             }`}
           >
             {selectedTableName || 'Table'}
@@ -133,10 +138,11 @@ export default function POSHeader(props: POSHeaderProps) {
             value={selectedWaiterId}
             onChange={(e) => onWaiterChange(e.target.value)}
             disabled={!isDineIn}
+            aria-label="Select waiter"
             className={`${controlClass} ${
               isDineIn
-                ? 'border-gray-300 bg-white text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
-                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
+                ? 'border-border-default bg-surface-base text-content-primary'
+                : 'cursor-not-allowed border-border-subtle bg-surface-subtle text-content-muted'
             }`}
           >
             <option value="">Waiter</option>
@@ -148,24 +154,24 @@ export default function POSHeader(props: POSHeaderProps) {
           </select>
         </div>
         {waitersError ? (
-          <p className="text-[10px] leading-none text-error-500 dark:text-error-400">
+          <p className="text-[10px] leading-none text-feedback-negative">
             {waitersError}
           </p>
         ) : null}
-        <div className="flex items-center gap-1 md:pl-0.5">
+        <div className="grid w-full grid-cols-3 gap-1 min-[700px]:flex min-[700px]:w-auto min-[700px]:items-center">
           <button
             type="button"
             onClick={onOpenTableModal}
             disabled={!isDineIn}
-            className={`relative inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] leading-none ${
+            className={`${controlClass} relative inline-flex items-center justify-center gap-1 min-[700px]:w-auto min-[700px]:px-2 ${
               isDineIn
-                ? 'border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
-                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400'
+                ? 'border-border-default bg-surface-base text-content-secondary'
+                : 'cursor-not-allowed border-border-subtle bg-surface-subtle text-content-muted'
             }`}
           >
-            Tables
+            <span className="truncate">Tables</span>
             {dineInOpenOrdersCount > 0 ? (
-              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 py-px text-[9px] font-semibold leading-none text-white">
+              <span className="inline-flex min-w-4 shrink-0 items-center justify-center rounded-full bg-brand-primary px-1 py-px text-[9px] font-semibold leading-none text-content-on-brand">
                 {dineInOpenOrdersCount}
               </span>
             ) : null}
@@ -173,18 +179,18 @@ export default function POSHeader(props: POSHeaderProps) {
           <button
             type="button"
             onClick={onOpenCustomerModal}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] leading-none text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className={`${controlClass} inline-flex items-center justify-center border-border-default bg-surface-base text-content-secondary min-[700px]:w-auto min-[700px]:px-2`}
           >
-            Customers
+            <span className="truncate">Customers</span>
           </button>
           <button
             type="button"
             onClick={onOpenOrdersModal}
-            className="relative inline-flex h-7 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] leading-none text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            className={`${controlClass} relative inline-flex items-center justify-center gap-1 border-border-default bg-surface-base text-content-secondary min-[700px]:w-auto min-[700px]:px-2`}
           >
-            Orders
+            <span className="truncate">Orders</span>
             {takeawayDeliveryOpenOrdersCount > 0 ? (
-              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 py-px text-[9px] font-semibold leading-none text-white">
+              <span className="inline-flex min-w-4 shrink-0 items-center justify-center rounded-full bg-brand-primary px-1 py-px text-[9px] font-semibold leading-none text-content-on-brand">
                 {takeawayDeliveryOpenOrdersCount}
               </span>
             ) : null}

@@ -84,10 +84,10 @@ function POSNewBillScreen() {
         </div>
 
         <div
-          className="mt-1 grid min-h-0 flex-1 gap-2 overflow-y-auto overscroll-contain lg:grid-cols-[200px_1fr_380px] lg:overflow-hidden"
+          className="mt-1 grid min-h-0 flex-1 gap-2 overflow-hidden max-[699px]:grid-rows-[auto_minmax(0,1fr)_minmax(38vh,42%)] min-[700px]:overflow-y-auto min-[700px]:overscroll-contain lg:grid-cols-[200px_1fr_380px] lg:overflow-hidden"
           suppressHydrationWarning
         >
-          <div className="min-h-0 overflow-hidden lg:h-full">
+          <div className="min-h-0 overflow-hidden max-[699px]:overflow-visible lg:h-full">
             <CategorySidebar
               categories={derived.categories}
               selectedCategory={state.selectedCategory}
@@ -95,7 +95,7 @@ function POSNewBillScreen() {
             />
           </div>
 
-          <div className="min-h-[40vh] overflow-hidden lg:min-h-0 lg:h-full">
+          <div className="min-h-0 overflow-hidden lg:h-full">
             <MenuGrid
               searchQuery={state.searchQuery}
               itemsError={state.itemsError}
@@ -108,7 +108,7 @@ function POSNewBillScreen() {
             />
           </div>
 
-          <div className="min-h-[50vh] overflow-hidden lg:min-h-0 lg:h-full">
+          <div className="min-h-0 overflow-hidden lg:h-full">
             <OrderPanel
               activeOrder={derived.activeOrder}
               orderItems={state.orderItems}

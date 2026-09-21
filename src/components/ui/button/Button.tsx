@@ -36,9 +36,9 @@ const Button: React.FC<ButtonProps> = ({
   // Variant Classes
   const variantClasses = {
     primary:
-      'bg-brand-500 text-white shadow-theme-xs hover:bg-brand-600 disabled:bg-brand-300',
+      'bg-brand-primary text-content-on-brand shadow-theme-xs hover:bg-brand-primary-hover disabled:bg-state-disabled disabled:text-content-muted',
     outline:
-      'bg-white text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/3 dark:hover:text-gray-300',
+      'bg-surface-base text-content-secondary ring-1 ring-inset ring-border-strong hover:bg-surface-subtle dark:bg-surface-raised dark:text-content-secondary dark:ring-border-default dark:hover:bg-white/5 dark:hover:text-content-primary',
   };
 
   return (

@@ -55,13 +55,13 @@ export const Modal: React.FC<ModalProps> = ({
 
   const contentClasses = isFullscreen
     ? 'w-full h-full'
-    : 'relative w-full rounded-3xl bg-white  dark:bg-gray-900';
+    : 'relative w-full rounded-3xl bg-surface-base border border-transparent dark:border-border-default';
 
   return (
     <div className="modal fixed inset-0 z-99999 overflow-y-auto p-4 sm:p-6">
       {!isFullscreen && (
         <div
-          className="fixed inset-0 h-full w-full bg-gray-400/50 backdrop-blur-[32px]"
+          className="fixed inset-0 h-full w-full bg-content-secondary/40 backdrop-blur-[32px] dark:bg-black/70"
           onClick={allowDismiss ? onClose : undefined}
           aria-hidden="true"
         />
@@ -77,7 +77,7 @@ export const Modal: React.FC<ModalProps> = ({
           {showCloseButton && (
             <button
               onClick={onClose}
-              className="absolute right-3 top-3 z-999 flex h-9.5 w-9.5 items-center justify-center rounded-full bg-gray-100 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white sm:right-6 sm:top-6 sm:h-11 sm:w-11"
+              className="absolute right-3 top-3 z-999 flex h-9.5 w-9.5 items-center justify-center rounded-full bg-surface-subtle text-content-muted transition-colors hover:bg-border-default hover:text-content-secondary dark:bg-surface-raised dark:text-content-muted dark:hover:bg-border-strong dark:hover:text-content-primary sm:right-6 sm:top-6 sm:h-11 sm:w-11"
             >
               <svg
                 width="24"

@@ -10,11 +10,13 @@ export default function CategorySidebar({
   onSelectCategory,
 }: CategorySidebarProps) {
   return (
-    <aside className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-      <p className="mb-2 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+    <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border-default bg-surface-base p-2 max-[699px]:p-1.5 min-[700px]:h-full min-[700px]:p-3">
+      <p className="mb-1.5 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-content-tertiary max-[699px]:mb-1 max-[699px]:px-0.5 min-[700px]:mb-2">
         Categories
       </p>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
+
+      {/* Mobile: horizontal chips · Desktop: vertical list */}
+      <div className="min-h-0 max-[699px]:-mx-0.5 max-[699px]:flex max-[699px]:gap-1.5 max-[699px]:overflow-x-auto max-[699px]:overscroll-x-contain max-[699px]:px-0.5 max-[699px]:pb-0.5 min-[700px]:flex-1 min-[700px]:space-y-2 min-[700px]:overflow-y-auto min-[700px]:overscroll-contain min-[700px]:pr-0.5">
         {categories.map((category) => {
           const active = selectedCategory === category.name;
           return (
@@ -22,10 +24,10 @@ export default function CategorySidebar({
               key={category.name}
               type="button"
               onClick={() => onSelectCategory(category.name)}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-medium ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-lg text-left text-xs font-medium transition max-[699px]:px-3 max-[699px]:py-1.5 min-[700px]:w-full min-[700px]:gap-2 min-[700px]:px-3 min-[700px]:py-2.5 ${
                 active
-                  ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
-                  : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+                  ? 'bg-brand-primary-soft text-brand-primary'
+                  : 'bg-surface-subtle text-content-secondary hover:bg-surface-raised'
               }`}
               title={category.name}
             >
@@ -34,10 +36,12 @@ export default function CategorySidebar({
                 <img
                   src={category.iconUrl}
                   alt=""
-                  className="h-6 w-6 shrink-0 rounded object-cover"
+                  className="h-5 w-5 shrink-0 rounded object-cover min-[700px]:h-6 min-[700px]:w-6"
                 />
               ) : null}
-              <span className="min-w-0 truncate">{category.name}</span>
+              <span className="min-w-0 whitespace-nowrap max-[699px]:max-w-[9rem] max-[699px]:truncate min-[700px]:truncate">
+                {category.name}
+              </span>
             </button>
           );
         })}

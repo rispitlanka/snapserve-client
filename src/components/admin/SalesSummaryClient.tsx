@@ -66,10 +66,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 
 const summaryHeaderSortClass =
-  'h-10 min-w-48 rounded-lg border border-gray-300 bg-transparent px-3 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90';
+  'h-10 w-full rounded-lg border border-border-default bg-transparent px-3 py-2 text-sm text-content-primary shadow-theme-xs focus:border-border-focus focus:outline-hidden focus:ring-3 focus:ring-brand-primary/10 min-[700px]:min-w-48 min-[700px]:w-auto';
 
 const summaryInlineFieldClass =
-  'h-10! w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 md:max-w-sm';
+  'h-10! w-full rounded-lg border border-border-default bg-transparent px-4 py-2 text-sm text-content-primary shadow-theme-xs focus:border-border-focus focus:outline-hidden focus:ring-3 focus:ring-brand-primary/10 min-[700px]:max-w-sm';
 
 const SALES_ROLES = ['admin', 'cashier'] as const;
 
@@ -547,8 +547,7 @@ export default function SalesSummaryClient() {
           'totalAmount',
           'total_amount',
         ]),
-        iconClassName:
-          'bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400',
+        iconClassName: 'bg-brand-primary-soft text-brand-primary',
         icon: <DollarLineIcon className="size-4" />,
       },
       {
@@ -558,8 +557,7 @@ export default function SalesSummaryClient() {
           'cash_payment',
           'cash',
         ]),
-        iconClassName:
-          'bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400',
+        iconClassName: 'bg-feedback-positive-surface text-feedback-positive',
         icon: <ShootingStarIcon className="size-4" />,
       },
       {
@@ -570,7 +568,7 @@ export default function SalesSummaryClient() {
           'card',
         ]),
         iconClassName:
-          'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
+          'bg-feedback-informative-surface text-feedback-informative',
         icon: <ReceiptIcon className="size-4" />,
       },
       {
@@ -580,8 +578,7 @@ export default function SalesSummaryClient() {
           'bank_transfer',
           'bank',
         ]),
-        iconClassName:
-          'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300',
+        iconClassName: 'bg-surface-subtle text-content-tertiary',
         icon: <DocsIcon className="size-4" />,
       },
       {
@@ -591,8 +588,7 @@ export default function SalesSummaryClient() {
           'credit_sales',
           'credit',
         ]),
-        iconClassName:
-          'bg-warning-50 text-warning-600 dark:bg-warning-500/10 dark:text-warning-400',
+        iconClassName: 'bg-feedback-caution-surface text-feedback-caution',
         icon: <PendingIcon className="size-4" />,
       },
       {
@@ -603,16 +599,9 @@ export default function SalesSummaryClient() {
           'refundAmount',
           'refund_amount',
         ]),
-        iconClassName:
-          'bg-error-50 text-error-600 dark:bg-error-500/10 dark:text-error-400',
+        iconClassName: 'bg-feedback-negative-surface text-feedback-negative',
         icon: <DocsIcon className="size-4" />,
       },
-      // {
-      //   title: "Redeemed loyalty",
-      //   value: formatMoney(loyaltyRedeemedFromRows(salesRows)),
-      //   iconClassName: "bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-500/10 dark:text-fuchsia-400",
-      //   icon: <BoltIcon className="size-4" />,
-      // },
     ];
   }, [paymentSummary]);
 
@@ -625,14 +614,14 @@ export default function SalesSummaryClient() {
     return <AppLoader message="Loading sales..." />;
 
   return (
-    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6 dark:border-gray-800 dark:bg-white/3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-        <h1 className="min-w-0 shrink-0 text-2xl font-semibold text-gray-800 dark:text-white/90">
+    <section className="space-y-6 rounded-2xl border border-border-default bg-surface-base p-4 max-[699px]:p-4 sm:p-6">
+      <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:items-center min-[700px]:justify-between">
+        <h1 className="min-w-0 shrink-0 text-xl font-semibold text-content-primary max-[699px]:text-lg sm:text-2xl">
           Sales Summary
         </h1>
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-4 lg:min-w-0 lg:flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-400">
+        <div className="flex w-full flex-col gap-3 max-[699px]:gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-4 min-[700px]:w-auto min-[700px]:flex-1">
+          <div className="flex w-full min-w-0 flex-col gap-1.5 max-[699px]:gap-1 min-[700px]:w-auto min-[700px]:flex-row min-[700px]:items-center min-[700px]:gap-2">
+            <span className="shrink-0 text-sm font-medium text-content-secondary">
               Sort
             </span>
             <select
@@ -659,7 +648,7 @@ export default function SalesSummaryClient() {
             <Button
               type="button"
               size="sm"
-              className="shrink-0"
+              className="shrink-0 max-[699px]:w-full"
               startIcon={<PlusIcon className="size-4" />}
               onClick={() => router.push('/pos')}
             >
@@ -670,45 +659,48 @@ export default function SalesSummaryClient() {
       </div>
 
       {error ? (
-        <div className="rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-600 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+        <div className="rounded-xl border border-feedback-negative/30 bg-feedback-negative-surface px-4 py-3 text-sm text-feedback-negative">
           {error}
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+      {/* Mobile: 2×3 · Desktop: 3×2 */}
+      <div className="grid grid-cols-2 gap-2.5 max-[699px]:gap-2 min-[700px]:grid-cols-3 min-[700px]:gap-3">
         {summaryCards.map((card) => (
           <div
             key={card.title}
-            className="rounded-xl border border-gray-200 bg-white p-3 sm:p-4 dark:border-gray-800 dark:bg-white/5"
+            className="rounded-xl border border-border-default bg-surface-subtle p-3 max-[699px]:p-2.5 sm:p-4"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-start gap-2 max-[699px]:flex-col max-[699px]:gap-1.5">
               <span
-                className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8 ${card.iconClassName}`}
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg max-[699px]:h-7 max-[699px]:w-7 ${card.iconClassName}`}
               >
                 {card.icon}
               </span>
-              <p className="line-clamp-2 text-[11px] font-medium leading-tight text-gray-600 sm:text-xs dark:text-gray-400">
-                {card.title}
-              </p>
+              <div className="min-w-0 flex-1">
+                <p className="line-clamp-2 text-xs font-medium leading-tight text-content-tertiary max-[699px]:text-[11px]">
+                  {card.title}
+                </p>
+                <p className="mt-1 break-words text-base font-semibold leading-tight tracking-tight text-content-primary max-[699px]:mt-0.5 max-[699px]:text-sm sm:text-lg md:text-xl">
+                  {card.value}
+                </p>
+              </div>
             </div>
-            <p className="mt-2 break-words text-base font-semibold leading-tight tracking-tight text-gray-900 sm:text-lg md:text-xl dark:text-white/90">
-              {card.value}
-            </p>
           </div>
         ))}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
-        <div className="border-b border-gray-200 p-4 dark:border-gray-800">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+      <div className="overflow-hidden rounded-xl border border-border-default">
+        <div className="border-b border-border-default p-4 max-[699px]:p-3">
+          <div className="flex flex-col gap-1 min-[700px]:flex-row min-[700px]:items-end min-[700px]:justify-between">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+              <h2 className="text-lg font-semibold text-content-primary max-[699px]:text-base">
                 Sales Orders
               </h2>
+              <span className="text-sm font-medium text-content-tertiary">
+                ({sorted.length})
+              </span>
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              {sorted.length} order(s)
-            </p>
           </div>
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <Input
@@ -744,42 +736,54 @@ export default function SalesSummaryClient() {
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="p-4 max-[699px]:p-3">
           <AdminTableFrame>
-            <Table className="min-w-300 divide-y divide-gray-200 dark:divide-gray-700">
+            <Table className="min-w-0 divide-y divide-border-default min-[700px]:min-w-300">
               <TableHeader>
-                <TableRow className="text-left text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                <TableRow className="text-left text-xs uppercase tracking-wider text-content-tertiary">
+                  <TableCell
+                    isHeader
+                    className="hidden whitespace-nowrap px-3 py-3 min-[700px]:table-cell"
+                  >
                     #
                   </TableCell>
                   <TableCell isHeader className="whitespace-nowrap px-3 py-3">
                     Invoice ID
                   </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                  <TableCell
+                    isHeader
+                    className="hidden whitespace-nowrap px-3 py-3 min-[700px]:table-cell"
+                  >
                     Invoice date
                   </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                  <TableCell
+                    isHeader
+                    className="hidden whitespace-nowrap px-3 py-3 min-[700px]:table-cell"
+                  >
                     Type
                   </TableCell>
                   <TableCell
                     isHeader
-                    className="whitespace-nowrap px-3 py-3 text-right"
+                    className="hidden whitespace-nowrap px-3 py-3 text-right min-[700px]:table-cell"
                   >
                     Total amount
                   </TableCell>
                   <TableCell
                     isHeader
-                    className="whitespace-nowrap px-3 py-3 text-right"
+                    className="hidden whitespace-nowrap px-3 py-3 text-right min-[700px]:table-cell"
                   >
                     Discount
                   </TableCell>
                   <TableCell
                     isHeader
-                    className="whitespace-nowrap px-3 py-3 text-right"
+                    className="hidden whitespace-nowrap px-3 py-3 text-right min-[700px]:table-cell"
                   >
                     Net amount
                   </TableCell>
-                  <TableCell isHeader className="whitespace-nowrap px-3 py-3">
+                  <TableCell
+                    isHeader
+                    className="hidden whitespace-nowrap px-3 py-3 min-[700px]:table-cell"
+                  >
                     Payment status
                   </TableCell>
                   <TableCell
@@ -790,12 +794,12 @@ export default function SalesSummaryClient() {
                   </TableCell>
                 </TableRow>
               </TableHeader>
-              <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <TableBody className="divide-y divide-border-subtle">
                 {isLoading ? (
                   <TableRow>
                     <TableCell
                       colSpan={9}
-                      className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                      className="px-3 py-8 text-sm text-content-tertiary"
                     >
                       {activeRole === 'cashier'
                         ? 'Loading current account orders...'
@@ -806,7 +810,7 @@ export default function SalesSummaryClient() {
                   <TableRow>
                     <TableCell
                       colSpan={9}
-                      className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                      className="px-3 py-8 text-sm text-content-tertiary"
                     >
                       {activeRole === 'cashier'
                         ? 'No current account orders found.'
@@ -817,7 +821,7 @@ export default function SalesSummaryClient() {
                   <TableRow>
                     <TableCell
                       colSpan={9}
-                      className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
+                      className="px-3 py-8 text-sm text-content-tertiary"
                     >
                       No sales match your search.
                     </TableCell>
@@ -836,42 +840,42 @@ export default function SalesSummaryClient() {
                     return (
                       <TableRow
                         key={`${rowId || detailsRouteId || 'sale'}-${idx}`}
-                        className="hover:bg-gray-50/70 dark:hover:bg-white/5"
+                        className="hover:bg-surface-subtle"
                       >
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        <TableCell className="hidden whitespace-nowrap px-3 py-3 text-sm text-content-secondary min-[700px]:table-cell">
                           {rowNum}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-brand-600 dark:text-brand-400">
+                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm font-medium text-brand-primary">
                           {formatInvoiceDisplay(
                             getField(row, ['invoiceId', 'id']),
                           )}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        <TableCell className="hidden whitespace-nowrap px-3 py-3 text-sm text-content-secondary min-[700px]:table-cell">
                           {formatDateTimeForDisplay(
                             getField(row, ['invoiceDate', 'createdAt'], ''),
                           )}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
+                        <TableCell className="hidden whitespace-nowrap px-3 py-3 text-sm text-content-secondary min-[700px]:table-cell">
                           {formatSaleTypeLabel(
                             getField(row, ['type', 'saleType']),
                           )}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                        <TableCell className="hidden whitespace-nowrap px-3 py-3 text-right text-sm text-content-primary min-[700px]:table-cell">
                           {formatMoney(row.totalAmount)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                        <TableCell className="hidden whitespace-nowrap px-3 py-3 text-right text-sm text-content-primary min-[700px]:table-cell">
                           {formatMoney(row.discount)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
+                        <TableCell className="hidden whitespace-nowrap px-3 py-3 text-right text-sm text-content-primary min-[700px]:table-cell">
                           {formatMoney(row.netAmount)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          <span className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-white/5 dark:text-gray-200">
+                        <TableCell className="hidden whitespace-nowrap px-3 py-3 text-sm text-content-secondary min-[700px]:table-cell">
+                          <span className="inline-flex items-center rounded-lg border border-border-default bg-surface-subtle px-2.5 py-1.5 text-xs font-medium text-content-secondary">
                             {formatSalesSummaryPaymentStatusCell(row)}
                           </span>
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-3 text-right">
-                          <div className="inline-flex items-center gap-2">
+                          <div className="inline-flex items-center gap-1.5 max-[699px]:gap-1 min-[700px]:gap-2">
                             <button
                               type="button"
                               className={actionIconButtonClass}

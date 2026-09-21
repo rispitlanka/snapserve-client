@@ -146,9 +146,11 @@ export const orderTypeLabel: Record<OrderType, string> = {
 };
 
 export const tableStatusClass: Record<TableStatus, string> = {
-  AVAILABLE: 'border-success-500/70 bg-success-500/10 text-success-500',
-  OCCUPIED: 'border-error-500/70 bg-error-500/10 text-error-500',
-  INACTIVE: 'border-gray-500/60 bg-gray-500/10 text-gray-500',
+  AVAILABLE:
+    'border-status-available/50 bg-feedback-positive-surface text-status-available',
+  OCCUPIED:
+    'border-status-cancelled/50 bg-feedback-negative-surface text-status-cancelled',
+  INACTIVE: 'border-border-default bg-surface-subtle text-content-muted',
 };
 
 export const SERVICE_CHARGE_PERCENT = 0; // Temporarily disabled until restaurant admin controls are added

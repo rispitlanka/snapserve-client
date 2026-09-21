@@ -1222,16 +1222,86 @@ export default function SalesOrderDetailsClient({
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-        <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">
+      <section className="rounded-xl border border-border-default bg-surface-base p-4 max-[699px]:p-3">
+        <h2 className="text-base font-semibold text-content-primary max-[699px]:text-sm">
           Invoice Header
         </h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
-          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Created On
-            </p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+
+        {/* Mobile: simple list */}
+        <div className="mt-3 divide-y divide-border-default overflow-hidden rounded-xl border border-border-default min-[700px]:hidden">
+          {(
+            [
+              {
+                label: 'Created On',
+                value: formatDateTimeForDisplay(
+                  getField(
+                    orderRow ?? {},
+                    ['createdAt', 'invoiceDate', 'date'],
+                    '',
+                  ),
+                ),
+              },
+              {
+                label: 'Order Status',
+                value: orderRow ? formatOrderStatusLabel(orderRow) : '—',
+              },
+              {
+                label: 'Payment Status',
+                value: orderRow ? formatPaymentStatusLabel(orderRow) : '—',
+              },
+              ...(isRefundedBill
+                ? [
+                    {
+                      label: 'Returned Amount',
+                      value: `LKR ${formatMoney(returnedAmount)}`,
+                    },
+                  ]
+                : []),
+              {
+                label: 'Order Placed By',
+                value: resolvePersonName(orderRow, 'placedBy'),
+              },
+              {
+                label: 'Payment Received By',
+                value: resolvePersonName(orderRow, 'receivedBy'),
+              },
+              {
+                label: 'Payment Method',
+                value: formatPaymentMethodLabel(orderRow),
+              },
+              {
+                label: 'Customer',
+                value: resolveCustomer(orderRow),
+              },
+              {
+                label: 'Customer Mobile',
+                value: resolveCustomerMobile(orderRow),
+              },
+              {
+                label: 'Remarks',
+                value: getField(orderRow ?? {}, ['remarks', 'notes', 'remark']),
+              },
+            ] as Array<{ label: string; value: string }>
+          ).map((row) => (
+            <div
+              key={row.label}
+              className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-sm"
+            >
+              <span className="shrink-0 text-content-tertiary">
+                {row.label}
+              </span>
+              <span className="text-right font-medium whitespace-pre-wrap text-content-primary">
+                {row.value}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop/tablet: card grid */}
+        <div className="mt-3 hidden grid-cols-1 gap-3 min-[700px]:grid md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
+          <div className="rounded-lg border border-border-default px-3 py-2">
+            <p className="text-xs text-content-tertiary">Created On</p>
+            <p className="text-sm font-medium text-content-primary">
               {formatDateTimeForDisplay(
                 getField(
                   orderRow ?? {},
@@ -1241,73 +1311,59 @@ export default function SalesOrderDetailsClient({
               )}
             </p>
           </div>
-          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Order Status
-            </p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+          <div className="rounded-lg border border-border-default px-3 py-2">
+            <p className="text-xs text-content-tertiary">Order Status</p>
+            <p className="text-sm font-medium text-content-primary">
               {orderRow ? formatOrderStatusLabel(orderRow) : '—'}
             </p>
           </div>
-          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Payment Status
-            </p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+          <div className="rounded-lg border border-border-default px-3 py-2">
+            <p className="text-xs text-content-tertiary">Payment Status</p>
+            <p className="text-sm font-medium text-content-primary">
               {orderRow ? formatPaymentStatusLabel(orderRow) : '—'}
             </p>
           </div>
           {isRefundedBill ? (
-            <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Returned Amount
-              </p>
-              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+            <div className="rounded-lg border border-border-default px-3 py-2">
+              <p className="text-xs text-content-tertiary">Returned Amount</p>
+              <p className="text-sm font-medium text-content-primary">
                 LKR {formatMoney(returnedAmount)}
               </p>
             </div>
           ) : null}
-          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Order Placed By
-            </p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+          <div className="rounded-lg border border-border-default px-3 py-2">
+            <p className="text-xs text-content-tertiary">Order Placed By</p>
+            <p className="text-sm font-medium text-content-primary">
               {resolvePersonName(orderRow, 'placedBy')}
             </p>
           </div>
-          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Payment Received By
-            </p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+          <div className="rounded-lg border border-border-default px-3 py-2">
+            <p className="text-xs text-content-tertiary">Payment Received By</p>
+            <p className="text-sm font-medium text-content-primary">
               {resolvePersonName(orderRow, 'receivedBy')}
             </p>
           </div>
-          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Payment Method
-            </p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+          <div className="rounded-lg border border-border-default px-3 py-2">
+            <p className="text-xs text-content-tertiary">Payment Method</p>
+            <p className="text-sm font-medium text-content-primary">
               {formatPaymentMethodLabel(orderRow)}
             </p>
           </div>
-          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">Customer</p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+          <div className="rounded-lg border border-border-default px-3 py-2">
+            <p className="text-xs text-content-tertiary">Customer</p>
+            <p className="text-sm font-medium text-content-primary">
               {resolveCustomer(orderRow)}
             </p>
           </div>
-          <div className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Customer Mobile
-            </p>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
+          <div className="rounded-lg border border-border-default px-3 py-2">
+            <p className="text-xs text-content-tertiary">Customer Mobile</p>
+            <p className="text-sm font-medium text-content-primary">
               {resolveCustomerMobile(orderRow)}
             </p>
           </div>
-          <div className="rounded-lg border border-gray-200 px-3 py-2 md:col-span-2 xl:col-span-2 2xl:col-span-2 dark:border-gray-700">
-            <p className="text-xs text-gray-500 dark:text-gray-400">Remarks</p>
-            <p className="text-sm font-medium whitespace-pre-wrap text-gray-800 dark:text-gray-100">
+          <div className="rounded-lg border border-border-default px-3 py-2 md:col-span-2 xl:col-span-2 2xl:col-span-2">
+            <p className="text-xs text-content-tertiary">Remarks</p>
+            <p className="text-sm font-medium whitespace-pre-wrap text-content-primary">
               {getField(orderRow ?? {}, ['remarks', 'notes', 'remark'])}
             </p>
           </div>
