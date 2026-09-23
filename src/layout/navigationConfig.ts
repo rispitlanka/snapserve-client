@@ -19,6 +19,7 @@ import {
   PosIcon,
   PrinterIcon,
   ProfitLossIcon,
+  ReceiptIcon,
   PurchasesIcon,
   RegisterIcon,
   ReportsIcon,
@@ -99,6 +100,11 @@ export const navItems: NavItem[] = [
     subItems: [
       { name: 'Sales Summary', path: '/manage-sales', icon: SalesReportIcon },
       { name: 'Pending Summary', path: '/public-orders', icon: PendingIcon },
+      {
+        name: 'Cleared Orders',
+        path: '/manage-cleared-orders',
+        icon: ReceiptIcon,
+      },
     ],
     roles: ['admin'],
   },
