@@ -23,6 +23,7 @@ import {
   getOpenOrderByTable,
   fetchCurrentAccountOrders,
   fetchOrderById,
+  createClearedOrder,
 } from '@/lib/sales/api';
 import {
   ensureDraftOrder,
@@ -72,6 +73,7 @@ import {
   getTableRefFromOrder,
 } from '../domain/resolve-pos-table';
 import type { ItemConfigurationSubmit } from '../domain/item-configuration';
+import { buildClearedOrderPayload } from '../domain/pos.payload';
 import {
   getSessionUserId,
   normalizePosCustomers,
@@ -720,6 +722,8 @@ export const usePOSController = () => {
   } | null>(null);
 
   const didFetchOpenOrdersRef = useRef(false);
+  /** Backend order ids cleared after KOT — keep them off the POS pending list. */
+  const clearedBackendOrderIdsRef = useRef<Set<string>>(new Set());
   /** Set synchronously when order is created so pay() cannot miss `backendOrderId` before React re-renders. */
   const currentOrderIdRef = useRef('');
   const stateRef = useRef(state);
@@ -741,6 +745,7 @@ export const usePOSController = () => {
     async (options?: {
       preferEmptyWorkingDraft?: boolean;
       activeOrderId?: string;
+      backendOrderId?: string;
     }) => {
       const session = getAuthSession();
       if (!session?.accessToken) return;
@@ -748,32 +753,69 @@ export const usePOSController = () => {
       const serverRows = await fetchCurrentAccountOrders(session.accessToken, {
         pending: true,
       });
-      const mappedDrafts = serverRows.map((order) =>
-        mapServerOrderToDraft(order, state.tables, state.customers),
-      );
+      const mappedDrafts = serverRows
+        .map((order) =>
+          mapServerOrderToDraft(order, state.tables, state.customers),
+        )
+        .filter((draft) => {
+          const id = draft.backendOrderId?.trim();
+          return !id || !clearedBackendOrderIdsRef.current.has(id);
+        });
       const { orders: ordersWithWorkingDraft, emptyDraft } =
         buildActiveOrdersWithWorkingDraft(mappedDrafts);
 
-      const nextActiveOrderId = options?.preferEmptyWorkingDraft
-        ? emptyDraft.id
-        : options?.activeOrderId &&
-            ordersWithWorkingDraft.some(
-              (order) => order.id === options.activeOrderId,
+      const backendOrderId = options?.backendOrderId?.trim();
+      const backendMatch = backendOrderId
+        ? ordersWithWorkingDraft.find(
+            (order) => order.backendOrderId?.trim() === backendOrderId,
+          )
+        : undefined;
+
+      let nextOrders = ordersWithWorkingDraft;
+      let nextActiveOrderId = emptyDraft.id;
+
+      if (options?.preferEmptyWorkingDraft) {
+        nextActiveOrderId = emptyDraft.id;
+      } else if (backendMatch) {
+        nextActiveOrderId = backendMatch.id;
+      } else if (
+        options?.activeOrderId &&
+        nextOrders.some((order) => order.id === options.activeOrderId)
+      ) {
+        nextActiveOrderId = options.activeOrderId;
+      } else if (backendOrderId) {
+        const currentDraft =
+          state.activeOrders.find(
+            (order) => order.id === state.activeOrderId,
+          ) ?? null;
+        if (currentDraft && currentDraft.orderItems.length > 0) {
+          const preserved = {
+            ...currentDraft,
+            backendOrderId: currentDraft.backendOrderId || backendOrderId,
+          };
+          if (
+            !nextOrders.some(
+              (order) =>
+                order.id === preserved.id ||
+                order.backendOrderId?.trim() === backendOrderId,
             )
-          ? options.activeOrderId
-          : emptyDraft.id;
+          ) {
+            nextOrders = [preserved, ...nextOrders];
+          }
+          nextActiveOrderId = preserved.id;
+        }
+      }
 
       const activeDraft =
-        ordersWithWorkingDraft.find(
-          (order) => order.id === nextActiveOrderId,
-        ) ?? emptyDraft;
+        nextOrders.find((order) => order.id === nextActiveOrderId) ??
+        emptyDraft;
 
       currentOrderIdRef.current = activeDraft.backendOrderId?.trim() ?? '';
 
       dispatch({
         type: 'PATCH',
         payload: {
-          activeOrders: ordersWithWorkingDraft,
+          activeOrders: nextOrders,
           activeOrderId: nextActiveOrderId,
           ...draftToWorkspacePatch(activeDraft),
           finalizeState: 'DRAFT',
@@ -1179,9 +1221,11 @@ export const usePOSController = () => {
     }
 
     setIsPrintingReceipt(true);
+    let kotStayBackendOrderId = '';
     try {
       if (kind === 'kot' && kotPreviewPendingRef.current) {
         const pending = kotPreviewPendingRef.current;
+        kotStayBackendOrderId = pending.backendOrderId.trim();
         const canSyncToServer =
           !pending.serverSyncSkipped &&
           pending.lineIds.length > 0 &&
@@ -1240,7 +1284,16 @@ export const usePOSController = () => {
       kotPreviewPendingRef.current = null;
       billPreviewPendingRef.current = null;
 
-      await loadPendingOrders({ preferEmptyWorkingDraft: true });
+      if (kind === 'kot') {
+        await loadPendingOrders({
+          backendOrderId:
+            kotStayBackendOrderId ||
+            currentOrderIdRef.current.trim() ||
+            undefined,
+        });
+      } else {
+        await loadPendingOrders({ preferEmptyWorkingDraft: true });
+      }
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : 'Failed to print receipt.',
@@ -1672,64 +1725,120 @@ export const usePOSController = () => {
         dispatch({ type: 'PATCH', payload: { isSubmitting: false } });
       }
     },
-    clearOrder: () => {
+    clearOrder: async () => {
       const activeDraft =
         state.activeOrders.find((order) => order.id === state.activeOrderId) ??
         null;
-      const isEmptyWorkingDraft =
-        !activeDraft ||
-        (activeDraft.orderItems.length === 0 &&
-          !activeDraft.backendOrderId?.trim());
+      const backendOrderId =
+        activeDraft?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
+      const hasKotPrinted =
+        state.orderItems.some((item) => item.kotPrinted) ||
+        Boolean(backendOrderId && hasKotPrintedHistory(backendOrderId));
 
-      currentOrderIdRef.current = '';
+      const applyLocalClear = (dropFromPos = false) => {
+        const isEmptyWorkingDraft =
+          !activeDraft ||
+          (activeDraft.orderItems.length === 0 &&
+            !activeDraft.backendOrderId?.trim());
 
-      if (isEmptyWorkingDraft) {
+        if (backendOrderId) {
+          clearKotPrintedRecord(backendOrderId);
+        }
+        currentOrderIdRef.current = '';
+
+        if (isEmptyWorkingDraft) {
+          dispatch({
+            type: 'PATCH',
+            payload: {
+              orderType: 'TAKEAWAY',
+              selectedTable: '',
+              selectedWaiterId: '',
+              selectedCustomer: null,
+              deliveryCustomerName: '',
+              deliveryCustomerMobile: '',
+              deliveryAddress: '',
+              deliveryZoneId: '',
+              deliveryZoneName: '',
+              deliveryChargeAmount: 0,
+              includeDeliveryChargeInSale: true,
+              orderItems: [],
+              discountType: 'PERCENT',
+              discountPercent: 0,
+              discountFixedAmount: 0,
+              discountInput: '',
+              discountReason: '',
+              extraCharges: [],
+              finalizeState: 'DRAFT',
+            },
+          });
+          return;
+        }
+
+        let updatedOrders = dropFromPos
+          ? state.activeOrders.filter((order) => {
+              if (activeDraft && order.id === activeDraft.id) return false;
+              if (
+                backendOrderId &&
+                order.backendOrderId?.trim() === backendOrderId
+              ) {
+                return false;
+              }
+              return true;
+            })
+          : [...state.activeOrders];
+
+        let emptyDraft = updatedOrders.find(
+          (order) =>
+            order.orderItems.length === 0 && !order.backendOrderId?.trim(),
+        );
+
+        if (!emptyDraft) {
+          emptyDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
+          updatedOrders = [...updatedOrders, emptyDraft];
+        }
+
         dispatch({
-          type: 'PATCH',
-          payload: {
-            orderType: 'TAKEAWAY',
-            selectedTable: '',
-            selectedWaiterId: '',
-            selectedCustomer: null,
-            deliveryCustomerName: '',
-            deliveryCustomerMobile: '',
-            deliveryAddress: '',
-            deliveryZoneId: '',
-            deliveryZoneName: '',
-            deliveryChargeAmount: 0,
-            includeDeliveryChargeInSale: true,
-            orderItems: [],
-            discountType: 'PERCENT',
-            discountPercent: 0,
-            discountFixedAmount: 0,
-            discountInput: '',
-            discountReason: '',
-            extraCharges: [],
-            finalizeState: 'DRAFT',
-          },
+          type: 'SET_ACTIVE_ORDERS',
+          payload: updatedOrders,
         });
+        dispatch({ type: 'SET_ACTIVE_ORDER_ID', payload: emptyDraft.id });
+        dispatch({ type: 'LOAD_DRAFT', payload: emptyDraft });
+      };
+
+      if (hasKotPrinted && state.orderItems.length > 0) {
+        const session = getAuthSession();
+        if (!session?.accessToken) {
+          toast.error('Session not found.');
+          return;
+        }
+
+        dispatch({ type: 'PATCH', payload: { isSubmitting: true } });
+        try {
+          await createClearedOrder(
+            session.accessToken,
+            buildClearedOrderPayload(state, derivePOSState(state), {
+              backendOrderId,
+              cashierName: resolveCashierName(session),
+            }),
+          );
+          if (backendOrderId) {
+            clearedBackendOrderIdsRef.current.add(backendOrderId);
+          }
+          applyLocalClear(true);
+          toast.success('Order cleared.');
+        } catch (error) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : 'Failed to save cleared order.',
+          );
+        } finally {
+          dispatch({ type: 'PATCH', payload: { isSubmitting: false } });
+        }
         return;
       }
 
-      let updatedOrders = [...state.activeOrders];
-      let emptyDraft = updatedOrders.find(
-        (order) =>
-          order.id !== state.activeOrderId &&
-          order.orderItems.length === 0 &&
-          !order.backendOrderId?.trim(),
-      );
-
-      if (!emptyDraft) {
-        emptyDraft = createFreshDraft(getNextOrderLabel(updatedOrders));
-        updatedOrders = [...updatedOrders, emptyDraft];
-      }
-
-      dispatch({
-        type: 'SET_ACTIVE_ORDERS',
-        payload: updatedOrders,
-      });
-      dispatch({ type: 'SET_ACTIVE_ORDER_ID', payload: emptyDraft.id });
-      dispatch({ type: 'LOAD_DRAFT', payload: emptyDraft });
+      applyLocalClear();
     },
     updateQty: (lineId: string, delta: number) =>
       dispatch({

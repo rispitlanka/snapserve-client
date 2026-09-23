@@ -37,6 +37,7 @@ const getListFromPayload = (raw: unknown): Array<Record<string, unknown>> => {
     body.results,
     body.orders,
     body.sales,
+    body.clearedOrders,
   ];
   for (const candidate of candidates) {
     if (Array.isArray(candidate))
@@ -780,6 +781,155 @@ export const fetchTopSellingItems = async (
   );
   const rows = getListFromPayload(raw);
   return rows.map((row, index) => normalizeTopSellingItem(row, index));
+};
+
+export type ClearedOrderLine = {
+  id: string;
+  menuItemName: string;
+  variantName: string | null;
+  quantity: number;
+  unitPrice: number;
+  netAmount: number;
+  addonSummary: string | null;
+};
+
+export type ClearedOrder = {
+  id: string;
+  orderId: string | null;
+  invoiceId: string | null;
+  saleType: string;
+  tableName: string | null;
+  waiterName: string | null;
+  customerName: string | null;
+  customerMobile: string | null;
+  cashierName: string;
+  totalAmount: number;
+  remarks: string | null;
+  clearedAt: string;
+  createdAt: string;
+  lines: ClearedOrderLine[];
+};
+
+const asClearedOrderLine = (
+  raw: Record<string, unknown>,
+  index: number,
+): ClearedOrderLine => {
+  const quantity = Number(raw.quantity);
+  const unitPrice = Number(raw.unitPrice);
+  const netAmount = Number(raw.netAmount);
+  return {
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : `line-${index}`,
+    menuItemName: typeof raw.menuItemName === 'string' ? raw.menuItemName : '',
+    variantName:
+      typeof raw.variantName === 'string' && raw.variantName.trim()
+        ? raw.variantName
+        : null,
+    quantity: Number.isFinite(quantity) ? quantity : 0,
+    unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
+    netAmount: Number.isFinite(netAmount) ? netAmount : 0,
+    addonSummary:
+      typeof raw.addonSummary === 'string' && raw.addonSummary.trim()
+        ? raw.addonSummary
+        : null,
+  };
+};
+
+const asClearedOrder = (
+  raw: Record<string, unknown>,
+  index: number,
+): ClearedOrder => {
+  const rawLines = Array.isArray(raw.lines) ? raw.lines : [];
+  const totalAmount = Number(raw.totalAmount);
+  return {
+    id:
+      typeof raw.id === 'string' && raw.id.trim() ? raw.id : `cleared-${index}`,
+    orderId:
+      typeof raw.orderId === 'string' && raw.orderId.trim()
+        ? raw.orderId
+        : null,
+    invoiceId:
+      typeof raw.invoiceId === 'string' && raw.invoiceId.trim()
+        ? raw.invoiceId
+        : null,
+    saleType: typeof raw.saleType === 'string' ? raw.saleType : '',
+    tableName:
+      typeof raw.tableName === 'string' && raw.tableName.trim()
+        ? raw.tableName
+        : null,
+    waiterName:
+      typeof raw.waiterName === 'string' && raw.waiterName.trim()
+        ? raw.waiterName
+        : null,
+    customerName:
+      typeof raw.customerName === 'string' && raw.customerName.trim()
+        ? raw.customerName
+        : null,
+    customerMobile:
+      typeof raw.customerMobile === 'string' && raw.customerMobile.trim()
+        ? raw.customerMobile
+        : null,
+    cashierName: typeof raw.cashierName === 'string' ? raw.cashierName : '',
+    totalAmount: Number.isFinite(totalAmount) ? totalAmount : 0,
+    remarks:
+      typeof raw.remarks === 'string' && raw.remarks.trim()
+        ? raw.remarks
+        : null,
+    clearedAt:
+      typeof raw.clearedAt === 'string'
+        ? raw.clearedAt
+        : typeof raw.createdAt === 'string'
+          ? raw.createdAt
+          : '',
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
+    lines: rawLines
+      .filter((line): line is Record<string, unknown> =>
+        Boolean(line && typeof line === 'object' && !Array.isArray(line)),
+      )
+      .map((line, lineIndex) => asClearedOrderLine(line, lineIndex)),
+  };
+};
+
+export const fetchClearedOrders = async (
+  accessToken: string,
+): Promise<ClearedOrder[]> => {
+  const raw = await getJson(accessToken, '/orders/cleared');
+  return getListFromPayload(raw).map((row, index) =>
+    asClearedOrder(row, index),
+  );
+};
+
+export const createClearedOrder = async (
+  accessToken: string,
+  payload: Record<string, unknown>,
+): Promise<ClearedOrder | null> => {
+  const response = await fetch(`${AUTH_API_BASE_URL}/orders/cleared`, {
+    method: 'POST',
+    credentials: 'omit',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify(payload),
+  });
+  const text = (await response.text()).trim();
+  if (!response.ok) {
+    redirectIfAuthSessionEnded(response.status, text);
+    throw new SaleApiError(
+      parseApiErrorMessage(
+        text,
+        `Request failed (${response.status})`,
+        response.status,
+      ),
+      response.status,
+    );
+  }
+  if (!text) return null;
+  try {
+    const parsed = unwrapPayload(JSON.parse(text) as unknown);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return asClearedOrder(parsed as Record<string, unknown>, 0);
+  } catch {
+    return null;
+  }
 };
 
 /** Prefer `/orders/sales`; falls back to `/orders` if needed. */
