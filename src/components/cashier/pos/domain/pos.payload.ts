@@ -191,3 +191,54 @@ export const buildSalePayload = ({
 
   return payload;
 };
+
+export const buildClearedOrderPayload = (
+  state: POSState,
+  derived: POSDerived,
+  options: { backendOrderId?: string; cashierName: string },
+): Record<string, unknown> => {
+  const toMoney = (value: number) =>
+    Math.round((value + Number.EPSILON) * 100) / 100;
+  const backendOrderId = options.backendOrderId?.trim() || '';
+  const isServerOrder =
+    Boolean(backendOrderId) && !backendOrderId.startsWith('local-');
+  const waiter = state.waiters.find(
+    (option) => option.id === state.selectedWaiterId,
+  );
+  const activeDraft =
+    state.activeOrders.find((order) => order.id === state.activeOrderId) ??
+    null;
+
+  return {
+    ...(isServerOrder ? { orderId: backendOrderId } : {}),
+    invoiceId: activeDraft?.invoiceId || undefined,
+    saleType: ORDER_TYPE_TO_API[state.orderType],
+    tableId: state.selectedTable || undefined,
+    tableName: derived.selectedTableName || undefined,
+    waiterUserId: state.selectedWaiterId || undefined,
+    waiterName: waiter?.name || undefined,
+    customerId: state.selectedCustomer?.id || undefined,
+    customerName:
+      state.selectedCustomer?.name || state.deliveryCustomerName || undefined,
+    customerMobile:
+      state.selectedCustomer?.mobileNumber ||
+      state.deliveryCustomerMobile ||
+      undefined,
+    cashierName: options.cashierName,
+    registerId: derived.resolvedRegisterId || undefined,
+    totalAmount: toMoney(derived.total),
+    remarks: state.discountReason || undefined,
+    lines: state.orderItems.map((item) => ({
+      menuItemName: item.name,
+      variantName: item.variantName || undefined,
+      quantity: item.quantity,
+      unitPrice: toMoney(item.price),
+      netAmount: toMoney(computeOrderItemNetTotal(item)),
+      addonSummary:
+        (item.addons ?? [])
+          .map((addon) => addon.name)
+          .filter(Boolean)
+          .join(', ') || undefined,
+    })),
+  };
+};
