@@ -20,7 +20,7 @@ import {
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import { fetchClearedOrders, type ClearedOrder } from '@/lib/sales/api';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import toast from 'react-hot-toast';
 
 const searchFieldClass =
@@ -44,11 +44,17 @@ const formatClearedItems = (order: ClearedOrder): string => {
     .join(', ');
 };
 
+const subscribeToSession = () => () => {};
+
 export default function ClearedOrdersClient() {
   const router = useRouter();
-  const [sessionReady, setSessionReady] = useState(false);
+  const sessionReady = useSyncExternalStore(
+    subscribeToSession,
+    () => getAuthSession()?.user.role === 'admin',
+    () => false,
+  );
   const [orders, setOrders] = useState<ClearedOrder[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -65,8 +71,6 @@ export default function ClearedOrdersClient() {
     }
 
     let cancelled = false;
-    setSessionReady(true);
-    setIsLoading(true);
     void fetchClearedOrders(session.accessToken)
       .then((rows) => {
         if (!cancelled) setOrders(rows);

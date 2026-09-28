@@ -2,7 +2,8 @@
 import { navItems, type NavItem } from '@/layout/navigationConfig';
 import type { UserRole } from '@/lib/auth';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
-import Image from 'next/image';
+import BrandLogo from '@/components/common/BrandLogo';
+import { useRestaurantBranding } from '@/hooks/useRestaurantBranding';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import React, {
@@ -55,6 +56,7 @@ type AppSidebarProps = {
 
 const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
   const { isExpanded, isMobileOpen } = useSidebar();
+  const branding = useRestaurantBranding();
   const pathname = usePathname();
   const isCollapsedDesktop = !isExpanded && !isMobileOpen;
 
@@ -463,28 +465,16 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
           !isExpanded && !isMobileOpen ? 'lg:justify-center' : 'justify-start'
         }`}
       >
-        <Link href={logoHomeHref}>
+        <Link href={logoHomeHref} className="min-w-0" title={branding.name}>
           {isExpanded || isMobileOpen ? (
-            <div className="flex items-center gap-3">
-              <Image
-                src="/images/logo/logo-icon.svg"
-                alt="Snapserve"
-                width={32}
-                height={32}
-                loading="eager"
-              />
-              <span className="text-xl font-semibold text-gray-900 dark:text-white">
-                Snapserve
+            <div className="flex min-w-0 items-center gap-3">
+              <BrandLogo branding={branding} size={42} />
+              <span className="truncate text-xl font-semibold text-content-primary">
+                {branding.name}
               </span>
             </div>
           ) : (
-            <Image
-              src="/images/logo/logo-icon.svg"
-              alt="Snapserve"
-              width={28}
-              height={28}
-              loading="eager"
-            />
+            <BrandLogo branding={branding} size={34} />
           )}
         </Link>
       </div>
