@@ -178,6 +178,7 @@ export const navItems: NavItem[] = [
         icon: WarehouseIcon,
       },
       { name: 'Purchase ', path: '/reports/purchase', icon: PurchasesIcon },
+      { name: 'Expense', path: '/reports/expenses', icon: ReceiptIcon },
       {
         name: 'Closed Registers',
         path: '/reports/closed-registers',

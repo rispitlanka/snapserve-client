@@ -251,7 +251,7 @@ export default function PurchaseReportClient() {
         align: index >= 3 ? 'right' : 'left',
       })),
       rows: exportRows,
-      footerNote: `Overall Total Amount: LKR ${formatMoney(report.overallTotalAmount)} · Generated on ${new Date().toLocaleString()}`,
+      footerNote: `Overall Total: LKR ${formatMoney(report.overallTotalAmount)} · Cash Paid: LKR ${formatMoney(report.cashPaidAmount)} · Credit Settlement: LKR ${formatMoney(report.creditSettlementAmount)} · Generated on ${new Date().toLocaleString()}`,
     });
 
     try {
@@ -421,13 +421,37 @@ export default function PurchaseReportClient() {
         <AppLoader message="Loading purchase report..." />
       ) : (
         <>
-          <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/5">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Overall Total Amount
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90">
-              LKR {formatMoney(report.overallTotalAmount)}
-            </p>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/5">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Overall Total Amount
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90">
+                LKR {formatMoney(report.overallTotalAmount)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/5">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Cash Paid
+              </p>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Cash purchases and the settled part of credit purchases
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90">
+                LKR {formatMoney(report.cashPaidAmount)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/5">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Credit Settlement
+              </p>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Amount still to be settled
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90">
+                LKR {formatMoney(report.creditSettlementAmount)}
+              </p>
+            </div>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
