@@ -566,6 +566,10 @@ export type PurchaseReportResponse = {
   endDate: string;
   itemId?: string;
   overallTotalAmount: number;
+  /** Cash purchases plus the settled portion of credit purchases. */
+  cashPaidAmount: number;
+  /** Outstanding balance still to settle on credit purchases. */
+  creditSettlementAmount: number;
   items: PurchaseReportItem[];
 };
 
@@ -600,6 +604,10 @@ const normalizePurchaseReport = (raw: unknown): PurchaseReportResponse => {
     overallTotalAmount: toNumber(
       body.overallTotalAmount ?? body.overall_total_amount,
     ),
+    cashPaidAmount: toNumber(body.cashPaidAmount ?? body.cash_paid_amount),
+    creditSettlementAmount: toNumber(
+      body.creditSettlementAmount ?? body.credit_settlement_amount,
+    ),
     items,
   };
 };
@@ -622,6 +630,89 @@ export const fetchPurchaseReport = async (
     `/reports/purchase?${query.toString()}`,
   );
   return normalizePurchaseReport(raw);
+};
+
+export type ExpenseReportParams = {
+  startDate: string;
+  endDate: string;
+  categoryId?: string;
+};
+
+export type ExpenseReportItem = {
+  date: string;
+  categoryId: string;
+  categoryName: string;
+  payeeName: string;
+  refNo: string;
+  description: string;
+  paymentMethod: string;
+  amount: number;
+};
+
+export type ExpenseReportResponse = {
+  startDate: string;
+  endDate: string;
+  categoryId?: string;
+  overallTotalAmount: number;
+  items: ExpenseReportItem[];
+};
+
+const normalizeExpenseReport = (raw: unknown): ExpenseReportResponse => {
+  const body =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (unwrapPayload(raw) as Record<string, unknown>)
+      : {};
+
+  const itemsRaw = body.items;
+  const items: ExpenseReportItem[] = Array.isArray(itemsRaw)
+    ? itemsRaw.map((entry) => {
+        const row = entry as Record<string, unknown>;
+        return {
+          date: getString(row, ['date', 'expenseDate', 'expense_date']),
+          categoryId: getString(row, ['categoryId', 'category_id']),
+          categoryName: getString(
+            row,
+            ['categoryName', 'category_name'],
+            'Uncategorized',
+          ),
+          payeeName: getString(row, ['payeeName', 'payee_name']),
+          refNo: getString(row, ['refNo', 'ref_no']),
+          description: getString(row, ['description']),
+          paymentMethod: getString(row, ['paymentMethod', 'payment_method']),
+          amount: toNumber(row.amount),
+        };
+      })
+    : [];
+
+  return {
+    startDate: getString(body, ['startDate', 'start_date']),
+    endDate: getString(body, ['endDate', 'end_date']),
+    categoryId: getString(body, ['categoryId', 'category_id']) || undefined,
+    overallTotalAmount: toNumber(
+      body.overallTotalAmount ?? body.overall_total_amount,
+    ),
+    items,
+  };
+};
+
+/** GET /reports/expenses?startDate=&endDate=&categoryId= */
+export const fetchExpenseReport = async (
+  accessToken: string,
+  params: ExpenseReportParams,
+): Promise<ExpenseReportResponse> => {
+  const query = new URLSearchParams({
+    startDate: params.startDate.trim(),
+    endDate: params.endDate.trim(),
+  });
+  if (params.categoryId?.trim()) {
+    query.set('categoryId', params.categoryId.trim());
+  }
+
+  const raw = await fetchReportJson(
+    accessToken,
+    `/reports/expenses?${query.toString()}`,
+  );
+  return normalizeExpenseReport(raw);
 };
 
 export type ClosedRegistersReportParams = {
