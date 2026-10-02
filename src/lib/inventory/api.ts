@@ -688,6 +688,7 @@ export const updateInventoryItemCurrentStock = async (
       headers: getAuthHeaders(accessToken),
       body: JSON.stringify({
         count: payload.count,
+        direction: payload.direction,
         reason: payload.reason.trim(),
       }),
     },
