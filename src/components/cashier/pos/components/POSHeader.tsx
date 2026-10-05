@@ -1,3 +1,5 @@
+import { ChevronDownIcon, ChevronUpIcon } from '@/icons';
+import { useState } from 'react';
 import type { OrderType, WaiterOption } from '../state/pos.types';
 
 type POSHeaderProps = {
@@ -22,7 +24,10 @@ type POSHeaderProps = {
 };
 
 const controlClass =
-  'h-7 min-w-0 w-full rounded-md border px-1.5 text-[11px] leading-none max-[699px]:px-1 sm:px-2 sm:text-xs';
+  'h-7 min-w-0 w-full rounded-md border px-2 text-xs leading-none max-xl:h-11 max-xl:text-sm max-sm:px-1.5';
+
+const countBadgeClass =
+  'inline-flex min-w-4 shrink-0 items-center justify-center rounded-full bg-brand-primary px-1 py-px text-[9px] font-semibold leading-none text-content-on-brand max-xl:min-w-5 max-xl:py-0.5 max-xl:text-[10px]';
 
 export default function POSHeader(props: POSHeaderProps) {
   const {
@@ -46,15 +51,21 @@ export default function POSHeader(props: POSHeaderProps) {
     onOpenOrdersModal,
   } = props;
   const isDineIn = orderType === 'DINEIN';
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const totalOpenOrders =
+    dineInOpenOrdersCount + takeawayDeliveryOpenOrdersCount;
+  const statusLabel = isDineIn
+    ? `${orderTypeLabel[orderType]} · ${selectedTableName || 'No table'}`
+    : orderTypeLabel[orderType];
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-border-default bg-surface-base px-1.5 py-1.5 max-[699px]:gap-1 max-[699px]:px-1.5 max-[699px]:py-1 min-[700px]:flex-row min-[700px]:items-center min-[700px]:justify-between min-[700px]:gap-2 min-[700px]:px-2 min-[700px]:py-1">
-      <div className="flex min-w-0 items-center gap-1.5">
+    <div className="flex flex-row items-center justify-between gap-2 rounded-md border border-border-default bg-surface-base px-2 py-1 max-lg:flex-col max-lg:items-stretch max-lg:gap-1.5 max-lg:px-1.5 max-lg:py-1.5 pos-tablet-l:py-1.5">
+      <div className="flex min-w-0 items-center gap-1.5 max-lg:w-full">
         <button
           type="button"
           onClick={onToggleSidebar}
           aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border-default text-content-tertiary transition hover:border-brand-primary hover:bg-brand-primary-soft hover:text-brand-primary"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border-default text-content-tertiary transition hover:border-brand-primary hover:bg-brand-primary-soft hover:text-brand-primary max-xl:h-11 max-xl:w-11"
         >
           {isSidebarOpen ? (
             <svg
@@ -90,25 +101,47 @@ export default function POSHeader(props: POSHeaderProps) {
             </svg>
           )}
         </button>
-        <div className="flex min-w-0 items-baseline gap-1.5 truncate leading-none">
-          <p className="truncate text-xs font-semibold tracking-wide text-content-primary">
+        <div className="flex min-w-0 items-baseline gap-1.5 truncate leading-none max-lg:flex-1 max-lg:flex-col max-lg:gap-1">
+          <p className="truncate text-xs font-semibold tracking-wide text-content-primary max-lg:max-w-full max-lg:text-sm">
             {businessId}
           </p>
           {resolvedRegisterId ? (
-            <p className="truncate text-[10px] font-medium text-feedback-positive">
+            <p className="truncate text-[10px] font-medium text-feedback-positive max-lg:max-w-full max-lg:text-[11px]">
               · {registerDisplayLabel}
             </p>
           ) : (
-            <p className="truncate text-[10px] font-medium text-feedback-caution">
+            <p className="truncate text-[10px] font-medium text-feedback-caution max-lg:max-w-full max-lg:text-[11px]">
               · No register
             </p>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() => setControlsOpen((open) => !open)}
+          aria-expanded={controlsOpen}
+          aria-controls="pos-header-controls"
+          className="hidden min-h-11 max-w-[55%] shrink-0 items-center gap-1.5 rounded-md border border-border-default bg-surface-subtle px-3 text-sm font-medium text-content-primary transition hover:border-border-strong max-lg:inline-flex"
+        >
+          <span className="truncate">{statusLabel}</span>
+          {totalOpenOrders > 0 ? (
+            <span className={countBadgeClass}>{totalOpenOrders}</span>
+          ) : null}
+          {controlsOpen ? (
+            <ChevronUpIcon className="h-4 w-4 shrink-0" />
+          ) : (
+            <ChevronDownIcon className="h-4 w-4 shrink-0" />
+          )}
+        </button>
       </div>
 
-      {/* Mobile: 3×2 · Desktop: type/table/waiter + action buttons side by side */}
-      <div className="flex w-full flex-col gap-1 min-[700px]:w-auto min-[700px]:flex-row min-[700px]:items-center">
-        <div className="grid w-full grid-cols-3 gap-1 min-[700px]:w-[440px] xl:w-[560px]">
+      {/* Below lg: collapsible 3×2 grid · lg+: type/table/waiter + action buttons inline */}
+      <div
+        id="pos-header-controls"
+        className={`flex w-auto flex-row items-center gap-1 max-lg:w-full max-lg:flex-col max-lg:items-stretch ${
+          controlsOpen ? '' : 'max-lg:hidden'
+        }`}
+      >
+        <div className="grid w-[560px] grid-cols-3 gap-1 max-lg:w-full pos-tablet-l:w-[380px]">
           <select
             value={orderType}
             onChange={(e) => onOrderTypeChange(e.target.value as OrderType)}
@@ -158,12 +191,12 @@ export default function POSHeader(props: POSHeaderProps) {
             {waitersError}
           </p>
         ) : null}
-        <div className="grid w-full grid-cols-3 gap-1 min-[700px]:flex min-[700px]:w-auto min-[700px]:items-center">
+        <div className="flex w-auto items-center gap-1 max-lg:grid max-lg:w-full max-lg:grid-cols-3">
           <button
             type="button"
             onClick={onOpenTableModal}
             disabled={!isDineIn}
-            className={`${controlClass} relative inline-flex items-center justify-center gap-1 min-[700px]:w-auto min-[700px]:px-2 ${
+            className={`${controlClass} relative inline-flex items-center justify-center gap-1 lg:w-auto pos-tablet-l:px-3 ${
               isDineIn
                 ? 'border-border-default bg-surface-base text-content-secondary'
                 : 'cursor-not-allowed border-border-subtle bg-surface-subtle text-content-muted'
@@ -171,26 +204,24 @@ export default function POSHeader(props: POSHeaderProps) {
           >
             <span className="truncate">Tables</span>
             {dineInOpenOrdersCount > 0 ? (
-              <span className="inline-flex min-w-4 shrink-0 items-center justify-center rounded-full bg-brand-primary px-1 py-px text-[9px] font-semibold leading-none text-content-on-brand">
-                {dineInOpenOrdersCount}
-              </span>
+              <span className={countBadgeClass}>{dineInOpenOrdersCount}</span>
             ) : null}
           </button>
           <button
             type="button"
             onClick={onOpenCustomerModal}
-            className={`${controlClass} inline-flex items-center justify-center border-border-default bg-surface-base text-content-secondary min-[700px]:w-auto min-[700px]:px-2`}
+            className={`${controlClass} inline-flex items-center justify-center border-border-default bg-surface-base text-content-secondary lg:w-auto pos-tablet-l:px-3`}
           >
             <span className="truncate">Customers</span>
           </button>
           <button
             type="button"
             onClick={onOpenOrdersModal}
-            className={`${controlClass} relative inline-flex items-center justify-center gap-1 border-border-default bg-surface-base text-content-secondary min-[700px]:w-auto min-[700px]:px-2`}
+            className={`${controlClass} relative inline-flex items-center justify-center gap-1 border-border-default bg-surface-base text-content-secondary lg:w-auto pos-tablet-l:px-3`}
           >
             <span className="truncate">Orders</span>
             {takeawayDeliveryOpenOrdersCount > 0 ? (
-              <span className="inline-flex min-w-4 shrink-0 items-center justify-center rounded-full bg-brand-primary px-1 py-px text-[9px] font-semibold leading-none text-content-on-brand">
+              <span className={countBadgeClass}>
                 {takeawayDeliveryOpenOrdersCount}
               </span>
             ) : null}
