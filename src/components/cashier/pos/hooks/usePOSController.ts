@@ -370,7 +370,10 @@ const snapshotActiveDraftOrder = (
   netAmount: netTotal,
 });
 
-const draftToWorkspacePatch = (draft: ActiveDraftOrder): Partial<POSState> => ({
+const draftToWorkspacePatch = (
+  draft: ActiveDraftOrder,
+  searchQuery: string,
+): Partial<POSState> => ({
   orderType: draft.orderType,
   selectedTable: draft.selectedTable,
   selectedWaiterId: draft.selectedWaiterId,
@@ -392,6 +395,7 @@ const draftToWorkspacePatch = (draft: ActiveDraftOrder): Partial<POSState> => ({
   serviceChargeEnabled: draft.serviceChargeEnabled ?? false,
   serviceChargeType: draft.serviceChargeType ?? 'PERCENTAGE',
   serviceChargeValue: draft.serviceChargeValue ?? 0,
+  searchQuery,
 });
 
 const toRestoredOrderItems = (order: Record<string, unknown>): OrderItem[] => {
@@ -816,7 +820,7 @@ export const usePOSController = () => {
         payload: {
           activeOrders: nextOrders,
           activeOrderId: nextActiveOrderId,
-          ...draftToWorkspacePatch(activeDraft),
+          ...draftToWorkspacePatch(activeDraft, stateRef.current.searchQuery),
           finalizeState: 'DRAFT',
         },
       });
@@ -1099,7 +1103,7 @@ export const usePOSController = () => {
         payload: {
           activeOrders: nextActiveOrders,
           activeOrderId: restoredDraft.id,
-          ...draftToWorkspacePatch(restoredDraft),
+          ...draftToWorkspacePatch(restoredDraft, stateRef.current.searchQuery),
           finalizeState: 'DRAFT',
         },
       });
@@ -1300,6 +1304,13 @@ export const usePOSController = () => {
     } finally {
       window.setTimeout(() => setIsPrintingReceipt(false), 600);
     }
+  };
+
+  const clearPosSearchAndFocus = () => {
+    dispatch({ type: 'PATCH', payload: { searchQuery: '' } });
+    window.requestAnimationFrame(() => {
+      document.getElementById('pos-search')?.focus();
+    });
   };
 
   const handlers = {
@@ -1894,6 +1905,7 @@ export const usePOSController = () => {
           type: 'SET_ORDER_ITEMS',
           payload: addItemToOrder(state.orderItems, item, defaultVariant, []),
         });
+        clearPosSearchAndFocus();
         return;
       }
       dispatch({
@@ -1980,6 +1992,7 @@ export const usePOSController = () => {
           ),
         },
       });
+      clearPosSearchAndFocus();
     },
     handleItemEditClick: (item: OrderItem) => {
       dispatch({
@@ -2355,12 +2368,16 @@ export const usePOSController = () => {
           ) {
             workingState = {
               ...workingState,
-              ...draftToWorkspacePatch({
-                ...activeDraft,
-                orderType: 'DINEIN',
-                selectedTable: tableId,
-                selectedWaiterId: waiterUserId || activeDraft.selectedWaiterId,
-              }),
+              ...draftToWorkspacePatch(
+                {
+                  ...activeDraft,
+                  orderType: 'DINEIN',
+                  selectedTable: tableId,
+                  selectedWaiterId:
+                    waiterUserId || activeDraft.selectedWaiterId,
+                },
+                workingState.searchQuery,
+              ),
             };
           }
 
@@ -2377,13 +2394,16 @@ export const usePOSController = () => {
               );
               workingState = {
                 ...workingState,
-                ...draftToWorkspacePatch({
-                  ...remapped,
-                  id: activeDraft?.id ?? workingState.activeOrderId,
-                  orderType: 'DINEIN',
-                  selectedTable: tableId,
-                  selectedWaiterId: waiterUserId || remapped.selectedWaiterId,
-                }),
+                ...draftToWorkspacePatch(
+                  {
+                    ...remapped,
+                    id: activeDraft?.id ?? workingState.activeOrderId,
+                    orderType: 'DINEIN',
+                    selectedTable: tableId,
+                    selectedWaiterId: waiterUserId || remapped.selectedWaiterId,
+                  },
+                  workingState.searchQuery,
+                ),
               };
             }
           }
@@ -2645,7 +2665,7 @@ export const usePOSController = () => {
           payload: {
             activeOrders: nextOrders,
             activeOrderId: emptyDraft.id,
-            ...draftToWorkspacePatch(emptyDraft),
+            ...draftToWorkspacePatch(emptyDraft, state.searchQuery),
             sessionRegisterId: persistedId || state.sessionRegisterId,
             sessionRegisterName: nextSessionRegisterName,
             isPaymentModalOpen: false,
@@ -2773,7 +2793,7 @@ export const usePOSController = () => {
               payload: {
                 activeOrders: syncedOrders,
                 activeOrderId: syncedEmpty.id,
-                ...draftToWorkspacePatch(syncedEmpty),
+                ...draftToWorkspacePatch(syncedEmpty, state.searchQuery),
               },
             });
           } catch (error) {
