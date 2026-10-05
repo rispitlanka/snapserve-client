@@ -2,6 +2,39 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * POS screen layout modes. All of them stop below `xl` (1280px) so the
+ * desktop layout is never affected. Below `lg` every viewport is exactly
+ * one of `pos-split` or `pos-phone`.
+ */
+@custom-variant pos-tablet-l {
+  @media (min-width: 1024px) and (max-width: 1279.98px) {
+    @slot;
+  }
+}
+@custom-variant pos-tablet-p {
+  @media (min-width: 768px) and (max-width: 1023.98px) {
+    @slot;
+  }
+}
+@custom-variant pos-mobile-l {
+  @media (min-width: 568px) and (max-width: 767.98px) and (orientation: landscape) {
+    @slot;
+  }
+}
+@custom-variant pos-split {
+  @media (min-width: 768px) and (max-width: 1023.98px),
+    (min-width: 568px) and (max-width: 767.98px) and (orientation: landscape) {
+    @slot;
+  }
+}
+@custom-variant pos-phone {
+  @media (max-width: 567.98px),
+    (max-width: 767.98px) and (orientation: portrait) {
+    @slot;
+  }
+}
+
 @theme {
   --font-*: initial;
   --font-outfit: Outfit, sans-serif;
@@ -482,7 +515,7 @@
 }
 
 @utility menu-item-inactive {
-  @apply text-content-secondary hover:bg-surface-subtle group-hover:text-content-secondary dark:text-content-tertiary dark:hover:bg-white/[0.06] dark:hover:text-content-primary;
+  @apply text-content-secondary hover:bg-surface-subtle group-hover:text-content-secondary dark:text-content-tertiary dark:hover:bg-white/6 dark:hover:text-content-primary;
 }
 
 @utility menu-item-icon {
@@ -518,7 +551,7 @@
 }
 
 @utility menu-dropdown-item-inactive {
-  @apply text-content-secondary hover:bg-surface-subtle dark:text-content-tertiary dark:hover:bg-white/[0.06] dark:hover:text-content-primary;
+  @apply text-content-secondary hover:bg-surface-subtle dark:text-content-tertiary dark:hover:bg-white/6 dark:hover:text-content-primary;
 }
 
 @utility menu-dropdown-badge {
