@@ -35,6 +35,88 @@
   }
 }
 
+/*
+ * Data tables keep their reference column visible below the desktop breakpoint. The trailing
+ * column is frozen only when rows expose an actual link/button action, so
+ * report tables without actions do not lose useful horizontal space.
+ */
+@media (max-width: 1399.98px) {
+  .admin-table-frame,
+  .overflow-x-auto {
+    isolation: isolate;
+  }
+
+  .admin-table-frame > table,
+  .overflow-x-auto > table {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .admin-table-frame table :is(th, td):first-child,
+  .overflow-x-auto table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--color-surface-base, #ffffff);
+    box-shadow: 4px 0 6px -5px rgb(15 23 42 / 0.35);
+  }
+
+  .admin-table-frame table thead :is(th, td):first-child,
+  .overflow-x-auto table thead :is(th, td):first-child {
+    z-index: 3;
+    background: var(--color-surface-raised, #f8fafc);
+  }
+
+  :is(.admin-table-frame, .overflow-x-auto):has(
+      tbody tr td:last-child button,
+      tbody tr td:last-child a
+    )
+    table
+    :is(th, td):last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: var(--color-surface-base, #ffffff);
+    box-shadow: -4px 0 6px -5px rgb(15 23 42 / 0.35);
+  }
+
+  :is(.admin-table-frame, .overflow-x-auto):has(
+      tbody tr td:last-child button,
+      tbody tr td:last-child a
+    )
+    table
+    thead
+    :is(th, td):last-child {
+    z-index: 3;
+    background: var(--color-surface-raised, #f8fafc);
+  }
+
+  .dark .admin-table-frame table :is(th, td):first-child,
+  .dark .overflow-x-auto table :is(th, td):first-child,
+  .dark
+    :is(.admin-table-frame, .overflow-x-auto):has(
+      tbody tr td:last-child button,
+      tbody tr td:last-child a
+    )
+    table
+    :is(th, td):last-child {
+    background: var(--color-surface-base, #12161c);
+  }
+
+  .dark .admin-table-frame table thead :is(th, td):first-child,
+  .dark .overflow-x-auto table thead :is(th, td):first-child,
+  .dark
+    :is(.admin-table-frame, .overflow-x-auto):has(
+      tbody tr td:last-child button,
+      tbody tr td:last-child a
+    )
+    table
+    thead
+    :is(th, td):last-child {
+    background: var(--color-surface-raised, #1b2129);
+  }
+}
+
 @theme {
   --font-*: initial;
   --font-outfit: Outfit, sans-serif;
@@ -617,6 +699,75 @@
   input[type='time']::-webkit-calendar-picker-indicator {
     display: none;
     -webkit-appearance: none;
+  }
+
+  /*
+    Mobile & Tablet Responsive Table Frozen Columns (Freeze First & Last Columns)
+  */
+  @media (max-width: 1023.98px) {
+    .freeze-first-col tr > th:first-child,
+    .freeze-first-col tr > td:first-child,
+    .freeze-first-col tr > th.hidden:first-child + th,
+    .freeze-first-col tr > td.hidden:first-child + td {
+      position: sticky !important;
+      left: 0 !important;
+      background-color: var(--color-surface-base, #ffffff) !important;
+      box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.08);
+    }
+    .dark .freeze-first-col tr > th:first-child,
+    .dark .freeze-first-col tr > td:first-child,
+    .dark .freeze-first-col tr > th.hidden:first-child + th,
+    .dark .freeze-first-col tr > td.hidden:first-child + td {
+      background-color: var(--color-surface-base, #171e27) !important;
+      box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.4);
+    }
+    .freeze-first-col tr > th:first-child,
+    .freeze-first-col tr > th.hidden:first-child + th {
+      z-index: 20 !important;
+      background-color: var(--color-surface-subtle, #f1f3f6) !important;
+    }
+    .dark .freeze-first-col tr > th:first-child,
+    .dark .freeze-first-col tr > th.hidden:first-child + th {
+      background-color: var(--color-surface-raised, #1c2430) !important;
+    }
+    .freeze-first-col tr > td:first-child,
+    .freeze-first-col tr > td.hidden:first-child + td {
+      z-index: 10 !important;
+    }
+
+    .freeze-last-col tr > th:last-child,
+    .freeze-last-col tr > td:last-child {
+      position: sticky !important;
+      right: 0 !important;
+      background-color: var(--color-surface-base, #ffffff) !important;
+      box-shadow: -2px 0 6px -2px rgba(0, 0, 0, 0.08);
+    }
+    .dark .freeze-last-col tr > th:last-child,
+    .dark .freeze-last-col tr > td:last-child {
+      background-color: var(--color-surface-base, #171e27) !important;
+      box-shadow: -2px 0 6px -2px rgba(0, 0, 0, 0.4);
+    }
+    .freeze-last-col tr > th:last-child {
+      z-index: 20 !important;
+      background-color: var(--color-surface-subtle, #f1f3f6) !important;
+    }
+    .dark .freeze-last-col tr > th:last-child {
+      background-color: var(--color-surface-raised, #1c2430) !important;
+    }
+    .freeze-last-col tr > td:last-child {
+      z-index: 10 !important;
+    }
+
+    .freeze-first-col tbody tr:hover > td:first-child,
+    .freeze-first-col tbody tr:hover > td.hidden:first-child + td,
+    .freeze-last-col tbody tr:hover > td:last-child {
+      background-color: var(--color-surface-subtle, #f1f3f6) !important;
+    }
+    .dark .freeze-first-col tbody tr:hover > td:first-child,
+    .dark .freeze-first-col tbody tr:hover > td.hidden:first-child + td,
+    .dark .freeze-last-col tbody tr:hover > td:last-child {
+      background-color: var(--color-surface-raised, #1c2430) !important;
+    }
   }
 }
 
