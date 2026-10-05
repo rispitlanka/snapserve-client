@@ -784,10 +784,9 @@ export const usePOSController = () => {
       ) {
         nextActiveOrderId = options.activeOrderId;
       } else if (backendOrderId) {
+        const { activeOrders, activeOrderId } = stateRef.current;
         const currentDraft =
-          state.activeOrders.find(
-            (order) => order.id === state.activeOrderId,
-          ) ?? null;
+          activeOrders.find((order) => order.id === activeOrderId) ?? null;
         if (currentDraft && currentDraft.orderItems.length > 0) {
           const preserved = {
             ...currentDraft,

@@ -267,10 +267,15 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
       return;
     }
     setPurchaseDetailsCompleted(true);
-    toast.success('Purchase details saved. You can add line items.');
+    toast.success(
+      lineItems.length > 0
+        ? 'Purchase details updated.'
+        : 'Purchase details saved. You can add line items.',
+    );
   }, [
     isPurchaseDetailsValid,
     isReferenceNoDuplicate,
+    lineItems.length,
     purchaseDetails.invoice_date,
     purchaseDetails.payment_method,
     purchaseDetails.registerId,
@@ -344,8 +349,6 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
 
   const handleEditPurchaseDetails = useCallback(() => {
     setPurchaseDetailsCompleted(false);
-    setLineItems([]);
-    setCurrentLineItem({ item_name: '', quantity: '', unit_price: '' });
   }, []);
 
   const openCreateInventoryItemModal = useCallback(() => {

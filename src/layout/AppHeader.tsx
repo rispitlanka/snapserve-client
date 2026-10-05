@@ -6,7 +6,8 @@ import { useSidebar } from '@/context/SidebarContext';
 import { navItems } from '@/layout/navigationConfig';
 import type { UserRole } from '@/lib/auth';
 import { ROLE_DASHBOARD_ROUTE, getAuthSession } from '@/lib/auth';
-import Image from 'next/image';
+import BrandLogo from '@/components/common/BrandLogo';
+import { useRestaurantBranding } from '@/hooks/useRestaurantBranding';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import React, { useCallback, useMemo, useSyncExternalStore } from 'react';
@@ -112,6 +113,7 @@ const AppHeader: React.FC = () => {
   const pathname = usePathname();
 
   const { isMobileOpen, toggleSidebar, toggleMobileSidebar } = useSidebar();
+  const branding = useRestaurantBranding();
 
   const subscribeToSession = useCallback(() => {
     return () => {
@@ -271,17 +273,15 @@ const AppHeader: React.FC = () => {
             {/* Cross Icon */}
           </button>
 
-          <Link href={logoHomeHref} className="lg:hidden">
-            <div className="flex items-center gap-2">
-              <Image
-                width={24}
-                height={24}
-                src="/images/logo/logo-icon.svg"
-                alt="Snapserve"
-                loading="eager"
-              />
-              <span className="text-base font-semibold text-gray-900 dark:text-white">
-                Snapserve
+          <Link
+            href={logoHomeHref}
+            className="min-w-0 lg:hidden"
+            title={branding.name}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <BrandLogo branding={branding} size={30} />
+              <span className="truncate text-base font-semibold text-content-primary">
+                {branding.name}
               </span>
             </div>
           </Link>

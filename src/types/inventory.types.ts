@@ -85,8 +85,10 @@ export type CreateInventoryItemPayload = {
 
 /** POST body for `POST /inventory/items/:id/adjust-stock`. */
 export type UpdateInventoryItemStockPayload = {
-  /** Target on-hand quantity after adjustment (same meaning as the “new current stock” field in the UI). */
+  /** Quantity to add or deduct. */
   count: number;
+  /** ADD increases stock. DEDUCT decreases it. */
+  direction: 'ADD' | 'DEDUCT';
   /** Required; backend typically enforces a minimum length (e.g. 2 characters). */
   reason: string;
 };

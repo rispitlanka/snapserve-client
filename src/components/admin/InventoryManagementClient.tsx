@@ -18,7 +18,14 @@ import Label from '@/components/form/Label';
 import SearchableSelect from '@/components/form/SearchableSelect';
 import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
-import { BrandIcon, FolderIcon, SubcategoryIcon, TableIcon } from '@/icons';
+import {
+  BrandIcon,
+  FolderIcon,
+  PlusIcon,
+  SubcategoryIcon,
+  TableIcon,
+} from '@/icons';
+import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import { downloadCsv } from '@/lib/export/csv';
 import { formatDateTimeForDisplay, formatPriceDisplay } from '@/lib/format';
@@ -49,6 +56,7 @@ import toast from 'react-hot-toast';
 
 type InventoryTab = 'categories' | 'subCategories' | 'brands' | 'items';
 type InventorySection = 'overview' | InventoryTab;
+type ManualStockDirection = 'add' | 'deduct';
 
 /** Allow only digits and a single decimal point (no spinner, no letters). */
 function sanitizeManualStockInput(raw: string): string {
@@ -58,6 +66,41 @@ function sanitizeManualStockInput(raw: string): string {
     s = `${s.slice(0, dot + 1)}${s.slice(dot + 1).replace(/\./g, '')}`;
   }
   return s;
+}
+
+function ManualStockPreview({
+  currentStock,
+  unit,
+  quantity,
+  direction,
+}: {
+  currentStock: string | number;
+  unit: string;
+  quantity: string;
+  direction: ManualStockDirection;
+}) {
+  const current = Number.parseFloat(String(currentStock));
+  const amount = Number.parseFloat(quantity);
+  if (!Number.isFinite(current) || !Number.isFinite(amount) || amount <= 0) {
+    return null;
+  }
+
+  const next = direction === 'add' ? current + amount : current - amount;
+  const exceedsStock = direction === 'deduct' && next < 0;
+
+  return (
+    <p
+      className={`text-sm ${
+        exceedsStock
+          ? 'text-error-600 dark:text-error-400'
+          : 'text-gray-600 dark:text-gray-300'
+      }`}
+    >
+      {exceedsStock
+        ? 'That deduction is larger than the current stock.'
+        : `New stock will be ${Number(next.toFixed(3))} ${unit}.`}
+    </p>
+  );
 }
 
 type CategoryFormState = { name: string };
@@ -295,6 +338,8 @@ export default function InventoryManagementClient({
     useState<SubCategorySortOption>('category');
 
   const [showManualStockInput, setShowManualStockInput] = useState(false);
+  const [manualStockDirection, setManualStockDirection] =
+    useState<ManualStockDirection>('add');
   const [manualStockInput, setManualStockInput] = useState('');
   const [manualAdjustmentDescription, setManualAdjustmentDescription] =
     useState('');
@@ -866,6 +911,7 @@ export default function InventoryManagementClient({
   const closeItemDetailModal = () => {
     setIsItemDetailModalOpen(false);
     setShowManualStockInput(false);
+    setManualStockDirection('add');
     setManualStockInput('');
     setManualAdjustmentDescription('');
   };
@@ -873,8 +919,9 @@ export default function InventoryManagementClient({
   const handleToggleManualAdjustment = () => {
     setShowManualStockInput((prev) => {
       const next = !prev;
-      if (next && selectedItem) {
-        setManualStockInput(selectedItem.currentStock);
+      if (next) {
+        setManualStockDirection('add');
+        setManualStockInput('');
       } else {
         setManualAdjustmentDescription('');
       }
@@ -888,13 +935,18 @@ export default function InventoryManagementClient({
     const parsed = Number.parseFloat(
       String(manualStockInput).trim().replace(',', ''),
     );
+    const currentStock = Number.parseFloat(String(selectedItem.currentStock));
     const reason = String(manualAdjustmentDescription).trim();
-    if (!Number.isFinite(parsed) || manualStockInput.trim() === '') {
-      toast.error('New current stock must be a valid number.');
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      toast.error('Enter a quantity greater than zero.');
       return;
     }
-    if (parsed < 0) {
-      toast.error('New current stock cannot be negative.');
+    if (
+      manualStockDirection === 'deduct' &&
+      Number.isFinite(currentStock) &&
+      parsed > currentStock
+    ) {
+      toast.error('Deduction is larger than the current stock.');
       return;
     }
     if (typeof reason !== 'string' || reason.length < 2) {
@@ -912,6 +964,7 @@ export default function InventoryManagementClient({
         selectedItemId,
         {
           count: parsed,
+          direction: manualStockDirection === 'add' ? 'ADD' : 'DEDUCT',
           reason,
         },
       );
@@ -928,8 +981,12 @@ export default function InventoryManagementClient({
         selectedItemId,
       );
       setItemHistory(history);
-      toast.success('Stock updated.');
+      toast.success(
+        manualStockDirection === 'add' ? 'Stock added.' : 'Stock deducted.',
+      );
       setShowManualStockInput(false);
+      setManualStockDirection('add');
+      setManualStockInput('');
       setManualAdjustmentDescription('');
     } catch (err) {
       toast.error(
@@ -1895,10 +1952,56 @@ export default function InventoryManagementClient({
 
           {showManualStockInput && selectedItem ? (
             <div className="flex flex-col gap-4 rounded-xl border border-gray-200 p-4 sm:p-5 dark:border-gray-800">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm font-medium text-gray-800 dark:text-white/90">
+                  Manual stock adjustment
+                </p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  Current stock:{' '}
+                  <span className="font-medium text-gray-800 tabular-nums dark:text-white/90">
+                    {selectedItem.currentStock} {selectedItem.unit}
+                  </span>
+                </p>
+              </div>
+              <div
+                className="grid grid-cols-2 gap-2"
+                role="group"
+                aria-label="Add or deduct stock"
+              >
+                <button
+                  type="button"
+                  aria-pressed={manualStockDirection === 'add'}
+                  onClick={() => setManualStockDirection('add')}
+                  className={`inline-flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition ${
+                    manualStockDirection === 'add'
+                      ? 'border-success-500 bg-success-50 text-success-700 dark:border-success-500/40 dark:bg-success-500/10 dark:text-success-400'
+                      : 'border-gray-300 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <PlusIcon className="size-4" />
+                  Add
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={manualStockDirection === 'deduct'}
+                  onClick={() => setManualStockDirection('deduct')}
+                  className={`inline-flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition ${
+                    manualStockDirection === 'deduct'
+                      ? 'border-error-500 bg-error-50 text-error-700 dark:border-error-500/40 dark:bg-error-500/10 dark:text-error-400'
+                      : 'border-gray-300 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <RemoveRoundedIcon className="size-4" />
+                  Deduct
+                </button>
+              </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end sm:gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="manual-stock" className="mb-0">
-                    Adjustment Size ({selectedItem.unit})
+                    {manualStockDirection === 'add'
+                      ? 'Quantity to add'
+                      : 'Quantity to deduct'}{' '}
+                    ({selectedItem.unit})
                   </Label>
                   <input
                     id="manual-stock"
@@ -1920,14 +2023,12 @@ export default function InventoryManagementClient({
                         manualStockInput.trim() === '' ||
                         manualStockInput === '.'
                       ) {
-                        setManualStockInput(String(selectedItem.currentStock));
+                        setManualStockInput('');
                         return;
                       }
-                      setManualStockInput(
-                        String(Number(Math.max(0, n).toFixed(2))),
-                      );
+                      setManualStockInput(String(Number(n.toFixed(2))));
                     }}
-                    placeholder={String(selectedItem.currentStock)}
+                    placeholder="0"
                     className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs tabular-nums placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800"
                   />
                 </div>
@@ -1950,14 +2051,31 @@ export default function InventoryManagementClient({
                   />
                 </div>
               </div>
+              <ManualStockPreview
+                currentStock={selectedItem.currentStock}
+                unit={selectedItem.unit}
+                quantity={manualStockInput}
+                direction={manualStockDirection}
+              />
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
                   onClick={handleApplyManualStock}
                   disabled={isSavingStock || isItemDetailLoading}
+                  startIcon={
+                    manualStockDirection === 'add' ? (
+                      <PlusIcon className="size-4" />
+                    ) : (
+                      <RemoveRoundedIcon className="size-4" />
+                    )
+                  }
                 >
-                  {isSavingStock ? 'Saving...' : 'Update stock'}
+                  {isSavingStock
+                    ? 'Saving...'
+                    : manualStockDirection === 'add'
+                      ? 'Add stock'
+                      : 'Deduct stock'}
                 </Button>
                 <Button
                   type="button"
@@ -1965,6 +2083,8 @@ export default function InventoryManagementClient({
                   variant="outline"
                   onClick={() => {
                     setShowManualStockInput(false);
+                    setManualStockDirection('add');
+                    setManualStockInput('');
                     setManualAdjustmentDescription('');
                   }}
                   disabled={isSavingStock}

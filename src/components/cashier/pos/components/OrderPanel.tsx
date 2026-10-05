@@ -56,7 +56,7 @@ function OrderPanelHeaderActions({
     <button
       type="button"
       onClick={onViewAllOrders}
-      className="relative inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-default bg-surface-base px-2 py-1 text-[11px] font-medium text-content-secondary transition hover:border-border-strong hover:bg-surface-subtle"
+      className="relative inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-default bg-surface-base px-2 py-1 text-[11px] font-medium text-content-secondary transition hover:border-border-strong hover:bg-surface-subtle max-xl:min-h-11 max-xl:px-3 max-xl:text-xs"
     >
       {ordersButtonLabel}
       {openOrdersCount > 0 ? (
@@ -82,11 +82,11 @@ function OrderLineQtyStepper({
   onUpdateQty,
 }: OrderLineQtyStepperProps) {
   const buttonClass =
-    'flex h-5 w-5 shrink-0 items-center justify-center text-xs font-semibold text-content-secondary transition hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40';
+    'flex h-5 w-5 shrink-0 items-center justify-center text-xs font-semibold text-content-secondary transition hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40 max-xl:h-11 max-xl:w-11 max-xl:touch-manipulation max-xl:text-base max-xl:active:bg-surface-raised';
 
   return (
     <div
-      className="inline-flex w-fit shrink-0 items-center overflow-hidden rounded border border-border-default bg-surface-base"
+      className="inline-flex w-fit shrink-0 items-center overflow-hidden rounded border border-border-default bg-surface-base max-xl:rounded-lg"
       aria-label="Quantity"
     >
       <button
@@ -98,7 +98,7 @@ function OrderLineQtyStepper({
       >
         −
       </button>
-      <span className="min-w-5 px-1 text-center text-[11px] font-bold tabular-nums leading-5 text-content-primary">
+      <span className="min-w-5 px-1 text-center text-[11px] font-bold tabular-nums leading-5 text-content-primary max-xl:min-w-8 max-xl:text-sm">
         {quantity}
       </span>
       <button
@@ -137,12 +137,12 @@ function OrderLineCard({
 
   return (
     <article className="rounded-lg border border-border-default bg-surface-raised px-2 py-1.5 transition hover:border-border-strong hover:bg-surface-subtle">
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 max-xl:flex-wrap max-xl:justify-end max-xl:gap-2">
         <button
           type="button"
           onClick={() => onItemEditClick(item)}
           disabled={isSubmitting}
-          className="min-w-0 flex-1 text-left"
+          className="min-w-0 flex-1 text-left max-xl:min-h-11 max-xl:basis-full"
         >
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-sm font-medium text-content-primary">
@@ -185,7 +185,7 @@ function OrderLineCard({
           label="Remove item"
           disabled={isSubmitting}
           onClick={() => onUpdateQty(item.lineId, -999)}
-          className="!h-7 !w-7 shrink-0"
+          className="!h-7 !w-7 shrink-0 max-xl:!h-11 max-xl:!w-11"
         />
       </div>
     </article>
@@ -207,7 +207,7 @@ function TotalsToggleBar({ open, total, onToggle }: TotalsToggleBarProps) {
       aria-expanded={open}
       aria-controls="pos-order-totals-panel"
       title={open ? 'Close totals' : 'Open totals'}
-      className="flex h-9 w-full shrink-0 items-center justify-between gap-2 rounded-lg border border-border-default bg-surface-subtle px-3 text-left transition hover:border-border-strong hover:bg-surface-raised"
+      className="flex h-9 w-full shrink-0 items-center justify-between gap-2 rounded-lg border border-border-default bg-surface-subtle px-3 text-left transition hover:border-border-strong hover:bg-surface-raised max-xl:h-11"
     >
       <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-content-secondary">
         {open ? (
@@ -360,8 +360,9 @@ export default function OrderPanel(props: OrderPanelProps) {
     (Boolean(resolvedRegisterId) || orderType === 'DINEIN');
 
   return (
-    <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border-default bg-surface-base p-3">
-      <div className="flex min-h-0 flex-1 flex-col">
+    <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border-default bg-surface-base p-3 max-lg:overflow-y-auto max-lg:overscroll-contain pos-mobile-l:p-2 pos-phone:rounded-none pos-phone:border-0">
+      {/* Below lg the whole panel scrolls once the item list hits its minimum height */}
+      <div className="flex min-h-0 flex-1 flex-col max-lg:min-h-36">
         <div className="shrink-0">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -384,7 +385,7 @@ export default function OrderPanel(props: OrderPanelProps) {
                 type="button"
                 onClick={onOpenCustomerModal}
                 disabled={isSubmitting}
-                className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-subtle px-3 py-2 text-left text-xs text-content-secondary transition hover:border-border-strong hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-subtle px-3 py-2 text-left text-xs text-content-secondary transition hover:border-border-strong hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60 max-xl:min-h-11"
               >
                 {hasCustomerDetails ? (
                   <>
@@ -430,7 +431,7 @@ export default function OrderPanel(props: OrderPanelProps) {
                   disabled={isSubmitting}
                   title="Remove customer"
                   aria-label="Remove customer"
-                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-feedback-negative/40 bg-feedback-negative-surface px-2.5 text-[11px] font-semibold text-feedback-negative transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-feedback-negative/40 bg-feedback-negative-surface px-2.5 text-[11px] font-semibold text-feedback-negative transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 max-xl:min-h-11 max-xl:min-w-11"
                 >
                   Remove
                 </button>
@@ -558,7 +559,7 @@ export default function OrderPanel(props: OrderPanelProps) {
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-9 border-border-default bg-surface-base text-content-secondary max-[699px]:min-h-8 max-[699px]:text-xs min-[700px]:min-h-10"
+                  className="min-h-10 border-border-default bg-surface-base text-content-secondary max-xl:min-h-11 max-xl:py-2"
                   onClick={onOpenDiscountModal}
                   disabled={orderItems.length === 0}
                 >
@@ -567,7 +568,7 @@ export default function OrderPanel(props: OrderPanelProps) {
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-9 border-border-default bg-surface-base text-content-secondary max-[699px]:min-h-8 max-[699px]:text-xs min-[700px]:min-h-10"
+                  className="min-h-10 border-border-default bg-surface-base text-content-secondary max-xl:min-h-11 max-xl:py-2"
                   onClick={onOpenExtraChargeModal}
                   disabled={orderItems.length === 0}
                 >
@@ -587,9 +588,9 @@ export default function OrderPanel(props: OrderPanelProps) {
         ) : null}
 
         {/* Always visible — not inside collapsible totals */}
-        <div className="grid grid-cols-4 gap-1.5 max-[699px]:gap-1 min-[700px]:grid-cols-2 min-[700px]:gap-2">
+        <div className="grid grid-cols-2 gap-2 max-lg:grid-cols-4 max-lg:gap-1.5">
           <Button
-            className="min-h-9 max-[699px]:min-h-8 max-[699px]:px-1 max-[699px]:text-[11px] min-[700px]:min-h-10"
+            className="min-h-10 max-xl:min-h-11 max-xl:py-2 max-lg:px-1 max-lg:text-xs"
             variant="outline"
             onClick={onSaveDraft}
             disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
@@ -597,7 +598,7 @@ export default function OrderPanel(props: OrderPanelProps) {
             Submit
           </Button>
           <Button
-            className="min-h-9 max-[699px]:min-h-8 max-[699px]:px-1 max-[699px]:text-[11px] min-[700px]:min-h-10"
+            className="min-h-10 max-xl:min-h-11 max-xl:py-2 max-lg:px-1 max-lg:text-xs"
             variant="outline"
             onClick={onPrintKOT}
             disabled={
@@ -610,7 +611,7 @@ export default function OrderPanel(props: OrderPanelProps) {
             Print KOT
           </Button>
           <Button
-            className="min-h-9 max-[699px]:min-h-8 max-[699px]:px-1 max-[699px]:text-[11px] min-[700px]:min-h-10"
+            className="min-h-10 max-xl:min-h-11 max-xl:py-2 max-lg:px-1 max-lg:text-xs"
             variant="outline"
             onClick={onPrintBill}
             disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
@@ -618,7 +619,7 @@ export default function OrderPanel(props: OrderPanelProps) {
             Print Bill
           </Button>
           <Button
-            className="min-h-9 border-feedback-negative/40 bg-feedback-negative-surface text-feedback-negative max-[699px]:min-h-8 max-[699px]:px-1 max-[699px]:text-[11px] min-[700px]:min-h-10"
+            className="min-h-10 border-feedback-negative/40 bg-feedback-negative-surface text-feedback-negative max-xl:min-h-11 max-xl:py-2 max-lg:px-1 max-lg:text-xs"
             variant="outline"
             onClick={onClearOrder}
             disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
@@ -626,7 +627,7 @@ export default function OrderPanel(props: OrderPanelProps) {
             Clear
           </Button>
           <Button
-            className="col-span-4 min-h-11 bg-brand-primary text-base text-content-on-brand hover:bg-brand-primary-hover max-[699px]:min-h-10 min-[700px]:col-span-2 min-[700px]:min-h-12"
+            className="col-span-2 min-h-12 bg-brand-primary text-base text-content-on-brand hover:bg-brand-primary-hover max-lg:col-span-4"
             onClick={onOpenPaymentModal}
             disabled={!canPay}
           >
