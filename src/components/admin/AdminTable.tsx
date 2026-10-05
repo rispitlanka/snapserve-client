@@ -40,7 +40,7 @@ export function AdminTableFrame({ children, className }: ClassNameProps) {
   return (
     <div
       className={cx(
-        'overflow-x-auto',
+        'admin-table-frame overflow-x-auto',
         '[&_table]:min-w-full [&_table]:divide-y [&_table]:divide-gray-200 dark:[&_table]:divide-gray-700',
         '[&_thead_tr]:text-left [&_thead_tr]:text-xs [&_thead_tr]:uppercase [&_thead_tr]:tracking-wider [&_thead_tr]:text-gray-500 dark:[&_thead_tr]:text-gray-400',
         '[&_tbody]:divide-y [&_tbody]:divide-gray-100 dark:[&_tbody]:divide-gray-800',
