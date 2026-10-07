@@ -27,6 +27,10 @@ function POSNewBillScreen() {
     orderTypeLabel,
     tableStatusClass,
     isCreatingCustomer,
+    prePaymentBillModal,
+    closePrePaymentBillModal,
+    sendSoftCopyBillPrePayment,
+    printHardCopyPrePayment,
     postPaymentBillModal,
     closePostPaymentBillModal,
     sendSoftCopyBill,
@@ -341,8 +345,12 @@ function POSNewBillScreen() {
         extraCharges={state.extraCharges}
         onCloseExtraChargeModal={handlers.closeExtraChargeModal}
         onApplyExtraCharges={handlers.applyExtraCharges}
-        postPaymentBillModal={postPaymentBillModal}
+        prePaymentBillModal={prePaymentBillModal}
         defaultBillPrintType={state.defaultBillPrintType}
+        onClosePrePaymentBillModal={closePrePaymentBillModal}
+        onSendSoftCopyPrePayment={sendSoftCopyBillPrePayment}
+        onPrintHardCopyPrePayment={printHardCopyPrePayment}
+        postPaymentBillModal={postPaymentBillModal}
         onClosePostPaymentBillModal={closePostPaymentBillModal}
         onSendSoftCopy={sendSoftCopyBill}
         onPrintHardCopyPostPayment={printHardCopyPostPayment}

@@ -37,6 +37,7 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
         payload: {
           isHydrated: true,
           businessId: businessId || 'RESTAURANT',
+          restaurantName: cachedPosSettings?.restaurantName || 'our restaurant',
           sessionRegisterName,
           sessionRegisterId,
           imagePreviewOnPosScreen:
@@ -66,6 +67,7 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
           dispatch({
             type: 'PATCH',
             payload: {
+              restaurantName: settings.restaurantName,
               imagePreviewOnPosScreen: settings.imagePreviewOnPosScreen,
               brandColor: settings.brandColor,
               serviceChargeEnabled: settings.serviceChargeEnabled,
