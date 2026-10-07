@@ -477,7 +477,7 @@ type POSModalsProps = {
   extraCharges: { reason: string; amount: number }[];
   onCloseExtraChargeModal: () => void;
   onApplyExtraCharges: (charges: { reason: string; amount: number }[]) => void;
-  postPaymentBillModal?: {
+  prePaymentBillModal?: {
     isOpen: boolean;
     orderId: string;
     customerName: string;
@@ -485,6 +485,16 @@ type POSModalsProps = {
     billHtml: string;
   };
   defaultBillPrintType?: DefaultBillPrintType;
+  onClosePrePaymentBillModal?: () => void;
+  onSendSoftCopyPrePayment?: (orderId: string, phone: string) => Promise<void>;
+  onPrintHardCopyPrePayment?: () => void;
+  postPaymentBillModal?: {
+    isOpen: boolean;
+    orderId: string;
+    customerName: string;
+    customerMobile: string;
+    billHtml: string;
+  };
   onClosePostPaymentBillModal?: () => void;
   onSendSoftCopy?: (orderId: string, phone: string) => Promise<void>;
   onPrintHardCopyPostPayment?: () => void;
@@ -560,8 +570,12 @@ export default function POSModals(props: POSModalsProps) {
     extraCharges,
     onCloseExtraChargeModal,
     onApplyExtraCharges,
-    postPaymentBillModal,
+    prePaymentBillModal,
     defaultBillPrintType = 'HARDCOPY',
+    onClosePrePaymentBillModal,
+    onSendSoftCopyPrePayment,
+    onPrintHardCopyPrePayment,
+    postPaymentBillModal,
     onClosePostPaymentBillModal,
     onSendSoftCopy,
     onPrintHardCopyPostPayment,
@@ -843,6 +857,19 @@ export default function POSModals(props: POSModalsProps) {
           onClose={onCloseExtraChargeModal}
           extraCharges={extraCharges}
           onApplyExtraCharges={onApplyExtraCharges}
+        />
+      ) : null}
+
+      {prePaymentBillModal?.isOpen ? (
+        <POSBillSendModal
+          isOpen={prePaymentBillModal.isOpen}
+          orderId={prePaymentBillModal.orderId}
+          customerName={prePaymentBillModal.customerName}
+          customerMobile={prePaymentBillModal.customerMobile}
+          defaultBillPrintType={defaultBillPrintType}
+          onClose={onClosePrePaymentBillModal ?? (() => {})}
+          onSendSoftCopy={onSendSoftCopyPrePayment ?? (async () => {})}
+          onPrintHardCopy={onPrintHardCopyPrePayment ?? (() => {})}
         />
       ) : null}
 

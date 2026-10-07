@@ -53,6 +53,7 @@ export type ActiveDraftOrder = {
 
 export type POSState = {
   businessId: string;
+  restaurantName: string;
   menuItems: MenuItem[];
   customers: CustomerChoice[];
   selectedCategory: string;
@@ -184,6 +185,7 @@ export const createInitialDraft = (): ActiveDraftOrder => ({
 
 export const initialPOSState: POSState = {
   businessId: 'RESTAURANT',
+  restaurantName: 'our restaurant',
   menuItems: [],
   customers: [],
   selectedCategory: 'All',

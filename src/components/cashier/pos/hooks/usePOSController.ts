@@ -28,7 +28,6 @@ import {
 import {
   buildPosBillWhatsAppMessage,
   openWhatsAppShare,
-  resolvePublicBillLink,
   type PosBillShareSnapshot,
 } from '@/lib/whatsapp/pos-bill-share';
 import {
@@ -702,6 +701,21 @@ export const usePOSController = () => {
   const [state, dispatch] = useReducer(posReducer, initialPOSState);
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
+  const [prePaymentBillModal, setPrePaymentBillModal] = useState<{
+    isOpen: boolean;
+    orderId: string;
+    customerName: string;
+    customerMobile: string;
+    billHtml: string;
+    shareSnapshot: PosBillShareSnapshot | null;
+  }>({
+    isOpen: false,
+    orderId: '',
+    customerName: '',
+    customerMobile: '',
+    billHtml: '',
+    shareSnapshot: null,
+  });
   const [postPaymentBillModal, setPostPaymentBillModal] = useState<{
     isOpen: boolean;
     orderId: string;
@@ -717,6 +731,17 @@ export const usePOSController = () => {
     billHtml: '',
     shareSnapshot: null,
   });
+
+  const closePrePaymentBillModal = useCallback(() => {
+    setPrePaymentBillModal({
+      isOpen: false,
+      orderId: '',
+      customerName: '',
+      customerMobile: '',
+      billHtml: '',
+      shareSnapshot: null,
+    });
+  }, []);
 
   const closePostPaymentBillModal = useCallback(() => {
     setPostPaymentBillModal({
@@ -738,23 +763,40 @@ export const usePOSController = () => {
 
       const origin =
         typeof window !== 'undefined' ? window.location.origin : undefined;
-      if (
-        !resolvePublicBillLink(
-          snapshot.invoiceId || snapshot.orderId,
-          snapshot.restaurantId,
-          origin,
-        )
-      ) {
-        throw new Error('Could not build a public bill link for this order.');
-      }
 
       openWhatsAppShare(
         phone,
-        buildPosBillWhatsAppMessage(snapshot, { origin }),
+        buildPosBillWhatsAppMessage(snapshot, {
+          origin,
+          includeBillLink: false,
+        }),
       );
       toast.success('Bill sent successfully via WhatsApp.');
     },
     [postPaymentBillModal.shareSnapshot],
+  );
+
+  const sendSoftCopyBillPrePayment = useCallback(
+    async (orderId: string, phone: string) => {
+      const snapshot = prePaymentBillModal.shareSnapshot;
+      if (!snapshot || snapshot.orderId !== orderId) {
+        throw new Error('Bill details are no longer available. Try again.');
+      }
+
+      const origin =
+        typeof window !== 'undefined' ? window.location.origin : undefined;
+
+      openWhatsAppShare(
+        phone,
+        buildPosBillWhatsAppMessage(snapshot, {
+          origin,
+          includeBillLink: false,
+        }),
+      );
+      toast.success('Bill sent successfully via WhatsApp.');
+      closePrePaymentBillModal();
+    },
+    [prePaymentBillModal.shareSnapshot, closePrePaymentBillModal],
   );
 
   const printHardCopyPostPayment = useCallback(() => {
@@ -762,6 +804,13 @@ export const usePOSController = () => {
       openPrintWindow(postPaymentBillModal.billHtml, 'Bill');
     }
   }, [postPaymentBillModal.billHtml]);
+
+  const printHardCopyPrePayment = useCallback(() => {
+    if (prePaymentBillModal.billHtml.trim()) {
+      openPrintWindow(prePaymentBillModal.billHtml, 'Bill');
+      closePrePaymentBillModal();
+    }
+  }, [prePaymentBillModal.billHtml, closePrePaymentBillModal]);
 
   const resolveCashierName = useCallback(
     (session: ReturnType<typeof getAuthSession>) => {
@@ -1790,7 +1839,33 @@ export const usePOSController = () => {
           workingItems,
         };
 
-        await executeReceiptPrint(html, 'bill');
+        const derivedState = derivePOSState(resolvedState);
+        const snapshot: PosBillShareSnapshot = {
+          billNumber: `ORD-${backendOrderId.slice(0, 8)}`,
+          restaurantName: resolvedState.restaurantName || 'our restaurant',
+          orderSummaryLines: resolvedState.orderItems.map(
+            (item) =>
+              `${item.name}${item.variantName ? ` (${item.variantName})` : ''} x${item.quantity}`,
+          ),
+          totalAmount: derivedState.total,
+          orderId: backendOrderId,
+          customerPhone:
+            resolvedState.selectedCustomer?.mobileNumber?.trim() ||
+            resolvedState.deliveryCustomerMobile.trim(),
+        };
+
+        setPrePaymentBillModal({
+          isOpen: true,
+          orderId: backendOrderId,
+          customerName:
+            resolvedState.selectedCustomer?.name?.trim() ||
+            resolvedState.deliveryCustomerName.trim(),
+          customerMobile:
+            resolvedState.selectedCustomer?.mobileNumber?.trim() ||
+            resolvedState.deliveryCustomerMobile.trim(),
+          billHtml: html,
+          shareSnapshot: snapshot,
+        });
       } catch (error) {
         toast.error(
           error instanceof Error
@@ -2798,10 +2873,7 @@ export const usePOSController = () => {
                   shareSnapshot: {
                     billNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
                     restaurantName:
-                      getStringFromKeys(
-                        session.user as Record<string, unknown>,
-                        ['restaurantName', 'businessName', 'name'],
-                      ) || 'our restaurant',
+                      saleState.restaurantName || 'our restaurant',
                     orderSummaryLines: saleState.orderItems.map(
                       (item) =>
                         `${item.name}${item.variantName ? ` (${item.variantName})` : ''} x${item.quantity}`,
@@ -2927,6 +2999,10 @@ export const usePOSController = () => {
     tableStatusClass,
     isCreatingCustomer,
     isPrintingReceipt,
+    prePaymentBillModal,
+    closePrePaymentBillModal,
+    sendSoftCopyBillPrePayment,
+    printHardCopyPrePayment,
     postPaymentBillModal,
     closePostPaymentBillModal,
     sendSoftCopyBill,
