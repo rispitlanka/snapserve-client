@@ -183,30 +183,28 @@ export default function PaymentModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      className="mx-4 max-w-2xl p-5 sm:p-6 dark:bg-gray-900"
+      className="mx-4 max-w-2xl border-border-default bg-surface-base p-5 sm:p-6"
     >
-      <h3 className="text-xl font-semibold text-gray-900 dark:text-white">
-        Payment
-      </h3>
+      <h3 className="text-xl font-semibold text-content-primary">Payment</h3>
 
       <div className="mt-4 text-center">
         <p className="text-2xl font-bold tracking-tight text-brand-700 dark:text-brand-300 sm:text-3xl">
           Total: {formatLkr(total)}
         </p>
-        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+        <p className="mt-2 text-sm text-content-tertiary">
           Select a primary method for the full amount, or enter split amounts
           below.
         </p>
       </div>
 
       {showDeliveryChargeToggle && deliveryChargeAmount > 0 ? (
-        <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/60">
+        <div className="mt-4 rounded-xl border border-border-default bg-surface-raised p-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 text-left">
-              <p className="text-sm font-semibold text-gray-900 dark:text-white">
+              <p className="text-sm font-semibold text-content-primary">
                 Add Delivery Charge to Sale
               </p>
-              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              <p className="mt-0.5 text-xs text-content-tertiary">
                 Delivery charge: {formatLkr(deliveryChargeAmount)}
               </p>
             </div>
@@ -222,7 +220,7 @@ export default function PaymentModal({
               className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition ${
                 includeDeliveryChargeInSale
                   ? 'bg-brand-500'
-                  : 'bg-gray-300 dark:bg-gray-600'
+                  : 'bg-state-disabled dark:bg-border-strong'
               }`}
             >
               <span
@@ -234,7 +232,7 @@ export default function PaymentModal({
               />
             </button>
           </div>
-          <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
+          <p className="mt-2 text-xs text-content-secondary">
             {includeDeliveryChargeInSale
               ? 'Delivery charge is included in the sale total and POS payment.'
               : 'Delivery charge is excluded from POS payment — collect it separately via the delivery person. It will still appear on the bill.'}
@@ -257,7 +255,7 @@ export default function PaymentModal({
                 className={`flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center transition ${
                   selected
                     ? 'border-brand-400 bg-brand-50 text-brand-700 shadow-sm ring-2 ring-brand-300/50 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300'
-                    : 'border-gray-200 bg-white text-gray-700 hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
+                    : 'border-border-default bg-surface-base text-content-secondary hover:border-brand-300 dark:hover:bg-surface-subtle'
                 }`}
               >
                 <MethodIcon className="!text-[22px]" />
@@ -282,7 +280,7 @@ export default function PaymentModal({
                   placeholder={formatLkr(0)}
                   className={`h-11! px-2 text-center text-sm! ${
                     selected
-                      ? 'border-brand-400 ring-1 ring-brand-300/40 dark:border-brand-500'
+                      ? 'border-brand-400 ring-1 ring-brand-300/40 dark:border-brand-500 dark:ring-brand-500/40'
                       : ''
                   }`}
                 />
@@ -292,18 +290,16 @@ export default function PaymentModal({
         })}
       </div>
 
-      <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800/70">
+      <div className="mt-5 rounded-xl border border-border-default bg-surface-raised p-4">
         <div className="flex items-center justify-between text-sm">
-          <span className="text-gray-500 dark:text-gray-400">Total Paid</span>
+          <span className="text-content-tertiary">Total Paid</span>
           <span className="text-base font-bold text-brand-700 dark:text-brand-300">
             {formatLkr(paymentSummary.totalPaid)}
           </span>
         </div>
         <div className="mt-2 flex items-center justify-between text-sm">
-          <span className="text-gray-500 dark:text-gray-400">
-            Outstanding / Credit
-          </span>
-          <span className="font-semibold text-gray-900 dark:text-gray-100">
+          <span className="text-content-tertiary">Outstanding / Credit</span>
+          <span className="font-semibold text-content-primary">
             {formatLkr(paymentSummary.outstanding)}
           </span>
         </div>

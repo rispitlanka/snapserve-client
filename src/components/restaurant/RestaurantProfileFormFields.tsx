@@ -49,6 +49,7 @@ export type RestaurantProfileFormValues = {
   serviceChargeEnabled: boolean;
   serviceChargeType: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue: number;
+  defaultBillPrintType: 'HARDCOPY' | 'SOFTCOPY' | 'ASK_EVERY_TIME';
 };
 
 type FieldAccess = 'readonly' | 'editable';
@@ -804,6 +805,80 @@ export default function RestaurantProfileFormFields({
             {serviceChargeDetails ? (
               <div className="mt-4">{serviceChargeDetails}</div>
             ) : null}
+            <div className="mt-4 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+              <label
+                htmlFor="restaurantDefaultBillPrintTypeFlat"
+                className="text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                Default Bill Print Type
+              </label>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                Controls how the bill is delivered after a successful POS
+                payment.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    {
+                      value: 'HARDCOPY',
+                      emoji: '🖨️',
+                      label: 'Hard Copy',
+                      description: 'Always print physical bill',
+                    },
+                    {
+                      value: 'SOFTCOPY',
+                      emoji: '📱',
+                      label: 'Soft Copy',
+                      description: 'Always send via WhatsApp',
+                    },
+                    {
+                      value: 'ASK_EVERY_TIME',
+                      emoji: '🔀',
+                      label: 'Ask Every Time',
+                      description: 'Cashier chooses per transaction',
+                    },
+                  ] as const
+                ).map(({ value, emoji, label, description }) => {
+                  const isSelected = values.defaultBillPrintType === value;
+                  return (
+                    <label
+                      key={value}
+                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                        isSelected
+                          ? 'border-brand-500 bg-brand-50/60 dark:border-brand-400/60 dark:bg-brand-500/10'
+                          : 'border-gray-200 hover:border-gray-300 dark:border-gray-700 dark:hover:border-gray-600'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="defaultBillPrintTypeFlat"
+                        value={value}
+                        checked={isSelected}
+                        onChange={() =>
+                          onChange({ defaultBillPrintType: value })
+                        }
+                        className="sr-only"
+                      />
+                      <span className="mt-0.5 text-xl">{emoji}</span>
+                      <span className="min-w-0">
+                        <span
+                          className={`block text-sm font-medium ${
+                            isSelected
+                              ? 'text-brand-700 dark:text-brand-300'
+                              : 'text-gray-700 dark:text-gray-300'
+                          }`}
+                        >
+                          {label}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+                          {description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
           </section>
         ) : null}
       </div>
@@ -1190,6 +1265,81 @@ export default function RestaurantProfileFormFields({
                 </div>
               </div>
             ) : null}
+
+            <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-800 md:col-span-2">
+              <label
+                htmlFor="restaurantDefaultBillPrintType"
+                className="text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                Default Bill Print Type
+              </label>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                Controls how the bill is delivered after a successful POS
+                payment.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    {
+                      value: 'HARDCOPY',
+                      emoji: '🖨️',
+                      label: 'Hard Copy',
+                      description: 'Always print physical bill',
+                    },
+                    {
+                      value: 'SOFTCOPY',
+                      emoji: '📱',
+                      label: 'Soft Copy',
+                      description: 'Always send via WhatsApp',
+                    },
+                    {
+                      value: 'ASK_EVERY_TIME',
+                      emoji: '🔀',
+                      label: 'Ask Every Time',
+                      description: 'Cashier chooses per transaction',
+                    },
+                  ] as const
+                ).map(({ value, emoji, label, description }) => {
+                  const isSelected = values.defaultBillPrintType === value;
+                  return (
+                    <label
+                      key={value}
+                      className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                        isSelected
+                          ? 'border-brand-500 bg-brand-50/60 dark:border-brand-400/60 dark:bg-brand-500/10'
+                          : 'border-gray-200 hover:border-gray-300 dark:border-gray-700 dark:hover:border-gray-600'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="defaultBillPrintType"
+                        value={value}
+                        checked={isSelected}
+                        onChange={() =>
+                          onChange({ defaultBillPrintType: value })
+                        }
+                        className="sr-only"
+                      />
+                      <span className="mt-0.5 text-xl">{emoji}</span>
+                      <span className="min-w-0">
+                        <span
+                          className={`block text-sm font-medium ${
+                            isSelected
+                              ? 'text-brand-700 dark:text-brand-300'
+                              : 'text-gray-700 dark:text-gray-300'
+                          }`}
+                        >
+                          {label}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+                          {description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </section>
       ) : null}

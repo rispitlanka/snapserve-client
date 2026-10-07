@@ -135,8 +135,7 @@ const isRegisterOpen = (register: Register): boolean => {
 
   if (Array.isArray(register.accounts)) {
     const account = register.accounts[0] as
-      | { closedAt?: string | null; closed_at?: string | null }
-      | undefined;
+      { closedAt?: string | null; closed_at?: string | null } | undefined;
     if (!account) return false;
     return !(account.closedAt || account.closed_at);
   }
@@ -164,6 +163,15 @@ const expenseRowDateTs = (record: Record<string, unknown>) => {
   const parsed = Date.parse(raw);
   return Number.isFinite(parsed) ? parsed : 0;
 };
+
+const expenseCreatedAtTs = (record: Record<string, unknown>) => {
+  const raw = getField(record, ['createdAt', 'created_at']).trim();
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const expenseRecentSortTs = (record: Record<string, unknown>) =>
+  expenseCreatedAtTs(record) || expenseRowDateTs(record);
 
 const toDateInputValue = (raw: string) => {
   if (!raw.trim()) return '';
@@ -314,25 +322,17 @@ export default function ExpensesClient() {
       });
     } else if (sortOption === 'recent') {
       list.sort((a, b) => {
-        const ta =
-          Date.parse(
-            getField(a as Record<string, unknown>, [
-              'expenseDate',
-              'expense_date',
-              'createdAt',
-              'created_at',
-            ]),
-          ) || 0;
-        const tb =
-          Date.parse(
-            getField(b as Record<string, unknown>, [
-              'expenseDate',
-              'expense_date',
-              'createdAt',
-              'created_at',
-            ]),
-          ) || 0;
-        return tb - ta;
+        const rowA = a as Record<string, unknown>;
+        const rowB = b as Record<string, unknown>;
+        const timestampDifference =
+          expenseRecentSortTs(rowB) - expenseRecentSortTs(rowA);
+        if (timestampDifference !== 0) return timestampDifference;
+
+        return getExpenseReferenceNo(rowB).localeCompare(
+          getExpenseReferenceNo(rowA),
+          undefined,
+          { numeric: true, sensitivity: 'base' },
+        );
       });
     } else if (sortOption === 'oldest') {
       list.sort((a, b) => {
