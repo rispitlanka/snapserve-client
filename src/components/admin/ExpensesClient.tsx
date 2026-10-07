@@ -113,6 +113,47 @@ const getExpenseReferenceNo = (record: Record<string, unknown>) => {
   return ref === '—' ? '' : ref;
 };
 
+const getExpenseRegisterId = (record: Record<string, unknown>) => {
+  const direct = getField(record, ['registerId', 'register_id']);
+  if (direct) return direct;
+
+  const nested = record.register;
+  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+    return getField(nested as Record<string, unknown>, [
+      'id',
+      'registerId',
+      'register_id',
+    ]);
+  }
+
+  return '';
+};
+
+/** A register is open while it has a current account that has not been closed. */
+const isRegisterOpen = (register: Register): boolean => {
+  if (!register.isActive) return false;
+
+  if (Array.isArray(register.accounts)) {
+    const account = register.accounts[0] as
+      | { closedAt?: string | null; closed_at?: string | null }
+      | undefined;
+    if (!account) return false;
+    return !(account.closedAt || account.closed_at);
+  }
+
+  return Boolean(register.occupiedBySessionId);
+};
+
+const canEditExpense = (
+  record: Record<string, unknown>,
+  registers: Register[],
+) => {
+  const registerId = getExpenseRegisterId(record);
+  if (!registerId) return false;
+  const register = registers.find((item) => item.id === registerId);
+  return Boolean(register && isRegisterOpen(register));
+};
+
 const expenseRowDateTs = (record: Record<string, unknown>) => {
   const raw = getField(record, [
     'expenseDate',
@@ -158,7 +199,7 @@ export default function ExpensesClient() {
   const [isSavingCategory, setIsSavingCategory] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOption, setSortOption] = useState<ExpenseSortOption>('ref');
+  const [sortOption, setSortOption] = useState<ExpenseSortOption>('recent');
   const [expensePage, setExpensePage] = useState(1);
   const [expensePageSize, setExpensePageSize] = useState(10);
 
@@ -405,6 +446,7 @@ export default function ExpensesClient() {
 
   const openEditExpenseModal = (expense: Expense) => {
     const row = expense as Record<string, unknown>;
+    if (!canEditExpense(row, registers)) return;
     setEditingExpenseId(expense.id);
     setExpenseForm({
       expenseDate: toDateInputValue(
@@ -785,13 +827,15 @@ export default function ExpensesClient() {
                       {formatMoney(getField(row, ['amount']))}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEditExpenseModal(expense)}
-                        className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                      >
-                        Edit
-                      </button>
+                      {canEditExpense(row, registers) ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditExpenseModal(expense)}
+                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                        >
+                          Edit
+                        </button>
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 );
