@@ -8,6 +8,7 @@ import type { SvgIconComponent } from '@mui/icons-material';
 import { useState } from 'react';
 import type {
   ActiveDraftOrder,
+  DefaultBillPrintType,
   DiscountType,
   OrderType,
   PosTable,
@@ -19,6 +20,7 @@ import OrderDiscountModal from './OrderDiscountModal';
 import PaymentModal from './PaymentModal';
 import UnifiedItemConfigurationModal from './UnifiedItemConfigurationModal';
 import ExtraChargeModal from './ExtraChargeModal';
+import POSBillSendModal from './POSBillSendModal';
 import { resolveDraftTableId } from '../domain/resolve-pos-table';
 
 function getDraftCustomerDisplay(draft: ActiveDraftOrder) {
@@ -475,6 +477,17 @@ type POSModalsProps = {
   extraCharges: { reason: string; amount: number }[];
   onCloseExtraChargeModal: () => void;
   onApplyExtraCharges: (charges: { reason: string; amount: number }[]) => void;
+  postPaymentBillModal?: {
+    isOpen: boolean;
+    orderId: string;
+    customerName: string;
+    customerMobile: string;
+    billHtml: string;
+  };
+  defaultBillPrintType?: DefaultBillPrintType;
+  onClosePostPaymentBillModal?: () => void;
+  onSendSoftCopy?: (orderId: string, phone: string) => Promise<void>;
+  onPrintHardCopyPostPayment?: () => void;
 };
 
 export default function POSModals(props: POSModalsProps) {
@@ -547,6 +560,11 @@ export default function POSModals(props: POSModalsProps) {
     extraCharges,
     onCloseExtraChargeModal,
     onApplyExtraCharges,
+    postPaymentBillModal,
+    defaultBillPrintType = 'HARDCOPY',
+    onClosePostPaymentBillModal,
+    onSendSoftCopy,
+    onPrintHardCopyPostPayment,
   } = props;
 
   const handleSelectPendingOrder = (draftId: string) => {
@@ -825,6 +843,19 @@ export default function POSModals(props: POSModalsProps) {
           onClose={onCloseExtraChargeModal}
           extraCharges={extraCharges}
           onApplyExtraCharges={onApplyExtraCharges}
+        />
+      ) : null}
+
+      {postPaymentBillModal?.isOpen ? (
+        <POSBillSendModal
+          isOpen={postPaymentBillModal.isOpen}
+          orderId={postPaymentBillModal.orderId}
+          customerName={postPaymentBillModal.customerName}
+          customerMobile={postPaymentBillModal.customerMobile}
+          defaultBillPrintType={defaultBillPrintType}
+          onClose={onClosePostPaymentBillModal ?? (() => {})}
+          onSendSoftCopy={onSendSoftCopy ?? (async () => {})}
+          onPrintHardCopy={onPrintHardCopyPostPayment ?? (() => {})}
         />
       ) : null}
     </>

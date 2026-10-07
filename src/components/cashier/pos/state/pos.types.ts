@@ -12,6 +12,7 @@ export type PaymentMethod = 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'CREDIT';
 export type SplitPaymentLine = { method: PaymentMethod; amount: number };
 export type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'INACTIVE';
 export type DiscountType = 'PERCENT' | 'AMOUNT';
+export type DefaultBillPrintType = 'HARDCOPY' | 'SOFTCOPY' | 'ASK_EVERY_TIME';
 
 export type PosTable = { id: string; name: string; status: TableStatus };
 export type WaiterOption = { id: string; name: string };
@@ -114,6 +115,7 @@ export type POSState = {
   loyaltyEnabled: boolean;
   loyaltyMargin: number;
   loyaltyPercentage: number;
+  defaultBillPrintType: DefaultBillPrintType;
   extraCharges: { reason: string; amount: number }[];
   isExtraChargeModalOpen: boolean;
   isHydrated: boolean;
@@ -243,6 +245,7 @@ export const initialPOSState: POSState = {
   loyaltyEnabled: false,
   loyaltyMargin: 0,
   loyaltyPercentage: 0,
+  defaultBillPrintType: 'HARDCOPY',
   extraCharges: [],
   isExtraChargeModalOpen: false,
   isHydrated: false,

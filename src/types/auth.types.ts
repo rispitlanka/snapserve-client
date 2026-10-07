@@ -54,6 +54,7 @@ export type RestaurantDetails = {
   loyaltyEnabled?: boolean;
   loyaltyMargin?: number;
   loyaltyPercentage?: number;
+  defaultBillPrintType?: 'HARDCOPY' | 'SOFTCOPY' | 'ASK_EVERY_TIME';
   createdAt?: string;
   updatedAt?: string;
 };
@@ -211,6 +212,7 @@ export type UpdateRestaurantPayload = {
   serviceChargeValue?: number;
   deliveryLat?: number | null;
   deliveryLng?: number | null;
+  defaultBillPrintType?: 'HARDCOPY' | 'SOFTCOPY' | 'ASK_EVERY_TIME';
   isActive?: boolean;
 };
 

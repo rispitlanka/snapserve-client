@@ -3,6 +3,7 @@
 import { AdminTableFrame } from '@/components/admin/AdminTable';
 import CustomerEventsPanel from '@/components/cashier/CustomerEventsPanel';
 import AppLoader from '@/components/common/AppLoader';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
 import Button from '@/components/ui/button/Button';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import {
@@ -16,6 +17,7 @@ import {
   formatMoney,
   humanizeCodeLabel,
 } from '@/lib/format';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -82,6 +84,16 @@ const getList = (
   return [];
 };
 
+const getSaleTimestamp = (sale: Record<string, unknown>): number => {
+  const raw = getValue(
+    sale,
+    ['invoiceDate', 'invoice_date', 'date', 'createdAt'],
+    '',
+  );
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
 const hasValueKey = (record: Record<string, unknown>, keys: string[]) =>
   keys.some((key) => {
     const value = record[key];
@@ -103,6 +115,8 @@ export default function CustomerDetailsClient({
   const [salesRows, setSalesRows] = useState<Array<Record<string, unknown>>>(
     [],
   );
+  const [salesPage, setSalesPage] = useState(1);
+  const [salesPageSize, setSalesPageSize] = useState(10);
   const [creditRows, setCreditRows] = useState<Array<Record<string, unknown>>>(
     [],
   );
@@ -210,6 +224,17 @@ export default function CustomerDetailsClient({
         0,
       ),
     [salesRows],
+  );
+
+  const sortedSalesRows = useMemo(
+    () =>
+      [...salesRows].sort((a, b) => getSaleTimestamp(b) - getSaleTimestamp(a)),
+    [salesRows],
+  );
+  const pagedSales = useClientPagedSlice(
+    sortedSalesRows,
+    salesPage,
+    salesPageSize,
   );
 
   const totalOutstanding = useMemo(
@@ -491,7 +516,7 @@ export default function CustomerDetailsClient({
                   </td>
                 </tr>
               ) : (
-                salesRows.map((sale, idx) => {
+                pagedSales.slice.map((sale, idx) => {
                   const orderId = getValue(
                     sale,
                     ['invoiceId', 'saleOrderId', 'id'],
@@ -553,6 +578,21 @@ export default function CustomerDetailsClient({
             </tbody>
           </table>
         </AdminTableFrame>
+        {salesRows.length > 0 ? (
+          <ClientTablePagination
+            page={pagedSales.safePage}
+            totalPages={pagedSales.totalPages}
+            totalItems={pagedSales.total}
+            pageSize={salesPageSize}
+            rangeFrom={pagedSales.rangeFrom}
+            rangeTo={pagedSales.rangeTo}
+            onPageChange={setSalesPage}
+            onPageSizeChange={(size) => {
+              setSalesPageSize(size);
+              setSalesPage(1);
+            }}
+          />
+        ) : null}
         {salesRows.length > 0 ? (
           <div className="flex justify-end">
             <p className="text-sm font-semibold text-gray-800 dark:text-white/90">

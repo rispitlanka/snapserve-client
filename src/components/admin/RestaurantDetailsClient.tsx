@@ -56,6 +56,7 @@ const EMPTY_FORM_STATE: RestaurantFormState = {
   serviceChargeEnabled: false,
   serviceChargeType: 'PERCENTAGE',
   serviceChargeValue: 0,
+  defaultBillPrintType: 'HARDCOPY',
   deliveryLat: null,
   deliveryLng: null,
 };
@@ -112,6 +113,11 @@ const mapToForm = (
       Number.isFinite(details.deliveryLng)
         ? details.deliveryLng
         : null,
+    defaultBillPrintType:
+      details.defaultBillPrintType === 'SOFTCOPY' ||
+      details.defaultBillPrintType === 'ASK_EVERY_TIME'
+        ? details.defaultBillPrintType
+        : 'HARDCOPY',
   };
 };
 
@@ -285,6 +291,7 @@ export default function RestaurantDetailsClient() {
           Number.isFinite(form.deliveryLng)
             ? form.deliveryLng
             : null,
+        defaultBillPrintType: form.defaultBillPrintType,
         ...(logoFile
           ? {}
           : {

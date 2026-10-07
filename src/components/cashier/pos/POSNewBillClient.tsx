@@ -27,6 +27,10 @@ function POSNewBillScreen() {
     orderTypeLabel,
     tableStatusClass,
     isCreatingCustomer,
+    postPaymentBillModal,
+    closePostPaymentBillModal,
+    sendSoftCopyBill,
+    printHardCopyPostPayment,
   } = usePOSController();
 
   const editingLineItem = state.orderItems.find(
@@ -337,6 +341,11 @@ function POSNewBillScreen() {
         extraCharges={state.extraCharges}
         onCloseExtraChargeModal={handlers.closeExtraChargeModal}
         onApplyExtraCharges={handlers.applyExtraCharges}
+        postPaymentBillModal={postPaymentBillModal}
+        defaultBillPrintType={state.defaultBillPrintType}
+        onClosePostPaymentBillModal={closePostPaymentBillModal}
+        onSendSoftCopy={sendSoftCopyBill}
+        onPrintHardCopyPostPayment={printHardCopyPostPayment}
       />
     </div>
   );
