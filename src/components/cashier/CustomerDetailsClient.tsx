@@ -3,6 +3,7 @@
 import { AdminTableFrame } from '@/components/admin/AdminTable';
 import CustomerEventsPanel from '@/components/cashier/CustomerEventsPanel';
 import AppLoader from '@/components/common/AppLoader';
+import ClientTablePagination from '@/components/common/ClientTablePagination';
 import Button from '@/components/ui/button/Button';
 import { getAuthSession, ROLE_DASHBOARD_ROUTE } from '@/lib/auth';
 import {
@@ -16,6 +17,7 @@ import {
   formatMoney,
   humanizeCodeLabel,
 } from '@/lib/format';
+import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -82,13 +84,23 @@ const getList = (
   return [];
 };
 
-const hasValueKey = (record: Record<string, unknown>, keys: string[]) =>
-  keys.some((key) => {
-    const value = record[key];
-    if (typeof value === 'number') return Number.isFinite(value);
-    if (typeof value === 'string') return value.trim().length > 0;
-    return false;
-  });
+const getSaleTimestamp = (sale: Record<string, unknown>): number => {
+  const raw = getValue(
+    sale,
+    ['invoiceDate', 'invoice_date', 'date', 'createdAt'],
+    '',
+  );
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+type SettledRow = {
+  key: string;
+  orderId: string;
+  invoiceId: string;
+  settledAt: string;
+  settledAmount: number;
+};
 
 export default function CustomerDetailsClient({
   customerId,
@@ -103,6 +115,10 @@ export default function CustomerDetailsClient({
   const [salesRows, setSalesRows] = useState<Array<Record<string, unknown>>>(
     [],
   );
+  const [salesPage, setSalesPage] = useState(1);
+  const [salesPageSize, setSalesPageSize] = useState(10);
+  const [settledPage, setSettledPage] = useState(1);
+  const [settledPageSize, setSettledPageSize] = useState(10);
   const [creditRows, setCreditRows] = useState<Array<Record<string, unknown>>>(
     [],
   );
@@ -212,6 +228,17 @@ export default function CustomerDetailsClient({
     [salesRows],
   );
 
+  const sortedSalesRows = useMemo(
+    () =>
+      [...salesRows].sort((a, b) => getSaleTimestamp(b) - getSaleTimestamp(a)),
+    [salesRows],
+  );
+  const pagedSales = useClientPagedSlice(
+    sortedSalesRows,
+    salesPage,
+    salesPageSize,
+  );
+
   const totalOutstanding = useMemo(
     () =>
       creditRows.reduce(
@@ -233,188 +260,51 @@ export default function CustomerDetailsClient({
     [creditRows],
   );
 
-  const settledRows = useMemo(() => {
-    const settlementDateKeys = [
-      'settledAt',
-      'settled_at',
-      'paymentDate',
-      'updatedAt',
-      'createdAt',
-    ];
-    const rows: Array<Record<string, unknown>> = [];
-    const sources = [...creditRows, ...salesRows];
-
-    for (const source of sources) {
-      const row = source as Record<string, unknown>;
-      const method = getValue(
-        row,
-        ['paymentMethod', 'payment_method'],
-        '',
-      ).toUpperCase();
-      const status = getValue(
-        row,
-        ['status', 'paymentStatus', 'payment_status'],
-        '',
-      ).toUpperCase();
-      const invoiceType = getValue(
-        row,
-        ['invoiceType', 'type'],
-        '',
-      ).toUpperCase();
-      const looksLikeCredit =
-        method.includes('CREDIT') ||
-        invoiceType.includes('CREDIT') ||
-        status.includes('CREDIT') ||
-        status.includes('PARTIAL') ||
-        hasValueKey(row, [
-          'outstanding',
-          'outstandingAmount',
-          'remainingBalance',
-          'dueAmount',
-        ]);
-
-      if (!looksLikeCredit) continue;
-
-      const nestedEntries = getList(row, [
-        'settlements',
-        'settlementHistory',
-        'settlement_history',
-        'creditSettlements',
-        'credit_settlements',
-        'payments',
-        'paymentHistory',
-        'payment_history',
-        'transactions',
-      ]);
-
-      if (nestedEntries.length > 0) {
-        for (const entry of nestedEntries) {
-          const amount = toNumber(
-            entry.settledAmount ??
-              entry.settled_amount ??
-              entry.paidAmount ??
-              entry.paid_amount ??
-              entry.amount ??
-              entry.paymentAmount ??
-              entry.payment_amount,
-          );
-          if (amount <= 0) continue;
-          rows.push({
-            ...row,
-            ...entry,
-            settledAmount: amount,
-            settledAt:
-              entry.settledAt ??
-              entry.settled_at ??
-              entry.paymentDate ??
-              getValue(entry, ['createdAt', 'updatedAt'], '') ??
-              getValue(row, settlementDateKeys, ''),
-          });
-        }
-      } else {
-        const directAmount = toNumber(
-          row.settledAmount ??
-            row.settled_amount ??
-            row.paidAmount ??
-            row.paid_amount ??
-            row.paidTotal ??
-            row.paid_total ??
-            row.totalSettled ??
-            row.total_settled,
-        );
-        if (directAmount > 0) {
-          rows.push(row);
-        }
-      }
-    }
-
-    const unique = new Map<string, Record<string, unknown>>();
-    for (const row of rows) {
-      const invoiceNo = getValue(
-        row,
+  const settledRows = useMemo<SettledRow[]>(() => {
+    const rows: SettledRow[] = [];
+    for (const sale of salesRows) {
+      const orderId = getValue(sale, ['id', 'orderId'], '');
+      const invoiceId = getValue(
+        sale,
         ['invoiceNo', 'invoice_no', 'invoiceId', 'id'],
         '',
       );
-      const settledAt = getValue(row, settlementDateKeys, '');
-      const settledAmount = toNumber(
-        row.settledAmount ??
-          row.settled_amount ??
-          row.paidAmount ??
-          row.paid_amount ??
-          row.paidTotal ??
-          row.paid_total ??
-          row.totalSettled,
-      );
-      const key = `${invoiceNo}|${settledAt}|${settledAmount}`;
-      if (!unique.has(key)) unique.set(key, row);
+      for (const entry of getList(sale, ['creditSettlements'])) {
+        const amount = toNumber(entry.amount);
+        if (amount <= 0) continue;
+        rows.push({
+          key: getValue(entry, ['id'], `${orderId}-${rows.length}`),
+          orderId,
+          invoiceId,
+          settledAt: getValue(entry, ['settledAt'], ''),
+          settledAmount: amount,
+        });
+      }
     }
-
-    return Array.from(unique.values()).sort((a, b) => {
-      const ta = Date.parse(getValue(a, settlementDateKeys, '')) || 0;
-      const tb = Date.parse(getValue(b, settlementDateKeys, '')) || 0;
-      return tb - ta;
-    });
-  }, [creditRows, salesRows]);
+    return rows.sort(
+      (a, b) =>
+        (Date.parse(b.settledAt) || 0) - (Date.parse(a.settledAt) || 0),
+    );
+  }, [salesRows]);
+  const pagedSettled = useClientPagedSlice(
+    settledRows,
+    settledPage,
+    settledPageSize,
+  );
 
   const totalCreditSettledAmount = useMemo(
-    () =>
-      settledRows.reduce((sum, credit) => {
-        const method = getValue(
-          credit,
-          ['paymentMethod', 'payment_method'],
-          '',
-        ).toUpperCase();
-        const invoiceType = getValue(
-          credit,
-          ['invoiceType', 'type'],
-          '',
-        ).toUpperCase();
-        const isCredit =
-          method === 'CREDIT' ||
-          invoiceType.includes('CREDIT') ||
-          (!method && !invoiceType);
-        if (!isCredit) return sum;
-        return (
-          sum +
-          toNumber(
-            credit.settledAmount ??
-              credit.settled_amount ??
-              credit.paidAmount ??
-              credit.paid_amount ??
-              credit.paidTotal ??
-              credit.paid_total ??
-              credit.totalSettled ??
-              credit.total_settled,
-          )
-        );
-      }, 0),
+    () => settledRows.reduce((sum, row) => sum + row.settledAmount, 0),
     [settledRows],
   );
 
   const settlementByDate = useMemo(() => {
     const grouped = new Map<string, number>();
     for (const row of settledRows) {
-      const dateRaw = getValue(
-        row,
-        ['settledAt', 'settled_at', 'paymentDate', 'updatedAt', 'createdAt'],
-        '',
-      );
-      const date = new Date(dateRaw);
+      const date = new Date(row.settledAt);
       const key = Number.isNaN(date.getTime())
         ? 'Unknown'
         : date.toISOString().slice(0, 10);
-      const current = grouped.get(key) ?? 0;
-      const amount = toNumber(
-        row.settledAmount ??
-          row.settled_amount ??
-          row.paidAmount ??
-          row.paid_amount ??
-          row.paidTotal ??
-          row.paid_total ??
-          row.totalSettled ??
-          row.total_settled,
-      );
-      grouped.set(key, current + amount);
+      grouped.set(key, (grouped.get(key) ?? 0) + row.settledAmount);
     }
     return Array.from(grouped.entries())
       .map(([date, amount]) => ({ date, amount }))
@@ -491,7 +381,7 @@ export default function CustomerDetailsClient({
                   </td>
                 </tr>
               ) : (
-                salesRows.map((sale, idx) => {
+                pagedSales.slice.map((sale, idx) => {
                   const orderId = getValue(
                     sale,
                     ['invoiceId', 'saleOrderId', 'id'],
@@ -553,6 +443,21 @@ export default function CustomerDetailsClient({
             </tbody>
           </table>
         </AdminTableFrame>
+        {salesRows.length > 0 ? (
+          <ClientTablePagination
+            page={pagedSales.safePage}
+            totalPages={pagedSales.totalPages}
+            totalItems={pagedSales.total}
+            pageSize={salesPageSize}
+            rangeFrom={pagedSales.rangeFrom}
+            rangeTo={pagedSales.rangeTo}
+            onPageChange={setSalesPage}
+            onPageSizeChange={(size) => {
+              setSalesPageSize(size);
+              setSalesPage(1);
+            }}
+          />
+        ) : null}
         {salesRows.length > 0 ? (
           <div className="flex justify-end">
             <p className="text-sm font-semibold text-gray-800 dark:text-white/90">
@@ -672,44 +577,31 @@ export default function CustomerDetailsClient({
                       </td>
                     </tr>
                   ) : (
-                    settledRows.map((credit, idx) => (
+                    pagedSettled.slice.map((row) => (
                       <tr
-                        key={`${getValue(credit, ['id', 'invoiceId'], `credit-${idx + 1}`)}-${idx}`}
+                        key={row.key}
+                        className={
+                          row.invoiceId
+                            ? 'cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/5'
+                            : ''
+                        }
+                        onClick={
+                          row.invoiceId
+                            ? () =>
+                                router.push(
+                                  `/manage-sales/${encodeURIComponent(row.invoiceId)}`,
+                                )
+                            : undefined
+                        }
                       >
-                        <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-200">
-                          {getValue(credit, [
-                            'invoiceNo',
-                            'invoice_no',
-                            'invoiceId',
-                            'id',
-                          ])}
+                        <td className="px-3 py-3 text-sm text-brand-600 dark:text-brand-400">
+                          {row.invoiceId || '—'}
                         </td>
                         <td className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                          {formatDateTimeForDisplay(
-                            getValue(
-                              credit,
-                              [
-                                'settledAt',
-                                'settled_at',
-                                'paymentDate',
-                                'updatedAt',
-                                'createdAt',
-                              ],
-                              '',
-                            ),
-                          )}
+                          {formatDateTimeForDisplay(row.settledAt)}
                         </td>
                         <td className="px-3 py-3 text-right text-sm font-medium text-gray-800 dark:text-gray-100">
-                          {formatMoney(
-                            credit.settledAmount ??
-                              credit.settled_amount ??
-                              credit.paidAmount ??
-                              credit.paid_amount ??
-                              credit.paidTotal ??
-                              credit.paid_total ??
-                              credit.totalSettled ??
-                              credit.total_settled,
-                          )}
+                          {formatMoney(row.settledAmount)}
                         </td>
                       </tr>
                     ))
@@ -717,6 +609,21 @@ export default function CustomerDetailsClient({
                 </tbody>
               </table>
             </AdminTableFrame>
+            {settledRows.length > 0 ? (
+              <ClientTablePagination
+                page={pagedSettled.safePage}
+                totalPages={pagedSettled.totalPages}
+                totalItems={pagedSettled.total}
+                pageSize={settledPageSize}
+                rangeFrom={pagedSettled.rangeFrom}
+                rangeTo={pagedSettled.rangeTo}
+                onPageChange={setSettledPage}
+                onPageSizeChange={(size) => {
+                  setSettledPageSize(size);
+                  setSettledPage(1);
+                }}
+              />
+            ) : null}
           </section>
 
           <section className="space-y-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
