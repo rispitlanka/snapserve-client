@@ -458,7 +458,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
 
   return (
     <aside
-      className={`fixed top-0 left-0 z-50 mt-12 flex h-screen flex-col border-r border-border-default bg-surface-sidebar text-content-primary transition-all duration-300 ease-in-out lg:mt-0 ${sidebarWidthClass} ${sidebarVisibilityClass} ${sidebarPaddingClass}`}
+      className={`fixed inset-y-0 left-0 z-50 flex h-dvh max-h-dvh flex-col border-r border-border-default bg-surface-sidebar text-content-primary transition-all duration-300 ease-in-out ${sidebarWidthClass} ${sidebarVisibilityClass} ${sidebarPaddingClass}`}
     >
       <div
         className={`flex ${isCollapsedDesktop ? 'py-4' : 'py-8'} ${
@@ -478,7 +478,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ overlayOnly = false }) => {
           )}
         </Link>
       </div>
-      <div className="flex h-full flex-col overflow-y-auto duration-300 ease-linear no-scrollbar">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto duration-300 ease-linear no-scrollbar">
         <nav className="mb-6">
           <div className="flex flex-col gap-4">
             <div>{renderMenuItems(visibleNavItems, 'main')}</div>
