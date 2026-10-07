@@ -3,6 +3,11 @@ import { normalizeRestaurantType } from '@/lib/restaurant-types';
 import type { RestaurantProfileFormValues } from '@/components/restaurant/RestaurantProfileFormFields';
 import { canonicalizeSriLankaLocation } from '@/lib/location/sri-lanka-provinces';
 
+type DefaultBillPrintType = 'HARDCOPY' | 'SOFTCOPY' | 'ASK_EVERY_TIME';
+
+const normalizeDefaultBillPrintType = (value: unknown): DefaultBillPrintType =>
+  value === 'SOFTCOPY' || value === 'ASK_EVERY_TIME' ? value : 'HARDCOPY';
+
 export type SuperadminRestaurant = {
   id: string;
   restaurantId: string;
@@ -27,6 +32,7 @@ export type SuperadminRestaurant = {
   serviceChargeEnabled?: boolean;
   serviceChargeType?: 'PERCENTAGE' | 'FIXED';
   serviceChargeValue?: number;
+  defaultBillPrintType?: DefaultBillPrintType;
 };
 
 export type SuperadminRestaurantEditForm = RestaurantProfileFormValues & {
@@ -55,6 +61,7 @@ export const DEFAULT_RESTAURANT_ADD_FORM: SuperadminRestaurantEditForm = {
   serviceChargeEnabled: false,
   serviceChargeType: 'PERCENTAGE',
   serviceChargeValue: 0,
+  defaultBillPrintType: 'HARDCOPY',
 };
 
 const unwrapRestaurantList = (
@@ -130,6 +137,9 @@ export const mapSuperadminRestaurantList = (
         item.serviceChargeValue !== undefined
           ? Number(item.serviceChargeValue)
           : 0,
+      defaultBillPrintType: normalizeDefaultBillPrintType(
+        item.defaultBillPrintType,
+      ),
     };
   });
 
@@ -178,6 +188,7 @@ export const restaurantToEditForm = (
   serviceChargeEnabled: restaurant.serviceChargeEnabled ?? false,
   serviceChargeType: restaurant.serviceChargeType || 'PERCENTAGE',
   serviceChargeValue: restaurant.serviceChargeValue ?? 0,
+  defaultBillPrintType: restaurant.defaultBillPrintType ?? 'HARDCOPY',
   isActive: restaurant.isActive,
 });
 

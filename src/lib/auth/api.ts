@@ -753,6 +753,18 @@ const mapRestaurantDetails = (raw: unknown): RestaurantDetails | null => {
       ['loyaltyPercentage', 'loyalty_percentage', 'percentage'],
       0,
     ),
+    defaultBillPrintType: (() => {
+      const rawType = getString(obj, [
+        'defaultBillPrintType',
+        'default_bill_print_type',
+        'billPrintType',
+        'bill_print_type',
+      ]).toUpperCase();
+      if (rawType === 'SOFTCOPY' || rawType === 'ASK_EVERY_TIME') {
+        return rawType;
+      }
+      return 'HARDCOPY';
+    })(),
     createdAt: getString(obj, ['createdAt', 'created_at']),
     updatedAt: getString(obj, ['updatedAt', 'updated_at']),
   };
@@ -1163,6 +1175,7 @@ export type MyRestaurantProfilePayload = {
   serviceChargeValue: number;
   deliveryLat?: number | null;
   deliveryLng?: number | null;
+  defaultBillPrintType?: 'HARDCOPY' | 'SOFTCOPY' | 'ASK_EVERY_TIME';
 };
 
 const prepareMyRestaurantProfilePayload = (
@@ -1222,6 +1235,14 @@ const prepareMyRestaurantProfilePayload = (
       Number.isFinite(payload.deliveryLng)
         ? payload.deliveryLng
         : null;
+  }
+
+  if ('defaultBillPrintType' in payload && payload.defaultBillPrintType) {
+    const rawType = payload.defaultBillPrintType;
+    body.defaultBillPrintType =
+      rawType === 'SOFTCOPY' || rawType === 'ASK_EVERY_TIME'
+        ? rawType
+        : 'HARDCOPY';
   }
 
   return body;
@@ -1320,6 +1341,7 @@ const RESTAURANT_PROFILE_KEYS = [
   'serviceChargeValue',
   'deliveryLat',
   'deliveryLng',
+  'defaultBillPrintType',
 ] as const;
 
 /**
@@ -1347,6 +1369,7 @@ export const updateMyRestaurantProfile = async (
     | 'serviceChargeEnabled'
     | 'serviceChargeType'
     | 'serviceChargeValue'
+    | 'defaultBillPrintType'
   >,
   logoFile?: File,
 ): Promise<RestaurantDetails | null> => {

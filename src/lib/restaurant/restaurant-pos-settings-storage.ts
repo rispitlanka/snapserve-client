@@ -13,6 +13,7 @@ export type CachedRestaurantPosSettings = {
   loyaltyEnabled: boolean;
   loyaltyMargin: number;
   loyaltyPercentage: number;
+  defaultBillPrintType: 'HARDCOPY' | 'SOFTCOPY' | 'ASK_EVERY_TIME';
   cachedAt: string;
 };
 
@@ -36,6 +37,7 @@ export const restaurantDetailsToPosSettings = (
     loyaltyEnabled: details?.loyaltyEnabled ?? false,
     loyaltyMargin: details?.loyaltyMargin ?? 0,
     loyaltyPercentage: details?.loyaltyPercentage ?? 0,
+    defaultBillPrintType: details?.defaultBillPrintType ?? 'HARDCOPY',
     cachedAt: new Date().toISOString(),
   };
 };
@@ -67,6 +69,14 @@ export const loadRestaurantPosSettingsCache = (
     const parsed = JSON.parse(raw) as Partial<CachedRestaurantPosSettings>;
     if (!parsed || typeof parsed !== 'object') return null;
 
+    const rawPrintType = String(
+      parsed.defaultBillPrintType ?? '',
+    ).toUpperCase();
+    const defaultBillPrintType =
+      rawPrintType === 'SOFTCOPY' || rawPrintType === 'ASK_EVERY_TIME'
+        ? rawPrintType
+        : 'HARDCOPY';
+
     return {
       restaurantId: String(parsed.restaurantId ?? restaurantId).trim(),
       imagePreviewOnPosScreen: parsed.imagePreviewOnPosScreen ?? true,
@@ -80,6 +90,7 @@ export const loadRestaurantPosSettingsCache = (
       loyaltyEnabled: parsed.loyaltyEnabled ?? false,
       loyaltyMargin: parsed.loyaltyMargin ?? 0,
       loyaltyPercentage: parsed.loyaltyPercentage ?? 0,
+      defaultBillPrintType,
       cachedAt: String(parsed.cachedAt ?? ''),
     };
   } catch {

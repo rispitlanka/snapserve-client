@@ -50,6 +50,8 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
           loyaltyEnabled: cachedPosSettings?.loyaltyEnabled ?? false,
           loyaltyMargin: cachedPosSettings?.loyaltyMargin ?? 0,
           loyaltyPercentage: cachedPosSettings?.loyaltyPercentage ?? 0,
+          defaultBillPrintType:
+            cachedPosSettings?.defaultBillPrintType ?? 'HARDCOPY',
         },
       });
 
@@ -72,6 +74,7 @@ export const usePOSBootstrapData = (dispatch: POSDispatch) => {
               loyaltyEnabled: settings.loyaltyEnabled,
               loyaltyMargin: settings.loyaltyMargin,
               loyaltyPercentage: settings.loyaltyPercentage,
+              defaultBillPrintType: settings.defaultBillPrintType,
             },
           });
         })
