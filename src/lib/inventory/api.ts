@@ -430,6 +430,25 @@ const mapInventoryHistoryEntry = (
   };
 };
 
+/** Milliseconds since epoch, or null when the entry has no parseable date. */
+const historyEntryTime = (entry: InventoryItemHistoryEntry): number | null => {
+  const parsed = Date.parse(entry.date || entry.createdAt || '');
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+/** Latest first. Entries with no parseable date stay at the end, in original order. */
+const compareHistoryNewestFirst = (
+  a: InventoryItemHistoryEntry,
+  b: InventoryItemHistoryEntry,
+): number => {
+  const timeA = historyEntryTime(a);
+  const timeB = historyEntryTime(b);
+  if (timeA === null && timeB === null) return 0;
+  if (timeA === null) return 1;
+  if (timeB === null) return -1;
+  return timeB - timeA;
+};
+
 const getResourceData = async (response: Response, fallbackMessage: string) => {
   if (!response.ok) {
     throw new Error(await parseApiError(response, fallbackMessage));
@@ -648,7 +667,8 @@ export const getInventoryItemHistory = async (
   );
   return getListData(body)
     .map(mapInventoryHistoryEntry)
-    .filter((item): item is InventoryItemHistoryEntry => item !== null);
+    .filter((item): item is InventoryItemHistoryEntry => item !== null)
+    .sort(compareHistoryNewestFirst);
 };
 
 export const createInventoryItem = async (
