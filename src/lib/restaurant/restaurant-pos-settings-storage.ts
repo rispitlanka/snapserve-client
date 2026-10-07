@@ -5,6 +5,7 @@ const STORAGE_PREFIX = 'snapserve:restaurantPosSettings:v1:';
 
 export type CachedRestaurantPosSettings = {
   restaurantId: string;
+  restaurantName: string;
   imagePreviewOnPosScreen: boolean;
   brandColor: string | null;
   serviceChargeEnabled: boolean;
@@ -29,6 +30,7 @@ export const restaurantDetailsToPosSettings = (
 
   return {
     restaurantId: id,
+    restaurantName: details?.displayName?.trim() || 'our restaurant',
     imagePreviewOnPosScreen: details?.imagePreviewOnPosScreen ?? true,
     brandColor: details?.brandColor?.trim() || null,
     serviceChargeEnabled: details?.serviceChargeEnabled ?? false,
@@ -79,6 +81,7 @@ export const loadRestaurantPosSettingsCache = (
 
     return {
       restaurantId: String(parsed.restaurantId ?? restaurantId).trim(),
+      restaurantName: String(parsed.restaurantName ?? 'our restaurant').trim(),
       imagePreviewOnPosScreen: parsed.imagePreviewOnPosScreen ?? true,
       brandColor:
         typeof parsed.brandColor === 'string' && parsed.brandColor.trim()

@@ -71,16 +71,18 @@ export const sanitizeWhatsAppPhone = (raw: string): string | null => {
 
 export const buildPosBillWhatsAppMessage = (
   snapshot: PosBillShareSnapshot,
-  options?: { origin?: string },
+  options?: { origin?: string; includeBillLink?: boolean },
 ): string => {
-  const billLink =
-    resolvePublicBillLink(
-      snapshot.invoiceId || snapshot.orderId,
-      snapshot.restaurantId,
-      options?.origin,
-    ) ??
-    snapshot.billLink?.trim() ??
-    '';
+  const includeBillLink = options?.includeBillLink !== false;
+  const billLink = includeBillLink
+    ? (resolvePublicBillLink(
+        snapshot.invoiceId || snapshot.orderId,
+        snapshot.restaurantId,
+        options?.origin,
+      ) ??
+      snapshot.billLink?.trim() ??
+      '')
+    : '';
 
   const lines = [
     `Thank you for your purchase at ${snapshot.restaurantName}`,
@@ -94,6 +96,8 @@ export const buildPosBillWhatsAppMessage = (
   if (billLink) {
     lines.push('', `View your bill: ${billLink}`);
   }
+
+  lines.push('', 'Thank you, come again.');
 
   return lines.join('\n');
 };
