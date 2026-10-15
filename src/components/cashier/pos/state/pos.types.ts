@@ -45,6 +45,8 @@ export type ActiveDraftOrder = {
   publicOrderId?: string;
   extraCharges: { reason: string; amount: number }[];
   invoiceId?: string;
+  /** Cashier note from Submit; stored locally only (see order-descriptions.ts). */
+  description?: string;
   netAmount?: number;
   serviceChargeEnabled?: boolean;
   serviceChargeType?: 'PERCENTAGE' | 'FIXED';

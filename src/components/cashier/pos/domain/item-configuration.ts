@@ -91,9 +91,6 @@ export const getAutoSelectedVariant = (
   );
 };
 
-/** POS customize modal is only needed when the cashier must pick a variant and/or add-ons. */
-export const requiresItemConfigurationModal = (menuItem: MenuItem): boolean => {
-  const variants = menuItem.variants ?? [];
-  const addons = menuItem.addons ?? [];
-  return variants.length > 1 || addons.length > 0;
-};
+/** Add-ons alone don't open the modal; they are edited from the cart line. */
+export const requiresItemConfigurationModal = (menuItem: MenuItem): boolean =>
+  (menuItem.variants ?? []).length > 1;

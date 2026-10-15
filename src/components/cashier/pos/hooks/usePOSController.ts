@@ -17,6 +17,10 @@ import {
   migrateKotPrintedRecord,
   saveKotPrintedRecord,
 } from '../domain/kot-print-storage';
+import {
+  loadOrderDescription,
+  saveOrderDescription,
+} from '../domain/order-descriptions';
 import { PrintOrderApiError } from '@/lib/print/print-order-api';
 import { printOrderKOT } from '@/lib/print/print-order-api';
 import {
@@ -615,6 +619,7 @@ const mapServerOrderToDraft = (
     id: `draft-server-${orderId}`,
     backendOrderId: orderId,
     invoiceId: invoiceId || undefined,
+    description: loadOrderDescription(orderId) || undefined,
     idempotencyKey:
       readApiString(order.idempotencyKey) || createIdempotencyKey(),
     label,
@@ -1267,7 +1272,10 @@ export const usePOSController = () => {
   };
 
   const submitActiveOrderToBackend = useCallback(
-    async (workingState: POSState = state): Promise<boolean> => {
+    async (
+      workingState: POSState = state,
+      description?: string,
+    ): Promise<boolean> => {
       if (workingState.orderItems.length === 0) {
         toast.error('Add items before submitting.');
         return false;
@@ -1304,6 +1312,9 @@ export const usePOSController = () => {
 
         if (priorKotOrderId && priorKotOrderId !== draft.orderId) {
           migrateKotPrintedRecord(priorKotOrderId, draft.orderId);
+        }
+        if (description !== undefined) {
+          saveOrderDescription(draft.orderId, description);
         }
 
         currentOrderIdRef.current = draft.orderId;
@@ -1421,11 +1432,9 @@ export const usePOSController = () => {
     }
   };
 
-  const clearPosSearchAndFocus = () => {
+  const clearPosSearchAfterAdd = () => {
+    if (!state.searchQuery) return;
     dispatch({ type: 'PATCH', payload: { searchQuery: '' } });
-    window.requestAnimationFrame(() => {
-      document.getElementById('pos-search')?.focus();
-    });
   };
 
   const handlers = {
@@ -1894,6 +1903,7 @@ export const usePOSController = () => {
 
         if (backendOrderId) {
           clearKotPrintedRecord(backendOrderId);
+          saveOrderDescription(backendOrderId, '');
         }
         currentOrderIdRef.current = '';
 
@@ -2046,7 +2056,7 @@ export const usePOSController = () => {
           type: 'SET_ORDER_ITEMS',
           payload: addItemToOrder(state.orderItems, item, defaultVariant, []),
         });
-        clearPosSearchAndFocus();
+        clearPosSearchAfterAdd();
         return;
       }
       dispatch({
@@ -2133,13 +2143,16 @@ export const usePOSController = () => {
           ),
         },
       });
-      clearPosSearchAndFocus();
+      clearPosSearchAfterAdd();
     },
     handleItemEditClick: (item: OrderItem) => {
+      const catalogItem = state.menuItems.find(
+        (menuItem) => menuItem.id === item.menuItemId,
+      );
       dispatch({
         type: 'PATCH',
         payload: {
-          selectedMenuItem: item as MenuItem,
+          selectedMenuItem: catalogItem ?? (item as MenuItem),
           selectedVariantId: item.variantId || '',
           selectedAddonIds: [],
           editingItemLineId: item.lineId,
@@ -2200,7 +2213,7 @@ export const usePOSController = () => {
         currentOrderIdRef.current = target.backendOrderId?.trim() ?? '';
       })();
     },
-    saveCurrentAsDraftAndClear: async () => {
+    saveCurrentAsDraftAndClear: async (description?: string) => {
       const session = getAuthSession();
       if (!session?.accessToken) {
         return toast.error('Session expired. Please sign in again.');
@@ -2212,7 +2225,7 @@ export const usePOSController = () => {
       );
       if (!resolvedState) return;
 
-      await submitActiveOrderToBackend(resolvedState);
+      await submitActiveOrderToBackend(resolvedState, description);
     },
     applyOrderDiscountPanel: (
       discountTypeArg: DiscountType,
@@ -2775,8 +2788,14 @@ export const usePOSController = () => {
           saleState.activeOrders
             .find((order) => order.id === saleState.activeOrderId)
             ?.backendOrderId?.trim() || currentOrderIdRef.current.trim();
-        if (priorBackendOrderId) clearKotPrintedRecord(priorBackendOrderId);
-        if (resolvedOrderId) clearKotPrintedRecord(resolvedOrderId);
+        if (priorBackendOrderId) {
+          clearKotPrintedRecord(priorBackendOrderId);
+          saveOrderDescription(priorBackendOrderId, '');
+        }
+        if (resolvedOrderId) {
+          clearKotPrintedRecord(resolvedOrderId);
+          saveOrderDescription(resolvedOrderId, '');
+        }
 
         const updatedSession = getAuthSession();
         const persistedId =

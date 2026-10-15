@@ -263,6 +263,8 @@ function ActiveOrderDraftList({
       getDraftCustomerDisplay(draft);
     const invoiceLabel =
       draft.invoiceId?.trim() || draft.label.trim() || 'Order';
+    const description = draft.description?.trim() ?? '';
+    const titleLabel = description || invoiceLabel;
     const netAmount =
       typeof draft.netAmount === 'number' && draft.netAmount > 0
         ? draft.netAmount
@@ -297,13 +299,21 @@ function ActiveOrderDraftList({
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-sm font-semibold text-content-primary">
-                  {invoiceLabel}
+                <p
+                  className="truncate text-sm font-semibold text-content-primary"
+                  title={titleLabel}
+                >
+                  {titleLabel}
                 </p>
                 <p className="shrink-0 text-sm font-semibold tabular-nums text-content-primary">
                   {netAmount != null ? formatLkr(netAmount) : '—'}
                 </p>
               </div>
+              {description ? (
+                <p className="truncate text-[11px] text-content-muted">
+                  {invoiceLabel}
+                </p>
+              ) : null}
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-content-tertiary">
                 {customerName ? (
                   <span className="truncate font-medium text-content-secondary">
@@ -349,11 +359,16 @@ function ActiveOrderDraftList({
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-content-primary">
-                  {invoiceLabel}
+                <p
+                  className="truncate text-sm font-semibold text-content-primary"
+                  title={titleLabel}
+                >
+                  {titleLabel}
                 </p>
-                <p className="mt-0.5 text-xs text-content-tertiary">
-                  {orderTypeMeta.label}
+                <p className="mt-0.5 truncate text-xs text-content-tertiary">
+                  {description
+                    ? `${invoiceLabel} · ${orderTypeMeta.label}`
+                    : orderTypeMeta.label}
                 </p>
               </div>
               <p className="shrink-0 text-sm font-semibold tabular-nums text-content-primary">
@@ -678,7 +693,10 @@ export default function POSModals(props: POSModalsProps) {
                   ? 'OCCUPIED'
                   : 'AVAILABLE';
             const tableOrderLabel =
-              tableOrder?.invoiceId?.trim() || tableOrder?.label.trim() || '';
+              tableOrder?.description?.trim() ||
+              tableOrder?.invoiceId?.trim() ||
+              tableOrder?.label.trim() ||
+              '';
             const tableOrderAmount =
               tableOrder &&
               typeof tableOrder.netAmount === 'number' &&

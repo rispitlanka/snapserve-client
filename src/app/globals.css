@@ -3,10 +3,15 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * POS screen layout modes. All of them stop below `xl` (1280px) so the
- * desktop layout is never affected. Below `lg` every viewport is exactly
- * one of `pos-split` or `pos-phone`.
+ * POS screen layout modes. All of them except `pos-compact` stop below `xl`
+ * (1280px) so the desktop layout is never affected. Below `lg` every
+ * viewport is exactly one of `pos-split` or `pos-phone`.
  */
+@custom-variant pos-compact {
+  @media (min-width: 1024px) and (max-width: 1366.98px) {
+    @slot;
+  }
+}
 @custom-variant pos-tablet-l {
   @media (min-width: 1024px) and (max-width: 1279.98px) {
     @slot;

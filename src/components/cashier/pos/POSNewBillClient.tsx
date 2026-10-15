@@ -112,7 +112,7 @@ function POSNewBillScreen() {
         </div>
 
         <div
-          className="mt-1 grid min-h-0 flex-1 grid-cols-[200px_1fr_380px] gap-2 overflow-hidden overscroll-contain max-lg:grid-rows-[minmax(0,1fr)] pos-tablet-l:grid-cols-[150px_minmax(0,1fr)_320px] pos-tablet-p:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] pos-mobile-l:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] pos-split:gap-1.5 pos-phone:grid-cols-1"
+          className="mt-1 grid min-h-0 flex-1 grid-cols-[200px_1fr_380px] gap-2 overflow-hidden overscroll-contain max-lg:grid-rows-[minmax(0,1fr)] pos-tablet-l:grid-cols-[150px_minmax(0,1fr)_420px] min-[1280px]:max-[1367px]:grid-cols-[170px_minmax(0,1fr)_450px] pos-tablet-p:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] pos-mobile-l:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] pos-split:gap-1.5 pos-phone:grid-cols-1"
           suppressHydrationWarning
         >
           <div className="h-full min-h-0 overflow-hidden max-lg:hidden">
