@@ -282,8 +282,7 @@ export default function CustomerDetailsClient({
       }
     }
     return rows.sort(
-      (a, b) =>
-        (Date.parse(b.settledAt) || 0) - (Date.parse(a.settledAt) || 0),
+      (a, b) => (Date.parse(b.settledAt) || 0) - (Date.parse(a.settledAt) || 0),
     );
   }, [salesRows]);
   const pagedSettled = useClientPagedSlice(

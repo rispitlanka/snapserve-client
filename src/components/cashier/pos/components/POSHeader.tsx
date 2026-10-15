@@ -1,6 +1,91 @@
-import { ChevronDownIcon, ChevronUpIcon } from '@/icons';
-import { useState } from 'react';
+import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
+import DeliveryDiningRoundedIcon from '@mui/icons-material/DeliveryDiningRounded';
+import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
+import PeopleRoundedIcon from '@mui/icons-material/PeopleRounded';
+import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
+import RestaurantRoundedIcon from '@mui/icons-material/RestaurantRounded';
+import ShoppingBagRoundedIcon from '@mui/icons-material/ShoppingBagRounded';
+import TableRestaurantRoundedIcon from '@mui/icons-material/TableRestaurantRounded';
+import type { ComponentType, ReactNode } from 'react';
 import type { OrderType, WaiterOption } from '../state/pos.types';
+
+const ORDER_TYPE_ICONS: Record<
+  OrderType,
+  ComponentType<{ className?: string }>
+> = {
+  DINEIN: RestaurantRoundedIcon,
+  TAKEAWAY: ShoppingBagRoundedIcon,
+  DELIVERY: DeliveryDiningRoundedIcon,
+};
+
+const iconTileClass =
+  'relative flex h-11 w-10 shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-lg border px-0.5 transition active:scale-95 sm:w-16';
+
+type HeaderIconTileProps = {
+  Icon: ComponentType<{ className?: string }>;
+  label: string;
+  disabled?: boolean;
+  count?: number;
+  error?: string;
+  /** Native `<select>` laid over the tile so taps open the system picker. */
+  overlay?: ReactNode;
+  onClick?: () => void;
+};
+
+/** Below-`lg` header control: icon (plus caption from `sm`) with an optional count badge. */
+function HeaderIconTile({
+  Icon,
+  label,
+  disabled = false,
+  count = 0,
+  error,
+  overlay,
+  onClick,
+}: HeaderIconTileProps) {
+  const className = `${iconTileClass} ${
+    error
+      ? 'border-feedback-negative/60 bg-feedback-negative-surface text-feedback-negative'
+      : disabled
+        ? 'cursor-not-allowed border-border-subtle bg-surface-subtle text-content-muted opacity-60'
+        : 'border-border-default bg-surface-base text-content-secondary hover:border-border-strong hover:text-content-primary'
+  }`;
+  const title = error ? `${label} — ${error}` : label;
+  const content = (
+    <>
+      <Icon className="size-5" />
+      <span className="hidden max-w-full truncate text-[10px] font-medium leading-none sm:block">
+        {label}
+      </span>
+      {count > 0 ? (
+        <span className="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-brand-primary px-1 py-px text-[9px] font-semibold leading-none text-content-on-brand">
+          {count}
+        </span>
+      ) : null}
+    </>
+  );
+
+  if (overlay) {
+    return (
+      <label className={className} title={title}>
+        {content}
+        {overlay}
+      </label>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      aria-label={label}
+      className={className}
+    >
+      {content}
+    </button>
+  );
+}
 
 type POSHeaderProps = {
   businessId: string;
@@ -51,16 +136,14 @@ export default function POSHeader(props: POSHeaderProps) {
     onOpenOrdersModal,
   } = props;
   const isDineIn = orderType === 'DINEIN';
-  const [controlsOpen, setControlsOpen] = useState(false);
-  const totalOpenOrders =
-    dineInOpenOrdersCount + takeawayDeliveryOpenOrdersCount;
-  const statusLabel = isDineIn
-    ? `${orderTypeLabel[orderType]} · ${selectedTableName || 'No table'}`
-    : orderTypeLabel[orderType];
+  const selectedWaiterName =
+    waiters.find((waiter) => waiter.id === selectedWaiterId)?.name ?? '';
+  const overlaySelectClass =
+    'absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed';
 
   return (
-    <div className="flex flex-row items-center justify-between gap-2 rounded-md border border-border-default bg-surface-base px-2 py-1 max-lg:flex-col max-lg:items-stretch max-lg:gap-1.5 max-lg:px-1.5 max-lg:py-1.5 pos-tablet-l:py-1.5">
-      <div className="flex min-w-0 items-center gap-1.5 max-lg:w-full">
+    <div className="flex flex-row items-center justify-between gap-2 rounded-md border border-border-default bg-surface-base px-2 py-1 max-lg:gap-1.5 max-lg:px-1.5 max-lg:py-1.5 pos-tablet-l:py-1.5">
+      <div className="flex min-w-0 items-center gap-1.5 max-lg:flex-1">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -115,32 +198,78 @@ export default function POSHeader(props: POSHeaderProps) {
             </p>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setControlsOpen((open) => !open)}
-          aria-expanded={controlsOpen}
-          aria-controls="pos-header-controls"
-          className="hidden min-h-11 max-w-[55%] shrink-0 items-center gap-1.5 rounded-md border border-border-default bg-surface-subtle px-3 text-sm font-medium text-content-primary transition hover:border-border-strong max-lg:inline-flex"
-        >
-          <span className="truncate">{statusLabel}</span>
-          {totalOpenOrders > 0 ? (
-            <span className={countBadgeClass}>{totalOpenOrders}</span>
-          ) : null}
-          {controlsOpen ? (
-            <ChevronUpIcon className="h-4 w-4 shrink-0" />
-          ) : (
-            <ChevronDownIcon className="h-4 w-4 shrink-0" />
-          )}
-        </button>
       </div>
 
-      {/* Below lg: collapsible 3×2 grid · lg+: type/table/waiter + action buttons inline */}
-      <div
-        id="pos-header-controls"
-        className={`flex w-auto flex-row items-center gap-1 max-lg:w-full max-lg:flex-col max-lg:items-stretch ${
-          controlsOpen ? '' : 'max-lg:hidden'
-        }`}
-      >
+      {/* Below lg: icon tiles inline in the top bar */}
+      <div className="hidden shrink-0 gap-1 max-lg:flex">
+        <HeaderIconTile
+          Icon={ORDER_TYPE_ICONS[orderType]}
+          label={orderTypeLabel[orderType]}
+          overlay={
+            <select
+              value={orderType}
+              onChange={(e) => onOrderTypeChange(e.target.value as OrderType)}
+              aria-label="Sales type"
+              className={overlaySelectClass}
+            >
+              {Object.entries(orderTypeLabel).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          }
+        />
+        <HeaderIconTile
+          Icon={TableRestaurantRoundedIcon}
+          label={selectedTableName || 'Table'}
+          disabled={!isDineIn}
+          onClick={onOpenTableModal}
+        />
+        <HeaderIconTile
+          Icon={BadgeRoundedIcon}
+          label={selectedWaiterName || 'Waiter'}
+          disabled={!isDineIn}
+          error={waitersError}
+          overlay={
+            <select
+              value={selectedWaiterId}
+              onChange={(e) => onWaiterChange(e.target.value)}
+              disabled={!isDineIn}
+              aria-label="Select waiter"
+              className={overlaySelectClass}
+            >
+              <option value="">Waiter</option>
+              {waiters.map((waiter) => (
+                <option key={waiter.id} value={waiter.id}>
+                  {waiter.name}
+                </option>
+              ))}
+            </select>
+          }
+        />
+        <HeaderIconTile
+          Icon={GridViewRoundedIcon}
+          label="Tables"
+          disabled={!isDineIn}
+          count={dineInOpenOrdersCount}
+          onClick={onOpenTableModal}
+        />
+        <HeaderIconTile
+          Icon={PeopleRoundedIcon}
+          label="Customers"
+          onClick={onOpenCustomerModal}
+        />
+        <HeaderIconTile
+          Icon={ReceiptLongRoundedIcon}
+          label="Orders"
+          count={takeawayDeliveryOpenOrdersCount}
+          onClick={onOpenOrdersModal}
+        />
+      </div>
+
+      {/* lg+: type/table/waiter + action buttons inline */}
+      <div className="flex w-auto flex-row items-center gap-1 max-lg:hidden">
         <div className="grid w-[560px] grid-cols-3 gap-1 max-lg:w-full pos-tablet-l:w-[380px]">
           <select
             value={orderType}

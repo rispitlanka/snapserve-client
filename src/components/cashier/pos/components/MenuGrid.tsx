@@ -56,7 +56,7 @@ export default function MenuGrid({
         </div>
       ) : null}
 
-      <div className="grid min-h-0 flex-1 grid-cols-7 content-start gap-1.5 overflow-y-auto overscroll-contain max-xl:gap-2 max-lg:grid-cols-2 pos-tablet-l:grid-cols-3">
+      <div className="grid min-h-0 flex-1 grid-cols-7 content-start gap-1.5 overflow-y-auto overscroll-contain max-lg:gap-2 max-lg:grid-cols-2 pos-compact:gap-2.5 pos-tablet-l:grid-cols-3 min-[1280px]:max-[1367px]:grid-cols-4">
         {isItemsLoading ? (
           <div className="col-span-full rounded-lg border border-dashed border-border-strong p-5 text-center text-sm text-content-muted">
             Loading menu items...
