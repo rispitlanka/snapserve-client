@@ -5,13 +5,7 @@ import Button from '@/components/ui/button/Button';
 import IconActionButton from '@/components/ui/button/IconActionButton';
 import SearchableSelect from '@/components/form/SearchableSelect';
 import { ChevronDownIcon, ChevronUpIcon } from '@/icons';
-import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded';
-import PercentRoundedIcon from '@mui/icons-material/PercentRounded';
-import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded';
-import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
-import SendRoundedIcon from '@mui/icons-material/SendRounded';
-import SoupKitchenRoundedIcon from '@mui/icons-material/SoupKitchenRounded';
-import { useCallback, useMemo, useState, type ComponentType } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { formatAddonSummary } from '../domain/item-configuration';
 import SubmitOrderModal from './SubmitOrderModal';
 import {
@@ -26,8 +20,6 @@ import type {
 import type { CustomerChoice, OrderItem } from '../types';
 
 const TOTALS_OPEN_KEY = 'pos:orderTotalsOpen';
-
-const ACTION_BUTTON_CLASS = 'min-h-10';
 
 function readTotalsOpen() {
   if (typeof window === 'undefined') return true;
@@ -74,56 +66,6 @@ function OrderPanelHeaderActions({
         </span>
       ) : null}
     </button>
-  );
-}
-
-type RailAction = {
-  key: string;
-  label: string;
-  shortLabel: string;
-  Icon: ComponentType<{ className?: string }>;
-  onClick: () => void;
-  disabled: boolean;
-  danger?: boolean;
-};
-
-/**
- * Vertical icon strip beside the item list that replaces the button grid
- * below 1367px. Below `lg` (touch, no hover) each icon carries a short label
- * instead of a tooltip, and the strip scrolls when the panel is short.
- */
-function OrderActionRail({ actions }: { actions: RailAction[] }) {
-  return (
-    <nav
-      aria-label="Order actions"
-      className="hidden w-11 shrink-0 flex-col gap-1.5 pos-compact:flex max-lg:flex max-lg:min-h-0 max-lg:w-12 max-lg:overflow-y-auto max-lg:overscroll-contain"
-    >
-      {actions.map(
-        ({ key, label, shortLabel, Icon, onClick, disabled, danger }) => (
-          <button
-            key={key}
-            type="button"
-            onClick={onClick}
-            disabled={disabled}
-            aria-label={label}
-            title={label}
-            className={`group relative flex h-11 w-11 shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-lg border transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 max-lg:h-12 max-lg:w-12 ${
-              danger
-                ? 'mt-auto border-feedback-negative/40 bg-feedback-negative-surface text-feedback-negative hover:opacity-90'
-                : 'border-border-default bg-surface-subtle text-content-secondary hover:border-border-strong hover:bg-surface-raised hover:text-content-primary'
-            }`}
-          >
-            <Icon className="size-5" />
-            <span className="hidden max-w-full truncate px-0.5 text-[9px] font-medium leading-none max-lg:block">
-              {shortLabel}
-            </span>
-            <span className="pointer-events-none absolute right-full top-1/2 z-10 mr-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 max-lg:hidden dark:bg-gray-700">
-              {label}
-            </span>
-          </button>
-        ),
-      )}
-    </nav>
   );
 }
 
@@ -314,16 +256,10 @@ type OrderPanelProps = {
   onItemEditClick: (item: OrderItem) => void;
   onOpenCustomerModal: () => void;
   onClearCustomer?: () => void;
-  onOpenDiscountModal: () => void;
   onSaveDraft: (description?: string) => void;
-  onPrintKOT: () => void;
-  onPrintBill: () => void;
-  canPrintKOT: boolean;
-  onClearOrder: () => void;
   onOpenPaymentModal: () => void;
   extraCharges?: { reason: string; amount: number }[];
   serviceChargeAmount?: number;
-  onOpenExtraChargeModal: () => void;
   openOrdersCount?: number;
   onViewAllOrders?: () => void;
 };
@@ -358,16 +294,10 @@ export default function OrderPanel(props: OrderPanelProps) {
     onItemEditClick,
     onOpenCustomerModal,
     onClearCustomer,
-    onOpenDiscountModal,
     onSaveDraft,
-    onPrintKOT,
-    onPrintBill,
-    canPrintKOT,
-    onClearOrder,
     onOpenPaymentModal,
     extraCharges = [],
     serviceChargeAmount = 0,
-    onOpenExtraChargeModal,
     openOrdersCount = 0,
     onViewAllOrders,
   } = props;
@@ -393,60 +323,6 @@ export default function OrderPanel(props: OrderPanelProps) {
 
   const [isSubmitPromptOpen, setIsSubmitPromptOpen] = useState(false);
   const openSubmitPrompt = () => setIsSubmitPromptOpen(true);
-
-  const hasNoItems = orderItems.length === 0;
-  const isOrderActionBlocked = !isHydrated || hasNoItems || isSubmitting;
-  const railActions: RailAction[] = [
-    {
-      key: 'discount',
-      label: 'Discount',
-      shortLabel: 'Discount',
-      Icon: PercentRoundedIcon,
-      onClick: onOpenDiscountModal,
-      disabled: hasNoItems,
-    },
-    {
-      key: 'extra-charge',
-      label: 'Extra charge',
-      shortLabel: 'Extra',
-      Icon: PostAddRoundedIcon,
-      onClick: onOpenExtraChargeModal,
-      disabled: hasNoItems,
-    },
-    {
-      key: 'submit',
-      label: 'Submit order',
-      shortLabel: 'Submit',
-      Icon: SendRoundedIcon,
-      onClick: openSubmitPrompt,
-      disabled: isOrderActionBlocked,
-    },
-    {
-      key: 'kot',
-      label: 'Print KOT',
-      shortLabel: 'KOT',
-      Icon: SoupKitchenRoundedIcon,
-      onClick: onPrintKOT,
-      disabled: isOrderActionBlocked || !canPrintKOT,
-    },
-    {
-      key: 'bill',
-      label: 'Print bill',
-      shortLabel: 'Bill',
-      Icon: PrintRoundedIcon,
-      onClick: onPrintBill,
-      disabled: isOrderActionBlocked,
-    },
-    {
-      key: 'clear',
-      label: 'Clear order',
-      shortLabel: 'Clear',
-      Icon: DeleteSweepRoundedIcon,
-      onClick: onClearOrder,
-      disabled: isOrderActionBlocked,
-      danger: true,
-    },
-  ];
 
   const discountLabel =
     discountAmount <= 0
@@ -491,11 +367,13 @@ export default function OrderPanel(props: OrderPanelProps) {
                 {orderItems.length} items
               </span>
             </div>
-            <OrderPanelHeaderActions
-              openOrdersCount={openOrdersCount}
-              ordersButtonLabel={orderType === 'DINEIN' ? 'Tables' : 'Orders'}
-              onViewAllOrders={onViewAllOrders}
-            />
+            {orderType === 'DINEIN' ? null : (
+              <OrderPanelHeaderActions
+                openOrdersCount={openOrdersCount}
+                ordersButtonLabel="Orders"
+                onViewAllOrders={onViewAllOrders}
+              />
+            )}
           </div>
           {showCustomerCard ? (
             <div className="mb-2 flex items-stretch gap-1.5">
@@ -572,25 +450,22 @@ export default function OrderPanel(props: OrderPanelProps) {
           ) : null}
         </div>
 
-        <div className="flex min-h-0 flex-1 gap-2">
-          <div className="@container min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1 max-lg:space-y-0 pos-compact:space-y-0">
-            {orderItems.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border-strong p-5 text-center text-sm text-content-muted">
-                No items in order
-              </div>
-            ) : (
-              orderItems.map((item) => (
-                <OrderLineCard
-                  key={item.lineId}
-                  item={item}
-                  isSubmitting={isSubmitting}
-                  onItemEditClick={onItemEditClick}
-                  onUpdateQty={onUpdateQty}
-                />
-              ))
-            )}
-          </div>
-          <OrderActionRail actions={railActions} />
+        <div className="@container min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1 max-lg:space-y-0 pos-compact:space-y-0">
+          {orderItems.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border-strong p-5 text-center text-sm text-content-muted">
+              No items in order
+            </div>
+          ) : (
+            orderItems.map((item) => (
+              <OrderLineCard
+                key={item.lineId}
+                item={item}
+                isSubmitting={isSubmitting}
+                onItemEditClick={onItemEditClick}
+                onUpdateQty={onUpdateQty}
+              />
+            ))
+          )}
         </div>
       </div>
 
@@ -677,27 +552,6 @@ export default function OrderPanel(props: OrderPanelProps) {
                   </span>
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-10 border-border-default bg-surface-base text-content-secondary max-lg:min-h-11 max-lg:py-2"
-                  onClick={onOpenDiscountModal}
-                  disabled={orderItems.length === 0}
-                >
-                  Discount
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-10 border-border-default bg-surface-base text-content-secondary max-lg:min-h-11 max-lg:py-2"
-                  onClick={onOpenExtraChargeModal}
-                  disabled={orderItems.length === 0}
-                >
-                  Extra Charge
-                </Button>
-              </div>
             </div>
           </div>
         </div>
@@ -721,10 +575,9 @@ export default function OrderPanel(props: OrderPanelProps) {
           </div>
         </div>
 
-        {/* Always visible — not inside collapsible totals */}
-        <div className="grid grid-cols-2 gap-2 max-lg:hidden pos-compact:hidden">
+        <div className="grid grid-cols-2 gap-2">
           <Button
-            className={ACTION_BUTTON_CLASS}
+            className="min-h-12 border-border-default bg-surface-base text-base text-content-primary hover:bg-surface-subtle pos-compact:h-11 pos-compact:min-h-11 pos-compact:py-0"
             variant="outline"
             onClick={openSubmitPrompt}
             disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
@@ -732,43 +585,13 @@ export default function OrderPanel(props: OrderPanelProps) {
             Submit
           </Button>
           <Button
-            className={ACTION_BUTTON_CLASS}
-            variant="outline"
-            onClick={onPrintKOT}
-            disabled={
-              !isHydrated ||
-              orderItems.length === 0 ||
-              isSubmitting ||
-              !canPrintKOT
-            }
+            className="min-h-12 bg-brand-primary text-base text-content-on-brand hover:bg-brand-primary-hover pos-compact:h-11 pos-compact:min-h-11 pos-compact:py-0"
+            onClick={onOpenPaymentModal}
+            disabled={!canPay}
           >
-            Print KOT
-          </Button>
-          <Button
-            className={ACTION_BUTTON_CLASS}
-            variant="outline"
-            onClick={onPrintBill}
-            disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
-          >
-            Print Bill
-          </Button>
-          <Button
-            className={`${ACTION_BUTTON_CLASS} border-feedback-negative/40 bg-feedback-negative-surface text-feedback-negative`}
-            variant="outline"
-            onClick={onClearOrder}
-            disabled={!isHydrated || orderItems.length === 0 || isSubmitting}
-          >
-            Clear
+            Pay · {formatLkr(total)}
           </Button>
         </div>
-
-        <Button
-          className="min-h-12 w-full bg-brand-primary text-base text-content-on-brand hover:bg-brand-primary-hover pos-compact:h-11 pos-compact:min-h-11 pos-compact:py-0"
-          onClick={onOpenPaymentModal}
-          disabled={!canPay}
-        >
-          Pay · {formatLkr(total)}
-        </Button>
       </div>
 
       {isSubmitPromptOpen ? (
