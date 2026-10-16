@@ -41,6 +41,12 @@ function POSNewBillScreen() {
     (item) => item.lineId === state.editingItemLineId,
   );
 
+  // A saved order with every line removed must still be clearable.
+  const activeBackendOrderId =
+    state.activeOrders
+      .find((order) => order.id === state.activeOrderId)
+      ?.backendOrderId?.trim() ?? '';
+
   const takeawayDeliveryOpenOrdersCount =
     derived.deliveryOpenOrdersCount + derived.takeawayOpenOrdersCount;
   const openOrdersCountForType =
@@ -113,6 +119,11 @@ function POSNewBillScreen() {
               !state.isHydrated ||
               state.orderItems.length === 0 ||
               state.isSubmitting
+            }
+            clearLocked={
+              !state.isHydrated ||
+              state.isSubmitting ||
+              (state.orderItems.length === 0 && !activeBackendOrderId)
             }
             canPrintKOT={derived.canPrintKOT}
             onOpenDiscountModal={handlers.openDiscountModal}
