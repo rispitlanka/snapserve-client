@@ -1894,20 +1894,23 @@ export const usePOSController = () => {
       const hasKotPrinted =
         state.orderItems.some((item) => item.kotPrinted) ||
         Boolean(backendOrderId && hasKotPrintedHistory(backendOrderId));
+      const isServerOrder =
+        Boolean(backendOrderId) && !backendOrderId.startsWith('local-');
 
       const applyLocalClear = (dropFromPos = false) => {
-        const isEmptyWorkingDraft =
-          !activeDraft ||
-          (activeDraft.orderItems.length === 0 &&
-            !activeDraft.backendOrderId?.trim());
+        // Unsaved drafts are reset in place, whether or not they have items.
+        const isUnsavedDraft =
+          !activeDraft || !activeDraft.backendOrderId?.trim();
 
-        if (backendOrderId) {
+        // Only forget KOT/description data once the order itself is gone;
+        // a saved order left open keeps its note and print history.
+        if (backendOrderId && dropFromPos) {
           clearKotPrintedRecord(backendOrderId);
           saveOrderDescription(backendOrderId, '');
         }
         currentOrderIdRef.current = '';
 
-        if (isEmptyWorkingDraft) {
+        if (isUnsavedDraft) {
           dispatch({
             type: 'PATCH',
             payload: {
@@ -1966,7 +1969,9 @@ export const usePOSController = () => {
         dispatch({ type: 'LOAD_DRAFT', payload: emptyDraft });
       };
 
-      if (hasKotPrinted && state.orderItems.length > 0) {
+      // A server order already sent to the kitchen must be cleared on the
+      // server even if its lines were removed locally, or it stays pending.
+      if (hasKotPrinted && (state.orderItems.length > 0 || isServerOrder)) {
         const session = getAuthSession();
         if (!session?.accessToken) {
           toast.error('Session not found.');

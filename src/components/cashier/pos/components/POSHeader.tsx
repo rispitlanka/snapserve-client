@@ -124,8 +124,10 @@ type POSHeaderProps = {
   onOpenOrdersModal: () => void;
   /** True when the order has no lines, so discount and extra charge stay closed. */
   discountLocked: boolean;
-  /** True while the order cannot be printed or cleared. */
+  /** True while the order cannot be printed. */
   orderActionLocked: boolean;
+  /** True while the order cannot be cleared. */
+  clearLocked: boolean;
   canPrintKOT: boolean;
   onOpenDiscountModal: () => void;
   onOpenExtraChargeModal: () => void;
@@ -137,6 +139,7 @@ type POSHeaderProps = {
 type OrderActionIconsProps = {
   discountLocked: boolean;
   orderActionLocked: boolean;
+  clearLocked: boolean;
   canPrintKOT: boolean;
   onOpenDiscountModal: () => void;
   onOpenExtraChargeModal: () => void;
@@ -148,6 +151,7 @@ type OrderActionIconsProps = {
 function OrderActionIcons({
   discountLocked,
   orderActionLocked,
+  clearLocked,
   canPrintKOT,
   onOpenDiscountModal,
   onOpenExtraChargeModal,
@@ -190,7 +194,7 @@ function OrderActionIcons({
         label="Clear order"
         hideCaption
         danger
-        disabled={orderActionLocked}
+        disabled={clearLocked}
         onClick={onClearOrder}
       />
     </>
@@ -225,6 +229,7 @@ export default function POSHeader(props: POSHeaderProps) {
     onOpenOrdersModal,
     discountLocked,
     orderActionLocked,
+    clearLocked,
     canPrintKOT,
     onOpenDiscountModal,
     onOpenExtraChargeModal,
@@ -364,6 +369,7 @@ export default function POSHeader(props: POSHeaderProps) {
         <OrderActionIcons
           discountLocked={discountLocked}
           orderActionLocked={orderActionLocked}
+          clearLocked={clearLocked}
           canPrintKOT={canPrintKOT}
           onOpenDiscountModal={onOpenDiscountModal}
           onOpenExtraChargeModal={onOpenExtraChargeModal}
@@ -453,6 +459,7 @@ export default function POSHeader(props: POSHeaderProps) {
         <OrderActionIcons
           discountLocked={discountLocked}
           orderActionLocked={orderActionLocked}
+          clearLocked={clearLocked}
           canPrintKOT={canPrintKOT}
           onOpenDiscountModal={onOpenDiscountModal}
           onOpenExtraChargeModal={onOpenExtraChargeModal}
