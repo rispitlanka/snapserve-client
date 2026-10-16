@@ -1,10 +1,14 @@
 import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
+import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded';
 import DeliveryDiningRoundedIcon from '@mui/icons-material/DeliveryDiningRounded';
-import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import PeopleRoundedIcon from '@mui/icons-material/PeopleRounded';
+import PercentRoundedIcon from '@mui/icons-material/PercentRounded';
+import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded';
+import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import RestaurantRoundedIcon from '@mui/icons-material/RestaurantRounded';
 import ShoppingBagRoundedIcon from '@mui/icons-material/ShoppingBagRounded';
+import SoupKitchenRoundedIcon from '@mui/icons-material/SoupKitchenRounded';
 import TableRestaurantRoundedIcon from '@mui/icons-material/TableRestaurantRounded';
 import type { ComponentType, ReactNode } from 'react';
 import type { OrderType, WaiterOption } from '../state/pos.types';
@@ -24,7 +28,12 @@ const iconTileClass =
 type HeaderIconTileProps = {
   Icon: ComponentType<{ className?: string }>;
   label: string;
+  /** Hover and screen-reader name when it differs from the short caption. */
+  title?: string;
   disabled?: boolean;
+  danger?: boolean;
+  /** Icon only. The accessible name still comes from `title` or `label`. */
+  hideCaption?: boolean;
   count?: number;
   error?: string;
   /** Native `<select>` laid over the tile so taps open the system picker. */
@@ -36,26 +45,33 @@ type HeaderIconTileProps = {
 function HeaderIconTile({
   Icon,
   label,
+  title,
   disabled = false,
+  danger = false,
+  hideCaption = false,
   count = 0,
   error,
   overlay,
   onClick,
 }: HeaderIconTileProps) {
   const className = `${iconTileClass} ${
-    error
+    error || danger
       ? 'border-feedback-negative/60 bg-feedback-negative-surface text-feedback-negative'
       : disabled
         ? 'cursor-not-allowed border-border-subtle bg-surface-subtle text-content-muted opacity-60'
         : 'border-border-default bg-surface-base text-content-secondary hover:border-border-strong hover:text-content-primary'
-  }`;
-  const title = error ? `${label} — ${error}` : label;
+  } ${hideCaption ? '!w-10' : ''} ${disabled ? 'cursor-not-allowed opacity-40' : ''}`;
+  const accessibleName = error
+    ? `${title ?? label} — ${error}`
+    : (title ?? label);
   const content = (
     <>
       <Icon className="size-5" />
-      <span className="hidden max-w-full truncate text-[10px] font-medium leading-none sm:block">
-        {label}
-      </span>
+      {hideCaption ? null : (
+        <span className="hidden max-w-full truncate text-[10px] font-medium leading-none sm:block">
+          {label}
+        </span>
+      )}
       {count > 0 ? (
         <span className="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-brand-primary px-1 py-px text-[9px] font-semibold leading-none text-content-on-brand">
           {count}
@@ -66,7 +82,7 @@ function HeaderIconTile({
 
   if (overlay) {
     return (
-      <label className={className} title={title}>
+      <label className={className} title={accessibleName}>
         {content}
         {overlay}
       </label>
@@ -78,8 +94,8 @@ function HeaderIconTile({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={title}
-      aria-label={label}
+      title={accessibleName}
+      aria-label={accessibleName}
       className={className}
     >
       {content}
@@ -106,7 +122,80 @@ type POSHeaderProps = {
   onWaiterChange: (value: string) => void;
   onOpenCustomerModal: () => void;
   onOpenOrdersModal: () => void;
+  /** True when the order has no lines, so discount and extra charge stay closed. */
+  discountLocked: boolean;
+  /** True while the order cannot be printed or cleared. */
+  orderActionLocked: boolean;
+  canPrintKOT: boolean;
+  onOpenDiscountModal: () => void;
+  onOpenExtraChargeModal: () => void;
+  onPrintKOT: () => void;
+  onPrintBill: () => void;
+  onClearOrder: () => void;
 };
+
+type OrderActionIconsProps = {
+  discountLocked: boolean;
+  orderActionLocked: boolean;
+  canPrintKOT: boolean;
+  onOpenDiscountModal: () => void;
+  onOpenExtraChargeModal: () => void;
+  onPrintKOT: () => void;
+  onPrintBill: () => void;
+  onClearOrder: () => void;
+};
+
+function OrderActionIcons({
+  discountLocked,
+  orderActionLocked,
+  canPrintKOT,
+  onOpenDiscountModal,
+  onOpenExtraChargeModal,
+  onPrintKOT,
+  onPrintBill,
+  onClearOrder,
+}: OrderActionIconsProps) {
+  return (
+    <>
+      <HeaderIconTile
+        Icon={PercentRoundedIcon}
+        label="Discount"
+        hideCaption
+        disabled={discountLocked}
+        onClick={onOpenDiscountModal}
+      />
+      <HeaderIconTile
+        Icon={PostAddRoundedIcon}
+        label="Extra charge"
+        hideCaption
+        disabled={discountLocked}
+        onClick={onOpenExtraChargeModal}
+      />
+      <HeaderIconTile
+        Icon={PrintRoundedIcon}
+        label="Print bill"
+        hideCaption
+        disabled={orderActionLocked}
+        onClick={onPrintBill}
+      />
+      <HeaderIconTile
+        Icon={SoupKitchenRoundedIcon}
+        label="Print KOT"
+        hideCaption
+        disabled={orderActionLocked || !canPrintKOT}
+        onClick={onPrintKOT}
+      />
+      <HeaderIconTile
+        Icon={DeleteSweepRoundedIcon}
+        label="Clear order"
+        hideCaption
+        danger
+        disabled={orderActionLocked}
+        onClick={onClearOrder}
+      />
+    </>
+  );
+}
 
 const controlClass =
   'h-7 min-w-0 w-full rounded-md border px-2 text-xs leading-none max-xl:h-11 max-xl:text-sm max-sm:px-1.5';
@@ -134,6 +223,14 @@ export default function POSHeader(props: POSHeaderProps) {
     onWaiterChange,
     onOpenCustomerModal,
     onOpenOrdersModal,
+    discountLocked,
+    orderActionLocked,
+    canPrintKOT,
+    onOpenDiscountModal,
+    onOpenExtraChargeModal,
+    onPrintKOT,
+    onPrintBill,
+    onClearOrder,
   } = props;
   const isDineIn = orderType === 'DINEIN';
   const selectedWaiterName =
@@ -201,7 +298,7 @@ export default function POSHeader(props: POSHeaderProps) {
       </div>
 
       {/* Below lg: icon tiles inline in the top bar */}
-      <div className="hidden shrink-0 gap-1 max-lg:flex">
+      <div className="hidden min-w-0 gap-1 overflow-x-auto max-lg:flex">
         <HeaderIconTile
           Icon={ORDER_TYPE_ICONS[orderType]}
           label={orderTypeLabel[orderType]}
@@ -224,6 +321,7 @@ export default function POSHeader(props: POSHeaderProps) {
           Icon={TableRestaurantRoundedIcon}
           label={selectedTableName || 'Table'}
           disabled={!isDineIn}
+          count={dineInOpenOrdersCount}
           onClick={onOpenTableModal}
         />
         <HeaderIconTile
@@ -249,13 +347,6 @@ export default function POSHeader(props: POSHeaderProps) {
           }
         />
         <HeaderIconTile
-          Icon={GridViewRoundedIcon}
-          label="Tables"
-          disabled={!isDineIn}
-          count={dineInOpenOrdersCount}
-          onClick={onOpenTableModal}
-        />
-        <HeaderIconTile
           Icon={PeopleRoundedIcon}
           label="Customers"
           onClick={onOpenCustomerModal}
@@ -265,6 +356,20 @@ export default function POSHeader(props: POSHeaderProps) {
           label="Orders"
           count={takeawayDeliveryOpenOrdersCount}
           onClick={onOpenOrdersModal}
+        />
+        <span
+          aria-hidden
+          className="mx-0.5 h-6 w-px shrink-0 self-center bg-border-default"
+        />
+        <OrderActionIcons
+          discountLocked={discountLocked}
+          orderActionLocked={orderActionLocked}
+          canPrintKOT={canPrintKOT}
+          onOpenDiscountModal={onOpenDiscountModal}
+          onOpenExtraChargeModal={onOpenExtraChargeModal}
+          onPrintKOT={onPrintKOT}
+          onPrintBill={onPrintBill}
+          onClearOrder={onClearOrder}
         />
       </div>
 
@@ -323,21 +428,6 @@ export default function POSHeader(props: POSHeaderProps) {
         <div className="flex w-auto items-center gap-1 max-lg:grid max-lg:w-full max-lg:grid-cols-3">
           <button
             type="button"
-            onClick={onOpenTableModal}
-            disabled={!isDineIn}
-            className={`${controlClass} relative inline-flex items-center justify-center gap-1 lg:w-auto pos-tablet-l:px-3 ${
-              isDineIn
-                ? 'border-border-default bg-surface-base text-content-secondary'
-                : 'cursor-not-allowed border-border-subtle bg-surface-subtle text-content-muted'
-            }`}
-          >
-            <span className="truncate">Tables</span>
-            {dineInOpenOrdersCount > 0 ? (
-              <span className={countBadgeClass}>{dineInOpenOrdersCount}</span>
-            ) : null}
-          </button>
-          <button
-            type="button"
             onClick={onOpenCustomerModal}
             className={`${controlClass} inline-flex items-center justify-center border-border-default bg-surface-base text-content-secondary lg:w-auto pos-tablet-l:px-3`}
           >
@@ -356,6 +446,20 @@ export default function POSHeader(props: POSHeaderProps) {
             ) : null}
           </button>
         </div>
+        <span
+          aria-hidden
+          className="mx-0.5 h-5 w-px shrink-0 bg-border-default"
+        />
+        <OrderActionIcons
+          discountLocked={discountLocked}
+          orderActionLocked={orderActionLocked}
+          canPrintKOT={canPrintKOT}
+          onOpenDiscountModal={onOpenDiscountModal}
+          onOpenExtraChargeModal={onOpenExtraChargeModal}
+          onPrintKOT={onPrintKOT}
+          onPrintBill={onPrintBill}
+          onClearOrder={onClearOrder}
+        />
       </div>
     </div>
   );
