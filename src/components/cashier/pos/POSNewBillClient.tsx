@@ -108,6 +108,18 @@ function POSNewBillScreen() {
             onWaiterChange={handlers.setSelectedWaiterId}
             onOpenCustomerModal={handlers.openCustomerModal}
             onOpenOrdersModal={handlers.openOrdersModal}
+            discountLocked={state.orderItems.length === 0}
+            orderActionLocked={
+              !state.isHydrated ||
+              state.orderItems.length === 0 ||
+              state.isSubmitting
+            }
+            canPrintKOT={derived.canPrintKOT}
+            onOpenDiscountModal={handlers.openDiscountModal}
+            onOpenExtraChargeModal={handlers.openExtraChargeModal}
+            onPrintKOT={handlers.printKOT}
+            onPrintBill={handlers.printBill}
+            onClearOrder={handlers.clearOrder}
           />
         </div>
 
@@ -213,16 +225,10 @@ function POSNewBillScreen() {
                 onItemEditClick={handlers.handleItemEditClick}
                 onOpenCustomerModal={handlers.openCustomerModal}
                 onClearCustomer={handlers.clearCustomer}
-                onOpenDiscountModal={handlers.openDiscountModal}
                 onSaveDraft={handlers.saveCurrentAsDraftAndClear}
-                onPrintKOT={handlers.printKOT}
-                onPrintBill={handlers.printBill}
-                canPrintKOT={derived.canPrintKOT}
-                onClearOrder={handlers.clearOrder}
                 onOpenPaymentModal={handlers.openPaymentModal}
                 extraCharges={state.extraCharges}
                 serviceChargeAmount={derived.serviceChargeAmount}
-                onOpenExtraChargeModal={handlers.openExtraChargeModal}
                 openOrdersCount={openOrdersCountForType}
                 onViewAllOrders={handleViewAllOrders}
               />
