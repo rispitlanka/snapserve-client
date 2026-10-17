@@ -1969,9 +1969,9 @@ export const usePOSController = () => {
         dispatch({ type: 'LOAD_DRAFT', payload: emptyDraft });
       };
 
-      // A server order already sent to the kitchen must be cleared on the
-      // server even if its lines were removed locally, or it stays pending.
-      if (hasKotPrinted && (state.orderItems.length > 0 || isServerOrder)) {
+      // A submitted (server) order must be cleared on the server, with or
+      // without a KOT, or it stays pending and reappears in the POS list.
+      if (isServerOrder || (hasKotPrinted && state.orderItems.length > 0)) {
         const session = getAuthSession();
         if (!session?.accessToken) {
           toast.error('Session not found.');
@@ -2004,7 +2004,8 @@ export const usePOSController = () => {
         return;
       }
 
-      applyLocalClear();
+      // Device-only (`local-`) orders have nothing on the server; drop them.
+      applyLocalClear(Boolean(backendOrderId));
     },
     updateQty: (lineId: string, delta: number) =>
       dispatch({
