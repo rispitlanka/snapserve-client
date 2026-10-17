@@ -264,13 +264,20 @@ export const finalizeSaleOrder = async (
   void canPatchExisting;
 
   let lastError: unknown;
+  // One key for every attempt of this sale: if a response is lost on a bad
+  // network, pressing Pay again returns the committed order instead of
+  // creating a duplicate. A failed attempt rolls back, so reuse is safe.
+  // When a server order exists its key belongs to that order, so use a new one.
+  const createKey =
+    (!canPatchExisting && options.idempotencyKey?.trim()) ||
+    createIdempotencyKey();
 
   for (let attempt = 0; attempt < INVOICE_ID_RETRY_ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
       await delay(RETRY_BASE_DELAY_MS * attempt);
     }
 
-    const payload = buildFinalPayload(createIdempotencyKey());
+    const payload = buildFinalPayload(createKey);
 
     try {
       return await createSaleOrder(accessToken, payload);
