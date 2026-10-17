@@ -1001,6 +1001,10 @@ export default function SalesOrderDetailsClient({
   }, [computedItemsNetTotal, orderRow]);
   const isRefundedBill = useMemo(() => isRefundedOrder(orderRow), [orderRow]);
   const isVoidedBill = useMemo(() => isVoidedOrder(orderRow), [orderRow]);
+  const isClearedBill = useMemo(
+    () => formatOrderStatusLabel(orderRow ?? {}) === 'Cleared',
+    [orderRow],
+  );
   const isWasteBill = useMemo(() => isWasteOrder(orderRow), [orderRow]);
   const isCreditSaleBill = useMemo(
     () => isCreditSaleOrder(orderRow),
@@ -1059,6 +1063,11 @@ export default function SalesOrderDetailsClient({
                 Refunded
               </span>
             ) : null}
+            {isClearedBill ? (
+              <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-700 dark:border-gray-700 dark:bg-white/5 dark:text-gray-300">
+                Cleared
+              </span>
+            ) : null}
             {isVoidedBill ? (
               <span className="inline-flex items-center rounded-full border border-error-200 bg-error-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-300">
                 VOIDED
@@ -1085,6 +1094,7 @@ export default function SalesOrderDetailsClient({
               isClosing ||
               isRefundedBill ||
               isVoidedBill ||
+              isClearedBill ||
               isWasteBill
             }
             onClick={() => {
@@ -1110,7 +1120,7 @@ export default function SalesOrderDetailsClient({
             type="button"
             size="sm"
             variant="outline"
-            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isRefundedBill || isWasteBill || isPaidBill}
+            disabled={!orderRow || isVoiding || isWasting || isRefunding || isClosing || isVoidedBill || isClearedBill || isRefundedBill || isWasteBill || isPaidBill}
             onClick={() => {
               if (isVoidedBill) {
                 toast.error("Voided bills cannot be marked as waste.");
@@ -1145,6 +1155,7 @@ export default function SalesOrderDetailsClient({
               isRefunding ||
               isClosing ||
               isVoidedBill ||
+              isClearedBill ||
               isWasteBill ||
               isRefundedBill ||
               isCreditSaleBill
@@ -1183,6 +1194,7 @@ export default function SalesOrderDetailsClient({
                 isRefunding ||
                 isClosing ||
                 isVoidedBill ||
+                isClearedBill ||
                 isWasteBill ||
                 isRefundedBill
               }

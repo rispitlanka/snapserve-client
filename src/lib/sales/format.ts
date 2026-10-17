@@ -118,6 +118,8 @@ export const formatOrderStatusLabel = (
   ).toUpperCase();
   if (lifecycle.includes('VOID') || lifecycle.includes('CANCEL')) return 'Void';
   if (lifecycle.includes('WASTE')) return 'Waste';
+  // Cleared after KOT: never paid, so it is neither closed nor pending.
+  if (lifecycle.includes('CLEARED')) return 'Cleared';
   if (lifecycle.includes('CLOSE')) return 'Closed';
 
   const paymentStatus = getSalePaymentStatusUpper(row);
@@ -167,6 +169,7 @@ export const formatPaymentStatusLabel = (
   const lifecycle = topLifecycle || nestedLifecycle;
   if (lifecycle.includes('VOID') || lifecycle.includes('CANCEL')) return 'Void';
   if (lifecycle.includes('WASTE')) return 'Waste';
+  if (lifecycle.includes('CLEARED')) return 'Cleared';
 
   const paymentStatus = getSalePaymentStatusUpper(row);
   if (paymentStatus.includes('PARTIAL')) return 'Cash + Credit';
@@ -213,7 +216,8 @@ export const isCreditSaleOrder = (
 export const formatSaleStatusLabel = (row: Record<string, unknown>): string => {
   const order = formatOrderStatusLabel(row);
   const payment = formatPaymentStatusLabel(row);
-  if (order === 'Void' || order === 'Waste') return order;
+  if (order === 'Void' || order === 'Waste' || order === 'Cleared')
+    return order;
   if (payment === '—' || !payment) return order;
   if (order === '—' || !order) return payment;
   return `${order} ${payment}`;
