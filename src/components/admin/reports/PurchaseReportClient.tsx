@@ -206,7 +206,7 @@ export default function PurchaseReportClient() {
     () =>
       sortedRows.map((row, index) => [
         String(index + 1),
-        row.itemName,
+        row.type === 'RETURN' ? `${row.itemName} (Return)` : row.itemName,
         formatDateTimeForDisplay(row.date),
         formatQuantity(row.unitPurchased),
         formatMoney(row.purchaseRate),
@@ -522,6 +522,11 @@ export default function PurchaseReportClient() {
                           >
                             <TableCell className="whitespace-nowrap px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-100">
                               {row.itemName}
+                              {row.type === 'RETURN' ? (
+                                <span className="ml-2 rounded-md bg-warning-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">
+                                  Return
+                                </span>
+                              ) : null}
                             </TableCell>
                             <TableCell className="whitespace-nowrap px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                               {formatDateTimeForDisplay(row.date)}

@@ -30,6 +30,21 @@ export type CreditSettlementPayload = {
   registerId?: string;
 };
 
+/** Body for POST /purchases/{id}/returns */
+export type CreatePurchaseReturnPayload = {
+  lines: Array<{ purchaseItemId: string; quantity: number }>;
+  reason?: string;
+  /** Needed only when part of the return is refunded. */
+  refundMethod?: 'CASH' | 'BANK_TRANSFER';
+  /** Register (with an open session) that receives a CASH refund. */
+  registerId?: string;
+};
+
+/** Body for PATCH /purchases/returns/{returnId}/cancel */
+export type CancelPurchaseReturnPayload = {
+  reason?: string;
+};
+
 /** Shape of draft payload persisted by /purchases/drafts endpoints. */
 export type PurchaseDraftPayload = {
   supplierId?: string;
