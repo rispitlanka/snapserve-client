@@ -203,6 +203,14 @@ export default function ProfitAndLossReportClient() {
         icon: <SupplierIcon className="size-4" />,
       },
       {
+        label: 'Purchase Return Refunds',
+        value: report.purchaseRefunds,
+        tone: 'income',
+        iconClassName:
+          'bg-success-50 text-success-600 dark:bg-success-500/10 dark:text-success-400',
+        icon: <SupplierIcon className="size-4" />,
+      },
+      {
         label: 'Total Expenses',
         value: report.totalExpenses,
         tone: 'expense',

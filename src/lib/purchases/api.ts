@@ -1,7 +1,9 @@
 import { AUTH_API_BASE_URL } from '../auth/constants';
 import type {
+  CancelPurchaseReturnPayload,
   CreatePurchaseDraftPayload,
   CreatePurchasePayload,
+  CreatePurchaseReturnPayload,
   CreditSettlementPayload,
   Purchase,
   PurchaseDraft,
@@ -195,6 +197,54 @@ export const settlePurchaseCredit = async (
   if (!response.ok) {
     throw new Error(
       await parseApiError(response, 'Failed to settle purchase credit.'),
+    );
+  }
+
+  return parseResponseBody(response);
+};
+
+/** POST /purchases/{id}/returns — send goods back to the supplier. */
+export const createPurchaseReturn = async (
+  accessToken: string,
+  purchaseId: string,
+  payload: CreatePurchaseReturnPayload,
+): Promise<unknown> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/purchases/${encodeURIComponent(purchaseId)}/returns`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to save purchase return.'),
+    );
+  }
+
+  return parseResponseBody(response);
+};
+
+/** PATCH /purchases/returns/{returnId}/cancel — undo a purchase return. */
+export const cancelPurchaseReturn = async (
+  accessToken: string,
+  returnId: string,
+  payload: CancelPurchaseReturnPayload = {},
+): Promise<unknown> => {
+  const response = await makeRequest(
+    `${AUTH_API_BASE_URL}/purchases/returns/${encodeURIComponent(returnId)}/cancel`,
+    {
+      method: 'PATCH',
+      headers: getAuthHeaders(accessToken),
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseApiError(response, 'Failed to cancel purchase return.'),
     );
   }
 

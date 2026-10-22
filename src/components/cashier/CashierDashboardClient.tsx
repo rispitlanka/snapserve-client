@@ -50,6 +50,7 @@ type PaymentSummary = {
   cashOutTotal: number;
   totalExpenses: number;
   totalPurchases: number;
+  purchaseRefundCash?: number;
   pettyCashReimbursement: number;
   cashPayment: number;
   creditSettlement: number;
@@ -698,6 +699,14 @@ export default function CashierDashboardClient() {
                           {formatRs(paymentSummary.totalPurchases)}
                         </span>
                       </div>
+                      {(paymentSummary.purchaseRefundCash ?? 0) > 0 ? (
+                        <div className="flex justify-between gap-3">
+                          <span>Purchase Return Refunds (+):</span>
+                          <span className="shrink-0 font-medium text-green-600">
+                            {formatRs(paymentSummary.purchaseRefundCash ?? 0)}
+                          </span>
+                        </div>
+                      ) : null}
                       <div className="flex justify-between gap-3">
                         <span>Total Cash Expenses (-):</span>
                         <span className="shrink-0 font-medium text-red-600">

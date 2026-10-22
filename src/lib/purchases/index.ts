@@ -24,7 +24,9 @@ export {
 } from './payment-status';
 
 export {
+  cancelPurchaseReturn,
   createPurchase,
+  createPurchaseReturn,
   createPurchaseDraft,
   deletePurchaseDraft,
   getPurchaseDraftById,
@@ -36,7 +38,9 @@ export {
 } from './api';
 
 export type {
+  CancelPurchaseReturnPayload,
   CreatePurchaseDraftPayload,
+  CreatePurchaseReturnPayload,
   CreatePurchaseLineItem,
   CreatePurchasePayload,
   CreditSettlementPayload,

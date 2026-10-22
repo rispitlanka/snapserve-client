@@ -201,6 +201,7 @@ export default function ClosedRegistersReportClient() {
     'Credit Settlement Cash',
     'Cash In',
     'Cash Purchases',
+    'Purchase Refunds',
     'Cash Expenses',
     'Petty Cash',
     'Cash Out',
@@ -221,6 +222,7 @@ export default function ClosedRegistersReportClient() {
         formatMoney(row.creditSettlementCash),
         formatMoney(row.cashIn),
         formatMoney(row.totalCashPurchases),
+        formatMoney(row.purchaseRefundCash),
         formatMoney(row.totalCashExpenses),
         formatMoney(row.pettyCash),
         formatMoney(row.cashOut),
@@ -463,10 +465,15 @@ export default function ClosedRegistersReportClient() {
                     </TableCell>
                     <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                       <div>{formatMoney(row.totalCashSales)}</div>
-                      {(row.creditSettlementCash > 0 || row.cashIn > 0) && (
+                      {(row.creditSettlementCash > 0 ||
+                        row.cashIn > 0 ||
+                        row.purchaseRefundCash > 0) && (
                         <div className="text-xs text-gray-500 dark:text-gray-400">
                           + settle {formatMoney(row.creditSettlementCash)} · in{' '}
                           {formatMoney(row.cashIn)}
+                          {row.purchaseRefundCash > 0
+                            ? ` · refund ${formatMoney(row.purchaseRefundCash)}`
+                            : ''}
                         </div>
                       )}
                     </TableCell>

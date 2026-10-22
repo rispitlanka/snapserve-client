@@ -449,6 +449,8 @@ export type ProfitAndLossReportResponse = {
   creditSettlement: number;
   purchaseCreditSettlement: number;
   totalPurchases: number;
+  /** Money suppliers refunded for returned purchases (on the return date). */
+  purchaseRefunds: number;
   totalExpenses: number;
   netProfit: number;
   purchaseCreditSummaries: ProfitAndLossPurchaseCreditSummary[];
@@ -521,6 +523,7 @@ const normalizeProfitAndLossReport = (
       body.purchaseCreditSettlement ?? body.purchase_credit_settlement,
     ),
     totalPurchases: toNumber(body.totalPurchases ?? body.total_purchases),
+    purchaseRefunds: toNumber(body.purchaseRefunds ?? body.purchase_refunds),
     totalExpenses: toNumber(body.totalExpenses ?? body.total_expenses),
     netProfit: toNumber(body.netProfit ?? body.net_profit),
     purchaseCreditSummaries: normalizePurchaseCreditSummaries(
@@ -553,6 +556,8 @@ export type PurchaseReportParams = {
 };
 
 export type PurchaseReportItem = {
+  /** RETURN rows are goods sent back to the supplier (negative qty/total). */
+  type: 'PURCHASE' | 'RETURN';
   itemName: string;
   itemSku?: string | null;
   date: string;
@@ -584,6 +589,7 @@ const normalizePurchaseReport = (raw: unknown): PurchaseReportResponse => {
     ? itemsRaw.map((entry) => {
         const row = entry as Record<string, unknown>;
         return {
+          type: row.type === 'RETURN' ? 'RETURN' : 'PURCHASE',
           itemName: getString(row, ['itemName', 'item_name', 'name'], 'Item'),
           date: getString(row, ['date', 'receiveDate', 'receive_date']),
           unitPurchased: toNumber(
@@ -734,6 +740,8 @@ export type ClosedRegisterSummary = {
   creditSettlementCash: number;
   cashIn: number;
   totalCashPurchases: number;
+  /** Cash suppliers refunded into this session for returned purchases. */
+  purchaseRefundCash: number;
   totalCashExpenses: number;
   pettyCash: number;
   cashOut: number;
@@ -764,6 +772,9 @@ const normalizeClosedRegisterSummary = (
     cashIn: toNumber(row.cashIn ?? row.cash_in),
     totalCashPurchases: toNumber(
       row.totalCashPurchases ?? row.total_cash_purchases,
+    ),
+    purchaseRefundCash: toNumber(
+      row.purchaseRefundCash ?? row.purchase_refund_cash,
     ),
     totalCashExpenses: toNumber(
       row.totalCashExpenses ?? row.total_cash_expenses,
