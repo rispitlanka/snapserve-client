@@ -263,20 +263,14 @@ export default function PurchaseItemsViewClient({
       setRefundedTotal(toNumber(row.refundedTotal));
       const outstanding = getPurchaseOutstandingAmount(row) ?? 0;
       setOutstandingTotal(outstanding);
-      const registerClosed =
-        row.isRegisterClosed === true ||
-        row.isRegisterClosed === 'true' ||
-        row.is_register_closed === true ||
-        row.is_register_closed === 'true' ||
-        row.isRegisterClosed === 1 ||
-        row.is_register_closed === 1;
+      // A closed register session only finalises the cash already taken in
+      // it; the remaining credit balance must stay settleable.
       setShowSettlementAction(
-        !registerClosed &&
-          canSettlePurchaseCredit(
-            getField(row, ['paymentMethod', 'payment_method'], ''),
-            getField(row, ['paymentStatus', 'payment_status'], ''),
-            outstanding > 0 ? outstanding : null,
-          ),
+        canSettlePurchaseCredit(
+          getField(row, ['paymentMethod', 'payment_method'], ''),
+          getField(row, ['paymentStatus', 'payment_status'], ''),
+          outstanding > 0 ? outstanding : null,
+        ),
       );
       setPayments(parsePurchasePayments(row));
       setReturns(parsePurchaseReturns(row));
