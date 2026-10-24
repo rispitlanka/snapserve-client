@@ -1622,8 +1622,9 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                         const outstandingAmount =
                           getPurchaseOutstandingAmount(r);
                         const registerClosed = isPurchaseRegisterClosed(r);
+                        // A closed register session doesn't stop settling the
+                        // remaining credit balance.
                         const showOutstanding =
-                          !registerClosed &&
                           outstandingAmount != null &&
                           outstandingAmount > 0 &&
                           canSettlePurchaseCredit(
@@ -1956,7 +1957,12 @@ export default function PurchasesClient({ section }: PurchasesClientProps) {
                       >
                         <option value="">Select register</option>
                         {registers.map((r) => (
-                          <option key={r.id} value={r.id}>
+                          // Cash can only be paid from an open register.
+                          <option
+                            key={r.id}
+                            value={r.id}
+                            disabled={!r.occupiedBySessionId}
+                          >
                             {r.name}{' '}
                             {r.occupiedBySessionId ? '(In Use)' : '(Closed)'}
                           </option>
