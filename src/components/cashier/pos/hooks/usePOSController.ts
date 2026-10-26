@@ -1848,6 +1848,16 @@ export const usePOSController = () => {
           workingItems,
         };
 
+        // Hard copy: print straight away, same as the post-payment bill.
+        if ((resolvedState.defaultBillPrintType ?? 'HARDCOPY') === 'HARDCOPY') {
+          if (html.trim()) {
+            openPrintWindow(html, 'Bill');
+          } else {
+            toast.error('Nothing to print.');
+          }
+          return;
+        }
+
         const derivedState = derivePOSState(resolvedState);
         const snapshot: PosBillShareSnapshot = {
           billNumber: `ORD-${backendOrderId.slice(0, 8)}`,
