@@ -1034,12 +1034,18 @@ export default function ExpensesClient() {
                   required
                 >
                   <option value="">-- Select Register --</option>
-                  {registers.map((reg) => (
-                    <option key={reg.id} value={reg.id}>
-                      {reg.name}{' '}
-                      {reg.occupiedBySessionId ? '(In Use)' : '(Closed)'}
-                    </option>
-                  ))}
+                  {registers
+                    .filter(
+                      (reg) =>
+                        reg.isActive || reg.id === expenseForm.registerId,
+                    )
+                    .map((reg) => (
+                      <option key={reg.id} value={reg.id}>
+                        {reg.name}{' '}
+                        {reg.occupiedBySessionId ? '(In Use)' : '(Closed)'}
+                        {reg.isActive ? '' : ' (Inactive)'}
+                      </option>
+                    ))}
                 </select>
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                   <span className="flex h-4 w-4 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">

@@ -85,6 +85,7 @@ interface PurchaseInvoiceUIProps {
   registers: Array<{
     id: string;
     name: string;
+    isActive?: boolean;
     occupiedBySessionId?: string | null;
   }>;
   inventoryItems: InventoryItem[];
@@ -644,12 +645,14 @@ const PurchaseInvoiceUI: FC<PurchaseInvoiceUIProps> = ({
                       className={selectClass}
                     >
                       <option value="">Select register</option>
-                      {registers.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}{' '}
-                          {r.occupiedBySessionId ? '(In Use)' : '(Closed)'}
-                        </option>
-                      ))}
+                      {registers
+                        .filter((r) => r.isActive !== false)
+                        .map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}{' '}
+                            {r.occupiedBySessionId ? '(In Use)' : '(Closed)'}
+                          </option>
+                        ))}
                     </select>
                   </div>
                 ) : null}
