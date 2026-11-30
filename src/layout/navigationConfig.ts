@@ -116,9 +116,18 @@ export const navItems: NavItem[] = [
   },
 
   {
-    icon: StaffIcon,
-    name: 'Staffs',
+    // POS logins (admin, cashier, waiter). Payroll staff are under Staff & Payroll.
+    icon: AdminUsersIcon,
+    name: 'User accounts',
     path: '/manage-staff',
+    roles: ['admin'],
+  },
+  {
+    icon: StaffIcon,
+    name: 'Staff & Payroll',
+    subItems: [
+      { name: 'Employees', path: '/manage-employees', icon: StaffIcon },
+    ],
     roles: ['admin'],
   },
   {
