@@ -138,6 +138,7 @@ export const navItems: NavItem[] = [
         path: '/manage-advances',
         icon: WalletIcon,
       },
+      { name: 'Payroll', path: '/payroll', icon: InvoiceIcon },
     ],
     roles: ['admin'],
   },
