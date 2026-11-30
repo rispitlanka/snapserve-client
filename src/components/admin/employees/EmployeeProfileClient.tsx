@@ -266,6 +266,12 @@ export default function EmployeeProfileClient({
           >
             Edit
           </Button>
+          <Link
+            href={`/reports/employee-statement?employeeId=${employee.id}`}
+            className="inline-flex items-center rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5"
+          >
+            View statement
+          </Link>
           {isActive ? (
             <Button
               size="sm"
