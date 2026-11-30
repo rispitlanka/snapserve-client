@@ -18,6 +18,7 @@ import {
   resignEmployee,
   type EmployeeSummary,
 } from '@/lib/employees';
+import { formatMonthLabel } from '@/lib/attendance';
 import { formatMoney } from '@/lib/format';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -76,11 +77,12 @@ function DetailSection({
   );
 }
 
-type Tab = 'details' | 'attendance' | 'advances';
+type Tab = 'details' | 'attendance' | 'advances' | 'payslips';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'details', label: 'Details' },
   { id: 'attendance', label: 'Attendance' },
   { id: 'advances', label: 'Advances' },
+  { id: 'payslips', label: 'Payslips' },
 ];
 
 export default function EmployeeProfileClient({
@@ -424,6 +426,47 @@ export default function EmployeeProfileClient({
             canGiveAdvance={isActive}
             onChanged={() => void load()}
           />
+        </div>
+      ) : null}
+
+      {activeTab === 'payslips' ? (
+        <div role="tabpanel" className="space-y-3">
+          {summary.payslips.length === 0 ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              No payslips yet. They appear here once a payroll run includes{' '}
+              {employee.fullName}.
+            </p>
+          ) : (
+            <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 text-sm dark:divide-gray-800 dark:border-gray-800">
+              {summary.payslips.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+                >
+                  <Link
+                    href={`/payroll/${p.payrollRunId}`}
+                    className="font-medium text-gray-800 hover:text-brand-500 dark:text-white/90"
+                  >
+                    {formatMonthLabel(p.periodMonth)}
+                  </Link>
+                  <span className="text-gray-600 tabular-nums dark:text-gray-300">
+                    Gross {formatMoney(p.gross)} · Net{' '}
+                    <span className="font-semibold text-gray-800 dark:text-white/90">
+                      {formatMoney(p.net)}
+                    </span>
+                  </span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    {p.paidAt
+                      ? `Paid ${formatDay(p.paidAt.slice(0, 10))}`
+                      : 'Not paid'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Open a month to print its payslip. Shows the latest six.
+          </p>
         </div>
       ) : null}
 

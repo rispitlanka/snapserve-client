@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Payslips {{periodLabel}}</title>
+    <!--
+      SnapServe payslip. Rendered with Handlebars by src/lib/payroll/print.ts
+      and printed in a sandboxed iframe (scripts never run here).
+      One page per payslip; the payslips loop handles "print all".
+      (No Handlebars tags in this comment: Handlebars parses comments too.)
+    -->
+    <style>
+      @page {
+        size: A5 portrait;
+        margin: 10mm;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: 'Helvetica Neue', Arial, sans-serif;
+        font-size: 11px;
+        color: #111;
+        line-height: 1.35;
+      }
+      .slip {
+        page-break-after: always;
+        break-after: page;
+      }
+      .slip:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 2px solid #111;
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+      }
+      header img {
+        height: 40px;
+        width: auto;
+      }
+      .restaurant {
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .muted {
+        color: #555;
+      }
+      .title {
+        margin-left: auto;
+        text-align: right;
+      }
+      .title strong {
+        display: block;
+        font-size: 14px;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+      }
+      .meta {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2px 16px;
+        margin-bottom: 10px;
+      }
+      .meta div span {
+        color: #555;
+        display: inline-block;
+        min-width: 78px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 8px;
+      }
+      th {
+        text-align: left;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: #555;
+        border-bottom: 1px solid #999;
+        padding: 3px 0;
+      }
+      td {
+        padding: 3px 0;
+        border-bottom: 1px dotted #ccc;
+        vertical-align: top;
+      }
+      td.amt,
+      th.amt {
+        text-align: right;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      tr.total td {
+        border-bottom: none;
+        border-top: 1px solid #111;
+        font-weight: 700;
+      }
+      .attendance {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin-bottom: 10px;
+      }
+      .net {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        border: 2px solid #111;
+        padding: 8px 10px;
+        margin: 6px 0 10px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .net .value {
+        font-size: 17px;
+      }
+      .note {
+        border-left: 3px solid #999;
+        padding: 2px 8px;
+        margin-bottom: 8px;
+      }
+      .signatures {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 28px;
+      }
+      .signatures div {
+        width: 42%;
+        border-top: 1px solid #111;
+        padding-top: 3px;
+        text-align: center;
+        color: #555;
+      }
+      footer {
+        margin-top: 10px;
+        font-size: 9px;
+        color: #777;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    {{#each payslips}}
+    <section class="slip">
+      <header>
+        {{#if ../restaurant.logoUrl}}<img
+          src="{{../restaurant.logoUrl}}"
+          alt=""
+        />{{/if}}
+        <div>
+          <div class="restaurant">{{../restaurant.name}}</div>
+          {{#if ../restaurant.address}}
+          <div class="muted">{{../restaurant.address}}</div>
+          {{/if}} {{#if ../restaurant.phone}}
+          <div class="muted">{{../restaurant.phone}}</div>
+          {{/if}}
+        </div>
+        <div class="title">
+          <strong>Payslip</strong>
+          {{../periodLabel}}
+        </div>
+      </header>
+
+      <div class="meta">
+        <div><span>Name</span> <strong>{{employeeName}}</strong></div>
+        <div><span>Employee no.</span> {{employeeCode}}</div>
+        <div><span>Designation</span> {{designation}}</div>
+        <div><span>Pay</span> {{rateLabel}}</div>
+        {{#if epfNumber}}
+        <div><span>EPF no.</span> {{epfNumber}}</div>
+        {{/if}} {{#if bank}}
+        <div><span>Bank</span> {{bank}}</div>
+        {{/if}}
+      </div>
+
+      <div class="attendance">
+        <div>
+          <span class="muted">Days worked</span>
+          <strong>{{daysPresent}}</strong>
+        </div>
+        <div>
+          <span class="muted">No-pay days</span> <strong>{{daysAbsent}}</strong>
+        </div>
+        {{#if otHours}}
+        <div>
+          <span class="muted">OT hours</span> <strong>{{otHours}}</strong>
+        </div>
+        {{/if}} {{#if paidLeave}}
+        <div>
+          <span class="muted">Paid leave</span> <strong>{{paidLeave}}</strong>
+        </div>
+        {{/if}}
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Earnings</th>
+            <th class="amt">Rs.</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each earnings}}
+          <tr>
+            <td>{{label}}</td>
+            <td class="amt">{{formatMoney amount}}</td>
+          </tr>
+          {{/each}}
+          <tr class="total">
+            <td>Gross pay</td>
+            <td class="amt">{{formatMoney gross}}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      {{#if deductions.length}}
+      <table>
+        <thead>
+          <tr>
+            <th>Deductions</th>
+            <th class="amt">Rs.</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each deductions}}
+          <tr>
+            <td>{{label}}</td>
+            <td class="amt">{{formatMoney amount}}</td>
+          </tr>
+          {{/each}}
+          <tr class="total">
+            <td>Total deductions</td>
+            <td class="amt">{{formatMoney totalDeductions}}</td>
+          </tr>
+        </tbody>
+      </table>
+      {{/if}}
+
+      <div class="net">
+        <span>Net pay</span>
+        <span class="value">Rs. {{formatMoney net}}</span>
+      </div>
+
+      {{#if employerLines.length}}
+      <table>
+        <thead>
+          <tr>
+            <th>Paid by the restaurant (not deducted)</th>
+            <th class="amt">Rs.</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each employerLines}}
+          <tr>
+            <td>{{label}}</td>
+            <td class="amt">{{formatMoney amount}}</td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+      {{/if}} {{#if carriedForward}}
+      <p class="note">
+        Advance of Rs. {{formatMoney carriedForward}} carries to next month.
+      </p>
+      {{/if}} {{#if note}}
+      <p class="note">{{note}}</p>
+      {{/if}}
+
+      <p class="muted">{{paidLabel}}</p>
+
+      <div class="signatures">
+        <div>Employer</div>
+        <div>Received by employee</div>
+      </div>
+
+      <footer>Generated by SnapServe · {{../generatedAt}}</footer>
+    </section>
+    {{/each}}
+  </body>
+</html>
