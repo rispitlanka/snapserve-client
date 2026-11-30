@@ -49,6 +49,7 @@ import {
   formatSalesSummaryPaymentStatusCell,
 } from '@/lib/sales/format';
 import {
+  attachPublicBillLink,
   buildPosBillWhatsAppMessage,
   openWhatsAppShare,
   resolvePublicBillLink,
@@ -244,6 +245,7 @@ export default function SalesSummaryClient() {
           snapshot.invoiceId || snapshot.orderId,
           snapshot.restaurantId,
           origin,
+          snapshot.billToken,
         )
       ) {
         toast.error('Could not build a public bill link for this order.');
@@ -332,15 +334,20 @@ export default function SalesSummaryClient() {
         }
 
         const invoiceId = getField(row, ['invoiceId', 'id'], '');
-        const snapshot = buildSalesBillShareSnapshot({
-          order,
-          orderId,
-          restaurantName: await resolveRestaurantName(session, order),
-          billNumber: invoiceId ? `ORD-${invoiceId.slice(0, 8)}` : undefined,
-          origin:
-            typeof window !== 'undefined' ? window.location.origin : undefined,
-          restaurantId: session.user.restaurantId,
-        });
+        const origin =
+          typeof window !== 'undefined' ? window.location.origin : undefined;
+        const snapshot = await attachPublicBillLink(
+          session.accessToken,
+          buildSalesBillShareSnapshot({
+            order,
+            orderId,
+            restaurantName: await resolveRestaurantName(session, order),
+            billNumber: invoiceId ? `ORD-${invoiceId.slice(0, 8)}` : undefined,
+            origin,
+            restaurantId: session.user.restaurantId,
+          }),
+          origin,
+        );
 
         if (snapshot.orderSummaryLines.length === 0) {
           toast.error('No order items available to share.');

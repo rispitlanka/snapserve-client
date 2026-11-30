@@ -30,6 +30,7 @@ import {
   createClearedOrder,
 } from '@/lib/sales/api';
 import {
+  attachPublicBillLink,
   buildPosBillWhatsAppMessage,
   openWhatsAppShare,
   type PosBillShareSnapshot,
@@ -1859,7 +1860,7 @@ export const usePOSController = () => {
         }
 
         const derivedState = derivePOSState(resolvedState);
-        const snapshot: PosBillShareSnapshot = {
+        const snapshot = await attachPublicBillLink(session.accessToken, {
           billNumber: `ORD-${backendOrderId.slice(0, 8)}`,
           restaurantName: resolvedState.restaurantName || 'our restaurant',
           orderSummaryLines: resolvedState.orderItems.map(
@@ -1871,7 +1872,7 @@ export const usePOSController = () => {
           customerPhone:
             resolvedState.selectedCustomer?.mobileNumber?.trim() ||
             resolvedState.deliveryCustomerMobile.trim(),
-        };
+        });
 
         setPrePaymentBillModal({
           isOpen: true,
@@ -2895,6 +2896,24 @@ export const usePOSController = () => {
                   openPrintWindow(billHtml, 'Bill');
                 }
               } else {
+                const shareSnapshot = await attachPublicBillLink(
+                  orderAccessToken,
+                  {
+                    billNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
+                    restaurantName:
+                      saleState.restaurantName || 'our restaurant',
+                    orderSummaryLines: saleState.orderItems.map(
+                      (item) =>
+                        `${item.name}${item.variantName ? ` (${item.variantName})` : ''} x${item.quantity}`,
+                    ),
+                    totalAmount: saleDerived.total,
+                    orderId: resolvedOrderId,
+                    customerPhone:
+                      saleState.selectedCustomer?.mobileNumber?.trim() ||
+                      saleState.deliveryCustomerMobile.trim() ||
+                      undefined,
+                  },
+                );
                 setPostPaymentBillModal({
                   isOpen: true,
                   orderId: resolvedOrderId,
@@ -2905,23 +2924,7 @@ export const usePOSController = () => {
                     saleState.selectedCustomer?.mobileNumber?.trim() ||
                     saleState.deliveryCustomerMobile.trim(),
                   billHtml,
-                  shareSnapshot: {
-                    billNumber: `ORD-${resolvedOrderId.slice(0, 8)}`,
-                    restaurantName:
-                      saleState.restaurantName || 'our restaurant',
-                    orderSummaryLines: saleState.orderItems.map(
-                      (item) =>
-                        `${item.name}${item.variantName ? ` (${item.variantName})` : ''} x${item.quantity}`,
-                    ),
-                    totalAmount: saleDerived.total,
-                    orderId: resolvedOrderId,
-                    invoiceId: resolvedOrderId,
-                    restaurantId: session.user.restaurantId,
-                    customerPhone:
-                      saleState.selectedCustomer?.mobileNumber?.trim() ||
-                      saleState.deliveryCustomerMobile.trim() ||
-                      undefined,
-                  },
+                  shareSnapshot,
                 });
               }
             } catch {

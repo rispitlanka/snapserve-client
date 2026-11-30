@@ -1038,6 +1038,38 @@ export const fetchOrderById = async (
   }
 };
 
+export type PublicBillLinkData = {
+  invoiceId: string;
+  restaurantId: string;
+  token: string;
+};
+
+/**
+ * Signed share data for the public bill page: GET `/orders/{id}/public-bill-link`.
+ * Accepts the order id or its invoice id. Returns null if the order can't be found.
+ */
+export const fetchPublicBillLinkData = async (
+  accessToken: string,
+  orderIdOrInvoiceId: string,
+): Promise<PublicBillLinkData | null> => {
+  const id = orderIdOrInvoiceId.trim();
+  if (!id || id.startsWith('local-')) return null;
+  try {
+    const raw = (await getJson(
+      accessToken,
+      `/orders/${encodeURIComponent(id)}/public-bill-link`,
+    )) as Partial<PublicBillLinkData> | null;
+    if (!raw?.invoiceId || !raw.restaurantId || !raw.token) return null;
+    return {
+      invoiceId: raw.invoiceId,
+      restaurantId: raw.restaurantId,
+      token: raw.token,
+    };
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Fetch order by invoiceId (e.g., "INV-000046").
  * Loads all orders from GET /orders and finds the one with matching invoiceId.
