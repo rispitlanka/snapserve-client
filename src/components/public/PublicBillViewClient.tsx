@@ -9,11 +9,14 @@ import { useCallback, useEffect, useState } from 'react';
 
 type PublicBillViewClientProps = {
   orderId: string;
+  restaurantId?: string;
+  /** Signed `t` value from the share link. */
   shareToken?: string;
 };
 
 export default function PublicBillViewClient({
   orderId,
+  restaurantId,
   shareToken,
 }: PublicBillViewClientProps) {
   const [html, setHtml] = useState('');
@@ -30,7 +33,11 @@ export default function PublicBillViewClient({
       setHtml('');
 
       try {
-        const result = await fetchPublicBillView(orderId, shareToken);
+        const result = await fetchPublicBillView(
+          orderId,
+          restaurantId,
+          shareToken,
+        );
         if (cancelled) return;
         const billHtml = resolvePublicBillHtml(result);
         if (!billHtml.trim()) {
@@ -56,7 +63,7 @@ export default function PublicBillViewClient({
     return () => {
       cancelled = true;
     };
-  }, [orderId, shareToken]);
+  }, [orderId, restaurantId, shareToken]);
 
   const handlePrint = useCallback(() => {
     const trimmed = html.trim();

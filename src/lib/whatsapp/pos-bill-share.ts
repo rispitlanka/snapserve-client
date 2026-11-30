@@ -1,4 +1,5 @@
 import { formatMoney } from '@/lib/format';
+import { fetchPublicBillLinkData } from '@/lib/sales/api';
 
 export type PosBillShareSnapshot = {
   billNumber: string;
@@ -9,6 +10,8 @@ export type PosBillShareSnapshot = {
   orderId: string;
   invoiceId?: string;
   restaurantId?: string;
+  /** Signed token from GET /orders/{id}/public-bill-link; no token, no link. */
+  billToken?: string;
   billLink?: string;
   customerPhone?: string;
 };
@@ -32,20 +35,56 @@ const normalizePublicOrigin = (origin?: string): string => {
     : `https://${envOrigin.replace(/\/$/, '')}`;
 };
 
-/** Public customer bill page — no auth required. */
+/**
+ * Public customer bill page — no login, but the signed token is required.
+ * Invoice ids are sequential, so a link without the token would let anyone
+ * read other customers' bills by changing the number.
+ */
 export const resolvePublicBillLink = (
   invoiceId?: string,
   restaurantId?: string,
   origin?: string,
+  token?: string,
 ): string | undefined => {
   const id = invoiceId?.trim();
   const restId = restaurantId?.trim();
-  if (!id || !restId || id.startsWith('local-')) return undefined;
+  const t = token?.trim();
+  if (!id || !restId || !t || id.startsWith('local-')) return undefined;
 
   const base = normalizePublicOrigin(origin);
   if (!base) return undefined;
 
-  return `${base}/bill/${encodeURIComponent(id)}?restaurantId=${encodeURIComponent(restId)}`;
+  return `${base}/bill/${encodeURIComponent(id)}?restaurantId=${encodeURIComponent(restId)}&t=${encodeURIComponent(t)}`;
+};
+
+/**
+ * Asks the backend for the bill's signed share data and returns the snapshot
+ * with invoiceId, restaurantId, billToken and billLink filled in. If the
+ * backend can't provide it, the snapshot comes back without a bill link and
+ * the WhatsApp message is sent without one.
+ */
+export const attachPublicBillLink = async (
+  accessToken: string,
+  snapshot: PosBillShareSnapshot,
+  origin?: string,
+): Promise<PosBillShareSnapshot> => {
+  const data = await fetchPublicBillLinkData(
+    accessToken,
+    snapshot.invoiceId || snapshot.orderId,
+  );
+  if (!data) return { ...snapshot, billToken: undefined, billLink: undefined };
+  return {
+    ...snapshot,
+    invoiceId: data.invoiceId,
+    restaurantId: data.restaurantId,
+    billToken: data.token,
+    billLink: resolvePublicBillLink(
+      data.invoiceId,
+      data.restaurantId,
+      origin,
+      data.token,
+    ),
+  };
 };
 
 /** @deprecated Use resolvePublicBillLink */
@@ -79,6 +118,7 @@ export const buildPosBillWhatsAppMessage = (
         snapshot.invoiceId || snapshot.orderId,
         snapshot.restaurantId,
         options?.origin,
+        snapshot.billToken,
       ) ??
       snapshot.billLink?.trim() ??
       '')

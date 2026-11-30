@@ -9,7 +9,10 @@ export const metadata: Metadata = {
 
 type PageProps = {
   params: Promise<{ orderId: string }>;
-  searchParams: Promise<{ restaurantId?: string | string[] }>;
+  searchParams: Promise<{
+    restaurantId?: string | string[];
+    t?: string | string[];
+  }>;
 };
 
 export default async function PublicBillPage({
@@ -23,5 +26,14 @@ export default async function PublicBillPage({
     ? restaurantIdRaw[0]
     : restaurantIdRaw;
 
-  return <PublicBillViewClient orderId={orderId} shareToken={restaurantId} />;
+  const tokenRaw = query.t;
+  const token = Array.isArray(tokenRaw) ? tokenRaw[0] : tokenRaw;
+
+  return (
+    <PublicBillViewClient
+      orderId={orderId}
+      restaurantId={restaurantId}
+      shareToken={token}
+    />
+  );
 }

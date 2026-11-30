@@ -11,6 +11,11 @@ export const openPrintWindow = (html: string, title = 'Print'): void => {
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('title', title);
+  // Printed HTML carries customer/staff data and admin-editable templates, so
+  // scripts must never run inside it. No `allow-scripts`: inline <script> and
+  // on* handlers are blocked. `allow-same-origin` only lets this parent call
+  // contentWindow.print(); `allow-modals` lets the print dialog open.
+  iframe.setAttribute('sandbox', 'allow-same-origin allow-modals');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
   iframe.style.bottom = '0';
