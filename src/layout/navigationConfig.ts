@@ -133,6 +133,11 @@ export const navItems: NavItem[] = [
         path: '/attendance/monthly',
         icon: SummaryIcon,
       },
+      {
+        name: 'Salary advances',
+        path: '/manage-advances',
+        icon: WalletIcon,
+      },
     ],
     roles: ['admin'],
   },

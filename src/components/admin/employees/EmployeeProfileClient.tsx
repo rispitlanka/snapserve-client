@@ -23,6 +23,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import AdvanceFormModal from '../advances/AdvanceFormModal';
+import EmployeeAdvancesPanel from '../advances/EmployeeAdvancesPanel';
 import EmployeeAttendanceCalendar from '../attendance/EmployeeAttendanceCalendar';
 import EmployeeFormModal from './EmployeeFormModal';
 
@@ -74,10 +76,11 @@ function DetailSection({
   );
 }
 
-type Tab = 'details' | 'attendance';
+type Tab = 'details' | 'attendance' | 'advances';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'details', label: 'Details' },
   { id: 'attendance', label: 'Attendance' },
+  { id: 'advances', label: 'Advances' },
 ];
 
 export default function EmployeeProfileClient({
@@ -99,6 +102,9 @@ export default function EmployeeProfileClient({
     reason: '',
   });
   const [isWorking, setIsWorking] = useState(false);
+  const [isAdvanceOpen, setIsAdvanceOpen] = useState(false);
+  // Bumped after an advance is given from the header so the tab reloads.
+  const [advancesVersion, setAdvancesVersion] = useState(0);
 
   const load = useCallback(async () => {
     const session = getAuthSession();
@@ -261,6 +267,15 @@ export default function EmployeeProfileClient({
           {isActive ? (
             <Button
               size="sm"
+              onClick={() => setIsAdvanceOpen(true)}
+              disabled={isWorking}
+            >
+              Give advance
+            </Button>
+          ) : null}
+          {isActive ? (
+            <Button
+              size="sm"
               variant="outline"
               onClick={() => {
                 setResignForm({
@@ -399,6 +414,30 @@ export default function EmployeeProfileClient({
         <div role="tabpanel">
           <EmployeeAttendanceCalendar employeeId={employee.id} />
         </div>
+      ) : null}
+
+      {activeTab === 'advances' ? (
+        <div role="tabpanel">
+          <EmployeeAdvancesPanel
+            key={advancesVersion}
+            employee={{ id: employee.id, fullName: employee.fullName }}
+            canGiveAdvance={isActive}
+            onChanged={() => void load()}
+          />
+        </div>
+      ) : null}
+
+      {isAdvanceOpen ? (
+        <AdvanceFormModal
+          employee={{ id: employee.id, fullName: employee.fullName }}
+          onClose={() => setIsAdvanceOpen(false)}
+          onSaved={() => {
+            setIsAdvanceOpen(false);
+            setAdvancesVersion((v) => v + 1);
+            setActiveTab('advances');
+            void load();
+          }}
+        />
       ) : null}
 
       {isEditOpen ? (

@@ -40,6 +40,7 @@ import {
 } from '@/lib/format';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
 import { suggestNextSku } from '@/lib/sku/suggest-next-sku';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -143,10 +144,50 @@ const isRegisterOpen = (register: Register): boolean => {
   return Boolean(register.occupiedBySessionId);
 };
 
+type PayrollRef = {
+  kind: 'ADVANCE' | 'SALARY' | 'EPF_ETF';
+  employeeId?: string;
+  employeeName?: string;
+  payrollRunId?: string;
+  periodMonth?: string;
+};
+
+/** Expenses created by Staff & Payroll; they're changed from there, not here. */
+const isPayrollExpense = (record: Record<string, unknown>) =>
+  record.source === 'PAYROLL';
+
+const getPayrollRef = (record: Record<string, unknown>): PayrollRef | null => {
+  const ref = record.payrollRef;
+  return ref && typeof ref === 'object' && !Array.isArray(ref)
+    ? (ref as PayrollRef)
+    : null;
+};
+
+const payrollLink = (ref: PayrollRef | null) => {
+  if (!ref) return null;
+  if (ref.kind === 'ADVANCE' && ref.employeeId) {
+    return {
+      href: `/manage-employees/${ref.employeeId}`,
+      label: `Advance · ${ref.employeeName ?? 'employee'}`,
+    };
+  }
+  if (ref.payrollRunId) {
+    return {
+      href: `/payroll/${ref.payrollRunId}`,
+      label:
+        ref.kind === 'EPF_ETF'
+          ? `EPF & ETF · ${ref.periodMonth ?? ''}`
+          : `Salary · ${ref.employeeName ?? ''} · ${ref.periodMonth ?? ''}`,
+    };
+  }
+  return null;
+};
+
 const canEditExpense = (
   record: Record<string, unknown>,
   registers: Register[],
 ) => {
+  if (isPayrollExpense(record)) return false;
   const registerId = getExpenseRegisterId(record);
   if (!registerId) return false;
   const register = registers.find((item) => item.id === registerId);
@@ -809,6 +850,26 @@ export default function ExpensesClient() {
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {getExpenseCategoryName(row) || '—'}
+                      {isPayrollExpense(row)
+                        ? (() => {
+                            const link = payrollLink(getPayrollRef(row));
+                            return (
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-400">
+                                  Payroll
+                                </span>
+                                {link ? (
+                                  <Link
+                                    href={link.href}
+                                    className="text-xs text-brand-500 hover:underline"
+                                  >
+                                    {link.label}
+                                  </Link>
+                                ) : null}
+                              </div>
+                            );
+                          })()
+                        : null}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {formatPaymentMethodCode(
