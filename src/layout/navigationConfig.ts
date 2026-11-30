@@ -127,6 +127,12 @@ export const navItems: NavItem[] = [
     name: 'Staff & Payroll',
     subItems: [
       { name: 'Employees', path: '/manage-employees', icon: StaffIcon },
+      { name: 'Attendance', path: '/attendance', icon: NotesIcon },
+      {
+        name: 'Monthly attendance',
+        path: '/attendance/monthly',
+        icon: SummaryIcon,
+      },
     ],
     roles: ['admin'],
   },
