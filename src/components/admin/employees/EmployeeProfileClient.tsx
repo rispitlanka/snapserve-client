@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import EmployeeAttendanceCalendar from '../attendance/EmployeeAttendanceCalendar';
 import EmployeeFormModal from './EmployeeFormModal';
 
 const formatDay = (value: string | null) => {
@@ -73,9 +74,10 @@ function DetailSection({
   );
 }
 
-type Tab = 'details';
+type Tab = 'details' | 'attendance';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'details', label: 'Details' },
+  { id: 'attendance', label: 'Attendance' },
 ];
 
 export default function EmployeeProfileClient({
@@ -390,6 +392,12 @@ export default function EmployeeProfileClient({
               </p>
             </section>
           ) : null}
+        </div>
+      ) : null}
+
+      {activeTab === 'attendance' ? (
+        <div role="tabpanel">
+          <EmployeeAttendanceCalendar employeeId={employee.id} />
         </div>
       ) : null}
 
