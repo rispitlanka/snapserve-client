@@ -1,5 +1,7 @@
 export {
   createAdvance,
+  describeRegister,
+  drawerShortfall,
   listAdvances,
   listOpenRegisters,
   newIdempotencyKey,
