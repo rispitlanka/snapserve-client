@@ -4,6 +4,8 @@ import Button from '@/components/ui/button/Button';
 import { Modal } from '@/components/ui/modal';
 import {
   ADVANCE_SOURCE_LABELS,
+  describeRegister,
+  drawerShortfall,
   listOpenRegisters,
   type AdvanceSource,
   type OpenRegister,
@@ -49,7 +51,8 @@ export default function PaymentSourceModal({
       try {
         const regs = await listOpenRegisters(session.accessToken);
         setRegisters(regs);
-        if (regs.length === 1) setRegisterId(regs[0].registerId);
+        const usable = regs.filter((r) => r.cashInDrawer >= amount);
+        if (usable.length === 1) setRegisterId(usable[0].registerId);
       } catch {
         // Bank and other still work without the register list.
       } finally {
@@ -57,12 +60,22 @@ export default function PaymentSourceModal({
       }
     };
     void load();
-  }, []);
+  }, [amount]);
+
+  const selectedRegister = registers.find((r) => r.registerId === registerId);
 
   const confirm = async () => {
     setError('');
     if (source === 'REGISTER_CASH' && !registerId) {
       setError('Choose the register the cash comes from.');
+      return;
+    }
+    const shortfall =
+      source === 'REGISTER_CASH'
+        ? drawerShortfall(selectedRegister, amount)
+        : null;
+    if (shortfall) {
+      setError(shortfall);
       return;
     }
     setIsSaving(true);
@@ -134,14 +147,25 @@ export default function PaymentSourceModal({
             >
               <option value="">Choose an open register</option>
               {registers.map((r) => (
-                <option key={r.registerId} value={r.registerId}>
-                  {r.name} (opened by {r.openedBy})
+                <option
+                  key={r.registerId}
+                  value={r.registerId}
+                  disabled={amount > r.cashInDrawer}
+                >
+                  {describeRegister(r)}
+                  {amount > r.cashInDrawer ? ' — not enough cash' : ''}
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              The cashier’s expected cash at closing goes down by this amount.
-            </p>
+            {drawerShortfall(selectedRegister, amount) ? (
+              <p className="mt-1 text-xs text-error-500">
+                {drawerShortfall(selectedRegister, amount)}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                The cashier’s expected cash at closing goes down by this amount.
+              </p>
+            )}
           </div>
         ) : null}
 

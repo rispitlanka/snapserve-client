@@ -42,4 +42,6 @@ export type OpenRegister = {
   name: string;
   openedAt: string;
   openedBy: string;
+  /** Cash the system expects in the drawer now (same figure as the close). */
+  cashInDrawer: number;
 };

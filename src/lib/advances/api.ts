@@ -1,3 +1,4 @@
+import { formatMoney } from '@/lib/format';
 import { request } from '../staff/request';
 import type {
   Advance,
@@ -79,15 +80,33 @@ export const voidAdvance = (accessToken: string, id: string) =>
     'Failed to void the advance.',
   );
 
-export const listOpenRegisters = (
+export const listOpenRegisters = async (
   accessToken: string,
 ): Promise<OpenRegister[]> =>
-  request<OpenRegister[]>(
-    accessToken,
-    '/advances/open-registers',
-    { method: 'GET' },
-    'Failed to load open registers.',
-  );
+  (
+    await request<Json[]>(
+      accessToken,
+      '/advances/open-registers',
+      { method: 'GET' },
+      'Failed to load open registers.',
+    )
+  ).map((r) => ({
+    registerId: String(r.registerId),
+    name: String(r.name ?? ''),
+    openedAt: String(r.openedAt ?? ''),
+    openedBy: String(r.openedBy ?? ''),
+    cashInDrawer: num(r.cashInDrawer),
+  }));
+
+/** "Front counter · Rs. 3,000.00 in drawer" */
+export const describeRegister = (r: OpenRegister) =>
+  `${r.name} · Rs. ${formatMoney(r.cashInDrawer)} in drawer (opened by ${r.openedBy})`;
+
+/** Message when a register can't cover a cash payment; null when it can. */
+export const drawerShortfall = (r: OpenRegister | undefined, amount: number) =>
+  r && amount > r.cashInDrawer
+    ? `${r.name} has only Rs. ${formatMoney(r.cashInDrawer)} in the drawer, not enough for Rs. ${formatMoney(amount)}. Pay by bank, or record a cash-in on the register first.`
+    : null;
 
 /** Random key for one advance form; reused on retry so it can't pay twice. */
 export const newIdempotencyKey = (): string => {
