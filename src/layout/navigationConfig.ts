@@ -210,6 +210,12 @@ export const navItems: NavItem[] = [
         path: '/reports/profit-and-loss',
         icon: ProfitLossIcon,
       },
+      {
+        name: 'Employee statement',
+        path: '/reports/employee-statement',
+        icon: StaffIcon,
+      },
+      { name: 'Payroll', path: '/reports/payroll', icon: InvoiceIcon },
     ],
     roles: ['admin'],
   },
@@ -286,6 +292,7 @@ export const navItems: NavItem[] = [
         icon: SystemControlsIcon,
       },
       { name: 'Delivery', path: '/settings/delivery', icon: DeliveryIcon },
+      { name: 'Payroll', path: '/settings/payroll', icon: StaffIcon },
       { name: 'Print Settings', path: '/settings/printing', icon: PrinterIcon },
       {
         name: 'Restaurant Details',
