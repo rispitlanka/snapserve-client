@@ -10,7 +10,6 @@ import {
   RECOVERY_MODE_LABELS,
   createAdvance,
   describeRegister,
-  drawerShortfall,
   listOpenRegisters,
   newIdempotencyKey,
   type Advance,
@@ -103,7 +102,6 @@ export default function AdvanceFormModal({
   );
 
   const selected = employees.find((e) => e.id === employeeId);
-  const selectedRegister = registers.find((r) => r.registerId === registerId);
   const isCash = source === 'REGISTER_CASH';
   const today = todayLocal();
   const amountNum = Number(amount);
@@ -123,10 +121,6 @@ export default function AdvanceFormModal({
       return setError('Enter an amount above zero.');
     }
     if (isCash && !registerId) return setError('Choose the register.');
-    const shortfall = isCash
-      ? drawerShortfall(selectedRegister, amountNum)
-      : null;
-    if (shortfall) return setError(shortfall);
     if (!isCash && (!date || date > today)) {
       return setError('Choose a date that is today or earlier.');
     }
@@ -287,27 +281,14 @@ export default function AdvanceFormModal({
             >
               <option value="">Choose an open register</option>
               {registers.map((r) => (
-                <option
-                  key={r.registerId}
-                  value={r.registerId}
-                  disabled={(amountNum || 0) > r.cashInDrawer}
-                >
+                <option key={r.registerId} value={r.registerId}>
                   {describeRegister(r)}
-                  {(amountNum || 0) > r.cashInDrawer
-                    ? ' — not enough cash'
-                    : ''}
                 </option>
               ))}
             </select>
-            {drawerShortfall(selectedRegister, amountNum || 0) ? (
-              <p className="mt-1 text-xs text-error-500">
-                {drawerShortfall(selectedRegister, amountNum || 0)}
-              </p>
-            ) : (
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                The cashier’s expected cash at closing goes down by this amount.
-              </p>
-            )}
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              The cashier’s expected cash at closing goes down by this amount.
+            </p>
           </div>
         ) : null}
 
