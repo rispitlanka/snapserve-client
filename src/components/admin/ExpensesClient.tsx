@@ -183,12 +183,11 @@ const payrollLink = (ref: PayrollRef | null) => {
   return null;
 };
 
-const canEditExpense = (
-  record: Record<string, unknown>,
-  registers: Register[],
-) => {
-  if (isPayrollExpense(record)) return false;
-  const registerId = getExpenseRegisterId(record);
+const canEditExpense = (expense: Expense, registers: Register[]) => {
+  if (isPayrollExpense(expense) || expense.registerAccount?.closedAt) {
+    return false;
+  }
+  const registerId = getExpenseRegisterId(expense);
   if (!registerId) return false;
   const register = registers.find((item) => item.id === registerId);
   return Boolean(register && isRegisterOpen(register));
@@ -486,8 +485,8 @@ export default function ExpensesClient() {
   };
 
   const openEditExpenseModal = (expense: Expense) => {
+    if (!canEditExpense(expense, registers)) return;
     const row = expense as Record<string, unknown>;
-    if (!canEditExpense(row, registers)) return;
     setEditingExpenseId(expense.id);
     setExpenseForm({
       expenseDate: toDateInputValue(
@@ -888,7 +887,7 @@ export default function ExpensesClient() {
                       {formatMoney(getField(row, ['amount']))}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-right">
-                      {canEditExpense(row, registers) ? (
+                      {canEditExpense(expense, registers) ? (
                         <button
                           type="button"
                           onClick={() => openEditExpenseModal(expense)}
