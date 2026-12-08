@@ -429,12 +429,12 @@ export default function MenuSalesReportClient() {
     pageSize,
   );
 
-  const totalQuantitySold = useMemo(
+  const totalQuantityOrdered = useMemo(
     () => sortedItems.reduce((sum, item) => sum + item.quantitySold, 0),
     [sortedItems],
   );
 
-  const totalPriceSold = useMemo(
+  const totalPrice = useMemo(
     () =>
       sortedItems.reduce(
         (sum, item) => sum + getSalesTotalPrice(item.sales),
@@ -529,7 +529,7 @@ export default function MenuSalesReportClient() {
     'Menu Item',
     'Variant',
     'Category',
-    'Quantity Sold',
+    'Quantity Ordered',
     'Total Price',
   ];
 
@@ -560,7 +560,7 @@ export default function MenuSalesReportClient() {
         align: index >= 4 ? 'right' : 'left',
       })),
       rows: exportSummaryRows,
-      footerNote: `Total quantity sold: ${totalQuantitySold} · Total price: ${formatMoney(totalPriceSold)} · Generated on ${new Date().toLocaleString()}`,
+      footerNote: `${totalQuantityOrdered} total ordered · ${formatMoney(totalPrice)} total price · Generated on ${new Date().toLocaleString()}`,
     });
 
     try {
@@ -699,7 +699,7 @@ export default function MenuSalesReportClient() {
             <p className="text-sm text-gray-500 dark:text-gray-400">
               {isLoading
                 ? 'Loading...'
-                : `${sortedItems.length} item(s) · ${totalQuantitySold} total sold · ${formatMoney(totalPriceSold)} total price`}
+                : `${sortedItems.length} item(s) · ${totalQuantityOrdered} total ordered · ${formatMoney(totalPrice)} total price`}
             </p>
           </div>
         </div>
@@ -725,7 +725,7 @@ export default function MenuSalesReportClient() {
                     isHeader
                     className="whitespace-nowrap px-3 py-3 text-right"
                   >
-                    Qty sold
+                    Qty ordered
                   </TableCell>
                   <TableCell
                     isHeader
@@ -748,7 +748,7 @@ export default function MenuSalesReportClient() {
                       colSpan={7}
                       className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                     >
-                      Loading menu sales...
+                      Loading product summary...
                     </TableCell>
                   </TableRow>
                 ) : sortedItems.length === 0 ? (
@@ -760,8 +760,8 @@ export default function MenuSalesReportClient() {
                       {itemSearchQuery.trim() && isAllCategories
                         ? 'No items match your search.'
                         : categoryId.trim()
-                          ? 'No sales found for the selected category and date range.'
-                          : 'No sales found for the selected date range.'}
+                          ? 'No ordered items found for the selected category and date range.'
+                          : 'No ordered items found for the selected date range.'}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -844,7 +844,7 @@ export default function MenuSalesReportClient() {
                 : ''}
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Individual sales · {appliedDateFilter.startDate} to{' '}
+              Order lines · {appliedDateFilter.startDate} to{' '}
               {appliedDateFilter.endDate}
             </p>
 
@@ -943,7 +943,7 @@ export default function MenuSalesReportClient() {
                           colSpan={6}
                           className="px-3 py-8 text-sm text-gray-500 dark:text-gray-400"
                         >
-                          No sales lines for this item.
+                          No order lines for this item.
                         </TableCell>
                       </TableRow>
                     ) : (

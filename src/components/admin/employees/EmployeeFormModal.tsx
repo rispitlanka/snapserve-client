@@ -19,8 +19,6 @@ import {
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 
-const MINIMUM_MONTHLY_WAGE = 30000;
-
 const DEFAULT_DESIGNATIONS = [
   'Chef',
   'Cook',
@@ -136,13 +134,6 @@ export default function EmployeeFormModal({
     setForm((prev) => ({ ...prev, [key]: value }));
 
   const rate = Number(form.basicRate);
-  const showMinWageHint =
-    form.payType === 'MONTHLY' &&
-    form.employmentType !== 'CASUAL' &&
-    Number.isFinite(rate) &&
-    rate > 0 &&
-    rate < MINIMUM_MONTHLY_WAGE;
-
   const suggestions = Array.from(
     new Set([...designations, ...DEFAULT_DESIGNATIONS]),
   ).sort((a, b) => a.localeCompare(b));
@@ -314,11 +305,6 @@ export default function EmployeeFormModal({
                 step={0.01}
                 value={form.basicRate}
                 onChange={(e) => set('basicRate', e.target.value)}
-                hint={
-                  showMinWageHint
-                    ? `Below the national minimum of Rs. ${MINIMUM_MONTHLY_WAGE.toLocaleString()} a month. You can still save.`
-                    : undefined
-                }
               />
             </div>
             <label className="flex items-center gap-3 sm:col-span-2">
