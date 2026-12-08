@@ -36,6 +36,7 @@ import {
   formatDateTimeForDisplay,
   formatExpenseCategoryLabel,
   formatMoney,
+  formatMoneyOrDash,
   formatPaymentMethodCode,
 } from '@/lib/format';
 import { useClientPagedSlice } from '@/lib/pagination/clientPaging';
@@ -71,6 +72,9 @@ const emptyExpenseForm: ExpenseFormState = {
 };
 
 const PAYMENT_METHODS = ['CASH', 'CARD', 'BANK_TRANSFER'] as const;
+
+const expenseActionClassName =
+  'rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800';
 
 const normalizeText = (value: string) => value.trim().toLowerCase();
 
@@ -113,6 +117,12 @@ const getExpenseReferenceNo = (record: Record<string, unknown>) => {
   const ref = getField(record, ['refNo', 'ref_no', 'reference']).trim();
   return ref === '—' ? '' : ref;
 };
+
+const getExpenseDate = (expense: Expense) =>
+  getField(expense, ['expenseDate', 'expense_date', 'createdAt', 'created_at']);
+
+const getExpensePayee = (expense: Expense) =>
+  getField(expense, ['payeeName', 'payee_name', 'vendorName', 'vendor_name']);
 
 const getExpenseRegisterId = (record: Record<string, unknown>) => {
   const direct = getField(record, ['registerId', 'register_id']);
@@ -231,6 +241,57 @@ const toIsoFromDateInput = (value: string) => {
   return parsed.toISOString();
 };
 
+function ExpenseDetails({
+  expense,
+  registers,
+}: {
+  expense: Expense;
+  registers: Register[];
+}) {
+  const registerId = getExpenseRegisterId(expense);
+  const registerName =
+    expense.register?.name ||
+    registers.find((register) => register.id === registerId)?.name;
+  const details = [
+    ['Expense Date', formatDateTimeForDisplay(getExpenseDate(expense))],
+    ['Reference No.', getExpenseReferenceNo(expense)],
+    ['Payee', getExpensePayee(expense)],
+    ['Category', getExpenseCategoryName(expense)],
+    [
+      'Payment Method',
+      formatPaymentMethodCode(
+        getField(expense, ['paymentMethod', 'payment_method']),
+      ),
+    ],
+    ['Amount', formatMoneyOrDash(getField(expense, ['amount']))],
+    ['Register', registerName || (registerId ? 'Unknown Register' : '')],
+    ['Recorded By', expense.createdBy?.name],
+  ];
+
+  return (
+    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+      {details.map(([label, value]) => (
+        <div key={label} className="min-w-0">
+          <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">
+            {label}
+          </dt>
+          <dd className="mt-1 wrap-break-word text-sm text-gray-800 dark:text-gray-100">
+            {value || '—'}
+          </dd>
+        </div>
+      ))}
+      <div className="min-w-0 sm:col-span-2">
+        <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">
+          Description
+        </dt>
+        <dd className="mt-1 wrap-break-word whitespace-pre-wrap text-sm text-gray-800 dark:text-gray-100">
+          {getField(expense, ['description']) || '—'}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 export default function ExpensesClient() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
@@ -255,6 +316,7 @@ export default function ExpensesClient() {
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [expenseForm, setExpenseForm] =
     useState<ExpenseFormState>(emptyExpenseForm);
+  const [viewingExpense, setViewingExpense] = useState<Expense | null>(null);
 
   const refreshExpenses = async () => {
     const session = getAuthSession();
@@ -789,7 +851,7 @@ export default function ExpensesClient() {
                 Amount
               </TableCell>
               <TableCell isHeader className="px-3 py-3 text-right">
-                Action
+                Actions
               </TableCell>
             </TableRow>
           </TableHeader>
@@ -827,25 +889,13 @@ export default function ExpensesClient() {
                 return (
                   <TableRow key={expense.id}>
                     <TableCell className="px-3 py-3 text-sm text-gray-800 dark:text-gray-100">
-                      {formatDateTimeForDisplay(
-                        getField(row, [
-                          'expenseDate',
-                          'expense_date',
-                          'createdAt',
-                          'created_at',
-                        ]),
-                      )}
+                      {formatDateTimeForDisplay(getExpenseDate(expense))}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {getField(row, ['refNo', 'ref_no', 'reference']) || '—'}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {getField(row, [
-                        'payeeName',
-                        'payee_name',
-                        'vendorName',
-                        'vendor_name',
-                      ]) || '—'}
+                      {getExpensePayee(expense) || '—'}
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
                       {getExpenseCategoryName(row) || '—'}
@@ -886,12 +936,20 @@ export default function ExpensesClient() {
                     <TableCell className="px-3 py-3 text-right text-sm text-gray-800 dark:text-gray-100">
                       {formatMoney(getField(row, ['amount']))}
                     </TableCell>
-                    <TableCell className="px-3 py-3 text-right">
+                    <TableCell className="space-x-2 px-3 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => setViewingExpense(expense)}
+                        className={expenseActionClassName}
+                      >
+                        View
+                      </button>
                       {canEditExpense(expense, registers) ? (
                         <button
                           type="button"
                           onClick={() => openEditExpenseModal(expense)}
-                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                          className={expenseActionClassName}
                         >
                           Edit
                         </button>
@@ -922,6 +980,36 @@ export default function ExpensesClient() {
           }}
           disabled={isLoadingExpenses}
         />
+      ) : null}
+
+      {viewingExpense ? (
+        <Modal
+          isOpen
+          onClose={() => setViewingExpense(null)}
+          aria-labelledby="expense-details-title"
+          showCloseButton={false}
+          className="max-w-xl p-4 sm:p-6"
+        >
+          <div className="space-y-5">
+            <h3
+              id="expense-details-title"
+              className="text-xl font-semibold text-gray-800 dark:text-white/90"
+            >
+              Expense Details
+            </h3>
+            <ExpenseDetails expense={viewingExpense} registers={registers} />
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setViewingExpense(null)}
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        </Modal>
       ) : null}
 
       <Modal
