@@ -5,6 +5,7 @@ interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   className?: string;
+  'aria-labelledby'?: string;
   children: React.ReactNode;
   showCloseButton?: boolean; // New prop to control close button visibility
   isFullscreen?: boolean; // Default to false for backwards compatibility
@@ -17,6 +18,7 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   children,
   className,
+  'aria-labelledby': labelledBy,
   showCloseButton = true, // Default to true for backwards compatibility
   isFullscreen = false,
   allowDismiss = true,
@@ -72,6 +74,7 @@ export const Modal: React.FC<ModalProps> = ({
           className={`${contentClasses} my-auto max-h-[calc(100dvh-2rem)] w-full overflow-y-auto overscroll-contain ${className ?? ''}`}
           onClick={(e) => e.stopPropagation()}
           role="dialog"
+          aria-labelledby={labelledBy}
           aria-modal="true"
         >
           {showCloseButton && (

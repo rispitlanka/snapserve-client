@@ -33,6 +33,7 @@ export type Expense = {
   category?: ExpenseCategory | string;
   paymentMethod?: ExpensePaymentMethod;
   amount?: string | number;
+  register?: { id: string; name: string } | null;
   registerAccount?: { closedAt: string | null } | null;
   createdByUserId?: string;
   createdAt?: string;
