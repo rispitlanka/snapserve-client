@@ -2127,8 +2127,8 @@ export const usePOSController = () => {
           if (item.lineId !== state.editingItemLineId) return item;
           return {
             ...item,
-            variantId: variant?.id,
-            variantName: variant?.name,
+            variantId: variant?.id ?? item.variantId,
+            variantName: variant?.name ?? item.variantName,
             addons,
             quantity: config.quantity,
             price: unitPrice,

@@ -72,7 +72,7 @@ const sellingPriceFromRow = (row: Record<string, unknown>): number => {
 const normalizeVariants = (row: Record<string, unknown>): MenuItemVariant[] => {
   const raw = row.varients ?? row.variants;
   if (!Array.isArray(raw)) return [];
-  return raw
+  const variants = raw
     .filter(
       (entry): entry is Record<string, unknown> =>
         typeof entry === 'object' && entry !== null && !Array.isArray(entry),
@@ -102,12 +102,23 @@ const normalizeVariants = (row: Record<string, unknown>): MenuItemVariant[] => {
       const isDefault =
         boolField(entry, ['isDefault', 'default', 'is_default'], false) ||
         isDefaultVariantName(name);
-      return { id, name, price, isDefault };
+      const isActive = boolField(
+        entry,
+        ['status', 'active', 'isActive', 'is_active'],
+        true,
+      );
+      return { id, name, price, isDefault, isActive };
     })
-    .map((variant, _index, all) => ({
-      ...variant,
-      isDefault: variant.isDefault || all.length === 1,
-    }));
+    .filter((variant) => variant.isActive);
+  const hasDefault = variants.some((variant) => variant.isDefault);
+  return variants.map((variant, index, all) => ({
+    id: variant.id,
+    name: variant.name,
+    price: variant.price,
+    isDefault: hasDefault
+      ? variant.isDefault
+      : index === 0 || all.length === 1,
+  }));
 };
 
 const normalizeAddons = (row: Record<string, unknown>): MenuItemAddon[] => {
