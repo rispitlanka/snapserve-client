@@ -182,6 +182,7 @@ const parseItemVariantPrices = (
           'variantPrice',
           'price',
         ]),
+        status: getBool(record, ['status', 'active', 'isActive', 'is_active']),
       };
     })
     .filter((item): item is MenuVariantPricePayload => item !== null);
@@ -638,6 +639,7 @@ export default function MenuListClient() {
         {
           id: variantForm.variantId,
           varientPrice: price,
+          status: true,
         },
         existingPayload,
       );

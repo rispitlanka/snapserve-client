@@ -14,6 +14,8 @@ export type MenuAddonPricePayload = {
 export type MenuVariantPricePayload = {
   id: string;
   varientPrice: number;
+  /** When false, this size is hidden on the POS. */
+  status: boolean;
 };
 
 export type CreateMenuItemPayload = {

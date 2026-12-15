@@ -41,6 +41,7 @@ type VariantRow = {
   variantId: string;
   label: string;
   price: number;
+  status: boolean;
 };
 type AddonRow = {
   rowKey: string;
@@ -257,7 +258,13 @@ const parseItemVariantRows = (
       const label = option
         ? formatVariantOptionLabel(option.categoryLabel, option.name)
         : nestedName || variantId;
-      return { rowKey: newRowKey(), variantId, label, price };
+      const status = getBool(record, [
+        'status',
+        'active',
+        'isActive',
+        'is_active',
+      ]);
+      return { rowKey: newRowKey(), variantId, label, price, status };
     })
     .filter((item): item is VariantRow => item !== null);
 };
@@ -580,6 +587,7 @@ export default function MenuItemEditClient({
           ? formatVariantOptionLabel(selected.categoryLabel, selected.name)
           : variantDraftId,
         price,
+        status: true,
       },
     ]);
     setVariantDraftId('');
@@ -747,6 +755,7 @@ export default function MenuItemEditClient({
         defaultOption.name,
       ),
       price: sellingPrice,
+      status: true,
     };
   };
 
@@ -796,6 +805,7 @@ export default function MenuItemEditClient({
         varients: rows.map((row) => ({
           id: row.variantId,
           varientPrice: row.price,
+          status: row.status,
         })),
         addons: addonRows.map((row) => ({
           id: row.addonId,
@@ -1197,13 +1207,14 @@ export default function MenuItemEditClient({
                   <tr className="text-gray-500 dark:text-gray-400">
                     <th className="pb-2 pr-2 font-medium">Variant</th>
                     <th className="pb-2 pr-2 font-medium">Price</th>
+                    <th className="pb-2 pr-2 font-medium">Status</th>
                     <th className="pb-2 font-medium">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                   {variantRows.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="py-3 text-gray-500">
+                      <td colSpan={4} className="py-3 text-gray-500">
                         No variants yet.
                       </td>
                     </tr>
@@ -1215,6 +1226,26 @@ export default function MenuItemEditClient({
                         </td>
                         <td className="py-2 pr-2 text-gray-800 dark:text-gray-200">
                           {formatMoney(r.price)}
+                        </td>
+                        <td className="py-2 pr-2">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={r.status}
+                            aria-label={`${r.label} is ${r.status ? 'active' : 'inactive'}`}
+                            onClick={() =>
+                              setVariantRows((prev) =>
+                                prev.map((row) =>
+                                  row.rowKey === r.rowKey
+                                    ? { ...row, status: !row.status }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={toggleSwitchClass(r.status)}
+                          >
+                            <span className={toggleKnobClass(r.status)} />
+                          </button>
                         </td>
                         <td className="py-2">
                           <button
